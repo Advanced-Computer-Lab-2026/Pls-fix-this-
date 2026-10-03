@@ -3,6 +3,7 @@ import express from 'express';
 import morgan from 'morgan';
 import cors from 'cors';
 import routes from './routes.js';
+import { notFound, errorHandler } from './core/middleware/errorHandler.js';
 
 const app = express();
 
@@ -15,15 +16,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 // Every module's routes, mounted under /api
 app.use('/api', routes);
 
-// Not found
-app.use((req, res) => {
-  res.status(404).json({ message: 'Not Found' });
-});
-
-// Error handler
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status || 500).json({ message: err.message || 'Server Error' });
-});
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;

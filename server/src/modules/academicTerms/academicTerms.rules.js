@@ -1,0 +1,51 @@
+// Rules: pure academic-term rules, no database access
+
+// Which term date each deadline-guarded action is blocked after
+export const DEADLINE_FIELDS = {
+  registration: 'registrationEndDate',
+  advising: 'advisingDeadline',
+  swap: 'swapDeadline',
+};
+
+// "2026/2027": the second year must follow the first
+export function validateAcademicYear(academicYear) {
+  const [first, second] = academicYear.split('/').map(Number);
+  return second === first + 1 ? [] : ['academicYear must be two consecutive years, e.g. 2026/2027'];
+}
+
+// Checks the dates are in a sensible order; returns a list of error messages (empty = valid)
+export function validateTermDates(d) {
+  const t = (key) => new Date(d[key]).getTime();
+  const errors = [];
+
+  if (!(t('startDate') < t('endDate'))) errors.push('startDate must be before endDate');
+  if (!(t('teachingStartDate') < t('teachingEndDate'))) errors.push('teachingStartDate must be before teachingEndDate');
+  if (!(t('startDate') <= t('teachingStartDate') && t('teachingEndDate') <= t('endDate'))) {
+    errors.push('teaching period must be within the term');
+  }
+  if (!(t('registrationStartDate') < t('registrationEndDate'))) {
+    errors.push('registrationStartDate must be before registrationEndDate');
+  }
+  if (!(t('registrationEndDate') <= t('endDate'))) errors.push('registrationEndDate must not be after endDate');
+  if (!(t('advisingDeadline') <= t('teachingEndDate'))) errors.push('advisingDeadline must not be after teachingEndDate');
+  if (!(t('swapDeadline') <= t('teachingEndDate'))) errors.push('swapDeadline must not be after teachingEndDate');
+
+  return errors;
+}
+
+// True while an action of this type ('registration' | 'advising' | 'swap') is still allowed
+export function isBeforeDeadline(term, type, now = new Date()) {
+  const field = DEADLINE_FIELDS[type];
+  if (!field) throw new Error(`Unknown deadline type: ${type}`);
+  return now.getTime() <= new Date(term[field]).getTime();
+}
+
+// Where the term is right now: upcoming | registration | ongoing | ended
+export function getTermPhase(term, now = new Date()) {
+  const n = now.getTime();
+  const at = (key) => new Date(term[key]).getTime();
+  if (n > at('endDate')) return 'ended';
+  if (n >= at('registrationStartDate') && n <= at('registrationEndDate')) return 'registration';
+  if (n >= at('startDate')) return 'ongoing';
+  return 'upcoming';
+}
