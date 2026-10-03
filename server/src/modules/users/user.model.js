@@ -4,7 +4,25 @@ import bcrypt from 'bcryptjs';
 import { integer } from '../../core/utils/schemaHelpers.js';
 
 const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
-const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 'academicStanding'];
+const ADVISING_REASONS = [
+  'probation',
+  'failed_courses',
+  'unattended_courses',
+  'undeclared_major',
+  'transfer',
+];
+const STUDENT_FIELDS = [
+  'studentId',
+  'studentType',
+  'faculty',
+  'major',
+  'currentSemester',
+  'gpa',
+  'academicStanding',
+  'advisorId',
+  'advisorHistory',
+  'advisingReasons',
+];
 const STUDENT_EMAIL = /^[^\s@]+@student\.guc\.edu\.eg$/;
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
 const BCRYPT_COST = 10;
@@ -12,6 +30,17 @@ const BCRYPT_COST = 10;
 function isStudent() {
   return this.role === 'student';
 }
+
+// One entry per advisor assignment; `to` stays null while the assignment is current
+const advisorHistorySchema = new mongoose.Schema(
+  {
+    advisorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    from: { type: Date, required: true },
+    to: { type: Date, default: null },
+  },
+  { _id: false }
+);
 
 const userSchema = new mongoose.Schema(
   {
@@ -21,13 +50,20 @@ const userSchema = new mongoose.Schema(
     // Student-only fields: required for students, absent for staff
     studentId: { type: String, unique: true, sparse: true, trim: true, required: isStudent },
     studentType: { type: String, enum: ['normal', 'advising'], required: isStudent },
+    faculty: { type: String, trim: true, required: isStudent },
     major: { type: String, trim: true, required: isStudent },
     currentSemester: integer({ min: 1, required: isStudent }),
+    // German scale: 0.7 is the best grade, 5.0 the worst
+    gpa: { type: Number, min: 0.7, max: 5.0 },
     academicStanding: {
       type: String,
       enum: ['good_standing', 'probation'],
       required: isStudent,
     },
+    // Current advisor; only advising students have one
+    advisorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    advisorHistory: { type: [advisorHistorySchema], default: undefined },
+    advisingReasons: { type: [{ type: String, enum: ADVISING_REASONS }], default: undefined },
     // Always a bcrypt hash; load it explicitly with .select('+password')
     password: { type: String, required: true, select: false },
     // Deactivation sets this to false; users are never deleted so their history stays
