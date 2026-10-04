@@ -1,0 +1,44 @@
+// Model: one academic record per student, holding every graded attempt and the current registrations
+import mongoose from 'mongoose';
+import { integer, USER_MODEL, COURSE_MODEL } from '../../core/utils/schemaHelpers.js';
+import { SEASONS, ATTEMPTS, GRADES } from './academic-records.rules.js';
+
+const { ObjectId } = mongoose.Schema.Types;
+const ACADEMIC_YEAR = /^\d{4}-\d{4}$/; // e.g. "2024-2025"
+
+// Course identity is copied on purpose: the record must keep showing what the
+// student actually took even if the catalogue course is later renamed or deleted.
+const courseSnapshot = {
+  course: { type: ObjectId, ref: COURSE_MODEL, required: true },
+  courseCode: { type: String, required: true, trim: true, uppercase: true },
+  courseName: { type: String, required: true, trim: true },
+  creditHours: integer({ required: true, min: 0 }),
+  academicYear: { type: String, required: true, match: ACADEMIC_YEAR },
+  season: { type: String, enum: SEASONS, required: true },
+};
+
+// One graded attempt of a course
+const entrySchema = new mongoose.Schema(
+  {
+    ...courseSnapshot,
+    attempt: { type: String, enum: ATTEMPTS, default: 'Regular' },
+    grade: { type: String, enum: GRADES, required: true },
+  },
+  { _id: false }
+);
+
+// A course registered this term, no grade yet
+const currentCourseSchema = new mongoose.Schema(courseSnapshot, { _id: false });
+
+const academicRecordSchema = new mongoose.Schema(
+  {
+    student: { type: ObjectId, ref: USER_MODEL, required: true, unique: true },
+    // Copy of the student's university ID (e.g. 64-12345), used by the routes
+    studentId: { type: String, required: true, unique: true, trim: true },
+    entries: { type: [entrySchema], default: [] },
+    currentCourses: { type: [currentCourseSchema], default: [] },
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model('AcademicRecord', academicRecordSchema);
