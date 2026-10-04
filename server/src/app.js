@@ -3,8 +3,11 @@ import express from 'express';
 import morgan from 'morgan';
 import cors from 'cors';
 import routes from './routes.js';
+import studentListRoutes from './modules/student_list/routes/studentList.routes.js'; 
 
 const app = express();
+
+
 
 app.use(morgan('dev'));
 app.use(cors());
@@ -12,8 +15,13 @@ app.use(express.json());
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
+
+
 // Every module's routes, mounted under /api
 app.use('/api', routes);
+
+  
+app.use('/api/students', studentListRoutes);
 
 // Not found
 app.use((req, res) => {

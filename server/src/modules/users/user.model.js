@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { integer } from '../../core/utils/schemaHelpers.js';
 
 const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
-const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 'academicStanding'];
+const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 'academicStanding', 'assignedAdvisor'];
 const STUDENT_EMAIL = /^[^\s@]+@student\.guc\.edu\.eg$/;
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
 const BCRYPT_COST = 10;
@@ -13,12 +13,14 @@ function isStudent() {
   return this.role === 'student';
 }
 
+
 const userSchema = new mongoose.Schema(
   {
     fullName: { type: String, required: true, trim: true },
     gucEmail: { type: String, required: true, unique: true, lowercase: true, trim: true },
     role: { type: String, enum: ROLES, required: true },
     // Student-only fields: required for students, absent for staff
+    
     studentId: { type: String, unique: true, sparse: true, trim: true, required: isStudent },
     studentType: { type: String, enum: ['normal', 'advising'], required: isStudent },
     major: { type: String, trim: true, required: isStudent },
@@ -28,6 +30,7 @@ const userSchema = new mongoose.Schema(
       enum: ['good_standing', 'probation'],
       required: isStudent,
     },
+    assignedAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     // Always a bcrypt hash; load it explicitly with .select('+password')
     password: { type: String, required: true, select: false },
     // Deactivation sets this to false; users are never deleted so their history stays
