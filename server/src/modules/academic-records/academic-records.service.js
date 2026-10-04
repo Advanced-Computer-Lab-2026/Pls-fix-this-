@@ -1,0 +1,149 @@
+// Service: all business logic; the only file that uses the model
+import mongoose from 'mongoose';
+import AcademicRecord from './academic-records.model.js';
+import { findStudents } from '../users/users.service.js';
+import { AppError } from '../../core/errors/AppError.js';
+import { COURSE_MODEL } from '../../core/utils/schemaHelpers.js';
+import {
+  canViewAcademicRecord,
+  summarizeOutcomes,
+  computeRemainingCourses,
+  buildYearTranscript,
+  sortAcademicYears,
+  toTranscriptRow,
+} from './academic-records.rules.js';
+import { renderTablesPdf } from '../../shared/services/pdf.service.js';
+
+const EMPTY_RECORD = { entries: [], currentCourses: [] };
+
+// Students are read only through users.service (comes with the advisor populated)
+async function findStudent(studentId) {
+  const [student] = await findStudents({ studentId });
+  if (!student) throw new AppError(404, `Student ${studentId} not found`);
+  return student;
+}
+
+// --- Course catalogue (Team 3) ----------------------------------------------
+// Looked up by name because the Course model is not merged yet. Field names follow
+// the Shared Contracts sheet; if their schema differs, only this function changes.
+// Expected Course fields: code, name, creditHours, season, majors[], prerequisites[] -> Course
+async function findCurriculum(major) {
+  const Course = mongoose.models[COURSE_MODEL];
+  if (!Course) throw new AppError(503,`${COURSE_MODEL} model is not available yet (owned by Team 3)`);
+  const courses = await Course.find({ majors: major })
+    .populate('prerequisites', 'code name')
+    .lean();
+  return courses.map((c) => ({
+    code: c.code,
+    name: c.name,
+    creditHours: c.creditHours,
+    season: c.season,
+    prerequisites: (c.prerequisites || []).map((p) => ({ code: p.code, name: p.name })),
+  }));
+}
+
+function toProfile(student) {
+  const advisor = student.advisorId;
+  return {
+    studentId: student.studentId,
+    fullName: student.fullName,
+    gucEmail: student.gucEmail,
+    faculty: student.faculty,
+    major: student.major,
+    currentSemester: student.currentSemester,
+    academicStanding: student.academicStanding,
+    advisor: advisor ? { id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
+  };
+}
+
+// Loads the student + their record and enforces who may see it
+async function loadAuthorized(user, studentId) {
+  const student = await findStudent(studentId);
+  if (!canViewAcademicRecord(user, student)) {
+    throw new AppError(403,'You are not allowed to view this academic record');
+  }
+  const record = await AcademicRecord.findOne({ student: student._id }).lean();
+  return { student, record: record || EMPTY_RECORD };
+}
+
+// --- Req 54: academic history -----------------------------------------------
+
+export async function getAcademicHistory(user, studentId) {
+  const { student, record } = await loadAuthorized(user, studentId);
+  const { completed, gpa, completedHours } = summarizeOutcomes(record.entries);
+
+  const curriculum = await findCurriculum(student.major);
+  const remaining = computeRemainingCourses(
+    curriculum,
+    new Set(completed.map((e) => e.courseCode)),
+    new Set(record.currentCourses.map((c) => c.courseCode))
+  );
+
+  return {
+    student: { ...toProfile(student), gpa, completedHours },
+    completedCourses: completed.map(toTranscriptRow),
+    currentCourses: record.currentCourses.map(({ courseCode, courseName, creditHours, academicYear, season }) => ({
+      courseCode, courseName, creditHours, academicYear, season,
+    })),
+    remainingCourses: remaining,
+  };
+}
+
+// --- Req 55: transcript by academic year ------------------------------------
+
+export async function listAttendedYears(user, studentId) {
+  const { record } = await loadAuthorized(user, studentId);
+  return sortAcademicYears(record.entries.map((e) => e.academicYear));
+}
+
+export async function getTranscript(user, studentId, academicYear) {
+  const { student, record } = await loadAuthorized(user, studentId);
+  const attended = sortAcademicYears(record.entries.map((e) => e.academicYear));
+  if (!attended.includes(academicYear)) {
+    throw new AppError(404, `No transcript for academic year ${academicYear}`);
+  }
+  return {
+    student: toProfile(student),
+    attendedYears: attended,
+    ...buildYearTranscript(record.entries, academicYear),
+  };
+}
+
+// --- Req 56: transcript PDF -------------------------------------------------
+
+// Takes a transcript returned by getTranscript, so access is already checked
+export function writeTranscriptPdf(transcript, stream) {
+  const { student, academicYear } = transcript;
+  const fmt = (gpa) => (gpa == null ? '-' : gpa.toFixed(2));
+
+  renderTablesPdf(stream, {
+    title: 'Academic Transcript',
+    subtitle: `Academic year ${academicYear}`,
+    details: [
+      ['Name', student.fullName],
+      ['Student ID', student.studentId],
+      ['Faculty', student.faculty],
+      ['Major', student.major],
+      ['Current semester', String(student.currentSemester ?? '-')],
+      ['Advisor', student.advisor?.fullName ?? '-'],
+    ],
+    tables: transcript.sections.map((section) => ({
+      heading: section.title,
+      columns: [
+        { header: 'Code', key: 'courseCode', width: 70 },
+        { header: 'Course', key: 'courseName', width: 210 },
+        { header: 'Term', key: 'season', width: 60 },
+        { header: 'Hours', key: 'creditHours', width: 50 },
+        { header: 'Grade', key: 'grade', width: 50 },
+        { header: 'Points', key: 'gradePoints', width: 50 },
+      ],
+      rows: section.courses,
+      footer: `Hours: ${section.creditHours}    GPA: ${fmt(section.gpa)}`,
+    })),
+    summary: [
+      ['Year GPA', fmt(transcript.yearGpa)],
+      ['Cumulative GPA', fmt(transcript.cumulativeGpa)],
+      ['Cumulative completed hours', String(transcript.cumulativeCompletedHours)],
+    ],
+  });
+}
