@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { integer } from '../../core/utils/schemaHelpers.js';
 
 const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
-const ADVISING_REASONS = [
+export const ADVISING_REASONS = [
   'probation',
   'failed_courses',
   'unattended_courses',
