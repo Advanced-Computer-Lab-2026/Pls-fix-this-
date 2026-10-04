@@ -19,3 +19,13 @@ const fields = {
 
 // Creating a term: every field is required
 export const createTermSchema = Joi.object(fields).options({ presence: 'required' });
+
+// Updating a term: any subset of fields, but at least one
+export const updateTermSchema = Joi.object(fields).min(1);
+
+export const idParamSchema = Joi.object({
+  id: Joi.string().hex().length(24).required().messages({
+    'string.hex': 'id must be a valid ObjectId',
+    'string.length': 'id must be a valid ObjectId',
+  }),
+});
