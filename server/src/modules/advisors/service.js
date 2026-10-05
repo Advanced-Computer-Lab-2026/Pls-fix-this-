@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import User from '../users/user.model.js';
 import { AdvisorError, parseEmail } from './validation.js';
 
@@ -10,7 +11,26 @@ const toAdvisor = (u) => ({
   accountStatus: u.isActive ? 'active' : 'inactive',
   inAdvisingSystem: u.inAdvisingSystem === true,
 });
+const STUDENT_OUT = 'fullName gucEmail studentId studentType major currentSemester assignedAdvisor';
 
+const toAssignment = (s) => ({
+  id: s._id,
+  fullName: s.fullName,
+  gucEmail: s.gucEmail,
+  studentId: s.studentId,
+  assignedAdvisor: s.assignedAdvisor && {
+    id: s.assignedAdvisor._id,
+    fullName: s.assignedAdvisor.fullName,
+    gucEmail: s.assignedAdvisor.gucEmail,
+  },
+});
+
+const requireId = (value, label) => {
+  if (typeof value !== 'string' || !mongoose.isValidObjectId(value)) {
+    throw new AdvisorError(400, `${label} is not a valid id`);
+  }
+  return value;
+};
 // Shows the advisor's full name once a valid email is entered
 export async function lookupAdvisor(rawEmail) {
   const gucEmail = parseEmail(rawEmail);
@@ -51,4 +71,38 @@ export async function removeAdvisor(rawEmail) {
   const existing = await User.findOne({ gucEmail, role: 'advisor' }).select(FIELDS).lean();
   if (!existing) throw new AdvisorError(404, 'No advisor account found with this email');
   throw new AdvisorError(409, 'This advisor is not in the advising system');
+}
+
+export async function assignAdvisor(rawStudentId, rawAdvisorId, assignedBy) {
+  const studentId = requireId(rawStudentId, 'Student id');
+  const advisorId = requireId(rawAdvisorId, 'Advisor id');
+
+  const advisor = await User.findOne({ _id: advisorId, role: 'advisor' }).select(FIELDS).lean();
+  if (!advisor) throw new AdvisorError(404, 'Advisor not found');
+  if (!advisor.isActive) throw new AdvisorError(400, 'This advisor account is deactivated');
+  if (advisor.inAdvisingSystem !== true) {
+    throw new AdvisorError(400, 'This advisor is not in the advising system');
+  }
+
+  // One atomic update: switch the advisor and log it. Nothing else on the student is touched,
+  // so schedule, requests and plans (other collections pointing at the student) are preserved
+  const updated = await User.findOneAndUpdate(
+    { _id: studentId, role: 'student', studentType: 'advising', assignedAdvisor: { $ne: advisor._id } },
+    {
+      $set: { assignedAdvisor: advisor._id },
+      $push: {
+        advisorHistory: { advisor: advisor._id, assignedAt: new Date(), ...(assignedBy && { assignedBy }) },
+      },
+    },
+    { new: true }
+  ).select(STUDENT_OUT).populate('assignedAdvisor', 'fullName gucEmail').lean();
+  if (updated) return toAssignment(updated);
+
+  // Not updated: find out why
+  const student = await User.findOne({ _id: studentId, role: 'student' }).select('studentType').lean();
+  if (!student) throw new AdvisorError(404, 'Student not found');
+  if (student.studentType !== 'advising') {
+    throw new AdvisorError(400, 'Only advising students can be assigned an advisor');
+  }
+  throw new AdvisorError(409, 'This advisor is already assigned to this student');
 }

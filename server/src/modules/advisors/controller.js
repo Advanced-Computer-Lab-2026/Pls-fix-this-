@@ -1,4 +1,4 @@
-import { lookupAdvisor, addAdvisor,  removeAdvisor } from './service.js';
+import { lookupAdvisor, addAdvisor,  removeAdvisor,assignAdvisor } from './service.js';
 import { AdvisorError } from './validation.js';
 
 const fail = (err, res, next) =>
@@ -24,5 +24,15 @@ export const add = async (req, res, next) => {
 export const remove = async (req, res, next) => {
   try {
     res.status(200).json({ success: true, data: await removeAdvisor(req.query.email) });
+  } catch (err) { fail(err, res, next); }
+};
+
+// PUT /api/advisors/students/:studentId   body: { "advisorId": "<advisor _id>" }
+export const assign = async (req, res, next) => {
+  try {
+    res.status(200).json({
+      success: true,
+      data: await assignAdvisor(req.params.studentId, req.body?.advisorId, req.user?.id),
+    });
   } catch (err) { fail(err, res, next); }
 };
