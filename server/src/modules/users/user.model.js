@@ -35,6 +35,7 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true, select: false },
     // Deactivation sets this to false; users are never deleted so their history stays
     isActive: { type: Boolean, default: true },
+    inAdvisingSystem: { type: Boolean},
   },
   {
     timestamps: true,
@@ -67,6 +68,13 @@ userSchema.pre('validate', function () {
       }
     }
   }
+     if (this.role === 'advisor') {
+     if (this.inAdvisingSystem == null) this.inAdvisingSystem = false;
+   } else if (this.inAdvisingSystem != null) {
+     this.invalidate('inAdvisingSystem', 'inAdvisingSystem is only allowed for advisors');
+   } else {
+     this.inAdvisingSystem = undefined;
+   }
 });
 
 // Only runs on save() and create(); insertMany and update queries bypass it
