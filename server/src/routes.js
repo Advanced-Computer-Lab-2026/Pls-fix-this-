@@ -4,6 +4,7 @@ import authRoutes from './modules/auth/auth.routes.js';
 // import courseRoutes from './modules/courses/courses.routes.js';
 import notificationRoutes from './modules/notifications/notifications.routes.js';
 import studentListRoutes from './modules/student_list/index.js';
+import advisorRoutes from './modules/advisors/routes.js';
 
 const router = Router(); // Initialization MUST come first
 
@@ -13,5 +14,6 @@ router.use('/notifications', notificationRoutes);
 // Each team adds one line per module
 router.use('/auth', authRoutes);
 router.use('/students', studentListRoutes);
+router.use('/advisors', advisorRoutes);
 
 export default router;

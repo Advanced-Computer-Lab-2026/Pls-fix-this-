@@ -1,0 +1,21 @@
+import { lookupAdvisor, addAdvisor } from './service.js';
+import { AdvisorError } from './validation.js';
+
+const fail = (err, res, next) =>
+  err instanceof AdvisorError
+    ? res.status(err.statusCode).json({ success: false, message: err.message })
+    : next(err);
+
+// GET /api/advisors/lookup?email=a@guc.edu.eg
+export const lookup = async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await lookupAdvisor(req.query.email) });
+  } catch (err) { fail(err, res, next); }
+};
+
+// POST /api/advisors   body: { "gucEmail": "a@guc.edu.eg" }
+export const add = async (req, res, next) => {
+  try {
+    res.status(201).json({ success: true, data: await addAdvisor(req.body?.gucEmail) });
+  } catch (err) { fail(err, res, next); }
+};
