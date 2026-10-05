@@ -1,5 +1,5 @@
 import express from 'express';
-import { lookup, add ,remove,assign} from './controller.js';
+import { lookup, add ,remove, assign, mine } from './controller.js';
 
 const router = express.Router();
 
@@ -8,5 +8,6 @@ router.get('/lookup', lookup);
 router.post('/', add);
 router.delete('/', remove);
 router.put('/students/:studentId', assign);
+router.get('/mine', mine);
 
 export default router;

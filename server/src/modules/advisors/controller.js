@@ -1,4 +1,4 @@
-import { lookupAdvisor, addAdvisor,  removeAdvisor,assignAdvisor } from './service.js';
+import { lookupAdvisor, addAdvisor,  removeAdvisor,assignAdvisor,getMyAdvisor  } from './service.js';
 import { AdvisorError } from './validation.js';
 
 const fail = (err, res, next) =>
@@ -34,5 +34,12 @@ export const assign = async (req, res, next) => {
       success: true,
       data: await assignAdvisor(req.params.studentId, req.body?.advisorId, req.user?.id),
     });
+  } catch (err) { fail(err, res, next); }
+};
+
+// GET /api/advisors/mine   (advising student: their own advisor)
+export const mine = async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await getMyAdvisor(req.user?.id) });
   } catch (err) { fail(err, res, next); }
 };

@@ -106,3 +106,23 @@ export async function assignAdvisor(rawStudentId, rawAdvisorId, assignedBy) {
   }
   throw new AdvisorError(409, 'This advisor is already assigned to this student');
 }
+
+// Req 15: an advising student sees the name and email of their own assigned advisor
+export async function getMyAdvisor(rawUserId) {
+  if (!rawUserId) throw new AdvisorError(401, 'Authentication required');
+  const userId = requireId(String(rawUserId), 'User id');
+
+  const student = await User.findOne({ _id: userId, role: 'student' })
+    .select('studentType assignedAdvisor')
+    .populate('assignedAdvisor', 'fullName gucEmail')
+    .lean();
+  if (!student) throw new AdvisorError(404, 'Student not found');
+  if (student.studentType !== 'advising') {
+    throw new AdvisorError(403, 'Only advising students have an assigned advisor');
+  }
+
+  const advisor = student.assignedAdvisor;
+  return {
+    assignedAdvisor: advisor ? { fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
+  };
+}
