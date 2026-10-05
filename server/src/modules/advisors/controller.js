@@ -1,4 +1,4 @@
-import { lookupAdvisor, addAdvisor } from './service.js';
+import { lookupAdvisor, addAdvisor,  removeAdvisor } from './service.js';
 import { AdvisorError } from './validation.js';
 
 const fail = (err, res, next) =>
@@ -17,5 +17,12 @@ export const lookup = async (req, res, next) => {
 export const add = async (req, res, next) => {
   try {
     res.status(201).json({ success: true, data: await addAdvisor(req.body?.gucEmail) });
+  } catch (err) { fail(err, res, next); }
+};
+
+// DELETE /api/advisors?email=a@guc.edu.eg
+export const remove = async (req, res, next) => {
+  try {
+    res.status(200).json({ success: true, data: await removeAdvisor(req.query.email) });
   } catch (err) { fail(err, res, next); }
 };

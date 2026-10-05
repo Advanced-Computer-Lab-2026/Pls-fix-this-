@@ -36,3 +36,19 @@ export async function addAdvisor(rawEmail) {
   if (!existing.isActive) throw new AdvisorError(400, 'This advisor account is deactivated');
   throw new AdvisorError(409, 'This advisor is already in the advising system');
 }
+
+export async function removeAdvisor(rawEmail) {
+  const gucEmail = parseEmail(rawEmail);
+
+  // Atomic soft-remove: nothing is deleted, history keeps pointing at this user
+  const updated = await User.findOneAndUpdate(
+    { gucEmail, role: 'advisor', inAdvisingSystem: true },
+    { $set: { inAdvisingSystem: false } },
+    { new: true }
+  ).select(FIELDS).lean();
+  if (updated) return toAdvisor(updated);
+
+  const existing = await User.findOne({ gucEmail, role: 'advisor' }).select(FIELDS).lean();
+  if (!existing) throw new AdvisorError(404, 'No advisor account found with this email');
+  throw new AdvisorError(409, 'This advisor is not in the advising system');
+}
