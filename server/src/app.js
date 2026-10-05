@@ -2,16 +2,21 @@
 import express from 'express';
 import morgan from 'morgan';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import routes from './routes.js';
 import studentListRoutes from './modules/student_list/routes/studentList.routes.js'; 
+import { notFound, errorHandler } from './core/middleware/errorHandler.js';
+import { allowedOrigins } from './config/auth.js';
 
 const app = express();
 
 
 
 app.use(morgan('dev'));
-app.use(cors());
+// Credentials are allowed so the browser sends the refresh-token cookie
+app.use(cors({ origin: (origin, done) => done(null, allowedOrigins()), credentials: true }));
 app.use(express.json());
+app.use(cookieParser());
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
@@ -19,6 +24,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 
 // Every module's routes, mounted under /api
 app.use('/api', routes);
+
 
   
 app.use('/api/students', studentListRoutes);
@@ -33,5 +39,9 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(err.status || 500).json({ message: err.message || 'Server Error' });
 });
+
+//app.use(notFound);
+//app.use(errorHandler);
+//>>>>>>> origin/Team_1
 
 export default app;
