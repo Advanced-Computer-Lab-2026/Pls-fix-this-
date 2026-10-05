@@ -60,4 +60,34 @@ export async function getStudentList({ page = 1, limit = 20, filter = {}, derive
     rows: matching.slice(skip, skip + limit),
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
   };
+
+
+
+
+  
+}
+
+
+function httpError(statusCode, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+export async function getStudentDetails(id) {
+  if (!/^[0-9a-fA-F]{24}$/.test(id)) throw httpError(400, 'Invalid student id');
+
+  const student = await User.findOne({ _id: id, role: 'student' }) // never returns staff
+    .populate('assignedAdvisor', 'fullName gucEmail')
+    .lean();
+  if (!student) throw httpError(404, 'Student not found');
+
+  const contextByStudent = await loadWorkflowContext([student._id]);
+  const ctx = contextByStudent.get(String(student._id));
+
+  return {
+    ...toRow(student, ctx),
+    createdAt: student.createdAt,
+    updatedAt: student.updatedAt,
+  };
 }

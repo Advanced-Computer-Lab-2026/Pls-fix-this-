@@ -1,11 +1,19 @@
 import User from '../../users/user.model.js';
-import { getStudentList } from '../services/studentList.service.js';
-import { buildSearchFilter } from '../services/StudentSearch.service.js';
+import { getStudentList, getStudentDetails } from '../services/studentList.service.js';
+import { buildSearchFilter } from '../services/studentSearch.service.js';
 import {
   parseStudentFilters,
   STUDENT_TYPE_VALUES, STANDING_VALUES, ACCOUNT_STATUS_VALUES, BLOCKING_STEP_VALUES,
 } from '../services/studentFilter.service.js';
 import { NORMAL_STATUS, ADVISING_STATUS } from '../constants/workflowStatus.js';
+
+// Errors that carry a statusCode (400, 404) become a clean JSON response; anything else goes to the error handler.
+function sendError(err, res, next) {
+  if (err.statusCode) {
+    return res.status(err.statusCode).json({ success: false, message: err.message });
+  }
+  return next(err);
+}
 
 // GET /api/students?page=1&limit=20&search=ahmed&studentType=advising&major=CS&workflowStatus=Draft
 export const getStudents = async (req, res, next) => {
@@ -21,12 +29,23 @@ export const getStudents = async (req, res, next) => {
 
     const { rows, pagination } = await getStudentList({ page, limit, filter, derivedFilter });
 
+    if (pagination.total === 0) {
+      return res.status(200).json({ success: true, message: 'No students found', data: [], pagination });
+    }
+
     res.status(200).json({ success: true, data: rows, pagination });
   } catch (err) {
-    if (err.statusCode === 400) {
-      return res.status(400).json({ success: false, message: err.message });
-    }
-    next(err);
+    sendError(err, res, next);
+  }
+};
+
+// GET /api/students/:id  (req 9: open a student's details)
+export const getStudentById = async (req, res, next) => {
+  try {
+    const student = await getStudentDetails(req.params.id);
+    res.status(200).json({ success: true, data: student });
+  } catch (err) {
+    sendError(err, res, next);
   }
 };
 
