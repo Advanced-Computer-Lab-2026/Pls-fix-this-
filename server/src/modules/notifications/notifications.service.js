@@ -1,5 +1,5 @@
 import { Notification } from './notifications.model.js';
-import { NotFoundError } from '../../core/errors/index.js'; 
+import { NotFoundError } from '../../core/errors/AppError.js'; 
 
 export async function getNotifications(userId) {
   // Return notifications sorted by newest first
