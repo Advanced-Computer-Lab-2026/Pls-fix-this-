@@ -1,5 +1,9 @@
 // Rules: pure academic-term rules, no database access
 
+// Summer has two separate rounds: Round 1 in July, Round 2 in August.
+// Other features (e.g. courses' offering season) import this list from here.
+export const SEASONS = ['Winter', 'Spring', 'Summer Round 1', 'Summer Round 2'];
+
 // Which term date each deadline-guarded action is blocked after
 export const DEADLINE_FIELDS = {
   registration: 'registrationEndDate',

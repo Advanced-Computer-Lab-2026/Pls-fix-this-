@@ -1,6 +1,6 @@
 // Validation: shape of academic-term input (date ordering lives in the rules)
 import Joi from 'joi';
-import { SEASONS } from './academicTerms.model.js';
+import { SEASONS } from './academicTerms.rules.js';
 
 const fields = {
   academicYear: Joi.string().pattern(/^\d{4}\/\d{4}$/).messages({

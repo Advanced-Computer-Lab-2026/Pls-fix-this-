@@ -1,8 +1,6 @@
 // Model: an academic term and its registration / advising-season dates
 import mongoose from 'mongoose';
-
-// Summer has two separate rounds: Round 1 in July, Round 2 in August
-export const SEASONS = ['Winter', 'Spring', 'Summer Round 1', 'Summer Round 2'];
+import { SEASONS } from './academicTerms.rules.js';
 
 const academicTermSchema = new mongoose.Schema(
   {
