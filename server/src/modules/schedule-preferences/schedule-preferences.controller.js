@@ -10,3 +10,8 @@ export async function getMyPreferences(req, res) {
 export async function submitMyPreferences(req, res) {
   res.json(await service.submitMyPreferences(req.user, req.params.termId, req.body));
 }
+
+// Req 58: an Advisor / Coordinator views one advising student's preferences for a term
+export async function getStudentPreferences(req, res) {
+  res.json(await service.getStudentPreferences(req.user, req.params.studentId, req.params.termId));
+}
