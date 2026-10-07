@@ -12,13 +12,13 @@ export const SEASONS = ['Winter', 'Spring', 'Summer'];
 export const ATTEMPTS = ['Regular', 'First Makeup', 'Second Makeup'];
 
 // GUC (German) grading scale: 0.7 is the best grade, 4.0 the lowest pass, 5.0 a fail.
-// FA = failed due to absence.
+// FF = failed the final exam, FA = failed due to absence.
 export const GRADE_POINTS = {
   'A+': 0.7, A: 1.0, 'A-': 1.3,
   'B+': 1.7, B: 2.0, 'B-': 2.3,
   'C+': 2.7, C: 3.0, 'C-': 3.3,
   'D+': 3.7, D: 4.0,
-  F: 5.0, FA: 5.0,
+  F: 5.0, FF: 5.0, FA: 5.0,
 };
 export const GRADES = Object.keys(GRADE_POINTS);
 const LOWEST_PASS = 4.0;

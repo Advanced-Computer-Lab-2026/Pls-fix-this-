@@ -1,12 +1,18 @@
 // Controller: reads the request, calls the service, sends the response
+import { asyncHandler } from '../../core/utils/asyncHandler.js';
 import * as advisingService from './advising.service.js';
 
-export async function listStudents(req, res) {
+export const listStudents = asyncHandler(async (req, res) => {
   const students = await advisingService.listAdvisingStudents(req.query);
   res.json({ students });
-}
+});
 
-export async function getStudent(req, res) {
+export const getStudent = asyncHandler(async (req, res) => {
   const student = await advisingService.getAdvisingStudent(req.params.id);
   res.json({ student });
-}
+});
+
+export const getMandatoryCandidates = asyncHandler(async (req, res) => {
+  const mandatoryCandidates = await advisingService.getMandatoryCandidates(req.params.id);
+  res.json({ mandatoryCandidates });
+});

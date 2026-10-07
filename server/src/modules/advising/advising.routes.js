@@ -22,5 +22,11 @@ router.get(
   validate(studentIdParamsSchema, 'params'),
   advisingController.getStudent
 );
+router.get(
+  '/students/:id/mandatory-candidates',
+  requireRole('advisor', 'coordinator'),
+  validate(studentIdParamsSchema, 'params'),
+  advisingController.getMandatoryCandidates
+);
 
 export default router;

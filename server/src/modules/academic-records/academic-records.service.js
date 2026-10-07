@@ -27,7 +27,7 @@ async function findStudent(studentId) {
 // Looked up by name because the Course model is not merged yet. Field names follow
 // the Shared Contracts sheet; if their schema differs, only this function changes.
 // Expected Course fields: code, name, creditHours, season, majors[], prerequisites[] -> Course
-async function findCurriculum(major) {
+export async function findCurriculum(major) {
   const Course = mongoose.models[COURSE_MODEL];
   if (!Course) throw new AppError(503,`${COURSE_MODEL} model is not available yet (owned by Team 3)`);
   const courses = await Course.find({ majors: major })
@@ -37,6 +37,7 @@ async function findCurriculum(major) {
     code: c.code,
     name: c.name,
     creditHours: c.creditHours,
+    recommendedSemester: c.recommendedSemester,
     season: c.season,
     prerequisites: (c.prerequisites || []).map((p) => ({ code: p.code, name: p.name })),
   }));
@@ -64,6 +65,18 @@ async function loadAuthorized(user, studentId) {
   }
   const record = await AcademicRecord.findOne({ student: student._id }).lean();
   return { student, record: record || EMPTY_RECORD };
+}
+
+// --- For other modules (no access check) ------------------------------------
+
+// Latest failed attempt of each course, every course code with any attempt, and this term's registrations
+export async function getCourseOutcomes(studentObjectId) {
+  const record = (await AcademicRecord.findOne({ student: studentObjectId }).lean()) || EMPTY_RECORD;
+  return {
+    failed: summarizeOutcomes(record.entries).failed,
+    attemptedCodes: [...new Set(record.entries.map((e) => e.courseCode))],
+    currentCodes: record.currentCourses.map((c) => c.courseCode),
+  };
 }
 
 // --- Req 54: academic history -----------------------------------------------
