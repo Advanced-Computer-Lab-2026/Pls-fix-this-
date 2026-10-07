@@ -17,8 +17,7 @@ import {
 
 const router = Router();
 
-// Req 27 (Admin)
-router.patch('/offerings/:offeringId/status', setOfferingStatus);
+
 
 // Reqs 28, 29 (Coordinator)
 router.get('/slots/available', listAvailableSlots);
