@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { integer } from '../../core/utils/schemaHelpers.js';
 
 const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
-const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 'academicStanding', 'assignedAdvisor'];
+const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 'academicStanding', 'assignedAdvisor','advisorHistory'];
 const STUDENT_EMAIL = /^[^\s@]+@student\.guc\.edu\.eg$/;
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
 const BCRYPT_COST = 10;
@@ -31,10 +31,22 @@ const userSchema = new mongoose.Schema(
       required: isStudent,
     },
     assignedAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    advisorHistory: {
+      type: [
+        {
+          advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+          assignedAt: { type: Date, default: Date.now },
+          assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          _id: false,
+        },
+      ],
+      default: undefined, // Mongoose arrays default to [], which would fail the staff check in pre('validate')
+    },
     // Always a bcrypt hash; load it explicitly with .select('+password')
     password: { type: String, required: true, select: false },
     // Deactivation sets this to false; users are never deleted so their history stays
     isActive: { type: Boolean, default: true },
+    inAdvisingSystem: { type: Boolean},
   },
   {
     timestamps: true,
@@ -67,6 +79,13 @@ userSchema.pre('validate', function () {
       }
     }
   }
+     if (this.role === 'advisor') {
+     if (this.inAdvisingSystem == null) this.inAdvisingSystem = false;
+   } else if (this.inAdvisingSystem != null) {
+     this.invalidate('inAdvisingSystem', 'inAdvisingSystem is only allowed for advisors');
+   } else {
+     this.inAdvisingSystem = undefined;
+   }
 });
 
 // Only runs on save() and create(); insertMany and update queries bypass it
