@@ -1,7 +1,7 @@
 // Service: loads data, applies the rules, throws errors
 import mongoose from 'mongoose';
 import { Schedule, ScheduleSlot, TutorialGroup, LectureGroup } from './schedules.model.js';
-import { canViewSchedule, totalCreditHours, buildWeek, daysOff } from './schedules.rules.js';
+import { canViewSchedule, totalCreditHours, buildWeek, daysOff, groupLabel } from './schedules.rules.js';
 import { findUserById } from '../users/users.service.js';
 import { NotFoundError, ForbiddenError } from '../../core/errors/AppError.js';
 
@@ -68,7 +68,7 @@ export async function getScheduleView(studentId, termId, user) {
   if (schedule.tutorialGroupId) {
     const tutorialGroup = await TutorialGroup.findById(schedule.tutorialGroupId).lean();
     const lectureGroup = tutorialGroup && await LectureGroup.findById(tutorialGroup.lectureGroupId).lean();
-    if (lectureGroup) group = `L${lectureGroup.lectureGroupNum}/T${tutorialGroup.tutorialNum}`;
+    if (lectureGroup) group = groupLabel(lectureGroup.lectureGroupNum, tutorialGroup.tutorialNum);
   }
 
   // slots → weekly calendar + days off
