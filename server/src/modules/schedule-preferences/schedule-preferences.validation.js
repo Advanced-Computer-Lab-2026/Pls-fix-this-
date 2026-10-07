@@ -6,7 +6,6 @@ import {
   SLOTS,
   SECTIONS,
   SECTION_KEYS,
-  MAX_PREFERENCES,
   MAX_NOTE_LENGTH,
   normalizeSections,
 } from './schedule-preferences.rules.js';
@@ -62,7 +61,6 @@ export function validatePreferencesBody(req, res, next) {
     errors.push(`Send preferences as sections (${SECTION_KEYS.join(', ')}), each item with its own priority`);
   }
 
-  let total = 0;
   for (const key of SECTION_KEYS) {
     const items = body[key];
     if (items == null) continue;
@@ -70,10 +68,8 @@ export function validatePreferencesBody(req, res, next) {
       errors.push(`${key} must be a list`);
       continue;
     }
-    total += items.length;
     items.forEach((item, i) => errors.push(...itemErrors(SECTIONS[key].kind, item, `${key}[${i}]`)));
   }
-  if (total > MAX_PREFERENCES) errors.push(`At most ${MAX_PREFERENCES} preferences are allowed in total`);
 
   const { note } = body;
   if (note != null && typeof note !== 'string') errors.push('note must be text');

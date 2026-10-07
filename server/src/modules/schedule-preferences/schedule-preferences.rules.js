@@ -16,7 +16,6 @@ export const SECTIONS = {
 };
 export const SECTION_KEYS = Object.keys(SECTIONS);
 
-export const MAX_PREFERENCES = 20; // across all sections
 export const MAX_NOTE_LENGTH = 500;
 
 export const ROLES = { STUDENT: 'student', ADVISOR: 'advisor', COORDINATOR: 'coordinator' };
@@ -80,10 +79,6 @@ export function normalizeSections(input = {}) {
       .sort((a, b) => a.priority - b.priority);
   }
   return sections;
-}
-
-export function countItems(sections) {
-  return SECTION_KEYS.reduce((sum, key) => sum + (sections[key]?.length ?? 0), 0);
 }
 
 // Converts the old single-list format (position = priority across all types) into sections,
