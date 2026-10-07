@@ -29,11 +29,15 @@ import {
 
 const router = Router();
 
+<<<<<<< HEAD
 // auth is attached per route, not with router.use(auth): this router is mounted without a
 // prefix, so router.use(auth) would also block other modules' public routes such as login
 const student = [auth, requireRole('student')];
 const coordinator = [auth, requireRole('coordinator')];
 const staff = [auth, requireRole('advisor', 'coordinator', 'administrator')];
+=======
+
+>>>>>>> publishing
 
 // Reqs 28, 29 (Coordinator)
 router.get('/slots/available', coordinator, listAvailableSlots);
