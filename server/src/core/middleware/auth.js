@@ -1,12 +1,12 @@
-// Placeholder auth: lets every request through until the real auth module exists.
-// Routes already use these, so swapping in the real versions needs no route changes.
+// Requires a valid access token (Authorization: Bearer <token>) and sets
+// req.user = { id, name, email, role } for the account it belongs to
+import { authenticate } from '../../modules/auth/auth.service.js';
 
-export const auth = (req, res, next) => {
-  // TODO(auth): verify token, block deactivated accounts, set req.user
-  next();
-};
+// Re-exported so routes can import auth and requireRole from one file
+export { requireRole } from './requireRole.js';
 
-export const requireRole = (...roles) => (req, res, next) => {
-  // TODO(auth): return 403 unless req.user.role is in roles
+export async function auth(req, res, next) {
+  const token = req.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  req.user = await authenticate(token);
   next();
-};
+}

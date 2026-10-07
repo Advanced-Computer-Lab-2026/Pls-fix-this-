@@ -11,11 +11,11 @@ const router = Router();
 router.get('/', auth, controller.listTerms);
 router.get('/:id', auth, validate(idParamSchema, 'params'), controller.getTerm);
 
-router.post('/', auth, requireRole('Admin'), validate(createTermSchema), controller.createTerm);
+router.post('/', auth, requireRole('administrator'), validate(createTermSchema), controller.createTerm);
 router.patch(
   '/:id',
   auth,
-  requireRole('Admin'),
+  requireRole('administrator'),
   validate(idParamSchema, 'params'),
   validate(updateTermSchema),
   controller.updateTerm
