@@ -1,10 +1,6 @@
 // Service: loads data, applies the rules, throws errors
 import mongoose from 'mongoose';
-<<<<<<< HEAD
 import { Schedule, ScheduleSlot, TutorialGroup, LectureGroup } from './schedules.model.js';
-=======
-import { Schedule, ScheduleSlot,TutorialGroup, LectureGroup} from './schedules.model.js';
->>>>>>> publishing
 import { canViewSchedule, totalCreditHours, buildWeek, daysOff } from './schedules.rules.js';
 import { findUserById } from '../users/users.service.js';
 import { NotFoundError, ForbiddenError } from '../../core/errors/AppError.js';

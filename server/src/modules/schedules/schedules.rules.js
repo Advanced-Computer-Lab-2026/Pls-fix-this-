@@ -1,8 +1,6 @@
 // Rules: pure business functions with no database access
 
-<<<<<<< HEAD
 const STAFF_ROLES = ['administrator', 'advisor', 'coordinator'];
-=======
 // req 28
 export const slotsClash = (a, b) =>
   a.day === b.day &&
@@ -22,10 +20,6 @@ export const findClashes = (slots) => {
 
 export const allOfType = (slots, types) => slots.every((slot) => types.includes(slot.type));
 
-// req 31
-export const canViewSchedule = (user, schedule) => {
-  const isOwn = String(schedule.studentId) === String(user._id);
->>>>>>> publishing
 
 // req 31 — viewer = { id, role, studentType } (studentType: 'normal' | 'advising', students only)
 export const canViewSchedule = (viewer, schedule) => {
