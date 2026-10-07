@@ -86,6 +86,12 @@ export async function getScheduleView(studentId, termId, user) {
   };
 }
 
+// used by publishing (req 27) — the schedules that contain any of these slots, with their status
+export async function findSchedulesUsingSlots(slotIds) {
+  const scheduleIds = await ScheduleSlot.distinct('scheduleId', { slotId: { $in: slotIds } });
+  return Schedule.find({ _id: { $in: scheduleIds } }).select('status').lean();
+}
+
 // req 32 — my registered courses + total credit hours
 export async function getMyCourses(user, termId) {
   const schedule = await findVisibleSchedule(user.id, termId, user);
