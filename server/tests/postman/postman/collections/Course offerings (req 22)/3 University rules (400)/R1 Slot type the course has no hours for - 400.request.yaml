@@ -39,6 +39,7 @@ body:
         {
           "type": "Tutorial",
           "groupNumber": 1,
+          "lectureGroup": 1,
           "day": "Tue",
           "startTime": "12:00",
           "endTime": "13:30",
@@ -49,6 +50,7 @@ body:
         {
           "type": "Lab",
           "groupNumber": 1,
+          "lectureGroup": 1,
           "day": "Tue",
           "startTime": "14:00",
           "endTime": "15:30",

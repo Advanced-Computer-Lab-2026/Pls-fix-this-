@@ -1,6 +1,7 @@
 // Model: Mongoose schema and model
 // A slot: one weekly class meeting of an offering ("CSEN 401 Tutorial 7, Sun 10:15-11:45, C7.203")
 // One collection for lectures, tutorials and labs; the type field tells them apart.
+// A group can meet several times a week (MATH 103 Lecture 1: Sat and Mon), one slot per meeting.
 // remainingCapacity is not stored: the service computes maxCapacity - assignedCount.
 import mongoose from 'mongoose';
 import { SLOT_TYPES, DAYS } from './courseOfferings.rules.js';
@@ -15,6 +16,9 @@ const slotSchema = new mongoose.Schema(
 
     type: { type: String, enum: SLOT_TYPES, required: true },
     groupNumber: { type: Number, min: 1, required: true }, // Lecture 1, Tutorial 7, Lab 7
+    // Tutorials and labs only: the groupNumber of the lecture group they belong to
+    // (Tutorial 7 with lectureGroup 1 belongs to Lecture 1). Empty for lectures.
+    lectureGroup: { type: Number, min: 1 },
 
     day: { type: String, enum: DAYS, required: true },
     startTime: { type: String, match: TIME_PATTERN, required: true }, // "08:30"
@@ -31,8 +35,9 @@ const slotSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Each group number is used once per type within an offering
-slotSchema.index({ offering: 1, type: 1, groupNumber: 1 }, { unique: true });
+// The same meeting (group + day + start time) can't be stored twice in an offering;
+// a group may still have several meetings on different days/times
+slotSchema.index({ offering: 1, type: 1, groupNumber: 1, day: 1, startTime: 1 }, { unique: true });
 // Fast lookup of a term's slots on a given day, for clash checks
 slotSchema.index({ term: 1, day: 1 });
 

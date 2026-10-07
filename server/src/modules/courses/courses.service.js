@@ -40,3 +40,9 @@ export async function getCourseByCode(code) {
   if (!course) throw new NotFoundError(`Course ${code} not found`);
   return course;
 }
+
+// Several courses by id, sorted by code. Ids that don't exist are simply not returned,
+// so callers can compare lengths to detect missing ones.
+export async function getCoursesByIds(courseIds) {
+  return Course.find({ _id: { $in: courseIds } }).sort({ code: 1 });
+}

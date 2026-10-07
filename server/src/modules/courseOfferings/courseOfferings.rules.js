@@ -85,19 +85,73 @@ export function checkSlot(slot, instructorIds) {
   return problems;
 }
 
+// A group (e.g. Lecture 1) can meet several times a week: one slot per meeting.
+// Returns the slots grouped by "Type number", e.g. { 'Lecture 1': [slot, slot], 'Tutorial 3': [slot] }
+function groupMeetings(slots) {
+  const groups = {};
+  for (const slot of slots) {
+    const key = `${slot.type} ${slot.groupNumber}`;
+    (groups[key] ??= []).push(slot);
+  }
+  return groups;
+}
+
+// Two meetings of the same group can't overlap (this also catches the same meeting listed twice)
+function checkGroupMeetings(slots) {
+  const problems = [];
+  for (const [group, meetings] of Object.entries(groupMeetings(slots))) {
+    meetings.forEach((meeting, i) => {
+      for (const other of meetings.slice(i + 1)) {
+        if (timesOverlap(meeting, other)) {
+          problems.push(`${group} has overlapping meetings: ${describeSlot(meeting)} and ${describeSlot(other)}`);
+        }
+      }
+    });
+  }
+  return problems;
+}
+
+// Tutorials and labs belong to a lecture group (lectureGroup = that lecture's groupNumber)
+// - if the offering has lectures, every tutorial/lab must name an existing lecture group
+// - if the course has no lectures, lectureGroup must be left out
+// - a tutorial/lab can't overlap its own lecture group's meetings (its students attend both),
+//   but it may run at the same time as another lecture group's meetings
+function checkLectureGroups(course, slots) {
+  const problems = [];
+  const lectures = slots.filter((slot) => slot.type === 'Lecture');
+  const lectureGroups = new Set(lectures.map((lecture) => lecture.groupNumber));
+
+  for (const slot of slots.filter((s) => s.type !== 'Lecture')) {
+    if (!lectures.length) {
+      if (slot.lectureGroup != null) {
+        problems.push(`${describeSlot(slot)}: ${course.code} has no lectures, so lectureGroup must be left out`);
+      }
+      continue;
+    }
+    if (slot.lectureGroup == null) {
+      problems.push(`${describeSlot(slot)}: needs a lectureGroup (the lecture group it belongs to)`);
+      continue;
+    }
+    if (!lectureGroups.has(slot.lectureGroup)) {
+      problems.push(`${describeSlot(slot)}: lecture group ${slot.lectureGroup} doesn't exist in this offering`);
+      continue;
+    }
+    for (const lecture of lectures.filter((l) => l.groupNumber === slot.lectureGroup)) {
+      if (timesOverlap(slot, lecture)) {
+        problems.push(`${describeSlot(slot)} overlaps its own lecture ${describeSlot(lecture)}`);
+      }
+    }
+  }
+  return problems;
+}
+
 // Checks a new offering against the university rules
 // Returns a list of broken rules; an empty list means the offering is valid
 export function checkNewOffering({ course, instructorIds, slots }) {
   const problems = [];
-  const seenGroups = new Set();
 
   for (const slot of slots) {
     problems.push(...checkSlot(slot, instructorIds));
-
-    // Each group number is used once per type (one Lecture 1, one Tutorial 7, ...)
-    const group = `${slot.type} ${slot.groupNumber}`;
-    if (seenGroups.has(group)) problems.push(`${group} is listed more than once`);
-    seenGroups.add(group);
   }
 
   // Slot types must match the course's hours: a course with lab hours needs lab slots,
@@ -110,8 +164,29 @@ export function checkNewOffering({ course, instructorIds, slots }) {
     if (!needsType && hasType) problems.push(`${course.code} has no ${label} hours, so it cannot have ${type} slots`);
   }
 
-  // The new slots cannot clash with each other
+  problems.push(...checkGroupMeetings(slots));
+  problems.push(...checkLectureGroups(course, slots));
+
+  // The new slots cannot clash with each other (same room or instructor)
   problems.push(...findSlotClashes(slots).map(describeClash));
 
   return problems;
+}
+
+// Allowed but unusual: a group's meetings per week don't match the course's hours
+// (2 hours = 1 meeting, so 4 lecture hours usually means 2 lectures a week; odd hours round up)
+// Returns a list of warnings
+export function checkMeetingCounts(course, slots) {
+  const warnings = [];
+  for (const [group, meetings] of Object.entries(groupMeetings(slots))) {
+    const type = meetings[0].type;
+    const hours = course[HOURS_FIELD[type]];
+    const expected = Math.ceil(hours / 2);
+    if (hours > 0 && meetings.length !== expected) {
+      warnings.push(
+        `${course.code} ${group} meets ${meetings.length} time(s) a week; ${hours} ${type.toLowerCase()} hours usually means ${expected}`
+      );
+    }
+  }
+  return warnings;
 }

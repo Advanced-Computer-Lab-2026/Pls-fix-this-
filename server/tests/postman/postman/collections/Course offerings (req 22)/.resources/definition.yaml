@@ -17,7 +17,7 @@ variables:
   termYear: ""
   termNextYear: ""
 auth:
-  - id: 2aee1732-5f08-4175-9d22-25a44c9dbe2f
+  - id: 5b37e67d-72b7-4ebc-a9fd-8776199cee66
     type: bearer
     name: bearer auth
     credentials:

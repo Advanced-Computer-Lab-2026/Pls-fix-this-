@@ -1,5 +1,5 @@
 $kind: http-request
-name: R5 Same type + group number twice -> 400
+name: R10 lectureGroup that doesn't exist -> 400
 url: "{{baseUrl}}/course-offerings"
 method: POST
 headers:
@@ -38,20 +38,11 @@ body:
         {
           "type": "Tutorial",
           "groupNumber": 1,
+          "lectureGroup": 5,
           "day": "Tue",
           "startTime": "12:00",
           "endTime": "13:30",
           "room": "C3.201",
-          "instructorId": "{{taId}}",
-          "maxCapacity": 25
-        },
-        {
-          "type": "Tutorial",
-          "groupNumber": 1,
-          "day": "Wed",
-          "startTime": "12:00",
-          "endTime": "13:30",
-          "room": "C3.202",
           "instructorId": "{{taId}}",
           "maxCapacity": 25
         }
@@ -61,8 +52,8 @@ scripts:
   - type: afterResponse
     code: |-
       pm.test('status is 400', () => pm.response.to.have.status(400));
-      pm.test('message mentions: Tutorial 1 is listed more than once', () => {
-        pm.expect(pm.response.json().message).to.include('Tutorial 1 is listed more than once');
+      pm.test('message mentions: lecture group 5 doesn\'t exist in this offering', () => {
+        pm.expect(pm.response.json().message).to.include('lecture group 5 doesn\'t exist in this offering');
       });
     language: text/javascript
-order: 5000
+order: 10000

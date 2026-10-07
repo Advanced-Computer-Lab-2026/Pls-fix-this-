@@ -39,6 +39,7 @@ body:
         {
           "type": "Lab",
           "groupNumber": 1,
+          "lectureGroup": 1,
           "day": "Sun",
           "startTime": "10:15",
           "endTime": "11:45",
@@ -49,6 +50,7 @@ body:
         {
           "type": "Lab",
           "groupNumber": 2,
+          "lectureGroup": 1,
           "day": "Sun",
           "startTime": "12:00",
           "endTime": "13:30",

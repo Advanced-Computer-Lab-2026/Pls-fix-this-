@@ -38,6 +38,7 @@ body:
         {
           "type": "Tutorial",
           "groupNumber": 1,
+          "lectureGroup": 1,
           "day": "Tue",
           "startTime": "09:00",
           "endTime": "10:30",

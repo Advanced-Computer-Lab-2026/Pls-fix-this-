@@ -16,10 +16,13 @@ const time = Joi.string().pattern(TIME_PATTERN).messages({
   'string.pattern.base': '{{#label}} must be a time like "08:30"',
 });
 
-// One lecture, tutorial or lab group. assignedCount is not accepted: only the system sets it.
+// One weekly meeting of a lecture, tutorial or lab group. assignedCount is not accepted: only the system sets it.
 const slot = Joi.object({
   type: Joi.string().valid(...SLOT_TYPES).required(),
   groupNumber: Joi.number().integer().min(1).required(),
+  // Tutorials and labs: which lecture group they belong to. Not allowed on lectures.
+  // (Whether it's required and exists is checked in the rules, which know the course.)
+  lectureGroup: Joi.number().integer().min(1).when('type', { is: 'Lecture', then: Joi.forbidden() }),
   day: Joi.string().valid(...DAYS).required(),
   startTime: time.required(),
   endTime: time.required(),

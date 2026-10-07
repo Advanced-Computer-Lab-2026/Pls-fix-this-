@@ -24,11 +24,11 @@ const courseSchema = new mongoose.Schema(
     lectureHours: { type: Number, default: 0, min: 0 },
     tutorialHours: { type: Number, default: 0, min: 0 },
     labHours: { type: Number, default: 0, min: 0 },
-
+ 
     // Total = lecture + tutorial + lab. Not an input: the service always calculates it
     // with calcCreditHours (courses.rules.js) and saves it here
     creditHours: { type: Number, required: true, min: 1 },
- 
+  
     // core, elective or huma 
     courseType: { type: String, enum: COURSE_TYPES, required: true },
 
