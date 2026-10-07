@@ -33,16 +33,11 @@ export function isAdvisingStudent(user) {
   return user?.role === ROLES.STUDENT && user.studentType === ADVISING_STUDENT_TYPE;
 }
 
-// Req 58: Coordinators see any advising student; Advisors only the students assigned to them.
-// `student.advisorId` may be an id or a populated advisor document.
+// Req 58: Advisors and Coordinators see any advising student. Reqs 50-53 let every Advisor
+// open students assigned to other Advisors, so the assigned Advisor is not checked here.
 export function canViewStudentPreferences(user, student) {
   if (!user || !isAdvisingStudent(student)) return false;
-  if (user.role === ROLES.COORDINATOR) return true;
-  if (user.role === ROLES.ADVISOR) {
-    const advisorId = student.advisorId?._id ?? student.advisorId;
-    return advisorId != null && String(advisorId) === String(user.id);
-  }
-  return false;
+  return user.role === ROLES.ADVISOR || user.role === ROLES.COORDINATOR;
 }
 
 // True while preferences may still be submitted (same comparison as Team 3's isBeforeDeadline)

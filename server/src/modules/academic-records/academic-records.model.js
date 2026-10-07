@@ -6,6 +6,25 @@ import { SEASONS, ATTEMPTS, GRADES } from './academic-records.rules.js';
 const { ObjectId } = mongoose.Schema.Types;
 const ACADEMIC_YEAR = /^\d{4}-\d{4}$/; // e.g. "2024-2025"
 
+// TEMP: Team 3's Course model when it is loaded; until their module is merged, a minimal
+// stand-in on the same collection so the catalogue can be seeded and req 54 tested.
+// Call it at request time (after every module has loaded), never at import time.
+export function getCourseModel() {
+  if (mongoose.models[COURSE_MODEL]) return mongoose.models[COURSE_MODEL];
+  const standIn = new mongoose.Schema(
+    {
+      code: { type: String, required: true, trim: true, uppercase: true },
+      name: { type: String, required: true, trim: true },
+      creditHours: integer({ required: true, min: 0 }),
+      season: { type: String, required: true },
+      majors: { type: [String], default: [] },
+      prerequisites: [{ type: ObjectId, ref: COURSE_MODEL }],
+    },
+    { strict: false } // keeps Team 3's other fields as-is
+  );
+  return mongoose.model(COURSE_MODEL, standIn);
+}
+
 // Course identity is copied on purpose: the record must keep showing what the
 // student actually took even if the catalogue course is later renamed or deleted.
 const courseSnapshot = {

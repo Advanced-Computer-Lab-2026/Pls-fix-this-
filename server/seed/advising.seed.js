@@ -18,9 +18,11 @@ async function seed() {
   await connectDB();
 
   const advisor = await findOrCreate({ fullName: 'Ahmed Advisor', gucEmail: 'ahmed.advisor@guc.edu.eg', role: 'advisor' });
+  const admin = await findOrCreate({ fullName: 'Adam Admin', gucEmail: 'adam.admin@guc.edu.eg', role: 'administrator' });
 
   const users = [
     advisor,
+    admin,
     await findOrCreate(student({ fullName: 'Omar Hassan', gucEmail: 'omar.hassan@student.guc.edu.eg', studentId: '58-1001', studentType: 'advising', major: 'CS', currentSemester: 5, gpa: 3.9, academicStanding: 'probation', advisingReasons: ['probation'], advisorId: advisor._id })),
     await findOrCreate(student({ fullName: 'Nour Adel', gucEmail: 'nour.adel@student.guc.edu.eg', studentId: '58-1002', studentType: 'advising', major: 'DMET', currentSemester: 4, gpa: 3.1, advisingReasons: ['failed_courses'] })),
     await findOrCreate(student({ fullName: 'Laila Mostafa', gucEmail: 'laila.mostafa@student.guc.edu.eg', studentId: '61-1004', studentType: 'normal', major: 'CS', currentSemester: 3, gpa: 1.8 })),

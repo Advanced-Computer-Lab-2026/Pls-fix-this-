@@ -14,7 +14,7 @@ const router = Router();
 
 router.use(auth);
 
-// Req 58: an Advisor (assigned students only) or Coordinator views a student's preferences.
+// Req 58: any Advisor or Coordinator views an advising student's preferences.
 // Declared before '/:termId' so 'students' is never read as a term id.
 router.get(
   '/students/:studentId/terms/:termId',
