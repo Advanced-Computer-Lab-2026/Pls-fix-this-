@@ -1,4 +1,4 @@
-import { lookupAdvisor, addAdvisor,  removeAdvisor,assignAdvisor,getMyAdvisor  } from './service.js';
+import { lookupAdvisor, addAdvisor, removeAdvisor, assignAdvisor, getMyAdvisor } from './service.js';
 import { AdvisorError } from './validation.js';
 
 const fail = (err, res, next) =>
@@ -16,14 +16,20 @@ export const lookup = async (req, res, next) => {
 // POST /api/advisors   body: { "gucEmail": "a@guc.edu.eg" }
 export const add = async (req, res, next) => {
   try {
-    res.status(201).json({ success: true, data: await addAdvisor(req.body?.gucEmail) });
+    res.status(201).json({
+      success: true,
+      data: await addAdvisor(req.body?.gucEmail, req.user), // req.user = the coordinator, named in the email
+    });
   } catch (err) { fail(err, res, next); }
 };
 
 // DELETE /api/advisors?email=a@guc.edu.eg
 export const remove = async (req, res, next) => {
   try {
-    res.status(200).json({ success: true, data: await removeAdvisor(req.query.email) });
+    res.status(200).json({
+      success: true,
+      data: await removeAdvisor(req.query.email, req.user), // req.user = the coordinator, named in the email
+    });
   } catch (err) { fail(err, res, next); }
 };
 

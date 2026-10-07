@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import User from '../users/user.model.js';
 import { AdvisorError, parseEmail } from './validation.js';
+import { notifyAdvisorAdded, notifyAdvisorRemoved } from './advisorNotification.service.js';
 
 const FIELDS = 'fullName gucEmail isActive inAdvisingSystem';
 
@@ -31,6 +32,7 @@ const requireId = (value, label) => {
   }
   return value;
 };
+
 // Shows the advisor's full name once a valid email is entered
 export async function lookupAdvisor(rawEmail) {
   const gucEmail = parseEmail(rawEmail);
@@ -39,7 +41,7 @@ export async function lookupAdvisor(rawEmail) {
   return toAdvisor(user);
 }
 
-export async function addAdvisor(rawEmail) {
+export async function addAdvisor(rawEmail, performedBy) {
   const gucEmail = parseEmail(rawEmail);
 
   // One atomic update, so two coordinators can't both "add" the same advisor
@@ -48,7 +50,12 @@ export async function addAdvisor(rawEmail) {
     { $set: { inAdvisingSystem: true } },
     { new: true }
   ).select(FIELDS).lean();
-  if (updated) return toAdvisor(updated);
+
+  if (updated) {
+    // Req 13: email only after the change is saved. A failed email never throws.
+    const emailResult = await notifyAdvisorAdded(updated, performedBy);
+    return { ...toAdvisor(updated), emailSent: emailResult.sent };
+  }
 
   // Not updated: find out why, so the message is accurate
   const existing = await User.findOne({ gucEmail, role: 'advisor' }).select(FIELDS).lean();
@@ -57,7 +64,7 @@ export async function addAdvisor(rawEmail) {
   throw new AdvisorError(409, 'This advisor is already in the advising system');
 }
 
-export async function removeAdvisor(rawEmail) {
+export async function removeAdvisor(rawEmail, performedBy) {
   const gucEmail = parseEmail(rawEmail);
 
   // Atomic soft-remove: nothing is deleted, history keeps pointing at this user
@@ -66,7 +73,12 @@ export async function removeAdvisor(rawEmail) {
     { $set: { inAdvisingSystem: false } },
     { new: true }
   ).select(FIELDS).lean();
-  if (updated) return toAdvisor(updated);
+
+  if (updated) {
+    // Req 13: email only after the soft-remove is saved
+    const emailResult = await notifyAdvisorRemoved(updated, performedBy);
+    return { ...toAdvisor(updated), emailSent: emailResult.sent };
+  }
 
   const existing = await User.findOne({ gucEmail, role: 'advisor' }).select(FIELDS).lean();
   if (!existing) throw new AdvisorError(404, 'No advisor account found with this email');
