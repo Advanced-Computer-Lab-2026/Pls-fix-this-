@@ -264,7 +264,7 @@ async function accountWithHistory(kind) {
     target = await make(
       kind,
       advising
-        ? { assignedAdvisor: advisor._id, advisorHistory: [{ advisor: advisor._id, assignedBy: coordinator._id }] }
+        ? { advisorId: advisor._id, advisorHistory: [{ advisor: advisor._id, assignedBy: coordinator._id }] }
         : {}
     );
     await addScheduleRow(Schedule, target, advising ? 'Processed' : 'Assigned');
@@ -275,7 +275,7 @@ async function accountWithHistory(kind) {
     const assigned = kind.role === 'advisor' ? target : advisor;
     const student = await createUser('student', {
       studentType: 'advising',
-      assignedAdvisor: assigned._id,
+      advisorId: assigned._id,
       advisorHistory: [
         { advisor: advisor._id, assignedBy: coordinator._id },
         { advisor: assigned._id, assignedBy: (kind.role === 'coordinator' ? target : coordinator)._id },
@@ -437,7 +437,7 @@ describe('PATCH /api/users/:id/status: an administrator deactivates and reactiva
         major: 'CHANGED',
         currentSemester: 1,
         academicStanding: 'probation',
-        assignedAdvisor: admin.user.id,
+        advisorId: admin.user.id,
         advisorHistory: [],
         inAdvisingSystem: true,
         createdAt: '2000-01-01T00:00:00.000Z',
@@ -1008,7 +1008,7 @@ describe('PATCH /api/users/:id/status: the success response', () => {
     const { advisor, coordinator } = shared;
     const student = await createUser('student', {
       studentType: 'advising',
-      assignedAdvisor: advisor._id,
+      advisorId: advisor._id,
       advisorHistory: [{ advisor: advisor._id, assignedBy: coordinator._id }],
     });
     const sessions = [await login(student), await login(student)];
@@ -1171,12 +1171,12 @@ describe('PATCH /api/users/:id/status: cases the sheet does not settle', () => {
   it("reports what a student is shown once their assigned advisor is deactivated (not asserted beyond: the assignment is kept)", SLOW, async (t) => {
     const { admin } = shared;
     const advisor = await createUser('advisor', { inAdvisingSystem: true });
-    const student = await createUser('student', { studentType: 'advising', assignedAdvisor: advisor._id });
+    const student = await createUser('student', { studentType: 'advising', advisorId: advisor._id });
     const { accessToken } = await login(student);
 
     assertOk(await setStatus(advisor.id, { isActive: false }, admin.token));
 
-    assert.equal(String((await storedUser(student)).assignedAdvisor), advisor.id, 'the assignment was removed');
+    assert.equal(String((await storedUser(student)).advisorId), advisor.id, 'the assignment was removed');
     const profile = await get(PROFILE, accessToken);
     const details = await get(`/api/students/${student.id}`, admin.token);
     t.diagnostic(

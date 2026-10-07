@@ -56,8 +56,8 @@ export async function setPassword(userId, password) {
 // The profile a user sees for their own account. A student's schedule status is worked out on
 // every call by the student list module's workflow rules; it is never stored on the user.
 export async function getProfile(userId) {
-  // assignedAdvisor points at another account in this same collection
-  const user = await User.findById(userId).populate('assignedAdvisor', 'fullName gucEmail').lean();
+  // advisorId points at another account in this same collection
+  const user = await User.findById(userId).populate('advisorId', 'fullName gucEmail').lean();
   if (!user) throw new NotFoundError('User not found');
   if (user.role !== 'student') return buildProfile(user);
 
@@ -79,7 +79,7 @@ export async function updateAccountStatus(userId, isActive) {
   return buildAccountStatus(user);
 }
 
-// One student with their advisor's name and email, or null
-export function findStudentById(id) {
-  return User.findOne({ _id: id, role: 'student' }).populate('advisorId', ADVISOR_FIELDS).lean();
+// One student by university ID (e.g. 58-1001) with their advisor's name and email, or null
+export function findStudentByStudentId(studentId) {
+  return User.findOne({ studentId, role: 'student' }).populate('advisorId', ADVISOR_FIELDS).lean();
 }

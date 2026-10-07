@@ -27,6 +27,7 @@ export function listMandatoryCandidates({ failed, attemptedCodes, currentCodes, 
   const neverTaken = curriculum
     .filter(
       (course) =>
+        course.courseType !== 'elective' &&
         course.recommendedSemester < currentSemester &&
         !attempted.has(course.code) &&
         !current.has(course.code)

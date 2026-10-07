@@ -8,11 +8,11 @@ export const listStudents = asyncHandler(async (req, res) => {
 });
 
 export const getStudent = asyncHandler(async (req, res) => {
-  const student = await advisingService.getAdvisingStudent(req.params.id);
+  const student = await advisingService.getAdvisingStudent(req.params.studentId);
   res.json({ student });
 });
 
 export const getMandatoryCandidates = asyncHandler(async (req, res) => {
-  const mandatoryCandidates = await advisingService.getMandatoryCandidates(req.params.id);
+  const mandatoryCandidates = await advisingService.getMandatoryCandidates(req.params.studentId);
   res.json({ mandatoryCandidates });
 });

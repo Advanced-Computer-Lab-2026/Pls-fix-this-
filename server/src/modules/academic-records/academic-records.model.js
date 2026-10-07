@@ -24,6 +24,8 @@ export function getCourseModel() {
       creditHours: integer({ required: true, min: 0 }),
       season: { type: String, required: true },
       majors: { type: [String], default: [] },
+      recommendedSemester: integer({ min: 1 }),
+      courseType: { type: String, enum: ['core', 'elective', 'huma'] },
       prerequisites: [{ type: ObjectId, ref: COURSE_MODEL }],
     },
     { strict: false } // keeps Team 3's other fields as-is

@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAccountStatus, buildProfile } from '../src/modules/users/users.rules.js';
 
-// Shaped like the populated assignedAdvisor of a stored student
+// Shaped like the populated advisorId of a stored student
 const advisor = { _id: 'a1', fullName: 'Mona Adel', gucEmail: 'mona.adel@guc.edu.eg' };
 
 // A stored account as the service loads it, including fields a profile must never show
@@ -27,7 +27,7 @@ const student = (overrides = {}) =>
     major: 'CSEN',
     currentSemester: 5,
     academicStanding: 'probation',
-    assignedAdvisor: advisor,
+    advisorId: advisor,
     advisorHistory: [{ advisor: 'a1', assignedAt: new Date(0) }],
     ...overrides,
   });
@@ -44,7 +44,7 @@ describe('buildProfile', () => {
   }
 
   it('gives staff no student fields even when it is handed some', () => {
-    const staff = account('coordinator', { studentId: '61-1234', major: 'CSEN', assignedAdvisor: advisor });
+    const staff = account('coordinator', { studentId: '61-1234', major: 'CSEN', advisorId: advisor });
     assert.deepEqual(Object.keys(buildProfile(staff, 'Draft')), ['fullName', 'gucEmail', 'role']);
   });
 
@@ -65,13 +65,13 @@ describe('buildProfile', () => {
 
   it('shows only the name and email of the assigned advisor', () => {
     const detailed = { ...advisor, role: 'advisor', isActive: false, password: '$2b$10$not-a-real-hash' };
-    const { assignedAdvisor } = buildProfile(student({ assignedAdvisor: detailed }), 'Draft');
+    const { assignedAdvisor } = buildProfile(student({ advisorId: detailed }), 'Draft');
     assert.deepEqual(assignedAdvisor, { fullName: 'Mona Adel', gucEmail: 'mona.adel@guc.edu.eg' });
   });
 
   it('gives an advising student with no advisor yet a null assignedAdvisor', () => {
     for (const assignedAdvisor of [undefined, null]) {
-      const profile = buildProfile(student({ assignedAdvisor }), 'Not Started');
+      const profile = buildProfile(student({ advisorId: assignedAdvisor }), 'Not Started');
       assert.equal(profile.assignedAdvisor, null);
       assert.ok('assignedAdvisor' in profile, 'the key is missing');
     }

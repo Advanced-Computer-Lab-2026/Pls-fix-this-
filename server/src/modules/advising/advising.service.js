@@ -1,38 +1,60 @@
-// Service: all business logic; reads students only through users.service
+// Service: all business logic; reads other modules only through their services
 import { NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
-import { findStudents, findStudentById } from '../users/users.service.js';
-import { findCurriculum, getCourseOutcomes } from '../academic-records/academic-records.service.js';
+import { findStudents, findStudentByStudentId } from '../users/users.service.js';
+import {
+  findCurriculum,
+  getCourseOutcomes,
+  getCumulativeGpa,
+} from '../academic-records/academic-records.service.js';
+import { loadWorkflowContext } from '../student_list/services/workflowContext.service.js';
+import {
+  calculateWorkflowStatus,
+  calculateLastUpdate,
+} from '../student_list/services/workflowStatus.service.js';
 import { listMandatoryCandidates } from './advising.rules.js';
 
-// Reqs 50-52: advising students, optionally searched and filtered, sorted by student ID
+// Reqs 50-52: active advising students, optionally searched and filtered, sorted by student ID.
+// Deactivated accounts are left out.
 export async function listAdvisingStudents({ search, advisor, major, reason, status, pendingType } = {}) {
-  const filter = { studentType: 'advising' };
+  const filter = { studentType: 'advising', isActive: true };
   if (search?.trim()) {
     const pattern = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [{ studentId: pattern }, { fullName: pattern }, { gucEmail: pattern }];
   }
   if (advisor) filter.advisorId = advisor;
-  if (major) filter.major = major;
+  // Exact major, any case, the same as Team 2's student list
+  if (major) filter.major = new RegExp(`^${escapeRegex(major)}$`, 'i');
   if (reason) filter.advisingReasons = reason;
 
-  const students = (await findStudents(filter)).map(toListItem);
-  return students.filter(
-    (student) =>
-      (!status || student.scheduleStatus === status) &&
-      (!pendingType || student.pendingRequestTypes.includes(pendingType))
-  );
+  const students = await findStudents(filter);
+  const contextByStudent = await loadWorkflowContext(students.map((student) => student._id));
+  return students
+    .map((student) => toListItem(student, contextByStudent.get(String(student._id))))
+    .filter(
+      (student) =>
+        (!status || student.workflowStatus === status) &&
+        (!pendingType || student.pendingRequestTypes.includes(pendingType))
+    );
 }
 
 // Req 53: one advising student's advising details
-export async function getAdvisingStudent(id) {
-  const student = await findAdvisingStudent(id);
-  return { ...toListItem(student), faculty: student.faculty, gpa: student.gpa ?? null };
+export async function getAdvisingStudent(studentId) {
+  const student = await findAdvisingStudent(studentId);
+  const [contextByStudent, gpa] = await Promise.all([
+    loadWorkflowContext([student._id]),
+    getCumulativeGpa(student._id),
+  ]);
+  return {
+    ...toListItem(student, contextByStudent.get(String(student._id))),
+    faculty: student.faculty,
+    gpa,
+  };
 }
 
 // Req 61: failed and unattended courses the student must take again
-export async function getMandatoryCandidates(id) {
-  const student = await findAdvisingStudent(id);
+export async function getMandatoryCandidates(studentId) {
+  const student = await findAdvisingStudent(studentId);
   const [outcomes, curriculum] = await Promise.all([
     getCourseOutcomes(student._id),
     findCurriculum(student.major),
@@ -40,22 +62,29 @@ export async function getMandatoryCandidates(id) {
   return listMandatoryCandidates({ ...outcomes, curriculum, currentSemester: student.currentSemester });
 }
 
-async function findAdvisingStudent(id) {
-  const student = await findStudentById(id);
-  if (!student || student.studentType !== 'advising') throw new NotFoundError('Advising student not found');
+// An active advising student, or 404: a deactivated student cannot be opened from the list either
+async function findAdvisingStudent(studentId) {
+  const student = await findStudentByStudentId(studentId);
+  if (!student || student.studentType !== 'advising' || !student.isActive) {
+    throw new NotFoundError('Advising student not found');
+  }
   return student;
 }
 
-// Derived, never stored. No schedules or requests exist in Sprint 1, so every student is
-// not_started with nothing pending; replace with T4's schedules service and Sprint 2 request services.
-function getSchedulingState() {
-  return { scheduleStatus: 'not_started', pendingRequestTypes: [] };
+// Requests waiting on a decision, from the data the workflow status is calculated from.
+// Mandatory-removal, exit-exam and graduation-plan requests join when their Sprint 2 modules exist.
+function getPendingRequestTypes(context = {}) {
+  const types = [];
+  if (context.pendingSlotChange) types.push('slot_change');
+  if (context.extraHours?.decision === 'Pending') types.push('extra_hours');
+  return types;
 }
 
-function toListItem(student) {
+// Same keys as Team 2's student list, so one student reads the same everywhere
+function toListItem(student, context) {
+  const { status, blockingStep } = calculateWorkflowStatus(student, context);
   const advisor = student.advisorId;
   return {
-    id: student._id,
     studentId: student.studentId,
     fullName: student.fullName,
     gucEmail: student.gucEmail,
@@ -63,7 +92,10 @@ function toListItem(student) {
     currentSemester: student.currentSemester,
     academicStanding: student.academicStanding,
     advisingReasons: student.advisingReasons ?? [],
-    advisor: advisor ? { id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
-    ...getSchedulingState(student),
+    assignedAdvisor: advisor ? { fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
+    workflowStatus: status,
+    blockingStep,
+    lastUpdate: calculateLastUpdate(student, context),
+    pendingRequestTypes: getPendingRequestTypes(context),
   };
 }

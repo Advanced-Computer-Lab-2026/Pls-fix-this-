@@ -47,6 +47,11 @@ test('a never-taken course from an earlier semester is unattended with no attemp
   assert.equal(result.lastAttempt, null);
 });
 
+test('a never-taken elective is not mandatory', () => {
+  const result = listMandatoryCandidates({ ...base, curriculum: [{ ...course('CSEN301', 3), courseType: 'elective' }] });
+  assert.deepEqual(result, []);
+});
+
 test('courses for the current or a later semester are not mandatory yet', () => {
   const result = listMandatoryCandidates({ ...base, curriculum: [course('CSEN501', 5), course('CSEN701', 7)] });
   assert.deepEqual(result, []);

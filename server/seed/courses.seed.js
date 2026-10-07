@@ -1,4 +1,5 @@
-// TEMP: creates catalogue courses for testing Req 54 until Team 3 merges the Course model; skips any that exist, never deletes
+// TEMP: creates catalogue courses for testing Reqs 54 and 61 until Team 3 merges the Course model.
+// Existing courses are updated to this data; nothing is ever deleted.
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
@@ -8,26 +9,26 @@ import { getCourseModel } from '../src/modules/academic-records/academic-records
 // The same model the server uses (Team 3's once merged, the temporary stand-in until then)
 const Course = getCourseModel();
 
-const mk = (code, name, majors = ['CS', 'DMET']) => ({
-  code, name, creditHours: 4, season: 'Winter', majors, prerequisites: [],
+const mk = (code, name, recommendedSemester, { majors = ['CS', 'DMET'], courseType = 'core' } = {}) => ({
+  code, name, creditHours: 4, season: 'Winter', majors, recommendedSemester, courseType, prerequisites: [],
 });
 
 const COURSES = [
-  mk('MATH101', 'Mathematics I'),
-  mk('PHYS101', 'Physics I'),
-  mk('CSEN102', 'Introduction to Computer Science'),
-  mk('DMET501', 'Introduction to Media Engineering'),
-  mk('NETW501', 'Computer Networks'),
-  mk('CSEN201', 'Data Structures'),
-  mk('ARCH100', 'Other major', ['ARCH']), // must never appear for Omar or Nour
+  mk('MATH101', 'Mathematics I', 1),
+  mk('PHYS101', 'Physics I', 1),
+  mk('CSEN102', 'Introduction to Computer Science', 1),
+  mk('CSEN201', 'Data Structures', 2),
+  mk('CSEN301', 'Elective Topics', 3, { courseType: 'elective' }), // never mandatory when not taken
+  mk('DMET501', 'Introduction to Media Engineering', 5),
+  mk('NETW501', 'Computer Networks', 5),
+  mk('ARCH100', 'Other major', 1, { majors: ['ARCH'] }), // must never appear for Omar or Nour
 ];
 
 async function seed() {
   await connectDB();
   for (const data of COURSES) {
-    const existing = await Course.findOne({ code: data.code });
-    const course = existing ?? (await Course.create(data));
-    console.log(`${existing ? 'exists ' : 'created'}  ${data.code}  ${course._id}`);
+    const { upsertedCount } = await Course.updateOne({ code: data.code }, { $set: data }, { upsert: true });
+    console.log(`${upsertedCount ? 'created' : 'updated'}  ${data.code}`);
   }
   await mongoose.disconnect();
 }

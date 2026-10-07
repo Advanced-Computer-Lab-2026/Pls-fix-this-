@@ -35,6 +35,7 @@ export async function findCurriculum(major) {
     name: c.name,
     creditHours: c.creditHours,
     recommendedSemester: c.recommendedSemester,
+    courseType: c.courseType,
     season: c.season,
     prerequisites: (c.prerequisites || []).map((p) => ({ code: p.code, name: p.name })),
   }));
@@ -50,7 +51,7 @@ function toProfile(student) {
     major: student.major,
     currentSemester: student.currentSemester,
     academicStanding: student.academicStanding,
-    advisor: advisor ? { id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
+    assignedAdvisor: advisor ? { fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
   };
 }
 
@@ -66,14 +67,24 @@ async function loadAuthorized(user, studentId) {
 
 // --- For other modules (no access check) ------------------------------------
 
+// One student's record, or an empty one if nothing is recorded yet
+async function findRecord(studentObjectId) {
+  return (await AcademicRecord.findOne({ student: studentObjectId }).lean()) || EMPTY_RECORD;
+}
+
 // Latest failed attempt of each course, every course code with any attempt, and this term's registrations
 export async function getCourseOutcomes(studentObjectId) {
-  const record = (await AcademicRecord.findOne({ student: studentObjectId }).lean()) || EMPTY_RECORD;
+  const record = await findRecord(studentObjectId);
   return {
     failed: summarizeOutcomes(record.entries).failed,
     attemptedCodes: [...new Set(record.entries.map((e) => e.courseCode))],
     currentCodes: record.currentCourses.map((c) => c.courseCode),
   };
+}
+
+// Cumulative GPA calculated from the record, the same figure req 54 shows (null with no grades)
+export async function getCumulativeGpa(studentObjectId) {
+  return summarizeOutcomes((await findRecord(studentObjectId)).entries).gpa;
 }
 
 // --- Req 54: academic history -----------------------------------------------
@@ -135,7 +146,7 @@ export function writeTranscriptPdf(transcript, stream) {
       ['Faculty', student.faculty],
       ['Major', student.major],
       ['Current semester', String(student.currentSemester ?? '-')],
-      ['Advisor', student.advisor?.fullName ?? '-'],
+      ['Advisor', student.assignedAdvisor?.fullName ?? '-'],
     ],
     tables: transcript.sections.map((section) => ({
       heading: section.title,

@@ -78,7 +78,7 @@ function toStudentSummary(student) {
     major: student.major,
     currentSemester: student.currentSemester,
     academicStanding: student.academicStanding,
-    advisor: advisor ? { id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
+    assignedAdvisor: advisor ? { fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
   };
 }
 

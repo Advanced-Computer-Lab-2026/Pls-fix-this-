@@ -1,7 +1,8 @@
 // Validation: checks the shape of request params, query and body
 import Joi from 'joi';
 import { ADVISING_REASONS } from '../users/users.service.js';
-import { SCHEDULE_STATUSES, PENDING_REQUEST_TYPES } from './advising.constants.js';
+import { ADVISING_STATUS } from '../student_list/constants/workflowStatus.js';
+import { PENDING_REQUEST_TYPES } from './advising.constants.js';
 
 const objectId = Joi.string().hex().length(24).messages({
   'string.hex': '{#label} must be a valid id',
@@ -14,9 +15,14 @@ export const listStudentsQuerySchema = Joi.object({
   advisor: objectId,
   major: Joi.string().trim(),
   reason: Joi.string().valid(...ADVISING_REASONS),
-  status: Joi.string().valid(...SCHEDULE_STATUSES),
+  status: Joi.string().valid(...Object.values(ADVISING_STATUS)),
   pendingType: Joi.string().valid(...PENDING_REQUEST_TYPES),
 });
 
-// Req 53
-export const studentIdParamsSchema = Joi.object({ id: objectId.required() });
+// Reqs 53 and 61: the university ID, e.g. 58-1001 or 64-12345
+export const studentIdParamsSchema = Joi.object({
+  studentId: Joi.string()
+    .pattern(/^\d{2}-\d{4,5}$/)
+    .required()
+    .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' }),
+});

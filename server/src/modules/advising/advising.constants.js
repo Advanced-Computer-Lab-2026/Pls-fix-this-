@@ -1,7 +1,4 @@
-// Values the advising list can be filtered by (req 52)
-export const SCHEDULE_STATUSES = ['not_started', 'draft', 'ready_for_review', 'processed', 'reopened'];
-
-// Requests that can be waiting on a decision for an advising student (Sprint 2)
+// Requests that can be waiting on a decision for an advising student (req 52; the data is Sprint 2)
 export const PENDING_REQUEST_TYPES = [
   'slot_change',
   'mandatory_removal',

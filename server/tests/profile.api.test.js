@@ -219,7 +219,7 @@ describe('GET /api/users/me/profile: the body for each role', () => {
         major: 'CSEN',
         currentSemester: 4,
         academicStanding: 'probation',
-        assignedAdvisor: staff.advisor._id,
+        advisorId: staff.advisor._id,
       });
       assert.equal((await storedUser(user)).studentType, 'advising', 'the student fields were not stored');
       await addRow('Schedule', user, { status: 'Draft' });
@@ -274,7 +274,7 @@ describe('GET /api/users/me/profile: the body for each role', () => {
       major: 'CSEN',
       currentSemester: 3,
       academicStanding: 'good_standing',
-      assignedAdvisor: advisor._id,
+      advisorId: advisor._id,
     });
 
     const res = await profileOf(student);
@@ -298,7 +298,7 @@ describe('GET /api/users/me/profile: the body for each role', () => {
 
   it('gives an advising student with no advisor a null assignedAdvisor, with the key still there', SLOW, async () => {
     const student = await createUser('student', { studentType: 'advising' });
-    assert.equal((await storedUser(student)).assignedAdvisor, undefined, 'the fixture has an advisor after all');
+    assert.equal((await storedUser(student)).advisorId, undefined, 'the fixture has an advisor after all');
 
     const res = await profileOf(student);
 
@@ -309,8 +309,8 @@ describe('GET /api/users/me/profile: the body for each role', () => {
   });
 
   it('gives a normal student a null assignedAdvisor even when one is stored on their record', SLOW, async () => {
-    const student = await createUser('student', { studentType: 'normal', assignedAdvisor: staff.advisor._id });
-    assert.equal(String((await storedUser(student)).assignedAdvisor), staff.advisor.id, 'no advisor was stored');
+    const student = await createUser('student', { studentType: 'normal', advisorId: staff.advisor._id });
+    assert.equal(String((await storedUser(student)).advisorId), staff.advisor.id, 'no advisor was stored');
 
     const res = await profileOf(student);
 
@@ -384,7 +384,7 @@ describe('GET /api/users/me/profile: scheduleStatus', () => {
       const advising = studentType === 'advising';
       const student = await createUser('student', {
         studentType,
-        ...(advising && { assignedAdvisor: staff.advisor._id }),
+        ...(advising && { advisorId: staff.advisor._id }),
       });
       for (const [source, fields] of rows) await addRow(source, student, fields);
 
@@ -464,7 +464,7 @@ describe('GET /api/users/me/profile: scheduleStatus', () => {
   });
 
   it('follows the student type: the same schedule reads differently once the student is normal', SLOW, async () => {
-    const student = await createUser('student', { studentType: 'advising', assignedAdvisor: staff.advisor._id });
+    const student = await createUser('student', { studentType: 'advising', advisorId: staff.advisor._id });
     await addRow('Schedule', student, { status: 'Draft' });
     const { accessToken } = await login(student);
 
@@ -502,7 +502,7 @@ describe('GET /api/users/me/profile: scheduleStatus', () => {
   // today: it registers none of the four models, while every other test here runs with the stand-ins.
   it('is the starting status for every student while the app has no schedule or request models, as deployed today', SLOW, async () => {
     const normal = await createUser('student');
-    const advising = await createUser('student', { studentType: 'advising', assignedAdvisor: staff.advisor._id });
+    const advising = await createUser('student', { studentType: 'advising', advisorId: staff.advisor._id });
     // Rows that change both statuses whenever their collection is read (the control just below)
     await addRow('Schedule', normal, { status: 'Processed' });
     await addRow('Schedule', advising, { status: 'Draft' });
@@ -552,7 +552,7 @@ describe('GET /api/users/me/profile: only your own profile', () => {
       studentType: 'advising',
       major: 'CSEN',
       currentSemester: 2,
-      assignedAdvisor: aliceAdvisor._id,
+      advisorId: aliceAdvisor._id,
     });
     bob = await createUser('student', {
       fullName: 'Bob Other',
@@ -560,7 +560,7 @@ describe('GET /api/users/me/profile: only your own profile', () => {
       major: 'DMET',
       currentSemester: 9,
       academicStanding: 'probation',
-      assignedAdvisor: bobAdvisor._id,
+      advisorId: bobAdvisor._id,
     });
     // The two differ in the derived status as well as in every stored field
     await addRow('Schedule', bob, { status: 'Processed' });
@@ -904,7 +904,7 @@ describe('GET /api/users/me/profile: nothing sensitive leaks', () => {
   }
 
   it('shows a normal student no key beyond the ten profile fields', SLOW, async () => {
-    const student = await createUser('student', { assignedAdvisor: staff.advisor._id });
+    const student = await createUser('student', { advisorId: staff.advisor._id });
 
     const res = await profileOf(student);
 
@@ -918,7 +918,7 @@ describe('GET /api/users/me/profile: nothing sensitive leaks', () => {
     const previous = await createUser('advisor', { fullName: 'Previous Advisor' });
     const student = await createUser('student', {
       studentType: 'advising',
-      assignedAdvisor: advisor._id,
+      advisorId: advisor._id,
       advisorHistory: [
         { advisor: previous._id, assignedBy: staff.coordinator._id },
         { advisor: advisor._id, assignedBy: staff.coordinator._id },
@@ -939,7 +939,7 @@ describe('GET /api/users/me/profile: nothing sensitive leaks', () => {
   });
 
   it('writes nothing: a profile request sends only reads to the database', SLOW, async () => {
-    const student = await createUser('student', { studentType: 'advising', assignedAdvisor: staff.advisor._id });
+    const student = await createUser('student', { studentType: 'advising', advisorId: staff.advisor._id });
     await addRow('Schedule', student, { status: 'Draft' });
     const { accessToken } = await login(student);
     const reads = ['find', 'aggregate', 'count', 'distinct', 'getMore'];
@@ -989,7 +989,7 @@ describe('GET /api/users/me/profile: freshness', () => {
   it("shows the advisor's new name and email, a new advisor, and null once the advisor is removed", SLOW, async () => {
     const advisor = await createUser('advisor', { fullName: 'First Advisor' });
     const replacement = await createUser('advisor', { fullName: 'Second Advisor' });
-    const student = await createUser('student', { studentType: 'advising', assignedAdvisor: advisor._id });
+    const student = await createUser('student', { studentType: 'advising', advisorId: advisor._id });
     const { accessToken } = await login(student);
     const shown = async () => {
       const res = await getProfile(accessToken);
@@ -1002,17 +1002,17 @@ describe('GET /api/users/me/profile: freshness', () => {
     await updateUser(advisor, { fullName: 'Dr. Nour El-Sayed', gucEmail: 'nour.elsayed@guc.edu.eg' });
     assert.deepEqual(await shown(), { fullName: 'Dr. Nour El-Sayed', gucEmail: 'nour.elsayed@guc.edu.eg' });
 
-    await updateUser(student, { assignedAdvisor: replacement._id });
+    await updateUser(student, { advisorId: replacement._id });
     assert.deepEqual(await shown(), { fullName: 'Second Advisor', gucEmail: replacement.gucEmail });
 
-    await updateUser(student, { $unset: { assignedAdvisor: 1 } });
+    await updateUser(student, { $unset: { advisorId: 1 } });
     assert.equal(await shown(), null);
 
-    await updateUser(student, { assignedAdvisor: advisor._id });
+    await updateUser(student, { advisorId: advisor._id });
     assert.deepEqual(await shown(), { fullName: 'Dr. Nour El-Sayed', gucEmail: 'nour.elsayed@guc.edu.eg' });
   });
 
-  // Every other test stores assignedAdvisor on the student directly. This one goes through the
+  // Every other test stores advisorId on the student directly. This one goes through the
   // endpoint that really writes it, so it fails if an assignment is kept where the profile does not read.
   it('shows the advisor a coordinator assigns through PUT /api/advisors/students/:studentId', SLOW, async () => {
     const first = await createUser('advisor', { fullName: 'Assigned First', inAdvisingSystem: true });
@@ -1115,7 +1115,7 @@ describe('GET /api/users/me/profile: cases the contract does not spell out', () 
   it('answers 200 with a null advisor when the stored advisor id matches no account', SLOW, async () => {
     const student = await createUser('student', {
       studentType: 'advising',
-      assignedAdvisor: new mongoose.Types.ObjectId(),
+      advisorId: new mongoose.Types.ObjectId(),
     });
 
     const res = await profileOf(student);
@@ -1126,7 +1126,7 @@ describe('GET /api/users/me/profile: cases the contract does not spell out', () 
 
   it('keeps the contract shape when the assigned advisor is deactivated (which value is reported, not asserted)', SLOW, async (t) => {
     const advisor = await createUser('advisor', { fullName: 'Deactivated Advisor', isActive: false });
-    const student = await createUser('student', { studentType: 'advising', assignedAdvisor: advisor._id });
+    const student = await createUser('student', { studentType: 'advising', advisorId: advisor._id });
 
     const res = await profileOf(student);
 
@@ -1148,7 +1148,7 @@ describe('GET /api/users/me/profile: cases the contract does not spell out', () 
     ];
 
     for (const [name, advisor, change] of cases) {
-      const student = await createUser('student', { studentType: 'advising', assignedAdvisor: advisor._id });
+      const student = await createUser('student', { studentType: 'advising', advisorId: advisor._id });
       await updateUser(advisor, change);
 
       const res = await profileOf(student);
@@ -1178,7 +1178,7 @@ describe('GET /api/users/me/profile: cases the contract does not spell out', () 
   it('returns a name with non-ASCII characters and punctuation unchanged', SLOW, async () => {
     const fullName = 'Zeyad O\'Connor-El Sayed "Zizo" محمد <b>';
     const advisor = await createUser('advisor', { fullName });
-    const student = await createUser('student', { fullName, studentType: 'advising', assignedAdvisor: advisor._id });
+    const student = await createUser('student', { fullName, studentType: 'advising', advisorId: advisor._id });
 
     const asStudent = await profileOf(student);
     const asAdvisor = await profileOf(advisor);

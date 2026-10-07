@@ -186,7 +186,7 @@ const ACTORS = [
 async function createActor(actor, overrides = {}) {
   const advising = actor.studentType === 'advising' && {
     studentType: 'advising',
-    assignedAdvisor: assignedAdvisor._id,
+    advisorId: assignedAdvisor._id,
     advisorHistory: [{ advisor: assignedAdvisor._id, assignedAt: new Date('2026-09-20T09:00:00.000Z') }],
   };
   const user = await createUser(actor.role, { ...advising, ...overrides });

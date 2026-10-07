@@ -18,7 +18,7 @@ export function buildProfile(user, scheduleStatus) {
   if (user.role !== 'student') return profile;
 
   // Only advising students have an advisor, so a normal student always gets null
-  const advisor = user.studentType === 'advising' ? user.assignedAdvisor : null;
+  const advisor = user.studentType === 'advising' ? user.advisorId : null;
   return {
     ...profile,
     studentId: user.studentId,

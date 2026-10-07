@@ -17,13 +17,13 @@ router.get(
   advisingController.listStudents
 );
 router.get(
-  '/students/:id',
+  '/students/:studentId',
   requireRole('advisor'),
   validate(studentIdParamsSchema, 'params'),
   advisingController.getStudent
 );
 router.get(
-  '/students/:id/mandatory-candidates',
+  '/students/:studentId/mandatory-candidates',
   requireRole('advisor', 'coordinator'),
   validate(studentIdParamsSchema, 'params'),
   advisingController.getMandatoryCandidates
