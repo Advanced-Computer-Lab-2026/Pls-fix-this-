@@ -10,12 +10,10 @@ export function findUserById(id) {
   return User.findById(id).lean();
 }
 
-// The account for an email and password, or null if either is wrong or inactive
-
+// The account for an email and password, or null if either is wrong. A deactivated account is
+// returned too: the auth service answers it with 403, which tells its owner why the login failed.
 export async function findUserByCredentials(gucEmail, password) {
-  
-  const user = await User.findOne({ gucEmail, isActive: true }).select('+password');
-  
+  const user = await User.findOne({ gucEmail }).select('+password');
   if (!user) {
     // Takes as long as a real comparison, so response time does not reveal which emails exist
     await bcrypt.compare(password, DUMMY_HASH);
@@ -24,6 +22,22 @@ export async function findUserByCredentials(gucEmail, password) {
   // toJSON drops the password hash before the account leaves this module
   return (await user.comparePassword(password)) ? user.toJSON() : null;
 }
+
+// The active account for an email, or null
+export function findActiveUserByEmail(gucEmail) {
+  return User.findOne({ gucEmail, isActive: true }).lean();
+}
+
+// Replaces the password of an active account; false if there is no such account
+export async function setPassword(userId, password) {
+  const user = await User.findOne({ _id: userId, isActive: true });
+  if (!user) return false;
+  // Assigned and saved, not an update query, so the pre-save hook hashes it
+  user.password = password;
+  await user.save();
+  return true;
+}
+
 export async function updateAccountStatus(userId, isActive) {
   const user = await User.findById(userId);
   

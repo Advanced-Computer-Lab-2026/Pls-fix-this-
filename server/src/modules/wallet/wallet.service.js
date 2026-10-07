@@ -1,7 +1,7 @@
 // Service: all business logic; the only file that uses the model
 import Wallet from './wallet.model.js'; 
 import LedgerEntry from './ledgerEntry.model.js'; 
-import { NotFoundError } from '../../core/errors/index.js';
+import { NotFoundError } from '../../core/errors/AppError.js';
 
 export async function getMyWalletHistory(studentId) {
   // A student has exactly one wallet

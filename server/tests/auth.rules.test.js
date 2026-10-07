@@ -1,7 +1,15 @@
-// Unit tests for the auth module's pure rules: the GUC email pattern and refresh-token status (no database)
+// Unit tests for the auth module's pure rules: the GUC email pattern, refresh-token status, the emailed
+// code format and the password requirements (no database)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { GUC_EMAIL, refreshTokenStatus } from '../src/modules/auth/auth.rules.js';
+import {
+  GUC_EMAIL,
+  OTP_CODE,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_REQUIREMENTS,
+  refreshTokenStatus,
+} from '../src/modules/auth/auth.rules.js';
 
 const accepted = (email) => assert.equal(GUC_EMAIL.test(email), true, `expected "${email}" to be accepted`);
 const rejected = (email) => assert.equal(GUC_EMAIL.test(email), false, `expected "${email}" to be rejected`);
@@ -106,5 +114,56 @@ describe('refreshTokenStatus', () => {
     assert.equal(refreshTokenStatus(token), 'used');
     assert.equal(refreshTokenStatus(token), 'used');
     assert.deepEqual(token, { usedAt: when, revokedAt: null });
+  });
+});
+
+describe('OTP_CODE', () => {
+  it('accepts exactly six digits', () => {
+    for (const code of ['100000', '482913', '999999', '000000']) assert.equal(OTP_CODE.test(code), true, code);
+  });
+
+  it('rejects anything else', () => {
+    for (const code of ['', '12345', '1234567', '12345a', '12 456', ' 123456', '123456 ', '123456\n', '١٢٣٤٥٦']) {
+      assert.equal(OTP_CODE.test(code), false, JSON.stringify(code));
+    }
+  });
+});
+
+describe('password requirements', () => {
+  // The name of every requirement the password does not meet
+  const missing = (password) =>
+    PASSWORD_REQUIREMENTS.filter(({ pattern }) => !pattern.test(password)).map(({ name }) => name);
+
+  it('allows 8 to 128 characters, the same maximum login accepts', () => {
+    assert.equal(PASSWORD_MIN_LENGTH, 8);
+    assert.equal(PASSWORD_MAX_LENGTH, 128);
+  });
+
+  it('is met by a password with an uppercase letter, a lowercase letter, a digit and a special character', () => {
+    for (const password of ['New-Passw0rd!', 'aB3$', 'Correct-Horse-42!', 'Pass word1_']) {
+      assert.deepEqual(missing(password), [], password);
+    }
+  });
+
+  it('names each character group that is missing', () => {
+    assert.deepEqual(missing('new-passw0rd!'), ['an uppercase letter']);
+    assert.deepEqual(missing('NEW-PASSW0RD!'), ['a lowercase letter']);
+    assert.deepEqual(missing('New-Password!'), ['a digit']);
+    assert.deepEqual(missing('NewPassw0rd'), ['a special character']);
+    assert.deepEqual(missing('password'), ['an uppercase letter', 'a digit', 'a special character']);
+    assert.deepEqual(missing(''), ['an uppercase letter', 'a lowercase letter', 'a digit', 'a special character']);
+  });
+
+  it('does not count a space, a tab or a line break as a special character', () => {
+    for (const password of ['New Passw0rd', 'New\tPassw0rd', 'New\nPassw0rd']) {
+      assert.deepEqual(missing(password), ['a special character'], JSON.stringify(password));
+    }
+  });
+
+  it('gives the same answer every time a pattern is reused', () => {
+    for (const { pattern } of PASSWORD_REQUIREMENTS) {
+      assert.equal(pattern.global, false);
+      assert.equal(pattern.sticky, false);
+    }
   });
 });
