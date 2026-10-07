@@ -6,6 +6,10 @@ import { NotFoundError } from '../../core/errors/AppError.js';
 // A bcrypt hash that matches no password, compared against when an email is unknown
 const DUMMY_HASH = '$2b$10$aDdI9WHdZPvlpUi0mCpp7Of4n9/DJqWnUY6Uc5t26CtGCEj29QUHC';
 
+export { ADVISING_REASONS } from './user.model.js';
+
+const ADVISOR_FIELDS = 'fullName gucEmail';
+
 export function findUserById(id) {
   return User.findById(id).lean();
 }
@@ -27,9 +31,10 @@ export async function findUserByCredentials(gucEmail, password) {
 export function findStudents(filter = {}) {
   return User.find({ ...filter, role: 'student' })
     .sort({ studentId: 1 })
-    .populate('advisorId', 'fullName gucEmail')
-    .lean();}
-    
+    .populate('advisorId', ADVISOR_FIELDS)
+    .lean();
+}
+
 // The active account for an email, or null
 export function findActiveUserByEmail(gucEmail) {
   return User.findOne({ gucEmail, isActive: true }).lean();
@@ -56,4 +61,9 @@ export async function updateAccountStatus(userId, isActive) {
   await user.save();
   
   return user.toJSON();
+}
+
+// One student with their advisor's name and email, or null
+export function findStudentById(id) {
+  return User.findOne({ _id: id, role: 'student' }).populate('advisorId', ADVISOR_FIELDS).lean();
 }
