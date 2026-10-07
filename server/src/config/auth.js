@@ -6,6 +6,33 @@ export const LEEWAY_SECONDS = 60;
 
 export const REFRESH_COOKIE = 'refreshToken';
 
+// Password reset: a code is emailed, then exchanged for a reset token that allows one new password
+export const OTP_RESEND_COOLDOWN_SECONDS = 60;
+export const RESET_TOKEN_TTL_SECONDS = 10 * 60;
+// How many calls are allowed per RESET_RATE_WINDOW_SECONDS. The per-IP limits are loose on purpose:
+// everyone on the campus network shares a few addresses.
+export const RESET_RATE_WINDOW_SECONDS = 15 * 60;
+export const RESET_REQUESTS_PER_EMAIL = 3;
+export const RESET_REQUESTS_PER_IP = 20;
+export const RESET_VERIFICATIONS_PER_IP = 50;
+
+// A positive number from the environment, or the fallback when it is unset or not one
+function positive(name, fallback) {
+  const value = Number(process.env[name]);
+  return value > 0 ? value : fallback;
+}
+
+export const otpConfig = {
+  // How long an emailed code can be used
+  get ttlMinutes() {
+    return positive('OTP_TTL_MINUTES', 10);
+  },
+  // How many times a code can be tried before a new one has to be requested
+  get maxAttempts() {
+    return positive('OTP_MAX_ATTEMPTS', 5);
+  },
+};
+
 function required(name) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set`);

@@ -10,8 +10,10 @@ The rules for folder structure and layers (routes, controller, service, rules, m
 
 1. [Conventions](#1-conventions)
    - [User roles are lowercase](#11-user-roles-are-lowercase)
+   - [Error responses](#12-error-responses)
 2. [Features](#2-features)
    - [Authentication (login)](#21-authentication-login)
+   - [Password reset by email code](#22-password-reset-by-email-code)
 3. [Adding your feature to this file](#3-adding-your-feature-to-this-file)
 
 ---
@@ -46,6 +48,45 @@ requireRole('ADMINISTRATOR');
 Why it matters: `requireRole` compares the role with an exact, case-sensitive match. A role written any other way never matches, so the route rejects everyone, including the people who should have access.
 
 If the interface needs to show "Advisor" or "Administrator", format the text in the frontend. Do not change the stored value.
+
+### 1.2 Error responses
+
+Every error from the API is JSON with a single key, `message`. The HTTP status says what kind of error it is.
+
+```json
+{ "message": "Invalid email or password" }
+```
+
+These errors can come from any endpoint. Each feature section lists the errors that are specific to it.
+
+| Status | Message | When |
+|---|---|---|
+| 400 | `Invalid JSON body` | The body is not valid JSON |
+| 400 | One or more validation messages, described below | A field is missing or has the wrong format |
+| 400 | `Invalid <field>: <value>` | An id in the URL or the body is not a valid database id |
+| 401 | `Not authenticated`, `Invalid token` or `Token expired` | A protected route was called without a valid access token. See [2.1](#21-authentication-login) |
+| 403 | `Forbidden` | The user is logged in, but their role is not allowed |
+| 404 | `Not Found` | The URL does not exist, or it does not accept that method |
+| 409 | `Duplicate value for <field>` | A value that must be unique is already used |
+| 500 | `Server Error` | Something unexpected failed on the server. The cause is logged on the server and never sent |
+
+**Validation messages.** A validation message names the field in double quotes. When several things are wrong, they are all returned in one string, separated by commas:
+
+```json
+{ "message": "\"email\" is required, \"password\" is required" }
+```
+
+Every validated field can produce these messages:
+
+| Message | When |
+|---|---|
+| `"body" is required` | No JSON body was sent, or the `Content-Type` is not `application/json` |
+| `"body" must be of type object` | The body is JSON but not an object, for example an array |
+| `"<field>" is required` | The field is missing |
+| `"<field>" is not allowed to be empty` | The field is an empty string |
+| `"<field>" must be a string` | The field has another type, for example a number |
+
+Because the wording comes from the validation library, the frontend should use the status code to decide what to do and show `message` to the user as text. It should not compare `message` with a fixed string for validation errors.
 
 ---
 
@@ -168,14 +209,27 @@ The response also sets the refresh token as a cookie. The refresh token is never
 
 The email is not case-sensitive, and spaces around it are ignored.
 
+The 400 messages for login are the general ones in [1.2](#12-error-responses) for `body`, `email` and `password`, plus these two:
+
+| Message | When |
+|---|---|
+| `email must be a GUC email (@guc.edu.eg or @student.guc.edu.eg)` | The email does not end with one of the two GUC domains |
+| `"password" length must be less than or equal to 128 characters long` | The password is longer than 128 characters |
+
+None of the four endpoints in this section is rate limited, so they never answer 429. Only the password-reset endpoints in [2.2](#22-password-reset-by-email-code) do.
+
 **`POST /api/auth/refresh`**
 
 No body. The browser sends the refresh cookie automatically. Success returns the same shape as login (a new `accessToken` and the `user`) and replaces the cookie with a new refresh token.
 
-| Status | When |
-|---|---|
-| 401 | The cookie is missing, invalid, expired, already used, or its session was ended |
-| 403 | The account was deactivated |
+| Status | Message | When |
+|---|---|---|
+| 401 | `Not authenticated` | The cookie is missing |
+| 401 | `Invalid token` | The cookie is malformed or was changed, the token was already used, or its session was ended |
+| 401 | `Token expired` | The refresh token is older than 7 days |
+| 403 | `Account is deactivated` | The account was deactivated |
+
+For all four, send the user to the login page.
 
 **`POST /api/auth/logout`**
 
@@ -222,6 +276,7 @@ A session stays alive as long as the user returns within 7 days, because every r
 | Logout | That session's tokens are rejected from the next request on |
 | A used refresh token is sent again | Same, for that session |
 | The account is deactivated | Every request is rejected immediately, in every session |
+| The password is reset (see [2.2](#22-password-reset-by-email-code)) | Every session of that account ends |
 | The refresh token expires (7 days without use) | The user has to log in again |
 
 **Example timeline**
@@ -316,6 +371,276 @@ The test files are in [server/tests/](server/tests/).
 
 - Two `/refresh` calls at the same moment (for example from two browser tabs) end the session. See the frontend notes above.
 - A request body larger than 100 kB returns 500 instead of 413. The cause is in the shared error handler, not in the auth module.
+
+### 2.2 Password reset by email code
+
+**Owner:** Team 1 · **Code:** [server/src/modules/auth/](server/src/modules/auth/) and [server/src/shared/](server/src/shared/) · **Base URL:** `/api/auth/password-reset`
+
+#### What it does
+
+A user who forgot their password resets it without logging in. They enter their GUC email, receive a 6-digit code by email, enter the code, and then choose a new password. After that they log in normally with the new password.
+
+Emails are sent through [Resend](https://resend.com) from `Advisely <no-reply@auth.advisely.site>`.
+
+#### The three steps
+
+Each step is one endpoint and matches one page of the frontend. None of them needs an access token.
+
+| Step | Page | Call | On success |
+|---|---|---|---|
+| 1 | Enter your email | `POST /api/auth/password-reset/request` | Go to the code page |
+| 2 | Enter the 6-digit code | `POST /api/auth/password-reset/verify` | Keep the `resetToken` from the response and go to the new-password page |
+| 3 | Enter a new password | `POST /api/auth/password-reset/confirm` | Go to the login page |
+
+#### Endpoints
+
+**`POST /api/auth/password-reset/request`**
+
+```json
+{ "email": "ahmed.hassan@student.guc.edu.eg" }
+```
+
+| Status | Message | When |
+|---|---|---|
+| 200 | `If this email has an account, a verification code has been sent to it` | Every valid GUC email, whether or not it has an account |
+| 400 | Describes the problem | The body is missing, or the email is not a GUC email |
+| 429 | `A code was requested moments ago. Wait a minute before requesting another` | The same email asked for a code less than 60 seconds ago |
+| 429 | `Too many codes requested for this email. Try again later` | More than 3 requests for one email in 15 minutes |
+| 429 | `Too many password reset requests. Try again later` | More than 20 requests from one IP address in 15 minutes |
+| 503 | `We could not send the email. Please try again later` | Resend refused or could not be reached, or the email settings are missing |
+
+The answer is the same for an unknown email, a deactivated account and a real account, so the response does not show which emails are registered. Only an active account is actually sent a code. The frontend should always continue to the code page after a 200.
+
+**`POST /api/auth/password-reset/verify`**
+
+```json
+{ "email": "ahmed.hassan@student.guc.edu.eg", "code": "482913" }
+```
+
+Send the code as a string. Success, 200:
+
+```json
+{ "resetToken": "9f2c…(64 characters)" }
+```
+
+| Status | Message | When |
+|---|---|---|
+| 400 | Describes the problem | The body is invalid, for example the code is not 6 digits |
+| 400 | `Code expired or invalid` | The code is wrong, expired or already used, or no code was requested for this email |
+| 429 | `Too many incorrect attempts. Request a new code` | The code was already tried 5 times. It is deleted, so the user has to go back to step 1 |
+| 429 | `Too many attempts. Try again later` | More than 50 verifications from one IP address in 15 minutes |
+
+**`POST /api/auth/password-reset/confirm`**
+
+```json
+{ "resetToken": "9f2c…", "newPassword": "New-Passw0rd!" }
+```
+
+Success, 200:
+
+```json
+{ "message": "Password updated. Log in with your new password" }
+```
+
+| Status | Message | When |
+|---|---|---|
+| 400 | Names each rule the password breaks, for example `"newPassword" must contain a digit` | The new password is too weak. The reset token is not used up, so the user can try again |
+| 400 | `Reset token expired or invalid` | The token is wrong, older than 10 minutes or already used, or the account was deactivated |
+
+This call does not log the user in. Send them to the login page.
+
+#### Every error of the three endpoints
+
+The tables above give the errors of the reset flow itself. This is the complete list, including validation and rate limiting. The general errors in [1.2](#12-error-responses) (`Invalid JSON body`, `Not Found`, `Server Error`) also apply.
+
+Validation, status 400. The general messages in 1.2 apply to `body` and to every field. These are the extra ones:
+
+| Endpoint | Field | Message |
+|---|---|---|
+| request, verify | `email` | `email must be a GUC email (@guc.edu.eg or @student.guc.edu.eg)` |
+| verify | `code` | `code must be the 6-digit code from the email` |
+| confirm | `resetToken` | `"resetToken" length must be less than or equal to 256 characters long` |
+| confirm | `newPassword` | `"newPassword" length must be at least 8 characters long` |
+| confirm | `newPassword` | `"newPassword" length must be less than or equal to 128 characters long` |
+| confirm | `newPassword` | `"newPassword" must contain an uppercase letter` |
+| confirm | `newPassword` | `"newPassword" must contain a lowercase letter` |
+| confirm | `newPassword` | `"newPassword" must contain a digit` |
+| confirm | `newPassword` | `"newPassword" must contain a special character` |
+
+A weak password returns every rule it breaks in one message, separated by commas.
+
+Rate limiting, status 429:
+
+| Endpoint | Message | Limit | Clears after |
+|---|---|---|---|
+| request | `A code was requested moments ago. Wait a minute before requesting another` | 1 request per email | 60 seconds |
+| request | `Too many codes requested for this email. Try again later` | 3 requests per email | Up to 15 minutes |
+| request | `Too many password reset requests. Try again later` | 20 requests per IP address | Up to 15 minutes |
+| verify | `Too many incorrect attempts. Request a new code` | 5 attempts per code | When a new code is requested |
+| verify | `Too many attempts. Try again later` | 50 verifications per IP address | Up to 15 minutes |
+
+The confirm endpoint is not rate limited.
+
+**`Retry-After`.** Every 429 except `Too many incorrect attempts` has a `Retry-After` header: the number of whole seconds until the limit clears. The server exposes it through CORS, so the frontend can read it from another origin and show a countdown:
+
+```js
+const res = await fetch('http://localhost:5000/api/auth/password-reset/request', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email }),
+});
+if (res.status === 429) {
+  const { message } = await res.json();
+  const seconds = Number(res.headers.get('Retry-After')); // e.g. 42
+  // show `message`, and enable the button again after `seconds`
+}
+```
+
+`Too many incorrect attempts` has no `Retry-After`, because waiting does not help: the user has to request a new code.
+
+Everything else:
+
+| Endpoint | Status | Message |
+|---|---|---|
+| request | 503 | `We could not send the email. Please try again later` |
+| verify | 400 | `Code expired or invalid` |
+| confirm | 400 | `Reset token expired or invalid` |
+
+#### Notes for the frontend
+
+The frontend is not built yet. When it is:
+
+- Keep the email from step 1, because step 2 sends it again together with the code.
+- Keep `resetToken` in memory only (a variable or app state) and send it in step 3. It is valid for 10 minutes and works once.
+- Disable the "Resend code" button for 60 seconds after each request. "Resend code" is the same call as step 1.
+- On a 429, read the `Retry-After` header and show the user how many seconds to wait (see the example above).
+- On `Too many incorrect attempts. Request a new code`, the old code is gone: send the user back to request a new one.
+- Show the `message` of an error response to the user as it is. Every error has the shape `{ "message": "…" }`.
+
+#### Password rules
+
+A new password must have:
+
+- 8 to 128 characters
+- at least one uppercase letter (`A-Z`)
+- at least one lowercase letter (`a-z`)
+- at least one digit
+- at least one special character (anything that is not a letter, a digit or a space)
+
+The rules are in `PASSWORD_REQUIREMENTS` in [auth.rules.js](server/src/modules/auth/auth.rules.js). The frontend can show the same list, but the server always checks.
+
+#### How it works
+
+1. **Request.** The server looks up an active account with that email. If there is one, it creates a random 6-digit code, stores a hash of it with a 10-minute expiry, and emails the code. A new request replaces the previous code.
+2. **Verify.** Every submitted code counts as an attempt, right or wrong. A correct code is deleted, so it works once, and the server returns a reset token that is valid for 10 minutes.
+3. **Confirm.** The reset token is deleted as it is used, so it also works once. The server saves the new password and ends every session of the account. Anyone who was logged in with the old password is logged out on every device.
+
+| Limit | Value | Where to change it |
+|---|---|---|
+| Code lifetime | 10 minutes | `OTP_TTL_MINUTES` in `.env` |
+| Attempts per code | 5 | `OTP_MAX_ATTEMPTS` in `.env` |
+| Wait before asking for another code | 60 seconds | `OTP_RESEND_COOLDOWN_SECONDS` in [config/auth.js](server/src/config/auth.js) |
+| Reset token lifetime | 10 minutes | `RESET_TOKEN_TTL_SECONDS` in `config/auth.js` |
+| Requests and verifications per 15 minutes | 3 per email, 20 and 50 per IP | The `RESET_*` constants in `config/auth.js` |
+
+The per-IP limits are loose on purpose, because everyone on the campus network shares a few IP addresses. The limits that protect an account are the ones per email and per code.
+
+#### Sending email from another feature
+
+The email service is shared. Any module can send an email with it:
+
+```js
+import { sendEmail } from '../../shared/services/email.service.js';
+
+await sendEmail({
+  to: 'ahmed.hassan@student.guc.edu.eg',
+  subject: 'Your schedule is ready',
+  html: '<p>Your schedule for Winter 2026 is ready.</p>',
+  text: 'Your schedule for Winter 2026 is ready.',
+});
+```
+
+- It returns Resend's id for the email. If the email cannot be sent it throws a 503 error, which the central error handler turns into a response. Catch it if your feature should continue without the email.
+- Escape any text a user typed before you put it in `html`.
+- The free Resend plan allows **100 emails per day** for the whole team, and every email sent while testing counts. When the limit is reached, sending fails with 503 until the next day.
+- To add a template, put a function that returns `{ subject, html, text }` in [server/src/shared/emails/](server/src/shared/emails/), like [otpEmail.js](server/src/shared/emails/otpEmail.js).
+
+#### What is stored
+
+The code and the reset token are never stored, only their hashes. MongoDB deletes both kinds of row by itself after they expire.
+
+`otps` collection, one row per email:
+
+| Field | Meaning |
+|---|---|
+| `email` | The email the code was sent to |
+| `purpose` | What the code is for. Always `reset_password` for now |
+| `codeHash` | A bcrypt hash of the 6-digit code |
+| `attempts` | How many times a code was submitted for this row |
+| `expiresAt` | When the code stops working |
+
+`passwordresettokens` collection, one row per user:
+
+| Field | Meaning |
+|---|---|
+| `user` | The user who may set a new password |
+| `tokenHash` | A SHA-256 hash of the reset token |
+| `expiresAt` | When the token stops working |
+
+#### Setup
+
+Run `npm install` in `server/` after pulling: this feature adds the `resend` and `express-rate-limit` packages.
+
+Add these to `server/.env`:
+
+```
+RESEND_API_KEY=<the key from the Resend dashboard>
+EMAIL_FROM="Advisely <no-reply@auth.advisely.site>"
+OTP_TTL_MINUTES=10
+OTP_MAX_ATTEMPTS=5
+```
+
+- To create the key: Resend dashboard, **API Keys**, **Create API key**, permission **Sending access**, domain **auth.advisely.site**. The key is shown only once.
+- Never commit the key and never use it in the frontend.
+- The server starts without `RESEND_API_KEY`. Everything else works, but a reset request for a real account answers 503.
+- When the API runs behind a proxy such as Cloudflare or Render, also set `TRUST_PROXY=1`. Without it every user appears to come from the proxy's address, and the per-IP limits would block everyone together.
+
+#### Trying it in Postman
+
+1. Send `POST http://localhost:5000/api/auth/password-reset/request` with the email of an account that exists in the `users` collection.
+2. Read the code from the email. The email goes to the account's GUC address, so you need access to that inbox.
+3. Send `POST /api/auth/password-reset/verify` with the email and the code, and copy `resetToken` from the response.
+4. Send `POST /api/auth/password-reset/confirm` with the `resetToken` and a `newPassword`.
+5. Log in with the new password.
+
+#### Where the code is
+
+| File | What it does |
+|---|---|
+| [auth.routes.js](server/src/modules/auth/auth.routes.js) | The three endpoints and their rate limits |
+| [auth.validation.js](server/src/modules/auth/auth.validation.js) | Checks the email, the code format and the password rules |
+| [auth.controller.js](server/src/modules/auth/auth.controller.js) | Calls the service and sends the response |
+| [auth.service.js](server/src/modules/auth/auth.service.js) | `requestPasswordReset`, `verifyPasswordResetCode`, `resetPassword` |
+| [auth.rules.js](server/src/modules/auth/auth.rules.js) | The code format and the password rules |
+| [otp.model.js](server/src/modules/auth/otp.model.js) | The `otps` collection |
+| [passwordResetToken.model.js](server/src/modules/auth/passwordResetToken.model.js) | The `passwordresettokens` collection |
+| [users.service.js](server/src/modules/users/users.service.js) | `findActiveUserByEmail` and `setPassword` |
+| [shared/services/email.service.js](server/src/shared/services/email.service.js) | Sends email through Resend |
+| [shared/emails/otpEmail.js](server/src/shared/emails/otpEmail.js) | The text and HTML of the code email |
+| [core/middleware/rateLimit.js](server/src/core/middleware/rateLimit.js) | The `rateLimit` middleware, usable on any route |
+| [config/auth.js](server/src/config/auth.js), [config/email.js](server/src/config/email.js) | The limits and the email settings |
+
+#### Tests
+
+`npm test` in `server/` runs them with the rest. They never send a real email: the network call to Resend is replaced by a fake. The test files are [passwordReset.api.test.js](server/tests/passwordReset.api.test.js) and [email.service.test.js](server/tests/email.service.test.js).
+
+#### Known limitations
+
+- The rate limits are counted in the server's memory. They start again from zero when the server restarts, and they would not be shared between several copies of the server.
+- Step 1 hides whether an email has an account in its answer, but not perfectly: a request for a real account takes longer because an email is sent, and only a real account can produce the 503 or the `Too many incorrect attempts` answer.
+- The new password is not compared with the old one, so a user can "reset" to the same password.
+- No email is sent to confirm that the password was changed.
+- A code is only sent to the account's GUC email. There is no other way to recover an account whose inbox cannot be opened.
 
 ---
 

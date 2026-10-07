@@ -6,6 +6,7 @@ import notificationRoutes from './modules/notifications/notifications.routes.js'
 import studentListRoutes from './modules/student_list/index.js';
 import advisorRoutes from './modules/advisors/routes.js';
 
+import walletRoutes from './modules/wallet/wallet.routes.js';
 const router = Router(); // Initialization MUST come first
 
 // ... other module imports
@@ -15,5 +16,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/auth', authRoutes);
 router.use('/students', studentListRoutes);
 router.use('/advisors', advisorRoutes);
+router.use('/wallets', walletRoutes);
 
 export default router;

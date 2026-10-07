@@ -13,8 +13,15 @@ const app = express();
 
 
 app.use(morgan('dev'));
-// Credentials are allowed so the browser sends the refresh-token cookie
-app.use(cors({ origin: (origin, done) => done(null, allowedOrigins()), credentials: true }));
+// Credentials are allowed so the browser sends the refresh-token cookie. Retry-After is exposed so
+// the frontend can read how long to wait after a 429; browsers hide it from other origins otherwise.
+app.use(
+  cors({
+    origin: (origin, done) => done(null, allowedOrigins()),
+    credentials: true,
+    exposedHeaders: ['Retry-After'],
+  })
+);
 app.use(express.json());
 app.use(cookieParser());
 

@@ -26,3 +26,18 @@ export const logout = asyncHandler(async (req, res) => {
 export const me = (req, res) => {
   res.json({ user: req.user });
 };
+
+export const requestPasswordReset = asyncHandler(async (req, res) => {
+  await service.requestPasswordReset(req.body);
+  // The same answer whether or not the email has an account
+  res.json({ message: 'If this email has an account, a verification code has been sent to it' });
+});
+
+export const verifyPasswordResetCode = asyncHandler(async (req, res) => {
+  res.json(await service.verifyPasswordResetCode(req.body));
+});
+
+export const resetPassword = asyncHandler(async (req, res) => {
+  await service.resetPassword(req.body);
+  res.json({ message: 'Password updated. Log in with your new password' });
+});

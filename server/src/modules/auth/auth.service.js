@@ -1,6 +1,9 @@
 // Service: all business logic; the only file that uses the model
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import RefreshToken from './refreshToken.model.js';
+import Otp from './otp.model.js';
+import PasswordResetToken from './passwordResetToken.model.js';
 import { refreshTokenStatus } from './auth.rules.js';
 import { AppError, ForbiddenError } from '../../core/errors/AppError.js';
 import {
@@ -10,7 +13,19 @@ import {
   verifyRefreshToken,
   hashToken,
 } from '../../core/utils/tokens.js';
-import { findUserByCredentials, findUserById } from '../users/users.service.js';
+import { otpConfig, RESET_TOKEN_TTL_SECONDS } from '../../config/auth.js';
+import {
+  findActiveUserByEmail,
+  findUserByCredentials,
+  findUserById,
+  setPassword,
+} from '../users/users.service.js';
+import { sendOtpEmail } from '../../shared/services/email.service.js';
+
+const RESET_PURPOSE = 'reset_password';
+const OTP_BCRYPT_COST = 10;
+// One message for a wrong, an expired, a used and a never-issued code, so it does not say which it was
+const INVALID_CODE = 'Code expired or invalid';
 
 // The shape of req.user, also returned to the client on login and refresh
 function sessionUser(user) {
@@ -101,4 +116,73 @@ export async function authenticate(accessToken) {
   const [live, user] = await Promise.all([isSessionLive(sid), findUserById(sub)]);
   if (!live || !user || !user.isActive) throw new AppError(401, 'Not authenticated');
   return sessionUser(user);
+}
+
+// Password reset, step 1: emails a 6-digit code to the account. An unknown or deactivated email
+// gets no code, and the caller gets the same answer either way.
+export async function requestPasswordReset({ email }) {
+  const user = await findActiveUserByEmail(email);
+  if (!user) return;
+
+  const code = String(randomInt(100000, 1000000));
+  // Stored before the email goes out. A new request replaces the previous code and its attempts.
+  await Otp.updateOne(
+    { email, purpose: RESET_PURPOSE },
+    {
+      codeHash: await bcrypt.hash(code, OTP_BCRYPT_COST),
+      attempts: 0,
+      expiresAt: new Date(Date.now() + otpConfig.ttlMinutes * 60 * 1000),
+    },
+    { upsert: true }
+  );
+  await sendOtpEmail(email, code);
+}
+
+// Password reset, step 2: exchanges the emailed code for a reset token
+export async function verifyPasswordResetCode({ email, code }) {
+  const pending = { email, purpose: RESET_PURPOSE, expiresAt: { $gt: new Date() } };
+  // The attempt is counted by the same query that finds the code, so guesses sent at the same
+  // moment cannot get past the limit
+  const otp = await Otp.findOneAndUpdate(
+    { ...pending, attempts: { $lt: otpConfig.maxAttempts } },
+    { $inc: { attempts: 1 } }
+  );
+  if (!otp) {
+    // A code that is out of attempts is removed; only a newly requested one can work
+    const spent = await Otp.findOneAndDelete(pending);
+    if (spent) throw new AppError(429, 'Too many incorrect attempts. Request a new code');
+    throw new AppError(400, INVALID_CODE);
+  }
+  if (!(await bcrypt.compare(code, otp.codeHash))) throw new AppError(400, INVALID_CODE);
+
+  // Deleting it is what makes the code single-use: of two correct submissions sent at the same
+  // moment, only one finds it there to delete
+  const { deletedCount } = await Otp.deleteOne({ _id: otp._id, codeHash: otp.codeHash });
+  const user = deletedCount ? await findActiveUserByEmail(email) : null;
+  if (!user) throw new AppError(400, INVALID_CODE);
+
+  const resetToken = randomBytes(32).toString('hex');
+  await PasswordResetToken.updateOne(
+    { user: user._id },
+    {
+      tokenHash: hashToken(resetToken),
+      expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_SECONDS * 1000),
+    },
+    { upsert: true }
+  );
+  return { resetToken };
+}
+
+// Password reset, step 3: saves the new password
+export async function resetPassword({ resetToken, newPassword }) {
+  // Deleted by the same query that finds it, so a token can never be spent twice
+  const record = await PasswordResetToken.findOneAndDelete({
+    tokenHash: hashToken(resetToken),
+    expiresAt: { $gt: new Date() },
+  });
+  if (!record || !(await setPassword(record.user, newPassword))) {
+    throw new AppError(400, 'Reset token expired or invalid');
+  }
+  // Every session of the account is ended, so anyone who knew the old password is logged out
+  await RefreshToken.updateMany({ user: record.user, revokedAt: null }, { revokedAt: new Date() });
 }
