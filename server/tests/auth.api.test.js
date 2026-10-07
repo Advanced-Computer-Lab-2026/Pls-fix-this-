@@ -303,8 +303,8 @@ describe('POST /api/auth/login', () => {
       ],
       ['a numeric password', () => ({ email: users.student.gucEmail, password: 12345678 }), /password/],
       [
-        'a password longer than 128 characters',
-        () => ({ email: users.student.gucEmail, password: 'p'.repeat(129) }),
+        'a password longer than 72 bytes',
+        () => ({ email: users.student.gucEmail, password: 'p'.repeat(73) }),
         /password/,
       ],
       ['an array instead of an object', () => [{ email: users.student.gucEmail, password: PASSWORD }], /body/],

@@ -14,6 +14,7 @@ The rules for folder structure and layers (routes, controller, service, rules, m
 2. [Features](#2-features)
    - [Authentication (login)](#21-authentication-login)
    - [Password reset by email code](#22-password-reset-by-email-code)
+   - [My profile](#23-my-profile)
 3. [Adding your feature to this file](#3-adding-your-feature-to-this-file)
 
 ---
@@ -68,6 +69,7 @@ These errors can come from any endpoint. Each feature section lists the errors t
 | 403 | `Forbidden` | The user is logged in, but their role is not allowed |
 | 404 | `Not Found` | The URL does not exist, or it does not accept that method |
 | 409 | `Duplicate value for <field>` | A value that must be unique is already used |
+| 413 | `Request body too large` | The body is larger than 100 kB |
 | 500 | `Server Error` | Something unexpected failed on the server. The cause is logged on the server and never sent |
 
 **Validation messages.** A validation message names the field in double quotes. When several things are wrong, they are all returned in one string, separated by commas:
@@ -85,6 +87,8 @@ Every validated field can produce these messages:
 | `"<field>" is required` | The field is missing |
 | `"<field>" is not allowed to be empty` | The field is an empty string |
 | `"<field>" must be a string` | The field has another type, for example a number |
+
+One case to know: a request that declares `Content-Type: application/json` and has an empty body is read as `{}`. The answer then names the missing fields, for example `"email" is required`, and not `"body" is required`.
 
 Because the wording comes from the validation library, the frontend should use the status code to decide what to do and show `message` to the user as text. It should not compare `message` with a fixed string for validation errors.
 
@@ -214,7 +218,7 @@ The 400 messages for login are the general ones in [1.2](#12-error-responses) fo
 | Message | When |
 |---|---|
 | `email must be a GUC email (@guc.edu.eg or @student.guc.edu.eg)` | The email does not end with one of the two GUC domains |
-| `"password" length must be less than or equal to 128 characters long` | The password is longer than 128 characters |
+| `"password" must be at most 72 bytes long` | The password is longer than 72 bytes. See [Password rules](#password-rules) for why the limit is in bytes |
 
 None of the four endpoints in this section is rate limited, so they never answer 429. Only the password-reset endpoints in [2.2](#22-password-reset-by-email-code) do.
 
@@ -370,7 +374,6 @@ The test files are in [server/tests/](server/tests/).
 #### Known limitations
 
 - Two `/refresh` calls at the same moment (for example from two browser tabs) end the session. See the frontend notes above.
-- A request body larger than 100 kB returns 500 instead of 413. The cause is in the shared error handler, not in the auth module.
 
 ### 2.2 Password reset by email code
 
@@ -427,7 +430,7 @@ Send the code as a string. Success, 200:
 |---|---|---|
 | 400 | Describes the problem | The body is invalid, for example the code is not 6 digits |
 | 400 | `Code expired or invalid` | The code is wrong, expired or already used, or no code was requested for this email |
-| 429 | `Too many incorrect attempts. Request a new code` | The code was already tried 5 times. It is deleted, so the user has to go back to step 1 |
+| 429 | `Too many incorrect attempts. Request a new code` | The code was already tried 5 times. It can no longer be used, so the user has to go back to step 1 |
 | 429 | `Too many attempts. Try again later` | More than 50 verifications from one IP address in 15 minutes |
 
 **`POST /api/auth/password-reset/confirm`**
@@ -461,7 +464,7 @@ Validation, status 400. The general messages in 1.2 apply to `body` and to every
 | verify | `code` | `code must be the 6-digit code from the email` |
 | confirm | `resetToken` | `"resetToken" length must be less than or equal to 256 characters long` |
 | confirm | `newPassword` | `"newPassword" length must be at least 8 characters long` |
-| confirm | `newPassword` | `"newPassword" length must be less than or equal to 128 characters long` |
+| confirm | `newPassword` | `"newPassword" must be at most 72 bytes long` |
 | confirm | `newPassword` | `"newPassword" must contain an uppercase letter` |
 | confirm | `newPassword` | `"newPassword" must contain a lowercase letter` |
 | confirm | `newPassword` | `"newPassword" must contain a digit` |
@@ -514,26 +517,29 @@ The frontend is not built yet. When it is:
 - Keep `resetToken` in memory only (a variable or app state) and send it in step 3. It is valid for 10 minutes and works once.
 - Disable the "Resend code" button for 60 seconds after each request. "Resend code" is the same call as step 1.
 - On a 429, read the `Retry-After` header and show the user how many seconds to wait (see the example above).
-- On `Too many incorrect attempts. Request a new code`, the old code is gone: send the user back to request a new one.
+- On `Too many incorrect attempts. Request a new code`, the old code can no longer be used: send the user back to request a new one.
 - Show the `message` of an error response to the user as it is. Every error has the shape `{ "message": "…" }`.
 
 #### Password rules
 
 A new password must have:
 
-- 8 to 128 characters
+- at least 8 characters
+- at most 72 bytes. That is 72 English letters, digits or symbols; a letter of another alphabet, such as Arabic, takes 2 bytes
 - at least one uppercase letter (`A-Z`)
 - at least one lowercase letter (`a-z`)
 - at least one digit
 - at least one special character (anything that is not a letter, a digit or a space)
+
+The maximum is in bytes because the hashing function (bcrypt) reads only the first 72 bytes of a password. A longer password would also be accepted with a different ending, so the server refuses one at login, at reset and when an account is stored.
 
 The rules are in `PASSWORD_REQUIREMENTS` in [auth.rules.js](server/src/modules/auth/auth.rules.js). The frontend can show the same list, but the server always checks.
 
 #### How it works
 
 1. **Request.** The server looks up an active account with that email. If there is one, it creates a random 6-digit code, stores a hash of it with a 10-minute expiry, and emails the code. A new request replaces the previous code.
-2. **Verify.** Every submitted code counts as an attempt, right or wrong. A correct code is deleted, so it works once, and the server returns a reset token that is valid for 10 minutes.
-3. **Confirm.** The reset token is deleted as it is used, so it also works once. The server saves the new password and ends every session of the account. Anyone who was logged in with the old password is logged out on every device.
+2. **Verify.** Every submitted code counts as an attempt, right or wrong. A correct code is deleted, so it works once, and the server returns a reset token that is valid for 10 minutes. A code that has used up its attempts is refused from then on and expires by itself.
+3. **Confirm.** The reset token is deleted as it is used, so it also works once. The server saves the new password and ends every session of the account. Anyone who was logged in with the old password is logged out on every device. A login with the old password that is still in progress at that moment is refused: login checks the password a second time after it has stored the new session.
 
 | Limit | Value | Where to change it |
 |---|---|---|
@@ -641,6 +647,108 @@ OTP_MAX_ATTEMPTS=5
 - The new password is not compared with the old one, so a user can "reset" to the same password.
 - No email is sent to confirm that the password was changed.
 - A code is only sent to the account's GUC email. There is no other way to recover an account whose inbox cannot be opened.
+
+### 2.3 My profile
+
+**Owner:** Team 1 · **Code:** [server/src/modules/users/](server/src/modules/users/) · **Base URL:** `/api/users`
+
+#### What it does
+
+A logged-in user views their own profile. Every role sees their full name, GUC email and role. A student also sees their student ID, student type, major, current semester, academic standing, assigned advisor and schedule status.
+
+A user can only ever see their own profile. The endpoint takes no id: it always answers for the owner of the access token.
+
+#### Endpoint
+
+**`GET /api/users/me/profile`**
+
+Send `Authorization: Bearer <accessToken>`. Any role is allowed. There is no body and no query parameter.
+
+Success, 200, for an advisor, a coordinator or an administrator:
+
+```json
+{
+  "profile": {
+    "fullName": "Mona Adel",
+    "gucEmail": "mona.adel@guc.edu.eg",
+    "role": "advisor"
+  }
+}
+```
+
+Success, 200, for a student:
+
+```json
+{
+  "profile": {
+    "fullName": "Omar Khaled",
+    "gucEmail": "omar.khaled@student.guc.edu.eg",
+    "role": "student",
+    "studentId": "61-1234",
+    "studentType": "advising",
+    "major": "CSEN",
+    "currentSemester": 5,
+    "academicStanding": "good_standing",
+    "assignedAdvisor": { "fullName": "Mona Adel", "gucEmail": "mona.adel@guc.edu.eg" },
+    "scheduleStatus": "Ready for Student Review"
+  }
+}
+```
+
+| Field | Values |
+|---|---|
+| `role` | One of the four roles in [1.1](#11-user-roles-are-lowercase) |
+| `studentType` | `normal` or `advising` |
+| `academicStanding` | `good_standing` or `probation` |
+| `assignedAdvisor` | The advisor's name and email, or `null`. Only an advising student has an advisor, so it is `null` for every normal student and for an advising student who has not been assigned one yet. The key is always there for a student |
+| `scheduleStatus` | The same value the student list shows as `workflowStatus`. A normal student with no schedule gets `Schedule Not Assigned`; an advising student with no schedule gets `Not Started` |
+
+The stored values are returned as they are. Format them for display in the frontend (for example `good_standing` as "Good standing").
+
+| Status | Message | When |
+|---|---|---|
+| 401 | `Not authenticated`, `Invalid token` or `Token expired` | There is no valid access token. See [2.1](#21-authentication-login) |
+| 404 | `User not found` | The account was removed between the token check and the lookup. Accounts are never deleted, so this should not happen |
+
+#### Using it from another feature
+
+```js
+import { getProfile } from '../users/users.service.js';
+
+const profile = await getProfile(req.user.id); // the object shown above, without the "profile" wrapper
+```
+
+Call it only with the id of the logged-in user. It is the profile a user sees of themselves, not a way to look other users up.
+
+#### How it works
+
+1. The `auth` middleware checks the access token and sets `req.user`.
+2. The service loads that account from the `users` collection. `assignedAdvisor` is a reference to another account in the same collection, and its name and email are loaded with it.
+3. For a student, the service asks the student list module for the schedule status. That module derives it from the student's schedule and requests each time; it is never stored on the user.
+4. `buildProfile` in the rules file picks the fields for the role. Anything not listed above, such as the password hash, the account status or the advisor history, is left out.
+
+#### What is stored
+
+Nothing new. The profile is read from the existing `users` collection.
+
+#### Where the code is
+
+| File | What it does |
+|---|---|
+| [users.routes.js](server/src/modules/users/users.routes.js) | The endpoint, protected by `auth` |
+| [users.controller.js](server/src/modules/users/users.controller.js) | `getMyProfile`: passes `req.user.id` to the service |
+| [users.service.js](server/src/modules/users/users.service.js) | `getProfile`: loads the account and the schedule status |
+| [users.rules.js](server/src/modules/users/users.rules.js) | `buildProfile`: which fields each role sees |
+| [student_list/services/](server/src/modules/student_list/services/) | `loadWorkflowContext` and `calculateWorkflowStatus`, which derive the schedule status |
+
+#### Tests
+
+`npm test` in `server/` runs them with the rest. [users.rules.test.js](server/tests/users.rules.test.js) covers the fields each role sees, without a database. [profile.api.test.js](server/tests/profile.api.test.js) calls the endpoint for every role and checks the schedule status against the one the student list reports.
+
+#### Known limitations
+
+- The schedule status is only as complete as the data behind it. Until the schedule, swap and extra-hours collections exist, every student shows the starting status for their type.
+- The profile is read-only. There is no endpoint to edit it.
 
 ---
 

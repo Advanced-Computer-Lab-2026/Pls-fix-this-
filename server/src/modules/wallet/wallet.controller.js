@@ -4,6 +4,6 @@ import { asyncHandler } from '../../core/utils/asyncHandler.js';
 
 export const getMyWallet = asyncHandler(async (req, res) => {
   // Extract the student ID from the authenticated token
-  const walletData = await walletService.getMyWalletHistory(req.user._id);
+  const walletData = await walletService.getMyWalletHistory(req.user.id);
   res.json(walletData);
 });
