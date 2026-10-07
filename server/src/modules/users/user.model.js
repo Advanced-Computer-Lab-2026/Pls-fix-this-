@@ -31,23 +31,13 @@ function isStudent() {
   return this.role === 'student';
 }
 
-// One entry per advisor assignment; `to` stays null while the assignment is current
-const advisorHistorySchema = new mongoose.Schema(
-  {
-    advisorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    from: { type: Date, required: true },
-    to: { type: Date, default: null },
-  },
-  { _id: false }
-);
-
 const userSchema = new mongoose.Schema(
   {
     fullName: { type: String, required: true, trim: true },
     gucEmail: { type: String, required: true, unique: true, lowercase: true, trim: true },
     role: { type: String, enum: ROLES, required: true },
     // Student-only fields: required for students, absent for staff
+    
     studentId: { type: String, unique: true, sparse: true, trim: true, required: isStudent },
     studentType: { type: String, enum: ['normal', 'advising'], required: isStudent },
     faculty: { type: String, trim: true, required: isStudent },
@@ -62,12 +52,25 @@ const userSchema = new mongoose.Schema(
     },
     // Current advisor; only advising students have one
     advisorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    advisorHistory: { type: [advisorHistorySchema], default: undefined },
+    // One entry per assignment; `to` is null while the assignment is current
+    advisorHistory: {
+      type: [
+        {
+          advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+          assignedAt: { type: Date, default: Date.now },
+          assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          to: { type: Date, default: null },
+          _id: false,
+        },
+      ],
+      default: undefined, // Mongoose arrays default to [], which would fail the staff check in pre('validate')
+    },
     advisingReasons: { type: [{ type: String, enum: ADVISING_REASONS }], default: undefined },
     // Always a bcrypt hash; load it explicitly with .select('+password')
     password: { type: String, required: true, select: false },
     // Deactivation sets this to false; users are never deleted so their history stays
     isActive: { type: Boolean, default: true },
+    inAdvisingSystem: { type: Boolean},
   },
   {
     timestamps: true,
@@ -100,6 +103,13 @@ userSchema.pre('validate', function () {
       }
     }
   }
+     if (this.role === 'advisor') {
+     if (this.inAdvisingSystem == null) this.inAdvisingSystem = false;
+   } else if (this.inAdvisingSystem != null) {
+     this.invalidate('inAdvisingSystem', 'inAdvisingSystem is only allowed for advisors');
+   } else {
+     this.inAdvisingSystem = undefined;
+   }
 });
 
 // Only runs on save() and create(); insertMany and update queries bypass it

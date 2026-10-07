@@ -9,21 +9,33 @@ import { otpEmail } from '../emails/otpEmail.js';
 const SEND_FAILED = 'We could not send the email. Please try again later';
 
 // Sends one email and returns Resend's id for it. Throws a 503 if it could not be sent.
-export async function sendEmail({ to, subject, html, text, tags, idempotencyKey }) {
-  const { apiKey, from } = emailConfig;
+export async function sendEmail({
+  to,
+  subject,
+  html,
+  text,
+  tags,
+  idempotencyKey,
+  from: fromOverride,
+}) {
+  const { apiKey, from: defaultFrom } = emailConfig;
+  const from = fromOverride || defaultFrom;
+
   if (!apiKey || !from) {
-    console.error('Email not sent: RESEND_API_KEY and EMAIL_FROM must be set');
+    console.error('Email not sent: RESEND_API_KEY and email sender must be set');
     throw new AppError(503, SEND_FAILED);
   }
-  // Resend does not throw when a send fails (bad key, quota used up, no network): it returns the error
+
   const { data, error } = await new Resend(apiKey).emails.send(
     { from, to, subject, html, text, tags },
     { idempotencyKey }
   );
+
   if (error) {
     console.error(`Email not sent (${error.name}): ${error.message}`);
     throw new AppError(503, SEND_FAILED);
   }
+
   console.log(`Email sent, Resend id ${data.id}`);
   return data.id;
 }
