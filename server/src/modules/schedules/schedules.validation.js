@@ -80,8 +80,4 @@ export const assignStudentsSchema = Joi.object({
   termId: objectId.required(),
   tutorialGroupId: objectId.required(),
   studentIds: Joi.array().items(objectId).min(1).unique().required(),
-  major: Joi.string().valid('CS', 'DMET').required(),
-  semester: Joi.number().integer().min(1).max(10).required(),
-  lectureGroupNum: Joi.number().integer().min(1).required(),
-  slotIds: Joi.array().items(objectId).min(1).unique().required(),
 });
