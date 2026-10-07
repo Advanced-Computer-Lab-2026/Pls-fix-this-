@@ -66,7 +66,17 @@ export async function login({ email, password }) {
   if (!user) throw new AppError(401, 'Invalid email or password');
   // Checked after the password, so only the account's owner learns it is deactivated
   if (!user.isActive) throw new ForbiddenError('Account is deactivated');
-  return issueSession(user);
+
+  const family = randomUUID();
+  const session = await issueSession(user, family);
+  // A password reset ends the sessions that exist at the moment it saves the new password. One
+  // that finished between the check above and this session being stored could not see it, so
+  // the password is checked once more now that the session exists.
+  if (!(await findUserByCredentials(email, password))) {
+    await revokeFamily(family);
+    throw new AppError(401, 'Invalid email or password');
+  }
+  return session;
 }
 
 // Exchanges a refresh token for a new access token and a new refresh token
@@ -148,8 +158,10 @@ export async function verifyPasswordResetCode({ email, code }) {
     { $inc: { attempts: 1 } }
   );
   if (!otp) {
-    // A code that is out of attempts is removed; only a newly requested one can work
-    const spent = await Otp.findOneAndDelete(pending);
+    // A code that is out of attempts can never pass the query above again; only a newly requested
+    // one can work. It is left to expire instead of being deleted here, because a correct
+    // submission that took the last attempt a moment ago may still be about to use it.
+    const spent = await Otp.exists(pending);
     if (spent) throw new AppError(429, 'Too many incorrect attempts. Request a new code');
     throw new AppError(400, INVALID_CODE);
   }

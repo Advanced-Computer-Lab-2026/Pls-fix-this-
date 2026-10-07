@@ -8,6 +8,8 @@ const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 
 const STUDENT_EMAIL = /^[^\s@]+@student\.guc\.edu\.eg$/;
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
 const BCRYPT_COST = 10;
+// bcrypt ignores everything after the 72nd byte of a password
+const BCRYPT_MAX_BYTES = 72;
 
 function isStudent() {
   return this.role === 'student';
@@ -43,7 +45,16 @@ const userSchema = new mongoose.Schema(
       default: undefined, // Mongoose arrays default to [], which would fail the staff check in pre('validate')
     },
     // Always a bcrypt hash; load it explicitly with .select('+password')
-    password: { type: String, required: true, select: false },
+    password: {
+      type: String,
+      required: true,
+      select: false,
+      // Runs on a password as it is set, before the pre-save hook replaces it with its hash
+      validate: {
+        validator: (value) => typeof value !== 'string' || Buffer.byteLength(value) <= BCRYPT_MAX_BYTES,
+        message: `password must be at most ${BCRYPT_MAX_BYTES} bytes long`,
+      },
+    },
     // Deactivation sets this to false; users are never deleted so their history stays
     isActive: { type: Boolean, default: true },
     inAdvisingSystem: { type: Boolean},

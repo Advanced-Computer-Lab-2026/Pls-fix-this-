@@ -3,17 +3,20 @@ import Joi from 'joi';
 import {
   GUC_EMAIL,
   OTP_CODE,
-  PASSWORD_MAX_LENGTH,
+  PASSWORD_MAX_BYTES,
   PASSWORD_MIN_LENGTH,
   PASSWORD_REQUIREMENTS,
 } from './auth.rules.js';
+
+// Joi's own wording says "characters", which is wrong for letters that take more than one byte
+const tooLong = { 'string.max': '{{#label}} must be at most {{#limit}} bytes long' };
 
 const fields = {
   email: Joi.string().trim().lowercase().pattern(GUC_EMAIL).messages({
     'string.pattern.base': 'email must be a GUC email (@guc.edu.eg or @student.guc.edu.eg)',
   }),
   // Not trimmed: spaces can be part of a password
-  password: Joi.string().max(PASSWORD_MAX_LENGTH),
+  password: Joi.string().max(PASSWORD_MAX_BYTES, 'utf8').messages(tooLong),
   code: Joi.string().trim().pattern(OTP_CODE).messages({
     'string.pattern.base': 'code must be the 6-digit code from the email',
   }),
@@ -21,8 +24,8 @@ const fields = {
   // The message names what is missing; Joi's own would repeat the password back to the client
   newPassword: PASSWORD_REQUIREMENTS.reduce(
     (schema, { name, pattern }) => schema.pattern(pattern, name),
-    Joi.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH)
-  ).messages({ 'string.pattern.name': '{{#label}} must contain {{#name}}' }),
+    Joi.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_BYTES, 'utf8')
+  ).messages({ 'string.pattern.name': '{{#label}} must contain {{#name}}', ...tooLong }),
 };
 
 // Express leaves req.body undefined when no JSON was sent; required() turns that into a 400
