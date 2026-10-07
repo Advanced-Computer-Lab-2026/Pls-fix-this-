@@ -2,7 +2,7 @@
 // Fetches data, applies the rules, saves, and throws errors. Never sees req or res.
 import Course from './courses.model.js';
 import { checkNewCourse, findMissingCodes, calcCreditHours } from './courses.rules.js';
-import { AppError } from '../../core/errors/AppError.js';
+import { AppError, NotFoundError } from '../../core/errors/AppError.js';
 
 // data is the validated body: codes are already cleaned up by courses.validation.js
 export async function createCourse(data) {
@@ -30,4 +30,13 @@ export async function createCourse(data) {
 
   // 5. Return prerequisites as { code, name } instead of bare ids
   return course.populate('prerequisites', 'code name');
+}
+
+// --- Used by other modules (they call these instead of importing the model) ---
+
+// code is already in the standard form ("CSEN 401"), e.g. from the exported code rule
+export async function getCourseByCode(code) {
+  const course = await Course.findOne({ code });
+  if (!course) throw new NotFoundError(`Course ${code} not found`);
+  return course;
 }

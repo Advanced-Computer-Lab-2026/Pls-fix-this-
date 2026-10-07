@@ -1,0 +1,60 @@
+$kind: http-request
+name: A1 No token -> 401
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "TST 404",
+      "termId": "{{termId}}",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "{{taId}}"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Tue",
+          "startTime": "08:30",
+          "endTime": "10:00",
+          "room": "H30",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 300
+        },
+        {
+          "type": "Tutorial",
+          "groupNumber": 1,
+          "day": "Tue",
+          "startTime": "12:00",
+          "endTime": "13:30",
+          "room": "C3.201",
+          "instructorId": "{{taId}}",
+          "maxCapacity": 25
+        }
+      ]
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 401', () => pm.response.to.have.status(401));
+      pm.test('message mentions: Not authenticated', () => {
+        pm.expect(pm.response.json().message).to.include('Not authenticated');
+      });
+    language: text/javascript
+order: 1000

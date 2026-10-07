@@ -1,0 +1,78 @@
+$kind: http-request
+description: Also sends status and assignedCount, which must be ignored.
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "tst401",
+      "termId": "{{termId}}",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "{{taId}}"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Sat",
+          "startTime": "08:30",
+          "endTime": "10:00",
+          "room": "h14",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 300,
+          "assignedCount": 99
+        },
+        {
+          "type": "Lab",
+          "groupNumber": 1,
+          "day": "Sun",
+          "startTime": "10:15",
+          "endTime": "11:45",
+          "room": "c7.203",
+          "instructorId": "{{taId}}",
+          "maxCapacity": 25
+        },
+        {
+          "type": "Lab",
+          "groupNumber": 2,
+          "day": "Sun",
+          "startTime": "12:00",
+          "endTime": "13:30",
+          "room": "C7.203",
+          "instructorId": "{{taId}}",
+          "maxCapacity": 25
+        }
+      ],
+      "status": "published"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 201', () => pm.response.to.have.status(201));
+      const { offering, warnings } = pm.response.json();
+      pm.test('course code was tidied (tst401 -> TST 401)', () => pm.expect(offering.course.code).to.eql('TST 401'));
+      pm.test('created as draft even though "published" was sent', () => pm.expect(offering.status).to.eql('draft'));
+      pm.test('both instructors are linked', () => pm.expect(offering.instructors).to.have.length(2));
+      pm.test('eligible groups saved', () => pm.expect(offering.eligibleGroups).to.have.length(2));
+      pm.test('3 slots created', () => pm.expect(offering.slots).to.have.length(3));
+      pm.test('rooms uppercased', () => pm.expect(offering.slots.map((s) => s.room)).to.include('H14').and.to.include('C7.203'));
+      pm.test('assignedCount ignored (0, not 99)', () => offering.slots.forEach((s) => pm.expect(s.assignedCount).to.eql(0)));
+      pm.test('remainingCapacity = maxCapacity - assignedCount', () =>
+        offering.slots.forEach((s) => pm.expect(s.remainingCapacity).to.eql(s.maxCapacity - s.assignedCount)));
+      pm.test('no season warning (Spring course, Spring term)', () => pm.expect(warnings).to.eql([]));
+    language: text/javascript
+order: 1000

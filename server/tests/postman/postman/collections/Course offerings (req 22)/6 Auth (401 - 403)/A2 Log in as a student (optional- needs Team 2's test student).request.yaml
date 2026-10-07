@@ -1,0 +1,27 @@
+$kind: http-request
+name: "A2 Log in as a student (optional: needs Team 2's test student)"
+url: "{{baseUrl}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{studentEmail}}",
+      "password": "{{studentPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 200) {
+        pm.collectionVariables.set('studentToken', pm.response.json().accessToken);
+        pm.test('student logged in', () => pm.expect(pm.response.json().user.role).to.eql('student'));
+      } else {
+        pm.collectionVariables.unset('studentToken');
+        pm.test('SKIPPED: no test student in the database (run Team 2\'s seed to enable A3)', () => true);
+      }
+    language: text/javascript
+order: 2000

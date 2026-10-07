@@ -1,0 +1,58 @@
+$kind: http-request
+name: E1 Same course + term again -> 409
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "TST 401",
+      "termId": "{{termId}}",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "{{taId}}"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Thu",
+          "startTime": "08:30",
+          "endTime": "10:00",
+          "room": "H20",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 300
+        },
+        {
+          "type": "Lab",
+          "groupNumber": 1,
+          "day": "Thu",
+          "startTime": "10:15",
+          "endTime": "11:45",
+          "room": "C7.204",
+          "instructorId": "{{taId}}",
+          "maxCapacity": 25
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 409', () => pm.response.to.have.status(409));
+      pm.test('message mentions: TST 401 already has an offering', () => {
+        pm.expect(pm.response.json().message).to.include('TST 401 already has an offering');
+      });
+    language: text/javascript
+order: 1000
