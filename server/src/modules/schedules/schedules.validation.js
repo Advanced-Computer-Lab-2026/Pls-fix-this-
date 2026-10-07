@@ -29,7 +29,7 @@ export const termQuerySchema = Joi.object({
 
 const lectureGroupFields = {
   termId: objectId,
-  major: Joi.string().valid('CS', 'DMET'),
+  major: Joi.string().valid('CSEN', 'DMET'),
   semester: Joi.number().integer().min(1).max(10),
   lectureGroupNum: Joi.number().integer().min(1),
   slotIds,

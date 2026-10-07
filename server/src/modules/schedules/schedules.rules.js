@@ -44,8 +44,8 @@ export const canViewSchedule = (viewer, schedule) => {
   return false;
 };
 
-// GUC teaching week (Friday is always off)
-const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+// GUC teaching week (Friday is always off); same spelling as Team 3's Slot.day
+const DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
 
 // '08:30' → 510 minutes (also used by slotsClash — keep only one copy)
 const toMinutes = (time) => {

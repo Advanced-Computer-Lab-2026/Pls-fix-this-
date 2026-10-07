@@ -9,7 +9,7 @@ const { ObjectId } = Schema.Types;
 const lectureGroupSchema = new Schema(
   {
     termId:          { type: ObjectId, ref: 'AcademicTerm', required: true },
-    major:           { type: String, enum: ['CS', 'DMET'], required: true },
+    major:           { type: String, enum: ['CSEN', 'DMET'], required: true }, // same values as Team 3's MAJORS
     semester:        { type: Number, min: 1, max: 10, required: true },
     lectureGroupNum: { type: Number, min: 1, required: true },
     createdBy:       { type: ObjectId, ref: 'User' },
