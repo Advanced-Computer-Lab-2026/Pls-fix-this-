@@ -5,6 +5,7 @@ import courseRoutes from './modules/courses/courses.routes.js';
 import notificationRoutes from './modules/notifications/notifications.routes.js';
 import studentListRoutes from './modules/student_list/index.js';
 import advisorRoutes from './modules/advisors/routes.js';
+import academicTermsRoutes from './modules/academicTerms/academicTerms.routes.js';
 
 import walletRoutes from './modules/wallet/wallet.routes.js';
 const router = Router(); // Initialization MUST come first
@@ -18,5 +19,6 @@ router.use('/students', studentListRoutes);
 router.use('/advisors', advisorRoutes);
 router.use('/wallets', walletRoutes);
 router.use('/courses', courseRoutes);
+router.use('/academic-terms', academicTermsRoutes);
 
 export default router;
