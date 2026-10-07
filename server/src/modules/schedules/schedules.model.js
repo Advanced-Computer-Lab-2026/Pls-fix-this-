@@ -56,15 +56,19 @@ tutorialGroupSlotSchema.index({ slotId: 1 });
 /* ------------------------------------------------------------------ *
  * 5. Schedule  — one per student per term (shared with Teams 2 & 5)
  *    Normal student:   created from a published template, status Processed
- *    Advising student: Draft -> ReadyForStudentReview -> Processed (Sprint 2)
+ *    Advising student: Draft -> Ready for Student Review -> Processed (-> Reopened) (Sprint 2)
+ *
+ *    Field names and values match what Team 2's workflow status reads
+ *    (student_list/services/workflowContext.service.js, workflowStatus.service.js)
+ *    and the User model's studentType — change them together, not here alone.
  * ------------------------------------------------------------------ */
-export const SCHEDULE_STATUSES = ['Draft', 'ReadyForStudentReview', 'Processed'];
+export const SCHEDULE_STATUSES = ['Draft', 'Ready for Student Review', 'Processed', 'Reopened'];
 
 const scheduleSchema = new Schema(
   {
-    studentId:       { type: ObjectId, ref: 'User', required: true },
+    student:         { type: ObjectId, ref: 'User', required: true },
     termId:          { type: ObjectId, ref: 'AcademicTerm', required: true },
-    studentType:     { type: String, enum: ['Normal', 'Advising'], required: true },
+    studentType:     { type: String, enum: ['normal', 'advising'], required: true },
     tutorialGroupId: { type: ObjectId, ref: 'TutorialGroup', default: null }, // Normal students only
     status:          { type: String, enum: SCHEDULE_STATUSES, default: 'Draft' },
     version:         { type: Number, default: 0 }, // +1 on every processing (Sprint 2 reqs 81, 123)
@@ -74,7 +78,7 @@ const scheduleSchema = new Schema(
   },
   { timestamps: true }
 );
-scheduleSchema.index({ studentId: 1, termId: 1 }, { unique: true });
+scheduleSchema.index({ student: 1, termId: 1 }, { unique: true });
 scheduleSchema.index({ tutorialGroupId: 1 });
 
 

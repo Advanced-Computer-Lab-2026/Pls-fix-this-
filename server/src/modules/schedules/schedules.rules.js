@@ -1,15 +1,20 @@
 // Rules: pure business functions with no database access
 
-// req 31
-export const canViewSchedule = (user, schedule) => {
-  const isOwn = String(schedule.studentId) === String(user._id);
+const STAFF_ROLES = ['administrator', 'advisor', 'coordinator'];
 
-  if (['Administrator', 'Advisor', 'Coordinator'].includes(user.role)) {
-    return true;
-  } else if (user.role === 'Normal Student') {
-    return isOwn && schedule.status === 'Processed';
-  } else if (user.role === 'Advising Student') {
-    return isOwn && (schedule.status === 'Processed' || schedule.status === 'ReadyForStudentReview');
+// req 31 — viewer = { id, role, studentType } (studentType: 'normal' | 'advising', students only)
+export const canViewSchedule = (viewer, schedule) => {
+  if (STAFF_ROLES.includes(viewer.role)) return true;
+  if (viewer.role !== 'student') return false;
+
+  const isOwn = String(schedule.student) === String(viewer.id);
+  if (!isOwn) return false;
+
+  if (viewer.studentType === 'normal') {
+    return schedule.status === 'Processed';
+  }
+  if (viewer.studentType === 'advising') {
+    return schedule.status === 'Processed' || schedule.status === 'Ready for Student Review';
   }
   return false;
 };

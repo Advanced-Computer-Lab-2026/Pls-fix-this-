@@ -1,10 +1,7 @@
 // Controller: reads the request, calls the service, sends the response
 import * as service from './schedules.service.js';
+import { asyncHandler } from '../../core/utils/asyncHandler.js';
 
-// Req 27
-export const setOfferingStatus = async (req, res) => {
-  res.json({ message: 'setOfferingStatus: not done yet' });
-};
 
 // Reqs 28, 29
 export const listAvailableSlots = async (req, res) => {
@@ -33,35 +30,21 @@ export const assignStudents = async (req, res) => {
 };
 
 // Req 31
-export const getMySchedule = async (req, res, next) => {
-  try {
-    if (!req.user) return res.status(401).json({ message: 'Not logged in' });
-    const schedule = await service.getScheduleView(req.user._id, req.query.termId, req.user);
-    res.json({ schedule });
-  } catch (err) {
-    next(err);
-  }
-};
+export const getMySchedule = asyncHandler(async (req, res) => {
+  const schedule = await service.getScheduleView(req.user.id, req.query.termId, req.user);
+  res.json({ schedule });
+});
 
-export const getStudentSchedule = async (req, res, next) => {
-  try {
-    if (!req.user) return res.status(401).json({ message: 'Not logged in' });
-    const schedule = await service.getScheduleView(req.params.studentId, req.query.termId, req.user);
-    res.json({ schedule });
-  } catch (err) {
-    next(err);
-  }
-};
+export const getStudentSchedule = asyncHandler(async (req, res) => {
+  const schedule = await service.getScheduleView(req.params.studentId, req.query.termId, req.user);
+  res.json({ schedule });
+});
+
 // Req 32
-export const getMyCourses = async (req, res, next) => {
-  try {
-    if (!req.user) return res.status(401).json({ message: 'Not logged in' });
-    const result = await service.getMyCourses(req.user, req.query.termId);
-    res.json(result);
-  } catch (err) {
-    next(err);   // sends the error to app.js's error handler
-  }
-};
+export const getMyCourses = asyncHandler(async (req, res) => {
+  const result = await service.getMyCourses(req.user, req.query.termId);
+  res.json(result);
+});
 
 // Req 33
 export const getMyCourseDetails = async (req, res) => {
