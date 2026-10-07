@@ -1,10 +1,16 @@
 // Model: one academic record per student, holding every graded attempt and the current registrations
 import mongoose from 'mongoose';
 import { integer, USER_MODEL, COURSE_MODEL } from '../../core/utils/schemaHelpers.js';
-import { SEASONS, ATTEMPTS, GRADES } from './academic-records.rules.js';
+import { SEASONS, ATTEMPTS, GRADES, isAcademicYear } from './academic-records.rules.js';
 
 const { ObjectId } = mongoose.Schema.Types;
-const ACADEMIC_YEAR = /^\d{4}-\d{4}$/; // e.g. "2024-2025"
+
+// e.g. "2024-2025": two consecutive years
+const academicYear = {
+  type: String,
+  required: true,
+  validate: { validator: isAcademicYear, message: '{VALUE} must be two consecutive years, e.g. 2024-2025' },
+};
 
 // TEMP: Team 3's Course model when it is loaded; until their module is merged, a minimal
 // stand-in on the same collection so the catalogue can be seeded and req 54 tested.
@@ -32,7 +38,7 @@ const courseSnapshot = {
   courseCode: { type: String, required: true, trim: true, uppercase: true },
   courseName: { type: String, required: true, trim: true },
   creditHours: integer({ required: true, min: 0 }),
-  academicYear: { type: String, required: true, match: ACADEMIC_YEAR },
+  academicYear,
   season: { type: String, enum: SEASONS, required: true },
 };
 

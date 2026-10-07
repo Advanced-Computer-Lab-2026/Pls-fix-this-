@@ -39,6 +39,16 @@ export function canViewAcademicRecord(user, student) {
   return false;
 }
 
+// --- Academic years ---------------------------------------------------------
+
+const ACADEMIC_YEAR = /^(\d{4})-(\d{4})$/;
+
+// "2023-2024": two consecutive years, the second one year after the first
+export function isAcademicYear(value) {
+  const match = ACADEMIC_YEAR.exec(value ?? '');
+  return match != null && Number(match[2]) === Number(match[1]) + 1;
+}
+
 // --- Ordering ---------------------------------------------------------------
 
 // "2023-2024" -> 2023
