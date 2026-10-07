@@ -7,7 +7,7 @@ function toRow(student, ctx) {
   const advisor = student.assignedAdvisor;
 
   return {
-    id: student._id,
+    
     fullName: student.fullName,
     gucEmail: student.gucEmail,
     studentId: student.studentId,
@@ -17,7 +17,7 @@ function toRow(student, ctx) {
     academicStanding: student.academicStanding,
     accountStatus: student.isActive ? 'active' : 'inactive',
     assignedAdvisor: advisor
-      ? { id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail }
+      ? {  fullName: advisor.fullName, gucEmail: advisor.gucEmail }
       : null,
     workflowStatus: status,
     blockingStep,

@@ -3,7 +3,7 @@
 //  - derivedFilter: workflow status / blocking step (calculated, so filtered in code)
 
 import { NORMAL_STATUS, ADVISING_STATUS, BLOCKING_STEP } from '../constants/workflowStatus.js';
-import { escapeRegex } from './StudentSearch.service.js';
+import { escapeRegex } from './studentSearch.service.js';
 
 export const STUDENT_TYPE_VALUES = ['normal', 'advising'];
 export const STANDING_VALUES = ['good_standing', 'probation'];
