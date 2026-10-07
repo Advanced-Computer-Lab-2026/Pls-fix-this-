@@ -1,8 +1,7 @@
 // Req 13: email an advisor when they are added to or removed from the advising system.
-// Reqs 11 and 12 (add/remove) call these functions AFTER the change is saved.
+// Called by addAdvisor / removeAdvisor in service.js AFTER the change is saved.
 
-// <<< adjust to the real path/name of the shared email helper (it exports sendNotificationEmail)
-import { sendNotificationEmail } from '../../shared/services/notifyEmail.js';
+import { sendEmail } from '../../shared/services/email.service.js';
 
 const SITE_URL = 'https://advisely.site';
 
@@ -57,20 +56,20 @@ function buildRemovedEmail(advisor, performedBy, date) {
   };
 }
 
-// An email problem must never undo or block adding/removing the advisor,
-// so errors are logged and reported back instead of thrown.
+// sendEmail throws a 503 AppError when Resend fails. An email problem must never
+// undo or block adding/removing the advisor, so it is caught here and reported back.
 async function send(advisor, email, type) {
   if (!advisor?.gucEmail) {
     return { sent: false, reason: 'Advisor has no GUC email' };
   }
 
   try {
-    const id = await sendNotificationEmail({
+    const id = await sendEmail({
       to: advisor.gucEmail,
       subject: email.subject,
       html: email.html,
       text: email.text,
-      tags: [{ name: 'type', value: type }],
+      tags: [{ name: 'category', value: 'notification' }, { name: 'type', value: type }],
     });
     return { sent: true, id };
   } catch (err) {
