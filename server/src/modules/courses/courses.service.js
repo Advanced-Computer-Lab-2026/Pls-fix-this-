@@ -2,7 +2,7 @@
 // Fetches data, applies the rules, saves, and throws errors. Never sees req or res.
 import Course from './courses.model.js';
 import { checkNewCourse, findMissingCodes, calcCreditHours } from './courses.rules.js';
-import { AppError } from '../../core/errors/AppError.js';
+import { AppError, NotFoundError } from '../../core/errors/AppError.js';
 
 // data is the validated body: codes are already cleaned up by courses.validation.js
 export async function createCourse(data) {
@@ -30,4 +30,25 @@ export async function createCourse(data) {
 
   // 5. Return prerequisites as { code, name } instead of bare ids
   return course.populate('prerequisites', 'code name');
+}
+
+// The catalogue sorted by code; every filter is optional, so no filters = whole catalogue
+export async function listCourses({ courseType, major, offeringSeason, search } = {}) {
+  const filter = {};
+  if (courseType) filter.courseType = courseType;
+  if (major) filter['recommendedFor.major'] = major;
+  if (offeringSeason) filter.offeringSeasons = offeringSeason;
+  if (search) {
+    // Escape regex characters so the search text is matched literally
+    const text = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ code: text }, { name: text }];
+  }
+  return Course.find(filter).sort({ code: 1 }).populate('prerequisites', 'code name');
+}
+
+// One course with all its details
+export async function getCourse(id) {
+  const course = await Course.findById(id).populate('prerequisites', 'code name');
+  if (!course) throw new NotFoundError('Course not found');
+  return course;
 }
