@@ -1,0 +1,54 @@
+// Validation: checks the shape of request params, query and body
+// Only types, required fields and formats. Never touches the database.
+import Joi from 'joi';
+import { COURSE_TYPES, MAJORS, SEASONS } from './courses.rules.js';
+
+// Course code: 2-4 department letters, optional p/t variant letter, then the number
+// Any case and spacing is accepted and stored in the standard form:
+// "csen103" -> "CSEN 103", "chemp 102" -> "CHEMp 102", "DMET603" -> "DMET 603"
+const code = Joi.string()
+  .trim()
+  .pattern(/^[A-Za-z]{2,5}\s*\d{3,4}$/)
+  .custom((value) => {
+    const [, letters, number] = value.replace(/\s+/g, '').match(/^([A-Za-z]+)(\d+)$/);
+    // A 5th letter is the variant (CHEMp, PHYSt) and stays lowercase
+    const dept =
+      letters.length === 5
+        ? letters.slice(0, 4).toUpperCase() + letters[4].toLowerCase()
+        : letters.toUpperCase();
+    return `${dept} ${number}`;
+  })
+  .messages({ 'string.pattern.base': '{{#label}} must look like "CSEN 102"' });
+
+// Weekly contact hours; missing hours default to 0
+const hours = Joi.number().integer().min(0).max(12).default(0);
+
+export const createCourseSchema = Joi.object({
+  code: code.required(),
+  name: Joi.string().trim().min(2).max(100).required(),
+
+  lectureHours: hours,
+  tutorialHours: hours,
+  labHours: hours,
+
+  courseType: Joi.string().valid(...COURSE_TYPES).required(),
+  faculty: Joi.string().trim().uppercase().required(),
+
+  // At least one major, and each major listed only once
+  recommendedFor: Joi.array()
+    .items(
+      Joi.object({
+        major: Joi.string().valid(...MAJORS).required(),
+        semester: Joi.number().integer().min(1).max(10),
+      })
+    )
+    .min(1)
+    .unique('major')
+    .required(),
+
+  // At least one season, no repeats
+  offeringSeasons: Joi.array().items(Joi.string().valid(...SEASONS)).min(1).unique().required(),
+
+  // Prerequisite course codes; checked against the database in the service
+  prerequisites: Joi.array().items(code).default([]),
+});

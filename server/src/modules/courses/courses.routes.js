@@ -1,0 +1,16 @@
+// Routes: URL + middleware chain, calls the controller
+// No logic here, only which checks run before which controller.
+import { Router } from 'express';
+import { validate } from '../../core/middleware/validate.js';
+// auth: must be logged in (sets req.user); requireRole: req.user.role must match
+import { auth, requireRole } from '../../core/middleware/auth.js';
+import { createCourseSchema } from './courses.validation.js';
+import * as controller from './courses.controller.js';
+
+const router = Router();
+
+// Administrator creates a course in the catalogue
+// Order matters: logged in (401) -> administrator (403) -> valid body (400) -> controller
+router.post('/', auth, requireRole('administrator'), validate(createCourseSchema), controller.createCourse);
+
+export default router;

@@ -1,7 +1,7 @@
 // Mounts every module's routes under /api
 import { Router } from 'express';
 import authRoutes from './modules/auth/auth.routes.js';
-// import courseRoutes from './modules/courses/courses.routes.js';
+import courseRoutes from './modules/courses/courses.routes.js';
 import notificationRoutes from './modules/notifications/notifications.routes.js';
 import studentListRoutes from './modules/student_list/index.js';
 import advisorRoutes from './modules/advisors/routes.js';
@@ -17,5 +17,6 @@ router.use('/auth', authRoutes);
 router.use('/students', studentListRoutes);
 router.use('/advisors', advisorRoutes);
 router.use('/wallets', walletRoutes);
+router.use('/courses', courseRoutes);
 
 export default router;
