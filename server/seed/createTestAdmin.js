@@ -1,18 +1,17 @@
 // Creates a test administrator account (run from server/):
-//   node seed/createTestAdmin.js <password>
+//   node seed/createTestAdmin.js <password> [email]   (email defaults to admin@guc.edu.eg)
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import User from '../src/modules/users/user.model.js';
 
-const password = process.argv[2];
+const [password, gucEmail = 'admin@guc.edu.eg'] = process.argv.slice(2);
 if (!password) {
-  console.error('Usage: node seed/createTestAdmin.js <password>');
+  console.error('Usage: node seed/createTestAdmin.js <password> [email]');
   process.exit(1);
 }
 
 await mongoose.connect(process.env.MONGO_URI);
 
-const gucEmail = 'admin@guc.edu.eg';
 if (await User.exists({ gucEmail })) {
   console.log(`${gucEmail} already exists`);
 } else {
