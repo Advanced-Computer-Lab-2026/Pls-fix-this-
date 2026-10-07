@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   GUC_EMAIL,
   OTP_CODE,
-  PASSWORD_MAX_LENGTH,
+  PASSWORD_MAX_BYTES,
   PASSWORD_MIN_LENGTH,
   PASSWORD_REQUIREMENTS,
   refreshTokenStatus,
@@ -134,9 +134,10 @@ describe('password requirements', () => {
   const missing = (password) =>
     PASSWORD_REQUIREMENTS.filter(({ pattern }) => !pattern.test(password)).map(({ name }) => name);
 
-  it('allows 8 to 128 characters, the same maximum login accepts', () => {
+  // The maximum is in bytes because bcrypt reads only the first 72 bytes of a password
+  it('allows 8 characters to 72 bytes, the same maximum login accepts', () => {
     assert.equal(PASSWORD_MIN_LENGTH, 8);
-    assert.equal(PASSWORD_MAX_LENGTH, 128);
+    assert.equal(PASSWORD_MAX_BYTES, 72);
   });
 
   it('is met by a password with an uppercase letter, a lowercase letter, a digit and a special character', () => {

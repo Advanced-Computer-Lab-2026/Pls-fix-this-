@@ -6,9 +6,11 @@ export const GUC_EMAIL = /^[^\s@]+@(student\.)?guc\.edu\.eg$/;
 // The code emailed for a password reset
 export const OTP_CODE = /^[0-9]{6}$/;
 
-// Login accepts the same maximum, so a password that can be set can always be typed in again
+// Login accepts the same maximum, so a password that can be set can always be typed in again.
+// The maximum is counted in bytes, not characters: bcrypt reads only the first 72 bytes of a
+// password, so a longer one would also be accepted with a different ending.
 export const PASSWORD_MIN_LENGTH = 8;
-export const PASSWORD_MAX_LENGTH = 128;
+export const PASSWORD_MAX_BYTES = 72;
 
 // A new password needs one character from each group. The names are the wording of the
 // validation error: "newPassword" must contain a digit
