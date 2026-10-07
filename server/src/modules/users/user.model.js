@@ -1,0 +1,101 @@
+// Model: one account per person (student, advisor, coordinator or administrator)
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import { integer } from '../../core/utils/schemaHelpers.js';
+
+const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
+const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 'academicStanding', 'assignedAdvisor','advisorHistory'];
+const STUDENT_EMAIL = /^[^\s@]+@student\.guc\.edu\.eg$/;
+const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
+const BCRYPT_COST = 10;
+
+function isStudent() {
+  return this.role === 'student';
+}
+
+
+const userSchema = new mongoose.Schema(
+  {
+    fullName: { type: String, required: true, trim: true },
+    gucEmail: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    role: { type: String, enum: ROLES, required: true },
+    // Student-only fields: required for students, absent for staff
+    
+    studentId: { type: String, unique: true, sparse: true, trim: true, required: isStudent },
+    studentType: { type: String, enum: ['normal', 'advising'], required: isStudent },
+    major: { type: String, trim: true, required: isStudent },
+    currentSemester: integer({ min: 1, required: isStudent }),
+    academicStanding: {
+      type: String,
+      enum: ['good_standing', 'probation'],
+      required: isStudent,
+    },
+    assignedAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    advisorHistory: {
+      type: [
+        {
+          advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+          assignedAt: { type: Date, default: Date.now },
+          assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          _id: false,
+        },
+      ],
+      default: undefined, // Mongoose arrays default to [], which would fail the staff check in pre('validate')
+    },
+    // Always a bcrypt hash; load it explicitly with .select('+password')
+    password: { type: String, required: true, select: false },
+    // Deactivation sets this to false; users are never deleted so their history stays
+    isActive: { type: Boolean, default: true },
+    inAdvisingSystem: { type: Boolean},
+  },
+  {
+    timestamps: true,
+    toJSON: {
+      transform(doc, ret) {
+        delete ret.password;
+        delete ret.__v;
+        return ret;
+      },
+    },
+  }
+);
+
+userSchema.index({ role: 1, isActive: 1 });
+
+userSchema.pre('validate', function () {
+  if (!ROLES.includes(this.role)) return;
+  const student = this.role === 'student';
+  if (this.gucEmail && !(student ? STUDENT_EMAIL : STAFF_EMAIL).test(this.gucEmail)) {
+    const domain = student ? '@student.guc.edu.eg' : '@guc.edu.eg';
+    this.invalidate('gucEmail', `A ${this.role} email must end with ${domain}`);
+  }
+  if (!student) {
+    for (const field of STUDENT_FIELDS) {
+      if (this[field] == null || this[field] === '') {
+        // Left unset (not null) so the sparse studentId index skips staff
+        this[field] = undefined;
+      } else {
+        this.invalidate(field, `${field} is only allowed for students`);
+      }
+    }
+  }
+     if (this.role === 'advisor') {
+     if (this.inAdvisingSystem == null) this.inAdvisingSystem = false;
+   } else if (this.inAdvisingSystem != null) {
+     this.invalidate('inAdvisingSystem', 'inAdvisingSystem is only allowed for advisors');
+   } else {
+     this.inAdvisingSystem = undefined;
+   }
+});
+
+// Only runs on save() and create(); insertMany and update queries bypass it
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
+  this.password = await bcrypt.hash(this.password, BCRYPT_COST);
+});
+
+userSchema.methods.comparePassword = function (plain) {
+  return bcrypt.compare(plain, this.password);
+};
+
+export default mongoose.model('User', userSchema);

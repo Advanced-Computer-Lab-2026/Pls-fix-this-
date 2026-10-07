@@ -2,7 +2,6 @@
 // Service: loads data, applies the rules, throws errors
 import mongoose from 'mongoose';
 import { Schedule, ScheduleSlot,TutorialGroup, LectureGroup} from './schedules.model.js';
-import { canViewSchedule, totalCreditHours } from './schedules.rules.js';
 import { canViewSchedule, totalCreditHours, buildWeek, daysOff } from './schedules.rules.js';
 
 // Error with an HTTP status — app.js's error handler reads err.status

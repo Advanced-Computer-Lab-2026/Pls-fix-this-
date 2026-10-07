@@ -1,0 +1,144 @@
+
+import mongoose from 'mongoose';
+import dotenv from 'dotenv';
+import User from '../src/modules/users/user.model.js';
+
+dotenv.config();
+
+const MONGO_URI = process.env.MONGO_URI;
+
+const seedUsers = async () => {
+  try {
+    await mongoose.connect(MONGO_URI);
+    console.log('Connected to MongoDB');
+
+    // --------------------------------------------------
+    // 1. Create Advisor 2
+    // --------------------------------------------------
+    let advisor2 = await User.findOne({
+      gucEmail: 'advisor2@guc.edu.eg',
+    }).select('+password');
+
+    if (!advisor2) {
+      advisor2 = await User.create({
+        fullName: 'Advisor 2',
+        gucEmail: 'advisor2@guc.edu.eg',
+        role: 'advisor',
+        password: 'Password123!',
+        isActive: true,
+        inAdvisingSystem: true,
+      });
+
+      console.log('Advisor 2 created');
+    } else {
+      console.log('Advisor 2 already exists');
+    }
+
+    // --------------------------------------------------
+    // 2. Create Advising Student
+    // --------------------------------------------------
+    let advisingStudent = await User.findOne({
+      gucEmail: 'test.advising@student.guc.edu.eg',
+    });
+
+    if (!advisingStudent) {
+      advisingStudent = await User.create({
+        fullName: 'Test Advising Student',
+        gucEmail: 'test.advising@student.guc.edu.eg',
+        role: 'student',
+        password: 'Password123!',
+        studentId: 'TEST001',
+        studentType: 'advising',
+        major: 'Computer Engineering',
+        currentSemester: 7,
+        academicStanding: 'good_standing',
+
+        assignedAdvisor: advisor2._id,
+
+        advisorHistory: [
+          {
+            advisor: advisor2._id,
+            assignedBy: advisor2._id,
+          },
+        ],
+
+        isActive: true,
+      });
+
+      console.log('Advising student created');
+    } else {
+      console.log('Advising student already exists');
+    }
+
+    // --------------------------------------------------
+    // 3. Create Normal Student
+    // --------------------------------------------------
+    let normalStudent = await User.findOne({
+      gucEmail: 'test.normal@student.guc.edu.eg',
+    });
+
+    if (!normalStudent) {
+      normalStudent = await User.create({
+        fullName: 'Test Normal Student',
+        gucEmail: 'test.normal@student.guc.edu.eg',
+        role: 'student',
+        password: 'Password123!',
+        studentId: 'TEST002',
+        studentType: 'normal',
+        major: 'Computer Engineering',
+        currentSemester: 7,
+        academicStanding: 'good_standing',
+
+        assignedAdvisor: advisor2._id,
+
+        advisorHistory: [
+          {
+            advisor: advisor2._id,
+            assignedBy: advisor2._id,
+          },
+        ],
+
+        isActive: true,
+      });
+
+      console.log('Normal student created');
+    } else {
+      console.log('Normal student already exists');
+    }
+
+    // --------------------------------------------------
+    // Print results
+    // --------------------------------------------------
+    console.log('\n========== TEST USERS ==========');
+
+    console.log('\nAdvisor 2');
+    console.log('Name:', advisor2.fullName);
+    console.log('Email:', advisor2.gucEmail);
+    console.log('Password: Password123!');
+    console.log('ID:', advisor2._id);
+
+    console.log('\nAdvising Student');
+    console.log('Name:', advisingStudent.fullName);
+    console.log('Email:', advisingStudent.gucEmail);
+    console.log('Password: Password123!');
+    console.log('ID:', advisingStudent._id);
+
+    console.log('\nNormal Student');
+    console.log('Name:', normalStudent.fullName);
+    console.log('Email:', normalStudent.gucEmail);
+    console.log('Password: Password123!');
+    console.log('ID:', normalStudent._id);
+
+    console.log('\n================================');
+
+  } catch (error) {
+    console.error('Error creating test users:', error);
+  } finally {
+    await mongoose.disconnect();
+    console.log('\nDisconnected from MongoDB');
+  }
+};
+
+seedUsers();
+
+
