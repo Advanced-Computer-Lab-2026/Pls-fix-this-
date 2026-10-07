@@ -4,7 +4,7 @@ import { auth } from '../../core/middleware/auth.js';
 import { requireRole } from '../../core/middleware/requireRole.js';
 import { validate } from '../../core/middleware/validate.js';
 import * as advisingController from './advising.controller.js';
-import { listStudentsQuery, studentIdParam } from './advising.validation.js';
+import { listStudentsQuerySchema, studentIdParamsSchema } from './advising.validation.js';
 
 const router = Router();
 
@@ -13,13 +13,13 @@ router.use(auth);
 router.get(
   '/students',
   requireRole('advisor'),
-  validate(listStudentsQuery),
+  validate(listStudentsQuerySchema, 'query'),
   advisingController.listStudents
 );
 router.get(
   '/students/:id',
   requireRole('advisor'),
-  validate(studentIdParam),
+  validate(studentIdParamsSchema, 'params'),
   advisingController.getStudent
 );
 
