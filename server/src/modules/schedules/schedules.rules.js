@@ -1,5 +1,24 @@
 // Rules: pure business functions with no database access
 
+// req 28
+export const slotsClash = (a, b) =>
+  a.day === b.day &&
+  toMinutes(a.startTime) < toMinutes(b.endTime) &&
+  toMinutes(b.startTime) < toMinutes(a.endTime);
+
+
+export const findClashes = (slots) => {
+  const clashes = [];
+  for (let i = 0; i < slots.length; i++) {
+    for (let j = i + 1; j < slots.length; j++) {
+      if (slotsClash(slots[i], slots[j])) clashes.push([slots[i], slots[j]]);
+    }
+  }
+  return clashes;
+};
+
+export const allOfType = (slots, types) => slots.every((slot) => types.includes(slot.type));
+
 // req 31
 export const canViewSchedule = (user, schedule) => {
   const isOwn = String(schedule.studentId) === String(user._id);
