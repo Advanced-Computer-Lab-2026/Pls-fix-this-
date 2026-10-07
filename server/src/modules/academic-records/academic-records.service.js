@@ -1,9 +1,7 @@
 // Service: all business logic; the only file that uses the model
-import mongoose from 'mongoose';
-import AcademicRecord from './academic-records.model.js';
+import AcademicRecord, { getCourseModel } from './academic-records.model.js';
 import { findStudents } from '../users/users.service.js';
 import { AppError } from '../../core/errors/AppError.js';
-import { COURSE_MODEL } from '../../core/utils/schemaHelpers.js';
 import {
   canViewAcademicRecord,
   summarizeOutcomes,
@@ -24,13 +22,12 @@ async function findStudent(studentId) {
 }
 
 // --- Course catalogue (Team 3) ----------------------------------------------
-// Looked up by name because the Course model is not merged yet. Field names follow
-// the Shared Contracts sheet; if their schema differs, only this function changes.
+// Uses Team 3's Course model, or a stand-in until it is merged. Once it is, this should
+// call their courses service instead. Field names follow the Shared Contracts sheet; if
+// their schema differs, only this function changes.
 // Expected Course fields: code, name, creditHours, season, majors[], prerequisites[] -> Course
 export async function findCurriculum(major) {
-  const Course = mongoose.models[COURSE_MODEL];
-  if (!Course) throw new AppError(503,`${COURSE_MODEL} model is not available yet (owned by Team 3)`);
-  const courses = await Course.find({ majors: major })
+  const courses = await getCourseModel().find({ majors: major })
     .populate('prerequisites', 'code name')
     .lean();
   return courses.map((c) => ({
