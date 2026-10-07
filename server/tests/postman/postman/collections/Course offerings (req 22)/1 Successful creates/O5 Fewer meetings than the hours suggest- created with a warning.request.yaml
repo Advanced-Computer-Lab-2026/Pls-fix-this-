@@ -1,0 +1,50 @@
+$kind: http-request
+name: "O5 Fewer meetings than the hours suggest: created with a warning (TST 406)"
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "TST 406",
+      "termId": "{{termId}}",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "{{taId}}"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Wed",
+          "startTime": "12:00",
+          "endTime": "13:30",
+          "room": "H41",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 200
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 201', () => pm.response.to.have.status(201));
+      pm.test('meeting-count warning', () => {
+        const { warnings } = pm.response.json();
+        pm.expect(warnings).to.have.length(1);
+        pm.expect(warnings[0]).to.include('Lecture 1 meets 1 time(s) a week; 4 lecture hours usually means 2');
+      });
+    language: text/javascript
+order: 5000
