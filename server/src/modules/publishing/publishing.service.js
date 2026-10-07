@@ -1,12 +1,14 @@
 // Service: loads data, applies the rules, throws errors
 import mongoose from 'mongoose';
 import { blocksUnpublish } from './publishing.rules.js';
+import { findSchedulesUsingSlots } from '../schedules/schedules.service.js';
 import { AppError, NotFoundError, ConflictError } from '../../core/errors/AppError.js';
 
 // req 27 — publish or unpublish one course offering
+// (offeringId is already checked to be a valid id by validate() in the route)
 export async function setOfferingStatus(offeringId, status) {
-  // 0. reject bad ids instead of crashing with a 500
-  if (!mongoose.isValidObjectId(offeringId)) throw new AppError(400, 'Invalid offering id');
+  // TODO: Team 3 has no Offering/Slot module yet; replace the two mongoose.model calls below
+  // with their service functions when it exists (and confirm the Slot field: offering vs courseOffering)
 
   // 1. find the offering (Team 3's CourseOffering)
   const offering = await mongoose.model('CourseOffering').findById(offeringId);
@@ -25,11 +27,7 @@ export async function setOfferingStatus(offeringId, status) {
 
   // 5. unpublishing: blocked while any schedule still uses one of its slots
   if (status === 'Draft') {
-    const scheduleIds = await mongoose.model('ScheduleSlot').distinct('scheduleId', { slotId: { $in: slotIds } });
-    const schedules = await mongoose.model('Schedule')
-      .find({ _id: { $in: scheduleIds } })
-      .select('status')
-      .lean();
+    const schedules = await findSchedulesUsingSlots(slotIds);
     const blocking = schedules.filter(blocksUnpublish);
     if (blocking.length > 0) {
       throw new ConflictError(`Cannot unpublish: ${blocking.length} schedule(s) use this offering`);
