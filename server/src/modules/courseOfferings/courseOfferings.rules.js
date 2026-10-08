@@ -465,6 +465,39 @@ export function electiveStructureWarning(problem, code) {
   );
 }
 
+// --- Delete a slot (req 26): study groups ---
+
+// Deleting a tutorial/lab group's last meeting removes the group from the offering (tutorials and
+// labs are independent: Lab 2 can go while Tutorial 2 stays, the group is still there).
+// Not allowed while the course still has hours for that type and another core offering of the
+// study group has the group, because every core offering of a study group keeps the same groups.
+// otherCode: the code of such another offering (null if none); studyGroup: e.g. "CSEN + DMET semester 4".
+// Returns the problem, or null when the slot may go.
+export function checkGroupRemoval({ course, slot, remainingSlots, otherCode, studyGroup }) {
+  if (slot.type === 'Lecture' || !otherCode) return null;
+  if (course[HOURS_FIELD[slot.type]] === 0) return null; // the course no longer has this type at all
+  const groupStays = remainingSlots.some((s) => s.type !== 'Lecture' && s.groupNumber === slot.groupNumber);
+  if (groupStays) return null;
+  const n = slot.groupNumber;
+  return (
+    `Cannot delete ${describeSlot(slot)}: group ${n} would have no tutorial or lab left in ${course.code}, ` +
+    `but group ${n} is part of ${studyGroup} (it is in ${otherCode}). Every core offering of a study group ` +
+    'keeps the same groups, so delete the whole offering instead'
+  );
+}
+
+// An extra weekly meeting: the course's hours now call for fewer meetings than this tutorial/lab
+// group has (e.g. lab hours 4 -> 2: Lab 1 meets twice, once is enough), and the group keeps enough.
+// Deleting it only lowers how often the group meets, so it is allowed even with students assigned
+// (they keep the group's other meeting). See deleteSlot: needs Team 4 to remove it from schedules.
+export function isExtraMeeting(course, slot, remainingSlots) {
+  if (slot.type === 'Lecture') return false;
+  const hours = course[HOURS_FIELD[slot.type]];
+  const expected = Math.ceil(hours / 2);
+  const left = remainingSlots.filter((s) => s.type === slot.type && s.groupNumber === slot.groupNumber).length;
+  return hours > 0 && left >= expected && left + 1 > expected;
+}
+
 // --- Delete a slot (req 26) ---
 // Can this slot be removed without leaving the offering in a state create would reject?
 // remainingSlots: the offering's other slots. Returns a list of problems; empty means it can go.

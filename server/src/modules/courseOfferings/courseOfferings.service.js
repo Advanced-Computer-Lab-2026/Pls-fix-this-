@@ -19,7 +19,7 @@ import {
 // Req 23 (view offerings of a term)
 import { countGroupsByType } from './courseOfferings.rules.js';
 // Req 26 (delete)
-import { checkSlotRemoval } from './courseOfferings.rules.js';
+import { checkSlotRemoval, checkGroupRemoval, isExtraMeeting } from './courseOfferings.rules.js';
 // Study groups: structure, cross-course clashes, one offering per study group
 import {
   groupKey,
@@ -35,8 +35,12 @@ import {
   describeElectiveClash,
   electiveStructureWarning,
 } from './courseOfferings.rules.js';
-// TODO (Team 4): switch on once the schedules module is merged into dev; see assertSlotsNotInUse
-// import { findSchedulesUsingSlots, checkSlotMove } from '../schedules/schedules.service.js';
+// Team 4: which student schedules and group timetables use a slot (delete must not break them).
+// The schedules service also imports this one; that's fine because both only call each other
+// inside functions, never at the top of the file.
+import { findSchedulesUsingSlots, checkSlotMove, removeSlotsFromSchedules } from '../schedules/schedules.service.js';
+// Team 4's rule for "active or processed" schedules (Draft doesn't count), so delete and unpublish agree
+import { blocksUnpublish } from '../publishing/publishing.rules.js';
 // Other modules are used only through their services (guide convention 2)
 import { getCourseByCode } from '../courses/courses.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
@@ -248,19 +252,48 @@ async function assertSlotsNotInUse(slots) {
     throw new ConflictError(`Cannot delete: ${list} still have assigned students. Reassign or remove them first`);
   }
 
-  // TODO (Team 4): switch on once the schedules module is merged into dev (and the import at the top)
-  // 2. Students whose schedule contains the slot (also catches schedules made without reserving seats)
-  // const schedules = await findSchedulesUsingSlots(slots.map((slot) => slot._id));
-  // if (schedules.length) {
-  //   throw new ConflictError(`Cannot delete: ${schedules.length} student schedule(s) use these slots. Reassign or remove those students first`);
-  // }
-  // 3. Group timetables (templates) that use the slot, even before any student is assigned
-  // for (const slot of slots) {
-  //   const { usedBy } = await checkSlotMove(slot._id);
-  //   if (usedBy.length) {
-  //     throw new ConflictError(`Cannot delete ${describeSlot(slot)}: it is in the timetable of ${usedBy.join(', ')}. Remove it from the group first`);
-  //   }
-  // }
+  // 2. Student schedules that contain the slot (Team 4). Only active or processed ones block
+  //    (Ready for Student Review, Processed, Reopened): a Draft can still pick another group (TA)
+  const schedules = await findSchedulesUsingSlots(slots.map((slot) => slot._id));
+  const active = schedules.filter(blocksUnpublish);
+  if (active.length) {
+    const what = slots.length === 1 ? describeSlot(slots[0]) : 'these slots';
+    throw new ConflictError(
+      `Cannot delete: ${active.length} student schedule(s) (ready for review, processed or reopened) use ${what}. ` +
+        'Reassign or remove those students first'
+    );
+  }
+
+  // 3. Group timetables (templates) that use the slot, even before any student is assigned (Team 4)
+  for (const slot of slots) {
+    const { usedBy } = await checkSlotMove(slot._id);
+    if (usedBy.length) {
+      throw new ConflictError(
+        `Cannot delete ${describeSlot(slot)}: it is in the timetable of ${usedBy.join(', ')}. Remove it from the group first`
+      );
+    }
+  }
+}
+
+// Another core offering of the same study group (term + semester) that has this tutorial/lab group,
+// for the "every core offering keeps the same groups" check. Returns { code, studyGroup } or null.
+async function findOtherOfferingWithGroup(offering, groupNumber) {
+  const semester = offering.eligibleGroups[0]?.semester;
+  const others = await CourseOffering.find({
+    term: offering.term,
+    _id: { $ne: offering._id },
+    'eligibleGroups.semester': semester,
+  }).populate('course', 'code courseType');
+  const core = others.filter((o) => !isElective(o.course));
+  const slot = await Slot.findOne({
+    offering: { $in: core.map((o) => o._id) },
+    type: { $ne: 'Lecture' },
+    groupNumber,
+  });
+  if (!slot) return null;
+  const other = core.find((o) => String(o._id) === String(slot.offering));
+  const majors = [...new Set(offering.eligibleGroups.map((g) => g.major))].sort();
+  return { code: other.course.code, studyGroup: `${majors.join(' + ')} semester ${semester}` };
 }
 
 // Delete a whole offering: its slots, its instructor links and the offering, together
@@ -279,6 +312,8 @@ export async function deleteOffering(offeringId) {
     }
     await OfferingInstructor.deleteMany({ offering: offeringId }, { session });
     await CourseOffering.deleteOne({ _id: offeringId }, { session });
+    // Draft schedules may still list these slots (drafts don't block a delete): remove them there too
+    await removeSlotsFromSchedules(slots.map((slot) => slot._id), { session });
   });
 
   return { message: `${offering.course.code} offering deleted`, deletedSlots: slots.length };
@@ -289,26 +324,57 @@ export async function deleteSlot(offeringId, slotId) {
   // 1. The offering and the slot exist, and the slot belongs to this offering (404)
   const offering = await CourseOffering.findById(offeringId).populate(
     'course',
-    'code lectureHours tutorialHours labHours'
+    'code courseType lectureHours tutorialHours labHours'
   );
   if (!offering) throw new NotFoundError('Course offering not found');
   const slot = await Slot.findOne({ _id: slotId, offering: offeringId }).populate('course', 'code');
   if (!slot) throw new NotFoundError('Slot not found in this offering');
+  const remaining = await Slot.find({ offering: offeringId, _id: { $ne: slotId } }).populate('course', 'code');
 
-  // 2. Not in use (409)
-  await assertSlotsNotInUse([slot]);
+  // An extra weekly meeting: the course's hours call for fewer meetings than this group has
+  // (e.g. lab hours 4 -> 2). Removing it only lowers how often the group meets, so it may go even
+  // when students or group timetables use it: they keep the group's other meeting(s).
+  const extraMeeting = isExtraMeeting(offering.course, slot, remaining);
+
+  // 2. Not in use (409), unless it's an extra meeting
+  if (!extraMeeting) await assertSlotsNotInUse([slot]);
 
   // 3. The offering must still make sense without it (409)
-  const remaining = await Slot.find({ offering: offeringId, _id: { $ne: slotId } }).populate('course', 'code');
   const problems = checkSlotRemoval(offering.course, slot, remaining);
+  const warnings = [];
+  const other = slot.type === 'Lecture' ? null : await findOtherOfferingWithGroup(offering, slot.groupNumber);
+  const groupProblem = checkGroupRemoval({
+    course: offering.course,
+    slot,
+    remainingSlots: remaining,
+    otherCode: other?.code,
+    studyGroup: other?.studyGroup,
+  });
+  // Electives may have fewer groups (not every student takes them): only a warning
+  if (groupProblem && isElective(offering.course)) warnings.push(electiveStructureWarning(groupProblem, offering.course.code));
+  else if (groupProblem) problems.push(groupProblem);
   if (problems.length) throw new ConflictError(problems.join(', '));
 
-  // 4. Delete, only if it still has no students (someone could have been assigned meanwhile)
-  const { deletedCount } = await Slot.deleteOne({ _id: slotId, assignedCount: 0 });
-  if (!deletedCount) throw new ConflictError(`Cannot delete ${describeSlot(slot)}: a student was assigned meanwhile`);
+  // 4. Delete the slot and remove it from every schedule and group timetable (Team 4), together.
+  //    A normal delete only goes through if nobody was assigned meanwhile; an extra meeting goes anyway.
+  let removedFrom;
+  await mongoose.connection.transaction(async (session) => {
+    const filter = extraMeeting ? { _id: slotId } : { _id: slotId, assignedCount: 0 };
+    const { deletedCount } = await Slot.deleteOne(filter, { session });
+    if (!deletedCount) throw new ConflictError(`Cannot delete ${describeSlot(slot)}: a student was assigned meanwhile`);
+    removedFrom = await removeSlotsFromSchedules([slotId], { session });
+  });
 
-  // Allowed but worth knowing, e.g. a lecture group now meets once a week for 4 hours
-  return { message: `${describeSlot(slot)} deleted`, warnings: checkMeetingCounts(offering.course, remaining) };
+  // Allowed but worth knowing, e.g. a group now meets once a week although its hours call for twice
+  warnings.push(...checkMeetingCounts(offering.course, remaining));
+  return {
+    message: extraMeeting
+      ? `${describeSlot(slot)} deleted: an extra weekly meeting, so its students keep the group's other meeting(s)`
+      : `${describeSlot(slot)} deleted`,
+    // how many student schedules / group timetables listed it (drafts, or the extra meeting's users)
+    removedFrom,
+    warnings,
+  };
 }
 
 // --- Used by other modules (they call these instead of importing the models) ---

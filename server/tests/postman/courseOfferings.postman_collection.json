@@ -36,6 +36,14 @@
       "value": "Password123!"
     },
     {
+      "key": "coordinatorEmail",
+      "value": "coordinator@guc.edu.eg"
+    },
+    {
+      "key": "coordinatorPassword",
+      "value": "Test1234!"
+    },
+    {
       "key": "lecturerId",
       "value": ""
     },
@@ -49,6 +57,14 @@
     },
     {
       "key": "studentToken",
+      "value": ""
+    },
+    {
+      "key": "coordinatorToken",
+      "value": ""
+    },
+    {
+      "key": "lectureGroupCreated",
       "value": ""
     },
     {
@@ -72,11 +88,19 @@
       "value": ""
     },
     {
+      "key": "tst401Sem8Id",
+      "value": ""
+    },
+    {
       "key": "tst403Id",
       "value": ""
     },
     {
       "key": "tst405Id",
+      "value": ""
+    },
+    {
+      "key": "tst411Id",
       "value": ""
     },
     {
@@ -92,11 +116,51 @@
       "value": ""
     },
     {
+      "key": "tst401Sem8LectureId",
+      "value": ""
+    },
+    {
+      "key": "tst401Sem8LabId",
+      "value": ""
+    },
+    {
       "key": "tst405Lec2TueId",
       "value": ""
     },
     {
       "key": "tst405Lec2ThuId",
+      "value": ""
+    },
+    {
+      "key": "tst411Lab1ThuId",
+      "value": ""
+    },
+    {
+      "key": "tst411Lab1SunId",
+      "value": ""
+    },
+    {
+      "key": "tst412Id",
+      "value": ""
+    },
+    {
+      "key": "tst412LectureId",
+      "value": ""
+    },
+    {
+      "key": "tst412LabMonId",
+      "value": ""
+    },
+    {
+      "key": "tst412LabWedId",
+      "value": ""
+    },
+    {
+      "key": "sem9LectureGroupId",
+      "value": ""
+    },
+    {
+      "key": "tutorialGroupCreated",
       "value": ""
     }
   ],
@@ -2950,6 +3014,7 @@
                 "exec": [
                   "pm.test('status is 200', () => pm.response.to.have.status(200));",
                   "pm.collectionVariables.set('tst401Id', pm.response.json().offerings.find((o) => o.course.code === 'TST 401' && o.eligibleGroups.some((g) => g.semester !== 8))._id);",
+                  "pm.collectionVariables.set('tst401Sem8Id', pm.response.json().offerings.find((o) => o.course.code === 'TST 401' && o.eligibleGroups.some((g) => g.semester === 8))._id);",
                   "pm.collectionVariables.set('tst403Id', pm.response.json().offerings.find((o) => o.course.code === 'TST 403' && o.eligibleGroups.some((g) => g.semester !== 8))._id);",
                   "pm.collectionVariables.set('tst405Id', pm.response.json().offerings.find((o) => o.course.code === 'TST 405' && o.eligibleGroups.some((g) => g.semester !== 8))._id);"
                 ]
@@ -2978,6 +3043,131 @@
                   "value": "{{termId}}"
                 }
               ]
+            }
+          }
+        },
+        {
+          "name": "D0d Load the CSEN sem 8 TST 401's slot ids",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const slots = pm.response.json().offering.slots;",
+                  "pm.collectionVariables.set('tst401Sem8LectureId', slots.find((s) => s.type === 'Lecture')._id);",
+                  "pm.collectionVariables.set('tst401Sem8LabId', slots.find((s) => s.type === 'Lab')._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Sem8Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Sem8Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D0e Course TST 411 (2 lecture + 4 lab hours: labs twice a week)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 411\",\n  \"name\": \"Test Labs Twice A Week\",\n  \"lectureHours\": 2,\n  \"labHours\": 4,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 10\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D0f Offering TST 411 for CSEN sem 10: Lab 1 and Lab 2 each meet twice a week",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const slots = pm.response.json().offering.slots;",
+                  "const lab1 = (day) => slots.find((s) => s.type === 'Lab' && s.groupNumber === 1 && s.day === day)._id;",
+                  "pm.collectionVariables.set('tst411Lab1ThuId', lab1('Thu'));",
+                  "pm.collectionVariables.set('tst411Lab1SunId', lab1('Sun'));",
+                  "pm.collectionVariables.set('tst411Id', pm.response.json().offering._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 411\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 10\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H60\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.700\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"C7.700\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C7.700\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.700\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         },
@@ -3057,15 +3247,17 @@
           }
         },
         {
-          "name": "D1 Delete TST 401 Lab 2 (Lab 1 remains) -> 200",
+          "name": "D1 Delete TST 401 Lab 2: group 2 would disappear, but its study group has group 2 -> 409",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('says what was deleted', () => pm.expect(pm.response.json().message).to.include('Lab 2'));"
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message mentions: group 2 would have no tutorial or lab left in TST 401', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('group 2 would have no tutorial or lab left in TST 401');",
+                  "});"
                 ]
               }
             }
@@ -3089,11 +3281,12 @@
                 "slots",
                 "{{tst401Lab2Id}}"
               ]
-            }
+            },
+            "description": "Lab 2 is group 2's only session in TST 401, and the other core courses of CSEN + DMET semester 4 have group 2."
           }
         },
         {
-          "name": "D2 Delete TST 401's last Lab -> 409 (update the course's hours first)",
+          "name": "D2 Delete the CSEN sem 8 TST 401's only Lab -> 409 (update the course's hours first)",
           "event": [
             {
               "listen": "test",
@@ -3117,21 +3310,21 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/course-offerings/{{tst401Id}}/slots/{{tst401Lab1Id}}",
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Sem8Id}}/slots/{{tst401Sem8LabId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "course-offerings",
-                "{{tst401Id}}",
+                "{{tst401Sem8Id}}",
                 "slots",
-                "{{tst401Lab1Id}}"
+                "{{tst401Sem8LabId}}"
               ]
             }
           }
         },
         {
-          "name": "D3 Delete TST 401's last Lecture -> 409",
+          "name": "D3 Delete the CSEN sem 8 TST 401's only Lecture -> 409",
           "event": [
             {
               "listen": "test",
@@ -3155,17 +3348,92 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/course-offerings/{{tst401Id}}/slots/{{tst401LectureId}}",
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Sem8Id}}/slots/{{tst401Sem8LectureId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "course-offerings",
-                "{{tst401Id}}",
+                "{{tst401Sem8Id}}",
                 "slots",
-                "{{tst401LectureId}}"
+                "{{tst401Sem8LectureId}}"
               ]
             }
+          }
+        },
+        {
+          "name": "D3b Delete one of Lab 1's two weekly meetings (TST 411) -> 200 + meeting-count warning",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('warns that Lab 1 now meets once a week', () => {",
+                  "  pm.expect(pm.response.json().warnings.join(' ')).to.include('Lab 1 meets 1 time(s) a week; 4 lab hours usually means 2');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst411Id}}/slots/{{tst411Lab1ThuId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst411Id}}",
+                "slots",
+                "{{tst411Lab1ThuId}}"
+              ]
+            },
+            "description": "Lab group 1 still exists (its Sun meeting); it just meets less often."
+          }
+        },
+        {
+          "name": "D3c Delete Lab 1's last meeting in an offering alone in its study group (TST 411, CSEN sem 10) -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst411Id}}/slots/{{tst411Lab1SunId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst411Id}}",
+                "slots",
+                "{{tst411Lab1SunId}}"
+              ]
+            },
+            "description": "No other core offering of CSEN semester 10 has group 1, and Lab 2 remains, so it may go."
           }
         },
         {
@@ -3550,6 +3818,574 @@
               "path": [
                 "course-offerings",
                 "{{tst403Id}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Delete vs Team 4's group timetables",
+      "item": [
+        {
+          "name": "T0 Log in as Team 4's test coordinator (optional: needs seed/testusers.js)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('lectureGroupCreated');",
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('coordinatorToken', pm.response.json().accessToken);",
+                  "  pm.test('coordinator logged in', () => pm.expect(pm.response.json().user.role).to.eql('coordinator'));",
+                  "} else {",
+                  "  pm.collectionVariables.unset('coordinatorToken');",
+                  "  pm.test('SKIPPED: no test coordinator in the database (run seed/testusers.js to enable T2-T4)', () => true);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{coordinatorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T1 Publish the CSEN sem 8 TST 401 (Team 4, req 27)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/offerings/{{tst401Sem8Id}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "offerings",
+                "{{tst401Sem8Id}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T2 Coordinator puts its lecture into lecture group L1 of CSEN sem 8 (Team 4, req 28)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('coordinatorToken')) {",
+                  "  pm.test('SKIPPED: no coordinator token (see T0)', () => true);",
+                  "} else {",
+                  "  pm.test('lecture group created', () => pm.response.to.have.status(201));",
+                  "  if (pm.response.code === 201) pm.collectionVariables.set('lectureGroupCreated', 'yes');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/lecture-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "lecture-groups"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"major\": \"CSEN\",\n  \"semester\": 8,\n  \"lectureGroupNum\": 1,\n  \"slotIds\": [\"{{tst401Sem8LectureId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T3 Delete a slot that is in a group timetable -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('lectureGroupCreated')) {",
+                  "  pm.test('SKIPPED: no lecture group was created (see T0 / T2)', () => true);",
+                  "} else {",
+                  "  ",
+                  "  pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "  pm.test('names the group timetable', () => pm.expect(pm.response.json().message).to.include('it is in the timetable of L1'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Sem8Id}}/slots/{{tst401Sem8LectureId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Sem8Id}}",
+                "slots",
+                "{{tst401Sem8LectureId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "T4 Delete the whole offering while a group timetable uses it -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('lectureGroupCreated')) {",
+                  "  pm.test('SKIPPED: no lecture group was created (see T0 / T2)', () => true);",
+                  "} else {",
+                  "  ",
+                  "  pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "  pm.test('names the group timetable', () => pm.expect(pm.response.json().message).to.include('it is in the timetable of L1'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Sem8Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Sem8Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "T5 Course TST 412 (2 lecture + 2 lab hours)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 412\",\n  \"name\": \"Test Extra Meeting\",\n  \"lectureHours\": 2,\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 9\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\",\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T6 Offering TST 412 for CSEN sem 9 with Lab 1 meeting twice -> 201 + warning",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const { offering, warnings } = pm.response.json();",
+                  "pm.test('warns that Lab 1 meets more often than its hours call for', () => {",
+                  "  pm.expect(warnings.join(' ')).to.include('Lab 1 meets 2 time(s) a week; 2 lab hours usually means 1');",
+                  "});",
+                  "const lab = (day) => offering.slots.find((s) => s.type === 'Lab' && s.day === day)._id;",
+                  "pm.collectionVariables.set('tst412Id', offering._id);",
+                  "pm.collectionVariables.set('tst412LectureId', offering.slots.find((s) => s.type === 'Lecture')._id);",
+                  "pm.collectionVariables.set('tst412LabMonId', lab('Mon'));",
+                  "pm.collectionVariables.set('tst412LabWedId', lab('Wed'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 412\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 9\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H70\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.800\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C7.800\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T7 Publish TST 412 (Team 4, req 27)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/offerings/{{tst412Id}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "offerings",
+                "{{tst412Id}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "T8 Coordinator creates lecture group L1 of CSEN sem 9 with its lecture",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('tutorialGroupCreated');",
+                  "if (!pm.collectionVariables.get('coordinatorToken')) {",
+                  "  pm.test('SKIPPED: no coordinator token (see T0)', () => true);",
+                  "} else {",
+                  "  pm.test('lecture group created', () => pm.response.to.have.status(201));",
+                  "  if (pm.response.code === 201) pm.collectionVariables.set('sem9LectureGroupId', pm.response.json().lectureGroup.lectureGroupId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/lecture-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "lecture-groups"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"major\": \"CSEN\",\n  \"semester\": 9,\n  \"lectureGroupNum\": 1,\n  \"slotIds\": [\"{{tst412LectureId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T9 Coordinator creates tutorial group L1/T1 with both of Lab 1's meetings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('sem9LectureGroupId') || !pm.collectionVariables.get('coordinatorToken')) {",
+                  "  pm.test('SKIPPED: no lecture group (see T8)', () => true);",
+                  "} else {",
+                  "  pm.test('tutorial group created', () => pm.response.to.have.status(201));",
+                  "  if (pm.response.code === 201) pm.collectionVariables.set('tutorialGroupCreated', 'yes');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tutorial-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tutorial-groups"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lectureGroupId\": \"{{sem9LectureGroupId}}\",\n  \"tutorialNum\": 1,\n  \"slotIds\": [\"{{tst412LabMonId}}\", \"{{tst412LabWedId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T10 Delete the extra meeting (Lab 1 Wed) even though L1/T1 uses it -> 200, removed from the timetable",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('explains it was an extra meeting', () => pm.expect(body.message).to.include('an extra weekly meeting'));",
+                  "pm.test('no more meeting-count warning', () => pm.expect(body.warnings).to.eql([]));",
+                  "if (pm.collectionVariables.get('tutorialGroupCreated')) {",
+                  "  pm.test(\"removed from L1/T1's timetable\", () => pm.expect(body.removedFrom.tutorialGroupSlots).to.eql(1));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst412Id}}/slots/{{tst412LabWedId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst412Id}}",
+                "slots",
+                "{{tst412LabWedId}}"
+              ]
+            },
+            "description": "Lab 1 keeps its Mon meeting, which is all its 2 lab hours call for, so the Wed meeting may go: the group just meets less often."
+          }
+        },
+        {
+          "name": "T11 Delete Lab 1's remaining meeting (not extra) -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "const message = pm.response.json().message;",
+                  "if (pm.collectionVariables.get('tutorialGroupCreated')) {",
+                  "  pm.test('blocked: it is in the timetable of L1/T1', () => pm.expect(message).to.include('it is in the timetable of L1/T1'));",
+                  "} else {",
+                  "  pm.test('blocked: it is the last lab', () => pm.expect(message).to.include('needs at least one Lab slot'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst412Id}}/slots/{{tst412LabMonId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst412Id}}",
+                "slots",
+                "{{tst412LabMonId}}"
               ]
             }
           }

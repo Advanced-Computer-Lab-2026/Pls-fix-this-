@@ -274,6 +274,7 @@ Call these from other modules instead of importing the models.
 | Function | Use |
 |---|---|
 | `findSchedulesUsingSlots(slotIds)` | The schedules (with `status`) that contain any of the slots. Used by req 27's unpublish check; also answers "is this slot in use?" for reqs 25 and 26. Does not look at templates. |
+| `removeSlotsFromSchedules(slotIds, { session })` | Removes the slots from every `ScheduleSlot`, `LectureGroupSlot` and `TutorialGroupSlot`, inside the caller's transaction. Used by course offerings when a slot is deleted (req 26), e.g. an extra weekly meeting after a course's hours were reduced, or a slot still listed in a draft schedule. Releases no seats (the slot itself is deleted). Returns how many rows of each were removed. |
 | `checkSlotMove(slotId, newTime?)` | Same result as `GET /slots/:id/move-options`. Call before changing a slot's time. |
 | `listGroupFreePeriods({ termId, major, semester })` | Same result as `GET /template-groups/free-periods`. |
 | `listAvailableSlots({ termId, major, semester, type })` | Slots a template may use. |

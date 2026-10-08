@@ -645,19 +645,26 @@ Folder **"6 View offerings (req 23)"** in the same collection, plus A4–A6 in t
 | **Requirement** | Req 26. Administrator deletes a course offering or one of its lecture, tutorial or lab slots. An offering or slot with assigned students cannot be deleted until those assignments are moved or removed (by the Coordinator, req 30, Team 4). |
 | **Endpoints** | `DELETE /api/course-offerings/:id` (whole offering) · `DELETE /api/course-offerings/:id/slots/:slotId` (one slot = one weekly meeting) |
 | **Access** | Administrator only (`auth, requireRole('administrator')`) |
-| **Status** | Implemented. The two Team 4 checks (2 and 3 below) are written but **switched off** until Team 4's `schedules` module is merged into `dev`. |
+| **Status** | Implemented, including Team 4's checks, the extra-meeting exception and the cleanup of schedules / timetables (`removeSlotsFromSchedules`, added to Team 4's schedules service). |
 
 #### 4.4.1 What blocks a delete (`409`)
 
 | # | Check | Whole offering | One slot | Source |
 |---|---|---|---|---|
 | 1 | A slot has `assignedCount > 0` | any of its slots | that slot | ours (the requirement) |
-| 2 | A student schedule contains the slot (also catches schedules made without reserving seats) | any of its slots | that slot | Team 4: `findSchedulesUsingSlots(slotIds)`, **switched off for now** |
-| 3 | A group timetable (template) uses the slot, even before students are assigned | any of its slots | that slot | Team 4: `checkSlotMove(slotId).usedBy`, **switched off for now** |
-| 4 | It's the **last slot of a type the course needs** (e.g. last lab when the course has lab hours) | – | ✔ | ours. Message: `… needs at least one Lab slot. Update the course's lab hours to 0 first, or delete the whole offering` |
+| 2 | An **active** student schedule contains the slot: `Ready for Student Review`, `Processed` or `Reopened`. **`Draft` schedules don't block** (the TA: an advisor can still pick another group) | any of its slots | that slot | Team 4: `findSchedulesUsingSlots(slotIds)` filtered with their `blocksUnpublish` rule, so delete and unpublish agree |
+| 3 | A group timetable (template) uses the slot, even before students are assigned | any of its slots | that slot | Team 4: `checkSlotMove(slotId).usedBy` (e.g. `L1`, `L1/T3`) |
+| 4 | It's the **last slot of a type the course still has hours for** (e.g. last lab when the course has lab hours) | – | ✔ | ours. Message: `… needs at least one Lab slot. Update the course's lab hours to 0 first, or delete the whole offering` |
 | 5 | It's the **last meeting of a lecture group** that tutorials/labs still belong to | – | ✔ | ours. Message: `… it is the last meeting of lecture group 2, and Tutorial 2 (...) belongs to it. Delete or move those first` |
+| 6 | It's the **last tutorial/lab session of a group** (the group would disappear from the course) while the course still has hours for that type and **another core offering of the study group has that group** | – | ✔ | ours. Message: `… group 2 would have no tutorial or lab left in TST 401, but group 2 is part of CSEN + DMET semester 4 (it is in TST 402) … delete the whole offering instead`. **Electives:** only a warning. Allowed when the offering is alone in its study group |
 
-**To switch on checks 2 and 3** (once `server/src/modules/schedules/` exists in this branch): in `courseOfferings.service.js`, uncomment the `import { findSchedulesUsingSlots, checkSlotMove } …` line at the top and the two marked blocks in `assertSlotsNotInUse`. Then run the Postman collection again.
+**Allowed (`200`):** deleting an **extra weekly meeting** of a group that keeps another meeting (e.g. after a course's lab hours go from 4 to 2: delete each lab group's second meeting); the meeting-count warning lists any group that still has too many or too few meetings. Tutorials and labs are independent: Lab 2 can go while Tutorial 2 stays.
+
+**Extra-meeting exception:** when a group meets more often than the course's hours call for (e.g. after lab hours went from 4 to 2), deleting one of its meetings is allowed **even when students or group timetables use it**: checks 1–3 are skipped, because everyone keeps the group's other meeting(s) (`isExtraMeeting` in the rules). The response says `"... deleted: an extra weekly meeting ..."`.
+
+**Cleanup:** every delete (slot or whole offering) also removes the slots from Team 4's `ScheduleSlot`, `LectureGroupSlot` and `TutorialGroupSlot` in the **same transaction**, through `removeSlotsFromSchedules(slotIds, { session })` in `schedules.service.js`. That covers `Draft` schedules (which don't block) and the users of an extra meeting. A slot delete returns `removedFrom: { scheduleSlots, lectureGroupSlots, tutorialGroupSlots }`.
+
+**Note for Team 4:** drafts should not reserve seats (or check 1 would block their slots anyway).
 
 #### 4.4.2 Responses
 
@@ -681,8 +688,11 @@ Folder **"6 View offerings (req 23)"** in the same collection, plus A4–A6 in t
 | `courseOfferings.routes.js` | `DELETE /:id`, `DELETE /:id/slots/:slotId` (auth, administrator, validate params) |
 | `courseOfferings.validation.js` | `slotParamsSchema` (`offeringIdSchema` reused) |
 | `courseOfferings.controller.js` | `deleteOffering`, `deleteSlot` |
-| `courseOfferings.service.js` | `deleteOffering` (checks, then deletes slots + instructor links + offering in **one transaction**); `deleteSlot` (checks, then deletes); private `assertSlotsNotInUse` (checks 1–3) |
-| `courseOfferings.rules.js` | `checkSlotRemoval(course, slot, remainingSlots)` (checks 4–5) |
+| `courseOfferings.service.js` | `deleteOffering` (checks, then deletes slots + instructor links + offering in **one transaction**); `deleteSlot` (checks, then deletes); private `assertSlotsNotInUse` (checks 1–3, calling Team 4's `findSchedulesUsingSlots`, `checkSlotMove` and `blocksUnpublish`); private `findOtherOfferingWithGroup` (for check 6) |
+| `courseOfferings.rules.js` | `checkSlotRemoval(course, slot, remainingSlots)` (checks 4–5); `checkGroupRemoval(...)` (check 6); `isExtraMeeting(...)` (extra-meeting exception) |
+| `schedules.service.js` (Team 4) | `removeSlotsFromSchedules(slotIds, { session })`: added for delete's cleanup |
+
+**Two-way import:** `schedules.service.js` (Team 4) imports this service and this service imports theirs. That works because both only call each other inside functions, never at the top of the file. Keep it that way.
 
 **Race safety:** the final delete only removes slots that still have `assignedCount: 0`. If a student was assigned between the check and the delete, it fails with `409` (and the whole-offering transaction is undone).
 
@@ -692,10 +702,12 @@ Folder **"9 Delete (req 26)"**, run after everything else on the run's own test 
 
 | Test | Expected |
 |---|---|
-| D0a–D0c | load the run's offering and slot ids |
-| D1 delete TST 401 Lab 2 (Lab 1 remains) | `200` |
-| D2 delete TST 401's last Lab | `409` "Update the course's lab hours to 0 first, or delete the whole offering" |
-| D3 delete TST 401's last Lecture | `409` (lecture hours) |
+| D0a–D0f | load the run's offering and slot ids; create TST 411 (labs twice a week) for CSEN semester 10 |
+| D1 delete TST 401 Lab 2 (group 2's only session; the study group has group 2) | `409` "group 2 would have no tutorial or lab left in TST 401" |
+| D2 delete the CSEN sem 8 TST 401's only Lab | `409` "Update the course's lab hours to 0 first, or delete the whole offering" |
+| D3 delete its only Lecture | `409` (lecture hours) |
+| D3b delete one of TST 411 Lab 1's two weekly meetings | `200` + warning "Lab 1 meets 1 time(s) a week" |
+| D3c delete Lab 1's last meeting (TST 411 is alone in CSEN semester 10) | `200` |
 | D4 delete one of TST 405 Lecture 2's two meetings | `200` + warning "Lecture 2 meets 1 time(s) a week" |
 | D5 delete Lecture 2's last meeting while Tutorial 2 belongs to it | `409` "last meeting of lecture group 2" |
 | D6 / D7 slot through the wrong offering / unknown slot | `404` |
@@ -704,7 +716,19 @@ Folder **"9 Delete (req 26)"**, run after everything else on the run's own test 
 | D11 delete the whole TST 403 offering | `200`, `deletedSlots: 1` |
 | D12 / D13 get it / delete it again | `404` |
 
-**Not covered by Postman:** "slot with assigned students → 409", because there is no endpoint that assigns students yet (req 30, Team 4). It needs `reserveSeats`, which the database check script can do.
+Folder **"10 Delete vs Team 4's group timetables"** (needs Team 4's test coordinator from `seed/testusers.js`; skipped otherwise):
+
+| Test | Expected |
+|---|---|
+| T0 log in as the coordinator | `200` (or skipped) |
+| T1 publish the CSEN sem 8 TST 401 (Team 4, req 27) | `200` |
+| T2 coordinator puts its lecture into lecture group L1 (Team 4, req 28) | `201` |
+| T3 / T4 delete that slot / that whole offering | `409` "it is in the timetable of L1" |
+| T5–T9 TST 412 (2 lab hours) for CSEN sem 9 with Lab 1 meeting **twice** (`201` + warning), published, put into L1 and L1/T1 | setup |
+| T10 delete Lab 1's extra meeting although L1/T1 uses it | `200` "an extra weekly meeting", `removedFrom.tutorialGroupSlots: 1`, no more warnings |
+| T11 delete Lab 1's remaining meeting | `409` "it is in the timetable of L1/T1" |
+
+**Not covered by Postman:** "slot with assigned students → 409". Team 4's req 30 assigns students, but only ones whose major and semester match the study group, and none of the test students match the run's test term.
 
 ---
 

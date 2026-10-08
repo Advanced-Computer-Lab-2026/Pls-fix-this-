@@ -99,6 +99,23 @@ export async function findSchedulesUsingSlots(slotIds) {
   return Schedule.find({ _id: { $in: scheduleIds } }).select('status').lean();
 }
 
+// used by course offerings (req 26) — removes slots that are being deleted from every student
+// schedule and group timetable, so nothing points to a slot that no longer exists.
+// Runs inside the caller's transaction (pass its session). No seats are released: the slot itself,
+// with its seat count, is deleted by course offerings.
+export async function removeSlotsFromSchedules(slotIds, { session } = {}) {
+  const filter = { slotId: { $in: slotIds } };
+  // one after the other: operations of one transaction can't run in parallel
+  const scheduleSlots = await ScheduleSlot.deleteMany(filter, { session });
+  const lectureGroupSlots = await LectureGroupSlot.deleteMany(filter, { session });
+  const tutorialGroupSlots = await TutorialGroupSlot.deleteMany(filter, { session });
+  return {
+    scheduleSlots: scheduleSlots.deletedCount,
+    lectureGroupSlots: lectureGroupSlots.deletedCount,
+    tutorialGroupSlots: tutorialGroupSlots.deletedCount,
+  };
+}
+
 // req 33 — my lecture, tutorial and lab slots for one registered course
 export async function getMyCourseDetails(user, courseCode, termId) {
   const schedule = await findVisibleSchedule(user.id, termId, user);
