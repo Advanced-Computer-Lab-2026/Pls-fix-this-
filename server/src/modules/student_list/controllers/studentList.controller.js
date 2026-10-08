@@ -55,7 +55,7 @@ export const getFilterOptions = async (req, res, next) => {
     const [majors, semesters, advisors] = await Promise.all([
       User.distinct('major', { role: 'student' }),
       User.distinct('currentSemester', { role: 'student' }),
-      User.find({ role: 'advisor', isActive: true }).select('fullName gucEmail').sort({ fullName: 1 }).lean(),
+      User.find({ role: 'advisor', isActive: true, inAdvisingSystem: true }).select('fullName gucEmail').sort({ fullName: 1 }).lean(),
     ]);
 
     res.status(200).json({
