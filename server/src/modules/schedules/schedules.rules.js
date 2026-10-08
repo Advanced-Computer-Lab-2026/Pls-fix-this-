@@ -226,7 +226,12 @@ export const remainingSeats = (slot) => Math.max(0, slot.maxCapacity - slot.assi
 export const hasFreeSeat = (slot) => remainingSeats(slot) > 0;
 
 // reqs 33, 34 — course codes compared ignoring case and extra spaces ("csen  102" = "CSEN 102")
-export const normalizeCourseCode = (code) => String(code).trim().replace(/\s+/g, ' ').toUpperCase();
+// ("csen102" works too: the same forms the course catalogue accepts)
+export const normalizeCourseCode = (code) => {
+  const text = String(code).trim().replace(/\s+/g, ' ').toUpperCase();
+  const parts = text.match(/^([A-Z]+) ?(\d+)$/);
+  return parts ? `${parts[1]} ${parts[2]}` : text;
+};
 
 // req 33 — the student's slots for one course
 export const slotsForCourse = (slots, courseCode) => {

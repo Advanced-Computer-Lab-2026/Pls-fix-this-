@@ -32,6 +32,10 @@ const slot = Joi.object({
   room: Joi.string().trim().uppercase().min(1).max(20).required(),
   instructorId: objectId, // optional; must be one of the offering's instructorIds
   maxCapacity: Joi.number().integer().min(0).required(),
+  // Rejected with a clear message, not silently dropped (the same as in update slot)
+  assignedCount: Joi.any().forbidden().messages({
+    'any.unknown': "assignedCount can't be set (only assigning students changes it)",
+  }),
 });
 
 export const createOfferingSchema = Joi.object({

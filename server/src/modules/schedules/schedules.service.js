@@ -135,10 +135,12 @@ export async function getMyCourseDetails(user, courseCode, termId) {
 // req 34 — other groups in my term with exactly my courses, each with its full weekly timetable
 // (read-only in Sprint 1; submitting a swap is Sprint 2, which reuses this matching)
 export async function getMySwapGroups(user) {
-  const schedule = await findVisibleSchedule(user.id, undefined, user);
-  if (schedule.studentType !== 'normal') {
+  // only normal students swap groups (403), whether or not they have a schedule yet
+  const viewer = await toViewer(user);
+  if (viewer.studentType !== 'normal') {
     throw new ForbiddenError('Only normal students can swap groups');
   }
+  const schedule = await findVisibleSchedule(user.id, undefined, user);
   if (!schedule.tutorialGroupId) {
     return { termId: schedule.termId, currentGroup: null, groups: [] };
   }
