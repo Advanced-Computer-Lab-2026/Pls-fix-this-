@@ -9,6 +9,8 @@ import {
   updateCourseSchema,
   listCoursesQuerySchema,
   idParamSchema,
+  importCoursesSchema,
+  importQuerySchema,
 } from './courses.validation.js';
 import * as controller from './courses.controller.js';
 
@@ -17,6 +19,16 @@ const router = Router();
 // Administrator creates a course in the catalogue
 // Order matters: logged in (401) -> administrator (403) -> valid body (400) -> controller
 router.post('/', auth, requireRole('administrator'), validate(createCourseSchema), controller.createCourse);
+
+// Administrator imports several courses from a CSV file's text (req 128); ?dryRun=true only checks it
+router.post(
+  '/import',
+  auth,
+  requireRole('administrator'),
+  validate(importQuerySchema, 'query'),
+  validate(importCoursesSchema),
+  controller.importCourses
+);
 
 // Any logged-in user can view the catalogue and a course's details
 router.get('/', auth, validate(listCoursesQuerySchema, 'query'), controller.listCourses);

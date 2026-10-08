@@ -31,3 +31,11 @@ export async function updateCourse(req, res) {
 export async function deleteCourse(req, res) {
   res.json(await service.deleteCourse(req.params.id));
 }
+
+// POST /api/courses/import (?dryRun=true to only check the file)
+// Express 5 re-reads req.query on every access, so dryRun is compared as the raw text here
+export async function importCourses(req, res) {
+  const result = await service.importCourses(req.body.csv, { dryRun: req.query.dryRun === 'true' });
+  // Rows with problems: 400 with every row's problems, nothing imported
+  res.status(result.valid ? 200 : 400).json(result);
+}

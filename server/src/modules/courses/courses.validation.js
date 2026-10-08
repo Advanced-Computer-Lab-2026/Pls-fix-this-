@@ -78,6 +78,22 @@ export const createCourseSchema = Joi.object({
 // Update: any subset of fields, at least one, and no defaults
 export const updateCourseSchema = Joi.object(fields).min(1);
 
+// POST /api/courses/import: the CSV file's text (the frontend reads the chosen file and sends it)
+export const importCoursesSchema = Joi.object({
+  csv: Joi.string().trim().min(1).required(),
+});
+
+// ?dryRun=true only checks the file and says what would happen, without saving
+export const importQuerySchema = Joi.object({
+  dryRun: Joi.boolean(),
+});
+
+// One imported CSV row, checked exactly like a create body (req 128). Returns { course, problems }
+export function checkCourseRow(row) {
+  const { value, error } = createCourseSchema.validate(row, { abortEarly: false });
+  return { course: value, problems: error ? error.details.map((d) => d.message) : [] };
+}
+
 // GET /api/courses filters: all optional; none means the whole catalogue
 export const listCoursesQuerySchema = Joi.object({
   courseType: Joi.string().valid(...COURSE_TYPES),

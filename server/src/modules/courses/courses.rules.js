@@ -100,3 +100,84 @@ export function findPrerequisiteCycle(courseId, newPrerequisites, graph) {
   }
   return null;
 }
+
+// --- Importing courses from a CSV file (req 128) ---
+
+// The columns a course CSV may have; the first six are required. Lists inside a cell use ";":
+//   recommendedFor  "CSEN:5;DMET:7" (major:semester, semester optional: "CSEN")
+//   offeringSeasons "Winter;Spring"
+//   prerequisites   "CSEN 102;MATH 103"
+// creditHours is optional and only checked against lecture + tutorial + lab hours
+export const IMPORT_COLUMNS = [
+  'code', 'name', 'courseType', 'faculty', 'recommendedFor', 'offeringSeasons',
+  'lectureHours', 'tutorialHours', 'labHours', 'creditHours', 'prerequisites',
+];
+const REQUIRED_IMPORT_COLUMNS = IMPORT_COLUMNS.slice(0, 6);
+
+// Column names match in any case and spacing: "Lecture Hours", "lecture_hours" = lectureHours
+const columnKey = (name) => name.toLowerCase().replace(/[\s_-]/g, '');
+
+// Matches the header row to the known columns. Returns { columns: { field: index }, problems }
+export function checkImportHeader(header) {
+  const known = new Map(IMPORT_COLUMNS.map((field) => [columnKey(field), field]));
+  const columns = {};
+  const unknown = [];
+  const repeated = [];
+  header.forEach((name, index) => {
+    const field = known.get(columnKey(name));
+    if (!field) unknown.push(name || `(empty name, column ${index + 1})`);
+    else if (field in columns) repeated.push(name);
+    else columns[field] = index;
+  });
+
+  const missing = REQUIRED_IMPORT_COLUMNS.filter((field) => !(field in columns));
+  const problems = [];
+  if (missing.length) problems.push(`Missing column(s): ${missing.join(', ')}`);
+  if (unknown.length) problems.push(`Unknown column(s): ${unknown.join(', ')}`);
+  if (repeated.length) problems.push(`Repeated column(s): ${repeated.join(', ')}`);
+  return { columns, problems };
+}
+
+const splitList = (cell) => cell.split(';').map((part) => part.trim()).filter(Boolean);
+
+// One row's cells as a course body (the same shape create takes), plus what the body can't show.
+// Empty cells are left out, so create's defaults (hours = 0) and "is required" messages apply.
+// Returns { course, creditHours (number or null), problems }
+export function readImportRow(columns, cells, columnCount) {
+  const problems = [];
+  if (cells.length !== columnCount) {
+    problems.push(`The row has ${cells.length} values but the header has ${columnCount} columns`);
+  }
+
+  const course = {};
+  let creditHours = null;
+  for (const [field, index] of Object.entries(columns)) {
+    const cell = (cells[index] ?? '').trim();
+    if (!cell) continue;
+
+    if (field === 'creditHours') {
+      if (Number.isInteger(Number(cell))) creditHours = Number(cell);
+      else problems.push(`creditHours "${cell}" must be a whole number`);
+    } else if (field === 'recommendedFor') {
+      course.recommendedFor = splitList(cell).map((part) => {
+        const [major, semester] = part.split(':').map((s) => s.trim());
+        return semester === undefined ? { major } : { major, semester };
+      });
+    } else if (field === 'offeringSeasons' || field === 'prerequisites') {
+      course[field] = splitList(cell);
+    } else {
+      course[field] = cell;
+    }
+  }
+  return { course, creditHours, problems };
+}
+
+// Codes that appear in more than one row: Map code -> [row numbers]
+export function findRepeatedCodes(rows) {
+  const byCode = new Map();
+  for (const { row, code } of rows) {
+    if (!code) continue;
+    byCode.set(code, [...(byCode.get(code) ?? []), row]);
+  }
+  return new Map([...byCode].filter(([, lines]) => lines.length > 1));
+}

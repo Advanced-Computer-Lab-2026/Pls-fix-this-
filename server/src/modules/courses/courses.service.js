@@ -1,5 +1,6 @@
 // Service: all business logic; the only file that uses the model
 // Fetches data, applies the rules, saves, and throws errors. Never sees req or res.
+import mongoose from 'mongoose';
 import Course from './courses.model.js';
 import {
   checkNewCourse,
@@ -7,7 +8,13 @@ import {
   calcCreditHours,
   findPrerequisiteCycle,
   termTiming,
+  checkImportHeader,
+  readImportRow,
+  findRepeatedCodes,
 } from './courses.rules.js';
+// Req 128: each CSV row is checked exactly like a create body
+import { checkCourseRow } from './courses.validation.js';
+import { parseCsv } from '../../core/utils/parseCsv.js';
 // Other modules are used only through their services (guide convention 2).
 // courseOfferings.service also imports this file; that's fine because both only call
 // each other inside functions, never at the top of the file.
@@ -249,6 +256,112 @@ export async function deleteCourse(id) {
     deletedOfferings,
     removedFromPrerequisitesOf: dependents.map((c) => c.code).sort(),
   };
+}
+
+// Req 128: import courses from a CSV file's text. Every row is checked first, against the same
+// rules as create; if any row has a problem nothing is saved and every problem comes back with
+// its row number, so the administrator can fix the whole file at once. Otherwise, in one
+// transaction, new codes are created, existing ones updated and deleted ones brought back.
+// dryRun: only check, and say what would be created / updated / restored.
+// Returns { valid: false, message, errors } or { valid: true, created, updated, restored, ... }
+export async function importCourses(csv, { dryRun = false } = {}) {
+  // 1. Read the file; the header must have the required columns and no unknown ones (400)
+  const { header, rows } = parseCsv(csv);
+  const { columns, problems: headerProblems } = checkImportHeader(header);
+  if (headerProblems.length) throw new AppError(400, headerProblems.join(', '));
+  if (!rows.length) throw new AppError(400, 'The file has no course rows');
+
+  // 2. Each row on its own: values (like create), credit hours, university rules
+  const entries = rows.map(({ line, cells }) => {
+    const read = readImportRow(columns, cells, header.length);
+    const { course, problems } = checkCourseRow(read.course);
+    const all = [...read.problems, ...problems];
+    if (!problems.length) {
+      const total = calcCreditHours(course);
+      if (read.creditHours !== null && read.creditHours !== total) {
+        all.push(`creditHours ${read.creditHours} doesn't match lecture + tutorial + lab hours (${total})`);
+      }
+      all.push(...checkNewCourse(course));
+    }
+    return { row: line, code: course.code ?? read.course.code, course, problems: all };
+  });
+
+  // 3. Across rows: each code only once in the file (no duplicates)
+  for (const [code, lines] of findRepeatedCodes(entries)) {
+    for (const entry of entries.filter((e) => e.code === code)) {
+      entry.problems.push(`${code} appears more than once in the file (rows ${lines.join(', ')})`);
+    }
+  }
+
+  // 4. Prerequisites: in the file or in the catalogue, and no loops once the file is applied
+  const catalogue = await Course.find(ACTIVE).select('code prerequisites').populate('prerequisites', 'code').lean();
+  const fileCodes = new Set(entries.map((e) => e.code));
+  const known = new Set([...fileCodes, ...catalogue.map((c) => c.code)]);
+  // Which course needs which, by code, as it would be after the import
+  const graph = new Map(catalogue.map((c) => [c.code, c.prerequisites.map((p) => p.code)]));
+  for (const e of entries) graph.set(e.code, e.course.prerequisites ?? []);
+
+  for (const e of entries) {
+    const prerequisites = e.course.prerequisites ?? [];
+    const missing = prerequisites.filter((p) => !known.has(p));
+    if (missing.length) e.problems.push(`Unknown prerequisite(s): ${missing.join(', ')}`);
+    const loop = findPrerequisiteCycle(e.code, prerequisites, graph);
+    if (loop) e.problems.push(`Prerequisite loop: ${loop.join(' -> ')}`);
+  }
+
+  // 5. Any problem: nothing is saved (the controller answers 400 with every row's problems)
+  const errors = entries.filter((e) => e.problems.length).map(({ row, code, problems }) => ({ row, code, problems }));
+  if (errors.length) {
+    return { valid: false, message: `${errors.length} row(s) have problems; nothing was imported`, errors };
+  }
+
+  // 6. What happens to each code: created, updated (active) or restored (deleted)
+  const existing = new Map((await Course.find({ code: { $in: [...fileCodes] } })).map((c) => [c.code, c]));
+  const outcome = (code) => (!existing.has(code) ? 'created' : existing.get(code).deletedAt ? 'restored' : 'updated');
+  const codesBy = (kind) => entries.filter((e) => outcome(e.code) === kind).map((e) => e.code);
+  const summary = { created: codesBy('created'), updated: codesBy('updated'), restored: codesBy('restored') };
+  if (dryRun) return { valid: true, dryRun: true, ...summary };
+
+  // 7. Save everything in one transaction: first the courses, then their prerequisites
+  //    (a prerequisite may be another row of the same file, so all ids must exist first)
+  let hoursChanged;
+  await mongoose.connection.transaction(async (session) => {
+    hoursChanged = []; // reset: the transaction may run this function again on a retry
+    const ids = new Map(catalogue.map((c) => [c.code, c._id]));
+
+    for (const { code, course } of entries) {
+      const { prerequisites, ...fields } = course;
+      const data = { ...fields, creditHours: calcCreditHours(fields), deletedAt: null };
+      const doc = existing.get(code);
+      if (doc) {
+        if (!doc.deletedAt && HOUR_FIELDS.some((field) => doc[field] !== data[field])) hoursChanged.push(doc);
+        doc.set(data);
+        await doc.save({ session });
+        ids.set(code, doc._id);
+      } else {
+        const [created] = await Course.create([data], { session });
+        ids.set(code, created._id);
+      }
+    }
+
+    for (const { code, course } of entries) {
+      await Course.updateOne(
+        { _id: ids.get(code) },
+        { prerequisites: course.prerequisites.map((p) => ids.get(p)) },
+        { session }
+      );
+    }
+  });
+
+  // 8. Updated courses with new hours: their ongoing/upcoming offerings that need adjusting
+  //    (same as update course; see the FRONTEND note above findOfferingsToAdjust)
+  const offeringsToAdjust = [];
+  for (const doc of hoursChanged) {
+    const offerings = await findOfferingsToAdjust(doc._id);
+    if (offerings.length) offeringsToAdjust.push({ code: doc.code, offerings });
+  }
+
+  return { valid: true, ...summary, offeringsToAdjust };
 }
 
 // --- Used by other modules (they call these instead of importing the model) ---
