@@ -1,10 +1,17 @@
 // Service: all business logic; the only file that uses the model
 import bcrypt from 'bcryptjs';
 import User from './user.model.js';
+import { buildAccountStatus, buildProfile } from './users.rules.js';
 import { NotFoundError } from '../../core/errors/AppError.js';
+import { loadWorkflowContext } from '../student_list/services/workflowContext.service.js';
+import { calculateWorkflowStatus } from '../student_list/services/workflowStatus.service.js';
 
 // A bcrypt hash that matches no password, compared against when an email is unknown
 const DUMMY_HASH = '$2b$10$aDdI9WHdZPvlpUi0mCpp7Of4n9/DJqWnUY6Uc5t26CtGCEj29QUHC';
+
+export { ADVISING_REASONS } from './user.model.js';
+
+const ADVISOR_FIELDS = 'fullName gucEmail';
 
 export function findUserById(id) {
   return User.findById(id).lean();
@@ -23,6 +30,14 @@ export async function findUserByCredentials(gucEmail, password) {
   return (await user.comparePassword(password)) ? user.toJSON() : null;
 }
 
+// Students matching a filter, sorted by student ID, with their advisor's name and email
+export function findStudents(filter = {}) {
+  return User.find({ ...filter, role: 'student' })
+    .sort({ studentId: 1 })
+    .populate('advisorId', ADVISOR_FIELDS)
+    .lean();
+}
+
 // The active account for an email, or null
 export function findActiveUserByEmail(gucEmail) {
   return User.findOne({ gucEmail, isActive: true }).lean();
@@ -38,15 +53,33 @@ export async function setPassword(userId, password) {
   return true;
 }
 
-export async function updateAccountStatus(userId, isActive) {
-  const user = await User.findById(userId);
-  
-  if (!user) {
-    throw new NotFoundError('User not found');
-  }
+// The profile a user sees for their own account. A student's schedule status is worked out on
+// every call by the student list module's workflow rules; it is never stored on the user.
+export async function getProfile(userId) {
+  // advisorId points at another account in this same collection
+  const user = await User.findById(userId).populate('advisorId', 'fullName gucEmail').lean();
+  if (!user) throw new NotFoundError('User not found');
+  if (user.role !== 'student') return buildProfile(user);
 
-  user.isActive = isActive;
-  await user.save();
-  
-  return user.toJSON();
+  const context = (await loadWorkflowContext([user._id])).get(String(user._id));
+  return buildProfile(user, calculateWorkflowStatus(user, context).status);
+}
+
+// Activates or deactivates an account. Only the flag changes: the account and everything that
+// points at it are kept.
+export async function updateAccountStatus(userId, isActive) {
+  // One update of the one field. Loading the document and saving it would validate the whole
+  // record again, so an account whose stored record is incomplete could never be deactivated.
+  const user =
+    (await User.findOneAndUpdate({ _id: userId, isActive: { $ne: isActive } }, { isActive }, { new: true }).lean()) ??
+    // Nothing was written: the account already has this status, or there is no such account
+    (await User.findById(userId).lean());
+  if (!user) throw new NotFoundError('User not found');
+
+  return buildAccountStatus(user);
+}
+
+// One student by university ID (e.g. 58-1001) with their advisor's name and email, or null
+export function findStudentByStudentId(studentId) {
+  return User.findOne({ studentId, role: 'student' }).populate('advisorId', ADVISOR_FIELDS).lean();
 }

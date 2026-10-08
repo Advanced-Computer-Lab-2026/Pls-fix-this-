@@ -1,0 +1,32 @@
+// Routes: URL + middleware chain, calls the controller
+import { Router } from 'express';
+import { auth } from '../../core/middleware/auth.js';
+import { requireRole } from '../../core/middleware/requireRole.js';
+import { validate } from '../../core/middleware/validate.js';
+import * as advisingController from './advising.controller.js';
+import { listStudentsQuerySchema, studentIdParamsSchema } from './advising.validation.js';
+
+const router = Router();
+
+router.use(auth);
+
+router.get(
+  '/students',
+  requireRole('advisor'),
+  validate(listStudentsQuerySchema, 'query'),
+  advisingController.listStudents
+);
+router.get(
+  '/students/:studentId',
+  requireRole('advisor'),
+  validate(studentIdParamsSchema, 'params'),
+  advisingController.getStudent
+);
+router.get(
+  '/students/:studentId/mandatory-candidates',
+  requireRole('advisor', 'coordinator'),
+  validate(studentIdParamsSchema, 'params'),
+  advisingController.getMandatoryCandidates
+);
+
+export default router;

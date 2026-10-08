@@ -4,15 +4,34 @@ import bcrypt from 'bcryptjs';
 import { integer } from '../../core/utils/schemaHelpers.js';
 
 const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
-const STUDENT_FIELDS = ['studentId', 'studentType', 'major', 'currentSemester', 'academicStanding', 'assignedAdvisor','advisorHistory'];
+export const ADVISING_REASONS = [
+  'probation',
+  'failed_courses',
+  'unattended_courses',
+  'undeclared_major',
+  'transfer',
+];
+const STUDENT_FIELDS = [
+  'studentId',
+  'studentType',
+  'faculty',
+  'major',
+  'currentSemester',
+  'gpa',
+  'academicStanding',
+  'advisorId',
+  'advisorHistory',
+  'advisingReasons',
+];
 const STUDENT_EMAIL = /^[^\s@]+@student\.guc\.edu\.eg$/;
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
 const BCRYPT_COST = 10;
+// bcrypt ignores everything after the 72nd byte of a password
+const BCRYPT_MAX_BYTES = 72;
 
 function isStudent() {
   return this.role === 'student';
 }
-
 
 const userSchema = new mongoose.Schema(
   {
@@ -23,27 +42,43 @@ const userSchema = new mongoose.Schema(
     
     studentId: { type: String, unique: true, sparse: true, trim: true, required: isStudent },
     studentType: { type: String, enum: ['normal', 'advising'], required: isStudent },
+    faculty: { type: String, trim: true, required: isStudent },
     major: { type: String, trim: true, required: isStudent },
     currentSemester: integer({ min: 1, required: isStudent }),
+    // German scale: 0.7 is the best grade, 5.0 the worst
+    gpa: { type: Number, min: 0.7, max: 5.0 },
     academicStanding: {
       type: String,
       enum: ['good_standing', 'probation'],
       required: isStudent,
     },
-    assignedAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // Current advisor; only advising students have one
+    advisorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    // One entry per assignment; `to` is null while the assignment is current
     advisorHistory: {
       type: [
         {
           advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
           assignedAt: { type: Date, default: Date.now },
           assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          to: { type: Date, default: null },
           _id: false,
         },
       ],
       default: undefined, // Mongoose arrays default to [], which would fail the staff check in pre('validate')
     },
+    advisingReasons: { type: [{ type: String, enum: ADVISING_REASONS }], default: undefined },
     // Always a bcrypt hash; load it explicitly with .select('+password')
-    password: { type: String, required: true, select: false },
+    password: {
+      type: String,
+      required: true,
+      select: false,
+      // Runs on a password as it is set, before the pre-save hook replaces it with its hash
+      validate: {
+        validator: (value) => typeof value !== 'string' || Buffer.byteLength(value) <= BCRYPT_MAX_BYTES,
+        message: `password must be at most ${BCRYPT_MAX_BYTES} bytes long`,
+      },
+    },
     // Deactivation sets this to false; users are never deleted so their history stays
     isActive: { type: Boolean, default: true },
     inAdvisingSystem: { type: Boolean},

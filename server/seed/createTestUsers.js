@@ -53,7 +53,7 @@ const seedUsers = async () => {
         currentSemester: 7,
         academicStanding: 'good_standing',
 
-        assignedAdvisor: advisor2._id,
+        advisorId: advisor2._id,
 
         advisorHistory: [
           {
@@ -89,7 +89,7 @@ const seedUsers = async () => {
         currentSemester: 7,
         academicStanding: 'good_standing',
 
-        assignedAdvisor: advisor2._id,
+        advisorId: advisor2._id,
 
         advisorHistory: [
           {

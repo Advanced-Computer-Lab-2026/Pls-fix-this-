@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/**/*.test.js\""
+    "seed:advising": "node seed/advising.seed.js",
+    "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/**/*.test.js\"",
+    "test:team5": "node --test --test-concurrency=1 --test-reporter=spec tests/advising.rules.test.js tests/advising.api.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -20,6 +22,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.10.4",
     "morgan": "^1.12.1",
+    "pdfkit": "^0.20.2",
     "resend": "^6.32.1"
   },
   "devDependencies": {
