@@ -1,24 +1,21 @@
 // Service: loads data, applies the rules, throws errors
-import mongoose from 'mongoose';
+// Publishing owns no collection: every read and write goes through another module's service
 import { blocksUnpublish } from './publishing.rules.js';
+import * as offeringsService from '../courseOfferings/courseOfferings.service.js';
 import { findSchedulesUsingSlots } from '../schedules/schedules.service.js';
-import { AppError, NotFoundError, ConflictError } from '../../core/errors/AppError.js';
+import { AppError, ConflictError } from '../../core/errors/AppError.js';
 
 // req 27 — publish or unpublish one course offering
 // (offeringId is already checked to be a valid id by validate() in the route)
-export async function setOfferingStatus(offeringId, status) {
-  // TODO: Team 3 has no Offering/Slot module yet; replace the two mongoose.model calls below
-  // with their service functions when it exists (and confirm the Slot field: offering vs courseOffering)
-
-  // 1. find the offering (Team 3's CourseOffering)
-  const offering = await mongoose.model('CourseOffering').findById(offeringId);
-  if (!offering) throw new NotFoundError('Course offering not found');
+export async function setOfferingStatus(offeringId, status, userId) {
+  // 1. find the offering (404 if missing)
+  const offering = await offeringsService.getOfferingById(offeringId);
 
   // 2. nothing to do if it already has this status
-  if (offering.status === status) return offering;  //new status same as current, nth changes
+  if (offering.status === status) return offering;
 
-  // 3. the offering's lecture, tutorial and lab slots (Team 3's Slot)
-  const slotIds = await mongoose.model('Slot').distinct('_id', { offering: offeringId });
+  // 3. the offering's lecture, tutorial and lab slots
+  const slotIds = await offeringsService.getSlotIdsByOffering(offeringId);
 
   // 4. publishing: an offering with no slots cannot be scheduled
   if (status === 'published' && slotIds.length === 0) {
@@ -34,8 +31,6 @@ export async function setOfferingStatus(offeringId, status) {
     }
   }
 
-  // 6. save the new status
-  offering.status = status;
-  await offering.save();
-  return offering;
+  // 6. save the new status (also records who published it and when)
+  return offeringsService.setOfferingStatus(offeringId, status, userId);
 }
