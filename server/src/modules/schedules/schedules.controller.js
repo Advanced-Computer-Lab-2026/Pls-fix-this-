@@ -4,30 +4,59 @@ import { asyncHandler } from '../../core/utils/asyncHandler.js';
 
 
 // Reqs 28, 29
-export const listAvailableSlots = async (req, res) => {
-  res.json({ message: 'listAvailableSlots: not done yet' });
-};
+export const listAvailableSlots = asyncHandler(async (req, res) => {
+  const { termId, major, semester, type } = req.query;
+  // query values arrive as text; the service filters by a numeric semester
+  const slots = await service.listAvailableSlots({ termId, major, semester: Number(semester), type });
+  res.json({ slots });
+});
 
-export const createLectureGroup = async (req, res) => {
-  res.json({ message: 'createLectureGroup: not done yet' });
-};
+export const listGroupFreePeriods = asyncHandler(async (req, res) => {
+  const { termId, major, semester } = req.query;
+  const result = await service.listGroupFreePeriods({ termId, major, semester: semester && Number(semester) });
+  res.json(result);
+});
 
-export const updateLectureGroup = async (req, res) => {
-  res.json({ message: 'updateLectureGroup: not done yet' });
-};
+export const getSlotMoveOptions = asyncHandler(async (req, res) => {
+  const { day, startTime, endTime } = req.query;
+  const result = await service.checkSlotMove(req.params.id, day && { day, startTime, endTime });
+  res.json(result);
+});
 
-export const createTutorialGroup = async (req, res) => {
-  res.json({ message: 'createTutorialGroup: not done yet' });
-};
+export const createLectureGroup = asyncHandler(async (req, res) => {
+  const lectureGroup = await service.createLectureGroup(req.body, req.user.id);
+  res.status(201).json({ lectureGroup });
+});
 
-export const updateTutorialGroup = async (req, res) => {
-  res.json({ message: 'updateTutorialGroup: not done yet' });
-};
+// Req 29
+export const listTemplates = asyncHandler(async (req, res) => {
+  const { termId, major, semester } = req.query;
+  const result = await service.listTemplates({ termId, major, semester: semester && Number(semester) });
+  res.json(result);
+});
+
+export const updateLectureGroup = asyncHandler(async (req, res) => {
+  const lectureGroup = await service.updateLectureGroup(req.params.id, req.body, req.user.id);
+  res.json({ lectureGroup });
+});
+
+export const createTutorialGroup = asyncHandler(async (req, res) => {
+  const tutorialGroup = await service.createTutorialGroup(req.body, req.user.id);
+  res.status(201).json({ tutorialGroup });
+});
+
+export const updateTutorialGroup = asyncHandler(async (req, res) => {
+  const tutorialGroup = await service.updateTutorialGroup(req.params.id, req.body, req.user.id);
+  res.json({ tutorialGroup });
+});
 
 // Req 30
-export const assignStudents = async (req, res) => {
-  res.json({ message: 'assignStudents: not done yet' });
-};
+// Req 30
+export const assignStudents = asyncHandler(async (req, res) => {
+  const result = await service.assignStudents(req.body, req.user.id);
+  res.json(result);
+});
+
 
 // Req 31
 export const getMySchedule = asyncHandler(async (req, res) => {
@@ -59,6 +88,10 @@ export const getMySwapGroups = asyncHandler(async (req, res) => {
 });
 
 // Req 49
-export const downloadMySchedulePdf = async (req, res) => {
-  res.json({ message: 'downloadMySchedulePdf: not done yet' });
-};
+export const downloadMySchedulePdf = asyncHandler(async (req, res) => {
+  // Load first, so a 404 or 409 is sent as JSON before any PDF bytes go out
+  const schedule = await service.getMyProcessedSchedule(req.user, req.query.termId);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="schedule-${schedule.student.studentId}.pdf"`);
+  service.writeSchedulePdf(schedule, res);
+});

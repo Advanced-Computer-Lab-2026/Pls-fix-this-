@@ -26,6 +26,31 @@ export const findClashes = (slots) => {
 
 export const allOfType = (slots, types) => slots.every((slot) => types.includes(slot.type));
 
+// The teaching periods of a GUC day. Free time is reported in these periods.
+export const PERIODS = [
+  { startTime: '08:15', endTime: '09:45' },
+  { startTime: '10:00', endTime: '11:30' },
+  { startTime: '11:45', endTime: '13:15' },
+  { startTime: '13:45', endTime: '15:15' },
+  { startTime: '15:45', endTime: '17:15' },
+];
+
+// The slots that overlap a time ({ day, startTime, endTime }); [] when the time is free
+export const clashesWith = (time, slots) => slots.filter((slot) => slotsClash(time, slot));
+
+// Every period of the week in which a timetable (a list of slots) has nothing
+export const freePeriods = (slots) =>
+  DAYS.flatMap((day) => PERIODS.map((period) => ({ day, ...period })))
+    .filter((period) => clashesWith(period, slots).length === 0);
+
+// The periods that appear in every list (free for all the timetables at once)
+export const commonPeriods = (lists) => {
+  if (lists.length === 0) return [];
+  const key = (period) => `${period.day} ${period.startTime}`;
+  const rest = lists.slice(1).map((list) => new Set(list.map(key)));
+  return lists[0].filter((period) => rest.every((set) => set.has(key(period))));
+};
+
 
 // req 31 — viewer = { id, role, studentType } (studentType: 'normal' | 'advising', students only)
 export const canViewSchedule = (viewer, schedule) => {
@@ -96,6 +121,91 @@ export const missingLectures = (tutorialSlots, lectureSlots, coursesWithLectures
   return [...missing];
 };
 
+// req 28 — "CSEN 102 Lecture 1 (Sat 08:30-10:00)", for error messages
+export const slotLabel = (slot) => {
+  const code = slot.course?.code ? `${slot.course.code} ` : '';
+  return `${code}${slot.type} ${slot.groupNumber} (${slot.day} ${slot.startTime}-${slot.endTime})`;
+};
+
+// req 28 — why a slot cannot go into a template for this term, major and semester, or null if it can.
+// slot.offering is Team 3's populated offering: { status, term, eligibleGroups }
+export const templateBlocker = (slot, { termId, major, semester }) => {
+  const offering = slot.offering;
+  if (!offering || offering.status !== 'published') return 'its offering is not published';
+  if (String(offering.term) !== String(termId)) return 'it belongs to another term';
+  const eligible = (offering.eligibleGroups ?? [])
+    .some((group) => group.major === major && group.semester === semester);
+  return eligible ? null : `its offering is not open to ${major} semester ${semester}`;
+};
+
+// One group = every weekly meeting that shares an offering, type and group number
+const groupKey = (slot) => `${String(slot.offering?._id ?? slot.offering)}|${slot.type}|${slot.groupNumber}`;
+
+// req 28 — meetings of the chosen groups that were left out. A group can meet several times a
+// week (MATH 103 Lecture 1: Sat and Mon), and a template must contain all of its meetings.
+// candidates: every slot of the offerings involved. Returns [] when nothing is missing.
+export const missingMeetings = (chosen, candidates) => {
+  const chosenIds = new Set(chosen.map((slot) => String(slot._id)));
+  const groups = new Set(chosen.map(groupKey));
+  return candidates.filter((slot) => groups.has(groupKey(slot)) && !chosenIds.has(String(slot._id)));
+};
+
+// req 28 — courses given more than one group of the same type (e.g. CSEN 102 Lecture 1 and Lecture 2):
+// a student attends one lecture, one tutorial and one lab group per course.
+// Returns [{ courseCode, type, groupNumbers }], or [] when every course has one group per type.
+export const duplicateGroups = (slots) => {
+  const byCourseType = new Map();
+  for (const slot of slots) {
+    const key = `${courseKey(slot)}|${slot.type}`;
+    const entry = byCourseType.get(key) ?? { courseCode: slot.course?.code, type: slot.type, groupNumbers: new Set() };
+    entry.groupNumbers.add(slot.groupNumber);
+    byCourseType.set(key, entry);
+  }
+  return [...byCourseType.values()]
+    .filter((entry) => entry.groupNumbers.size > 1)
+    .map((entry) => ({ ...entry, groupNumbers: [...entry.groupNumbers].sort((a, b) => a - b) }));
+};
+
+// req 28 — tutorial and lab slots that belong to a different lecture group than the one in the
+// parent template. Team 3 stores on each tutorial/lab the group number of its lecture (lectureGroup).
+export const wrongLectureGroup = (tutorialSlots, lectureSlots) => {
+  const lectureOf = new Map(lectureSlots.map((slot) => [courseKey(slot), slot.groupNumber]));
+  return tutorialSlots.filter((slot) =>
+    slot.lectureGroup != null &&
+    lectureOf.has(courseKey(slot)) &&
+    lectureOf.get(courseKey(slot)) !== slot.lectureGroup);
+};
+
+// req 29 — the parts of its courses a template is missing: a course with tutorial or lab hours
+// needs a tutorial or lab slot, and so on. slots: the lecture group's slots + the tutorial group's.
+// Returns [{ courseCode, type }], or [] when the template is complete and can be published.
+const HOURS_FIELD = { Lecture: 'lectureHours', Tutorial: 'tutorialHours', Lab: 'labHours' };
+export const missingComponents = (slots) => {
+  const byCourse = new Map();
+  for (const slot of slots) {
+    const entry = byCourse.get(courseKey(slot)) ?? { course: slot.course, types: new Set() };
+    entry.types.add(slot.type);
+    byCourse.set(courseKey(slot), entry);
+  }
+  const missing = [];
+  for (const { course, types } of byCourse.values()) {
+    for (const type of Object.keys(HOURS_FIELD)) {
+      if ((course?.[HOURS_FIELD[type]] ?? 0) > 0 && !types.has(type)) missing.push({ courseCode: course.code, type });
+    }
+  }
+  return missing;
+};
+
+// req 29 — what changes when a list of ids is replaced: { added, removed } (ids as strings)
+export const diffIds = (currentIds, newIds) => {
+  const current = new Set(currentIds.map(String));
+  const next = new Set(newIds.map(String));
+  return {
+    added: [...next].filter((id) => !current.has(id)),
+    removed: [...current].filter((id) => !next.has(id)),
+  };
+};
+
 // req 30 — why this student cannot join the lecture group, or null if they can.
 // student: the User document; lectureGroup: { major, semester }
 export const assignBlocker = (student, lectureGroup) => {
@@ -145,6 +255,23 @@ export const sameCourseSet = (a, b) => {
   }
   return true;
 };
+
+// req 49 — the rows of the printed timetable: one per slot in day and time order, with the day
+// named on its first row only. A day without classes becomes a single "Day off" row.
+// week: the result of buildWeek
+export const timetableRows = (week) =>
+  Object.entries(week).flatMap(([day, slots]) => {
+    if (slots.length === 0) return [{ day, course: 'Day off' }];
+    return slots.map((slot, index) => ({
+      day: index === 0 ? day : '',
+      time: `${slot.startTime}-${slot.endTime}`,
+      course: slot.courseCode, // the full name is in the courses table; it does not fit one row here
+      type: slot.type,
+      group: slot.groupNumber,
+      room: slot.room,
+      instructor: slot.instructor ?? '',
+    }));
+  });
 
 // reqs 31, 34 — the group label, e.g. "L1/T8"
 export const groupLabel = (lectureGroupNum, tutorialNum) => `L${lectureGroupNum}/T${tutorialNum}`;

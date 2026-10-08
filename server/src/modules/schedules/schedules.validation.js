@@ -25,6 +25,29 @@ export const termQuerySchema = Joi.object({
   termId: objectId,
 });
 
+// GET /slots/available — the slots a template for this term, major and semester may use
+export const availableSlotsQuerySchema = Joi.object({
+  termId: objectId.required(),
+  major: Joi.string().valid('CSEN', 'DMET').required(),
+  semester: Joi.number().integer().min(1).max(10).required(),
+  type: Joi.string().valid('Lecture', 'Tutorial', 'Lab'),
+});
+
+// GET /template-groups/free-periods — major and semester narrow the list
+export const freePeriodsQuerySchema = Joi.object({
+  termId: objectId.required(),
+  major: Joi.string().valid('CSEN', 'DMET'),
+  semester: Joi.number().integer().min(1).max(10),
+});
+
+// GET /slots/:id/move-options — the new time is optional, but its three parts go together
+const time = Joi.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const slotMoveQuerySchema = Joi.object({
+  day: Joi.string().valid('Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'),
+  startTime: time,
+  endTime: time,
+}).and('day', 'startTime', 'endTime');
+
 // ---------- Reqs 28, 29: lecture groups ----------
 
 const lectureGroupFields = {
@@ -67,10 +90,12 @@ export const createTutorialGroupSchema = Joi.object({
   slotIds: tutorialGroupFields.slotIds.required(),
 });
 
-// PATCH /tutorial-groups/:id — the parent lecture group cannot change
+// PATCH /tutorial-groups/:id — the parent lecture group cannot change.
+// status: Published makes the template usable for assigning students (req 30)
 export const updateTutorialGroupSchema = Joi.object({
   tutorialNum: tutorialGroupFields.tutorialNum,
   slotIds: tutorialGroupFields.slotIds,
+  status: Joi.string().valid('Draft', 'Published'),
 }).min(1);
 
 // ---------- Req 30: assign students ----------
