@@ -9,6 +9,12 @@ export async function createCourse(req, res) {
   res.status(201).json({ course });
 }
 
+// POST /api/courses/import (multipart form, CSV in the field "file")
+export async function importCourses(req, res) {
+  const result = await service.importCourses(req.file.buffer);
+  res.json(result);
+}
+
 // GET /api/courses (optional filters in the query string)
 export async function listCourses(req, res) {
   const courses = await service.listCourses(req.query);

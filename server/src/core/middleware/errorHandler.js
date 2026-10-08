@@ -1,4 +1,5 @@
-// Formats every error response the same way: { message }
+// Formats every error response the same way: { message } (plus { errors } when the error has details)
+import multer from 'multer';
 import { AppError } from '../errors/AppError.js';
 
 export function notFound(req, res) {
@@ -8,7 +9,13 @@ export function notFound(req, res) {
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
   if (err instanceof AppError) {
-    return res.status(err.status).json({ message: err.message });
+    const body = { message: err.message };
+    if (err.details !== undefined) body.errors = err.details;
+    return res.status(err.status).json(body);
+  }
+  // File uploads: too large, too many files, wrong field name
+  if (err instanceof multer.MulterError) {
+    return res.status(400).json({ message: `Upload failed: ${err.message}` });
   }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Invalid JSON body' });

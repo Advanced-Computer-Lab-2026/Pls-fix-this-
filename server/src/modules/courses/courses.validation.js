@@ -11,7 +11,9 @@ export const code = Joi.string()
   .trim()
   .pattern(/^[A-Za-z]{2,5}\s*\d{3,4}$/)
   .custom((value) => {
-    const [, letters, number] = value.replace(/\s+/g, '').match(/^([A-Za-z]+)(\d+)$/);
+    const match = value.replace(/\s+/g, '').match(/^([A-Za-z]+)(\d+)$/);
+    if (!match) return value; // not a code: the pattern rule above already reports it
+    const [, letters, number] = match;
     // A 5th letter is the variant (CHEMp, PHYSt) and stays lowercase
     const dept =
       letters.length === 5
@@ -52,6 +54,59 @@ export const createCourseSchema = Joi.object({
 
   // Prerequisite course codes; checked against the database in the service
   prerequisites: Joi.array().items(code).default([]),
+});
+
+// ---------- Req 128: importing courses from a CSV file ----------
+
+// The CSV's header row. Lists inside a cell use ";" between items and ":" inside an item:
+//   recommendedFor   CSEN:5;DMET:7      (major:semester; the semester may be left out for electives)
+//   offeringSeasons  Winter;Spring
+//   prerequisites    CSEN 202;CSEN 301
+export const CSV_REQUIRED_COLUMNS = [
+  'code', 'name', 'lectureHours', 'tutorialHours', 'labHours',
+  'courseType', 'faculty', 'recommendedFor', 'offeringSeasons',
+];
+// creditHours is optional; when given it must equal lecture + tutorial + lab hours
+export const CSV_OPTIONAL_COLUMNS = ['creditHours', 'prerequisites'];
+
+// Problems with the header row: missing, unknown (usually a typo) or repeated columns
+export function checkCsvColumns(columns) {
+  const known = [...CSV_REQUIRED_COLUMNS, ...CSV_OPTIONAL_COLUMNS];
+  const problems = [];
+  const missing = CSV_REQUIRED_COLUMNS.filter((name) => !columns.includes(name));
+  if (missing.length) problems.push(`Missing column(s): ${missing.join(', ')}`);
+  const unknown = columns.filter((name) => !known.includes(name));
+  if (unknown.length) problems.push(`Unknown column(s): ${unknown.join(', ')} (expected: ${known.join(', ')})`);
+  const repeated = columns.filter((name, i) => columns.indexOf(name) !== i);
+  if (repeated.length) problems.push(`Repeated column(s): ${[...new Set(repeated)].join(', ')}`);
+  return problems;
+}
+
+// "a;b; c" -> ["a", "b", "c"]; empty cell -> []
+const list = (cell) => (cell ? cell.split(';').map((item) => item.trim()).filter(Boolean) : []);
+
+// One CSV row (column name -> cell text) -> the same shape createCourseSchema accepts.
+// Empty cells are left out, so optional values fall back to their defaults (e.g. 0 lab hours).
+export function csvRowToCourse(row) {
+  const course = {};
+  for (const [column, cell] of Object.entries(row)) {
+    if (cell !== '') course[column] = cell;
+  }
+  if ('courseType' in course) course.courseType = course.courseType.toLowerCase();
+  course.recommendedFor = list(row.recommendedFor).map((item) => {
+    const [major, semester] = item.split(':').map((part) => part.trim());
+    return semester ? { major: major.toUpperCase(), semester } : { major: major.toUpperCase() };
+  });
+  course.offeringSeasons = list(row.offeringSeasons).map(
+    (season) => season.charAt(0).toUpperCase() + season.slice(1).toLowerCase()
+  );
+  course.prerequisites = list(row.prerequisites);
+  return course;
+}
+
+// A CSV row = a new course, plus the optional creditHours check column
+export const importCourseRowSchema = createCourseSchema.keys({
+  creditHours: Joi.number().integer().min(1).max(36),
 });
 
 // GET /api/courses filters: all optional; none means the whole catalogue

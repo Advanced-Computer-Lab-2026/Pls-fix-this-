@@ -1,8 +1,10 @@
 // Error classes: services throw these, the error handler turns them into HTTP responses
 export class AppError extends Error {
-  constructor(status, message) {
+  // details (optional): extra structured info sent as "errors", e.g. row-level errors of a CSV import
+  constructor(status, message, details) {
     super(message);
     this.status = status;
+    if (details !== undefined) this.details = details;
   }
 }
 

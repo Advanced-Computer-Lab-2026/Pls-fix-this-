@@ -24,6 +24,23 @@ export function findMissingCodes(requested, found) {
   return requested.filter((code) => !found.includes(code));
 }
 
+// Req 128: a creditHours column, when given, must match the hours it is calculated from
+export function checkCreditHours(course) {
+  if (course.creditHours == null) return [];
+  const total = calcCreditHours(course);
+  return course.creditHours === total
+    ? []
+    : [`creditHours is ${course.creditHours}, but lecture + tutorial + lab hours add up to ${total}`];
+}
+
+// Req 128: codes that appear on more than one row -> { code: [row numbers] }
+// rows: [{ row, code }]
+export function findRepeatedCodes(rows) {
+  const rowsByCode = {};
+  for (const { row, code } of rows) (rowsByCode[code] ??= []).push(row);
+  return Object.fromEntries(Object.entries(rowsByCode).filter(([, list]) => list.length > 1));
+}
+
 // Checks a new course against the university rules
 // Returns a list of broken rules; an empty list means the course is valid
 export function checkNewCourse(course) {
