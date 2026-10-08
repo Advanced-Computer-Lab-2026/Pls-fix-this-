@@ -20,8 +20,16 @@ const notificationSchema = new mongoose.Schema(
       type: Boolean, 
       default: false 
     }
-  }, 
-  { timestamps: true }
+  },
+  {
+    timestamps: true,
+    // In a response the id is called "id", as in the rest of the API, and Mongoose's version counter is left out
+    toJSON: {
+      transform(doc, { _id, __v, ...notification }) {
+        return { id: _id, ...notification };
+      },
+    },
+  }
 );
 
 export const Notification = mongoose.model('Notification', notificationSchema);

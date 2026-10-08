@@ -326,7 +326,7 @@ describe('POST /api/auth/password-reset/verify', () => {
     }
   });
 
-  it('allows 5 attempts, then answers 429 even for the right code and removes it', SLOW, async () => {
+  it('allows 5 attempts, then answers 429 even for the right code, which stays unusable', SLOW, async () => {
     const user = await createUser('student');
     const code = await issueCode(user);
     for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -339,8 +339,9 @@ describe('POST /api/auth/password-reset/verify', () => {
     // There is nothing to wait for here: the user has to request a new code
     assert.equal(spent.headers['retry-after'], undefined);
 
-    assert.equal(await otpRow(user.gucEmail), null, 'the spent code was not deleted');
-    assertError(await verify(user.gucEmail, code), 400, INVALID_CODE);
+    // The spent code is left to expire: it is not counted again and it is never accepted
+    assert.equal((await otpRow(user.gucEmail)).attempts, 5, 'a refused submission was counted as an attempt');
+    assertError(await verify(user.gucEmail, code), 429, TOO_MANY_ATTEMPTS);
     assert.equal((await resetRows(user)).length, 0);
   });
 
@@ -361,11 +362,12 @@ describe('POST /api/auth/password-reset/verify', () => {
     const responses = await Promise.all(guesses.map((guess) => verify(user.gucEmail, guess)));
 
     // Each compared guess answers 400 "Code expired or invalid"; a guess that found the code already
-    // spent or removed answers 429 or the same 400, so at most 5 can have been compared
+    // spent answers 429, so exactly 5 were compared
     assert.ok(responses.every((res) => [400, 429].includes(res.status)));
-    const row = await otpRow(user.gucEmail);
-    assert.ok(row === null || row.attempts <= 5, `the code was tried ${row?.attempts} times`);
-    assertError(await verify(user.gucEmail, code), 400, INVALID_CODE);
+    assert.equal(responses.filter((res) => res.status === 400).length, 5);
+    assert.equal((await otpRow(user.gucEmail)).attempts, 5);
+    // The spent code is left to expire, and the right code no longer opens it
+    assertError(await verify(user.gucEmail, code), 429, TOO_MANY_ATTEMPTS);
   });
 
   it('rejects an expired code', SLOW, async () => {
@@ -579,7 +581,7 @@ describe('POST /api/auth/password-reset/confirm', () => {
   describe('answers 400 without spending the reset token for a new password', () => {
     const weakPasswords = [
       ['shorter than 8 characters', 'Ab1!xyz', /at least 8 characters/],
-      ['longer than 128 characters', `Ab1!${'x'.repeat(125)}`, /less than or equal to 128 characters/],
+      ['longer than 72 bytes', `Ab1!${'x'.repeat(69)}`, /at most 72 bytes/],
       ['with no uppercase letter', 'new-passw0rd!', /must contain an uppercase letter/],
       ['with no lowercase letter', 'NEW-PASSW0RD!', /must contain a lowercase letter/],
       ['with no digit', 'New-Password!', /must contain a digit/],
@@ -616,9 +618,9 @@ describe('POST /api/auth/password-reset/confirm', () => {
     });
   });
 
-  it('accepts a 128-character password that login then accepts too', SLOW, async () => {
+  it('accepts a 72-byte password that login then accepts too', SLOW, async () => {
     const user = await createUser('student');
-    const longest = `Ab1!${'x'.repeat(124)}`;
+    const longest = `Ab1!${'x'.repeat(68)}`;
     assert.equal((await confirm(await issueResetToken(user), longest)).status, 200);
     assert.equal((await loginWith(user.gucEmail, longest)).status, 200);
   });

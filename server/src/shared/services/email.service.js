@@ -22,7 +22,7 @@ export async function sendEmail({
   const from = fromOverride || defaultFrom;
 
   if (!apiKey || !from) {
-    console.error('Email not sent: RESEND_API_KEY and email sender must be set');
+    console.error('Email not sent: RESEND_API_KEY and EMAIL_FROM must be set');
     throw new AppError(503, SEND_FAILED);
   }
 

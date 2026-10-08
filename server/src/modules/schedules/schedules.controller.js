@@ -47,14 +47,16 @@ export const getMyCourses = asyncHandler(async (req, res) => {
 });
 
 // Req 33
-export const getMyCourseDetails = async (req, res) => {
-  res.json({ message: 'getMyCourseDetails: not done yet' });
-};
+export const getMyCourseDetails = asyncHandler(async (req, res) => {
+  const result = await service.getMyCourseDetails(req.user, req.params.courseCode, req.query.termId);
+  res.json(result);
+});
 
 // Req 34
-export const getMySwapGroups = async (req, res) => {
-  res.json({ message: 'getMySwapGroups: not done yet' });
-};
+export const getMySwapGroups = asyncHandler(async (req, res) => {
+  const result = await service.getMySwapGroups(req.user);
+  res.json(result);
+});
 
 // Req 49
 export const downloadMySchedulePdf = async (req, res) => {

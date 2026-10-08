@@ -4,10 +4,10 @@ import { calculateWorkflowStatus, calculateLastUpdate } from './workflowStatus.s
 
 function toRow(student, ctx) {
   const { status, blockingStep } = calculateWorkflowStatus(student, ctx);
-  const advisor = student.assignedAdvisor;
+  const advisor = student.advisorId;
 
   return {
-    id: student._id,
+    
     fullName: student.fullName,
     gucEmail: student.gucEmail,
     studentId: student.studentId,
@@ -17,7 +17,7 @@ function toRow(student, ctx) {
     academicStanding: student.academicStanding,
     accountStatus: student.isActive ? 'active' : 'inactive',
     assignedAdvisor: advisor
-      ? { id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail }
+      ? {  fullName: advisor.fullName, gucEmail: advisor.gucEmail }
       : null,
     workflowStatus: status,
     blockingStep,
@@ -31,7 +31,7 @@ export async function getStudentList({ page = 1, limit = 20, filter = {}, derive
   const needsDerived = Boolean(derivedFilter.workflowStatus || derivedFilter.blockingStep);
 
   const baseFind = () =>
-    User.find(query).populate('assignedAdvisor', 'fullName gucEmail').sort({ fullName: 1 });
+    User.find(query).populate('advisorId', 'fullName gucEmail').sort({ fullName: 1 });
 
   // Normal path: MongoDB does the paging.
   if (!needsDerived) {
@@ -78,7 +78,7 @@ export async function getStudentDetails(id) {
   if (!/^[0-9a-fA-F]{24}$/.test(id)) throw httpError(400, 'Invalid student id');
 
   const student = await User.findOne({ _id: id, role: 'student' }) // never returns staff
-    .populate('assignedAdvisor', 'fullName gucEmail')
+    .populate('advisorId', 'fullName gucEmail')
     .lean();
   if (!student) throw httpError(404, 'Student not found');
 

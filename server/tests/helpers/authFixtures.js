@@ -34,6 +34,7 @@ export async function createUser(role, overrides = {}) {
     ...(student && {
       studentId: `61-${1000 + sequence}`,
       studentType: 'normal',
+      faculty: 'MET',
       major: 'CSEN',
       currentSemester: 5,
       academicStanding: 'good_standing',

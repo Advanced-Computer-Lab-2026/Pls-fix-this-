@@ -54,3 +54,6 @@ export const createOfferingSchema = Joi.object({
   // The lecture, tutorial and lab groups, created together with the offering
   slots: Joi.array().items(slot).min(1).required(),
 });
+
+// GET /:id
+export const offeringIdSchema = Joi.object({ id: objectId.required() });
