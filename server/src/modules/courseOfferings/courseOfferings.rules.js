@@ -135,6 +135,22 @@ function checkGroupMeetings(slots) {
   return problems;
 }
 
+// Tutorial 3 and Lab 3 are the same students (group 3), so they can't overlap either
+function checkGroupAcrossTypes(slots) {
+  const problems = [];
+  const groups = slots.filter((s) => s.type !== 'Lecture');
+  groups.forEach((slot, i) => {
+    for (const other of groups.slice(i + 1)) {
+      if (other.type !== slot.type && other.groupNumber === slot.groupNumber && timesOverlap(slot, other)) {
+        problems.push(
+          `${describeSlot(slot)} overlaps ${describeSlot(other)}: both have group ${slot.groupNumber}'s students`
+        );
+      }
+    }
+  });
+  return problems;
+}
+
 // Tutorials and labs belong to a lecture group (lectureGroup is required on them; validation checks that)
 // - if the offering has lectures, lectureGroup must be one of its lecture groups
 //   (Team 4's templates match it against the course's lecture in the parent lecture group)
@@ -198,6 +214,7 @@ export function checkNewOffering({ course, instructorIds, slots }) {
   }
 
   problems.push(...checkGroupMeetings(slots));
+  problems.push(...checkGroupAcrossTypes(slots));
   problems.push(...checkLectureGroups(course, slots));
 
   // The new slots cannot clash with each other (same room or instructor)
@@ -528,4 +545,76 @@ export function checkSlotRemoval(course, slot, remainingSlots) {
   }
 
   return problems;
+}
+
+// --- Adjusting an offering to its course's hours (e.g. after the hours change) ---
+// 2 hours = 1 weekly meeting (odd hours round up). These say what each group needs, which
+// extra meetings the automatic option removes, and which times a new meeting could use.
+
+const expectedMeetings = (course, type) => Math.ceil(course[HOURS_FIELD[type]] / 2);
+
+// What each group of the offering needs to match the course's hours:
+// [{ type, groupNumber, lectureGroup, meetings, expected, change: 'add' | 'remove', count }]
+// Includes groups of a type the offering doesn't have yet (e.g. tutorial hours went from 0 to 2:
+// every tutorial/lab group number needs a tutorial), using the groups the offering already has.
+export function findMeetingChanges(course, slots) {
+  const changes = [];
+  const lectureOf = new Map(); // tutorial/lab group number -> its lecture group
+  for (const slot of slots.filter((s) => s.type !== 'Lecture')) lectureOf.set(slot.groupNumber, slot.lectureGroup);
+
+  // Groups that exist: too many or too few meetings
+  for (const meetings of Object.values(groupMeetings(slots))) {
+    const { type, groupNumber, lectureGroup } = meetings[0];
+    const expected = expectedMeetings(course, type);
+    if (meetings.length === expected) continue;
+    const change = meetings.length > expected ? 'remove' : 'add';
+    changes.push({ type, groupNumber, lectureGroup, meetings: meetings.length, expected, change, count: Math.abs(meetings.length - expected) });
+  }
+
+  // Types the course has hours for but the offering has no slots of yet
+  for (const type of SLOT_TYPES) {
+    const expected = expectedMeetings(course, type);
+    if (!expected || slots.some((s) => s.type === type)) continue;
+    const groups =
+      type === 'Lecture'
+        ? [...new Set(lectureOf.values())].map((n) => ({ groupNumber: n }))
+        : [...lectureOf].map(([groupNumber, lectureGroup]) => ({ groupNumber, lectureGroup }));
+    for (const group of groups) {
+      changes.push({ type, ...group, meetings: 0, expected, change: 'add', count: expected });
+    }
+  }
+
+  const order = (c) => `${SLOT_TYPES.indexOf(c.type)}-${String(c.groupNumber).padStart(3, '0')}`;
+  return changes.sort((a, b) => order(a).localeCompare(order(b)));
+}
+
+// Week order: Sat first, Thu last; then by start time
+const weekPosition = (slot) => `${DAYS.indexOf(slot.day)}-${slot.startTime}`;
+
+// The automatic option for "fewer meetings": in each group of this type (or only groupNumber)
+// that meets more often than the hours call for, keep the earliest meetings of the week and
+// return the latest ones to remove.
+export function pickMeetingsToRemove(course, slots, type, groupNumber) {
+  const expected = expectedMeetings(course, type);
+  const picked = [];
+  for (const meetings of Object.values(groupMeetings(slots))) {
+    const first = meetings[0];
+    if (first.type !== type || (groupNumber != null && first.groupNumber !== groupNumber)) continue;
+    if (meetings.length <= expected || expected === 0) continue; // hours 0: remove the type, not "extra" meetings
+    const sorted = [...meetings].sort((a, b) => weekPosition(a).localeCompare(weekPosition(b)));
+    picked.push(...sorted.slice(expected));
+  }
+  return picked;
+}
+
+// Every day x GUC slot a new meeting could use, before any checks
+export function allGucTimes() {
+  return DAYS.flatMap((day) => GUC_SLOTS.map(({ startTime, endTime }) => ({ day, startTime, endTime })));
+}
+
+// The problems a new slot adds to an offering: the create rules on (existing slots + the new one),
+// minus the problems the offering already had without it
+export function newSlotProblems({ course, instructorIds, slots, newSlot }) {
+  const before = new Set(checkNewOffering({ course, instructorIds, slots }));
+  return checkNewOffering({ course, instructorIds, slots: [...slots, newSlot] }).filter((p) => !before.has(p));
 }
