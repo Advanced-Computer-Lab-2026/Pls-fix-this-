@@ -1,12 +1,28 @@
 // Rules: pure business functions with no database access
 // Same input always gives the same output. No await, no req/res.
 // Only pure helpers are imported (time maths from core/utils).
-import { toMinutes, timesOverlap } from '../../core/utils/time.js';
+import { timesOverlap } from '../../core/utils/time.js';
 
 // Allowed values, shared with the models and validation so they are written once
 export const SLOT_TYPES = ['Lecture', 'Tutorial', 'Lab'];
 export const DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu']; // GUC teaching days
 export const OFFERING_STATUSES = ['draft', 'published']; // created as draft; Team 4 publishes
+
+// The 5 standard GUC slots of a teaching day; every session uses exactly one of them.
+// Other modules (e.g. Team 4's free periods) should import this list rather than keep their own.
+export const GUC_SLOTS = [
+  { number: 1, startTime: '08:15', endTime: '09:45' },
+  { number: 2, startTime: '10:00', endTime: '11:30' },
+  { number: 3, startTime: '11:45', endTime: '13:15' },
+  { number: 4, startTime: '13:45', endTime: '15:15' },
+  { number: 5, startTime: '15:45', endTime: '17:15' },
+];
+const GUC_SLOT_LIST = GUC_SLOTS.map((s) => `${s.startTime}-${s.endTime}`).join(', ');
+
+// True if the slot's start and end times are exactly one of the GUC slots
+export function isGucSlot({ startTime, endTime }) {
+  return GUC_SLOTS.some((s) => s.startTime === startTime && s.endTime === endTime);
+}
 
 // Which course hours field each slot type needs (course: lectureHours, tutorialHours, labHours)
 const HOURS_FIELD = { Lecture: 'lectureHours', Tutorial: 'tutorialHours', Lab: 'labHours' };
@@ -80,9 +96,9 @@ export function findMissingIds(requested, found) {
 export function checkSlot(slot, instructorIds) {
   const problems = [];
 
-  // A slot must end after it starts
-  if (toMinutes(slot.startTime) >= toMinutes(slot.endTime)) {
-    problems.push(`${describeSlot(slot)}: start time must be before end time`);
+  // Sessions use the standard GUC slots only
+  if (!isGucSlot(slot)) {
+    problems.push(`${describeSlot(slot)}: times must be one of the GUC slots (${GUC_SLOT_LIST})`);
   }
 
   // A slot's instructor must be one of the offering's instructors
@@ -119,27 +135,36 @@ function checkGroupMeetings(slots) {
   return problems;
 }
 
-// Tutorials and labs belong to a lecture group (lectureGroup = that lecture's groupNumber)
-// - if the offering has lectures, every tutorial/lab must name an existing lecture group
-// - if the course has no lectures, lectureGroup must be left out
+// Tutorials and labs belong to a lecture group (lectureGroup is required on them; validation checks that)
+// - if the offering has lectures, lectureGroup must be one of its lecture groups
+//   (Team 4's templates match it against the course's lecture in the parent lecture group)
+// - if the course has no lectures (lab-only, tutorial-only), it's just the student lecture group number
 // - a tutorial/lab can't overlap its own lecture group's meetings (its students attend both),
 //   but it may run at the same time as another lecture group's meetings
 function checkLectureGroups(course, slots) {
   const problems = [];
+
+  // A tutorial/lab group belongs to one lecture group: Tutorial 3 and Lab 3 (and every meeting
+  // of them) must name the same lectureGroup
+  const lectureOf = new Map();
+  const reported = new Set();
+  for (const slot of slots.filter((s) => s.type !== 'Lecture')) {
+    const previous = lectureOf.get(slot.groupNumber);
+    if (previous !== undefined && previous !== slot.lectureGroup && !reported.has(slot.groupNumber)) {
+      problems.push(
+        `Group ${slot.groupNumber} is in lecture group ${previous} and ${slot.lectureGroup}: ` +
+          'all its tutorials and labs must belong to the same lecture group'
+      );
+      reported.add(slot.groupNumber);
+    }
+    lectureOf.set(slot.groupNumber, slot.lectureGroup);
+  }
+
   const lectures = slots.filter((slot) => slot.type === 'Lecture');
+  if (!lectures.length) return problems;
   const lectureGroups = new Set(lectures.map((lecture) => lecture.groupNumber));
 
   for (const slot of slots.filter((s) => s.type !== 'Lecture')) {
-    if (!lectures.length) {
-      if (slot.lectureGroup != null) {
-        problems.push(`${describeSlot(slot)}: ${course.code} has no lectures, so lectureGroup must be left out`);
-      }
-      continue;
-    }
-    if (slot.lectureGroup == null) {
-      problems.push(`${describeSlot(slot)}: needs a lectureGroup (the lecture group it belongs to)`);
-      continue;
-    }
     if (!lectureGroups.has(slot.lectureGroup)) {
       problems.push(`${describeSlot(slot)}: lecture group ${slot.lectureGroup} doesn't exist in this offering`);
       continue;
@@ -197,4 +222,277 @@ export function checkMeetingCounts(course, slots) {
     }
   }
   return warnings;
+}
+
+// --- Study groups (create offering) ---
+// At GUC, within one term and one semester, a tutorial/lab group number is unique across majors
+// (e.g. CSEN T1-T10, DMET T11-T12) and always means the same students in every course. So:
+// - the tutorial/lab group number identifies the students; a lecture "has" the students of the
+//   tutorial/lab groups that belong to it (their lectureGroup). Lecture numbers only matter inside
+//   one course (DMET's lectures also start at 1).
+// - every core offering of a study group has the same groups, split into lectures the same way
+// - nothing two of those groups' students attend may overlap, across courses
+// Electives are the exception: not every student takes them, so they may have fewer groups and
+// may overlap; the system only warns about them instead of blocking.
+
+// One study group, as stored on the offering for the "one offering per study group" index: "CSEN-4"
+export const groupKey = ({ major, semester }) => `${major}-${semester}`;
+
+// The study groups two lists have in common, e.g. ['CSEN semester 4']
+export function sharedEligibleGroups(groupsA, groupsB) {
+  return groupsA
+    .filter((a) => groupsB.some((b) => b.major === a.major && b.semester === a.semester))
+    .map((g) => `${g.major} semester ${g.semester}`);
+}
+
+// One offering serves one semester (group numbers restart each semester); a course taken in
+// different semesters by different majors (DMET 502: DMET 5, CSEN 7) gets one offering per semester
+export function checkEligibleGroups(eligibleGroups) {
+  const semesters = [...new Set(eligibleGroups.map((g) => g.semester))];
+  return semesters.length > 1
+    ? [
+        `All eligible groups of one offering must be in the same semester (got semesters ${semesters.join(', ')}). ` +
+          'Create a separate offering for each semester',
+      ]
+    : [];
+}
+
+export const isElective = (course) => course.courseType === 'elective';
+
+// [1, 2, 3, 5, 7, 8] -> "1-3, 5, 7-8"
+export function formatGroups(numbers) {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b);
+  const ranges = [];
+  for (const n of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && n === last[1] + 1) last[1] = n;
+    else ranges.push([n, n]);
+  }
+  return ranges.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ');
+}
+
+const tutorialsAndLabs = (slots) => slots.filter((s) => s.type !== 'Lecture');
+
+// The tutorial/lab group numbers of an offering, sorted
+export function groupNumbersOf(slots) {
+  return [...new Set(tutorialsAndLabs(slots).map((s) => s.groupNumber))].sort((a, b) => a - b);
+}
+
+// How an offering splits its tutorial/lab groups into lectures, ignoring the lecture numbers:
+// e.g. [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]. only: limit to these group numbers
+function lectureSplit(slots, only) {
+  const byLecture = new Map();
+  for (const slot of tutorialsAndLabs(slots)) {
+    if (only && !only.includes(slot.groupNumber)) continue;
+    if (!byLecture.has(slot.lectureGroup)) byLecture.set(slot.lectureGroup, new Set());
+    byLecture.get(slot.lectureGroup).add(slot.groupNumber);
+  }
+  return [...byLecture.values()].map((set) => [...set].sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]);
+}
+const splitText = (split) => split.map((groups) => `{${formatGroups(groups)}}`).join(' ');
+const sameList = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const minus = (a, b) => a.filter((x) => !b.includes(x));
+const isSubset = (a, b) => a.every((x) => b.includes(x));
+const studyLabel = (o) => `${o.majors.join(' + ')} semester ${o.semester}`;
+
+// Checks that a new offering has the same group structure as the core offerings already created
+// for its study group(s) in this term and semester. Lecture-only courses have no groups to compare.
+// offering / existing: { code, courseType, majors: ['CSEN'], semester, slots }, existing oldest first.
+// Returns a list of problems (errors for core courses; the service turns them into warnings for electives).
+export function checkStudyGroupStructure(offering, existing) {
+  const problems = [];
+  const mine = groupNumbersOf(offering.slots);
+  if (!mine.length) return problems;
+
+  // References: core offerings that have tutorial/lab groups (electives may legitimately differ)
+  const refs = existing.filter((o) => !isElective(o) && groupNumbersOf(o.slots).length);
+  const split = (o, only) => lectureSplit(o.slots, only);
+
+  // 1. Offerings for exactly the same study groups have exactly the same groups and lecture split
+  const same = refs.find((o) => sameList(o.majors, offering.majors));
+  if (same) {
+    const theirs = groupNumbersOf(same.slots);
+    const missing = minus(theirs, mine);
+    const extra = minus(mine, theirs);
+    if (missing.length || extra.length) {
+      problems.push(
+        `${offering.code} must have the same tutorial/lab groups as ${studyLabel(same)} (set by ${same.code}): ` +
+          `${formatGroups(theirs)}.${missing.length ? ` Missing: ${formatGroups(missing)}.` : ''}` +
+          `${extra.length ? ` Not in ${studyLabel(same)}: ${formatGroups(extra)}.` : ''}`
+      );
+    } else if (!sameList(split(offering), split(same))) {
+      problems.push(
+        `In ${studyLabel(same)} (set by ${same.code}) the groups share lectures as ${splitText(split(same))}; ` +
+          `${offering.code} groups them as ${splitText(split(offering))}`
+      );
+    }
+  }
+
+  // 2. Different majors never share a group number in the same semester
+  for (const other of refs.filter((o) => o.majors.every((m) => !offering.majors.includes(m)))) {
+    const taken = mine.filter((n) => groupNumbersOf(other.slots).includes(n));
+    if (taken.length) {
+      problems.push(
+        `Group(s) ${formatGroups(taken)} belong to ${studyLabel(other)} (set by ${other.code}), ` +
+          `so they can't be used in an offering for ${studyLabel(offering)}`
+      );
+    }
+  }
+
+  // 3. A shared offering contains every group of each of its study groups (split the same way)
+  for (const narrower of refs.filter((o) => o.majors.length < offering.majors.length && isSubset(o.majors, offering.majors))) {
+    const theirs = groupNumbersOf(narrower.slots);
+    const missing = minus(theirs, mine);
+    if (missing.length) {
+      problems.push(
+        `${offering.code} is open to ${studyLabel(offering)}, so it needs every group of ${studyLabel(narrower)} ` +
+          `(set by ${narrower.code}): missing ${formatGroups(missing)}`
+      );
+    } else if (!sameList(split(offering, theirs), split(narrower))) {
+      problems.push(
+        `In ${studyLabel(narrower)} (set by ${narrower.code}) the groups share lectures as ${splitText(split(narrower))}; ` +
+          `${offering.code} groups them as ${splitText(split(offering, theirs))}`
+      );
+    }
+  }
+
+  // 4. A one-major offering uses part of a shared offering's groups (split the same way), and once
+  //    the other majors' parts are known, exactly the rest
+  for (const wider of refs.filter((o) => o.majors.length > offering.majors.length && isSubset(offering.majors, o.majors))) {
+    const theirs = groupNumbersOf(wider.slots);
+    const extra = minus(mine, theirs);
+    if (extra.length) {
+      problems.push(
+        `${studyLabel(offering)}'s groups are part of ${studyLabel(wider)} (set by ${wider.code}), which has groups ` +
+          `${formatGroups(theirs)}: ${formatGroups(extra)} aren't among them`
+      );
+      continue;
+    }
+    if (!sameList(split(wider, mine), split(offering))) {
+      problems.push(
+        `In ${studyLabel(wider)} (set by ${wider.code}) these groups share lectures as ${splitText(split(wider, mine))}; ` +
+          `${offering.code} groups them as ${splitText(split(offering))}`
+      );
+    }
+    const otherMajors = minus(wider.majors, offering.majors);
+    const otherParts = otherMajors.map((m) => refs.find((o) => sameList(o.majors, [m])));
+    if (otherParts.every(Boolean)) {
+      const expected = minus(theirs, otherParts.flatMap((o) => groupNumbersOf(o.slots)));
+      if (!sameList(mine, expected)) {
+        problems.push(
+          `${studyLabel(offering)} should have groups ${formatGroups(expected)}: the rest of ${studyLabel(wider)} ` +
+            `(set by ${wider.code}) after the other majors' groups`
+        );
+      }
+    }
+  }
+
+  return problems;
+}
+
+// The students (tutorial/lab group numbers) of each lecture group of an offering, as Map(lectureNumber -> [groups]).
+// For a lecture-only course with one lecture group, it's every known group of its study groups
+// (knownGroups); with several lecture groups and no tutorials/labs, it can't be told, so it's left out.
+export function lectureCoverage(offering, knownGroups = []) {
+  const cover = new Map();
+  const lectureNumbers = [...new Set(offering.slots.filter((s) => s.type === 'Lecture').map((s) => s.groupNumber))];
+  const groups = tutorialsAndLabs(offering.slots);
+  if (groups.length) {
+    for (const slot of groups) {
+      if (!cover.has(slot.lectureGroup)) cover.set(slot.lectureGroup, new Set());
+      cover.get(slot.lectureGroup).add(slot.groupNumber);
+    }
+  } else if (lectureNumbers.length === 1 && knownGroups.length) {
+    cover.set(lectureNumbers[0], new Set(knownGroups));
+  }
+  return new Map([...cover].map(([n, set]) => [n, [...set]]));
+}
+
+// The groups of a study group known from core offerings for the same (or narrower) study groups
+export function knownGroupsFor(offering, existing) {
+  const sources = existing.filter((o) => !isElective(o) && isSubset(o.majors, offering.majors));
+  return [...new Set(sources.flatMap((o) => groupNumbersOf(o.slots)))];
+}
+
+// True when a lecture-only offering has several lecture groups, so its students can't be told apart
+export function hasUnknownLectureStudents(offering) {
+  const lectureNumbers = new Set(offering.slots.filter((s) => s.type === 'Lecture').map((s) => s.groupNumber));
+  return !tutorialsAndLabs(offering.slots).length && lectureNumbers.size > 1;
+}
+
+// Every pair of overlapping slots (one from the offering, one from another offering) that share students,
+// as { slot, other, otherOffering, groups }. covers: Map(offering -> lectureCoverage)
+export function findStudentClashes(offering, others, covers) {
+  const studentsOf = (slot, cover) =>
+    slot.type === 'Lecture' ? cover.get(slot.groupNumber) ?? [] : [slot.groupNumber];
+  const clashes = [];
+  for (const slot of offering.slots) {
+    const mine = studentsOf(slot, covers.get(offering));
+    if (!mine.length) continue;
+    for (const other of others) {
+      for (const otherSlot of other.slots) {
+        if (!timesOverlap(slot, otherSlot)) continue;
+        const shared = mine.filter((n) => studentsOf(otherSlot, covers.get(other)).includes(n));
+        if (shared.length) clashes.push({ slot, other: otherSlot, otherOffering: other, groups: shared });
+      }
+    }
+  }
+  return clashes;
+}
+
+// "CSEN 502 Tutorial 1 (...) clashes with CSEN 501 Tutorial 1 (...): both have the students of group 1 (CSEN semester 5)"
+export function describeStudentClash({ slot, other, groups }, offering) {
+  return (
+    `${describeSlot(slot)} clashes with ${describeSlot(other)}: both have the students of ` +
+    `group(s) ${formatGroups(groups)} (${studyLabel(offering)})`
+  );
+}
+
+// The same clash when an elective is involved: only a warning, with the reason
+export function describeElectiveClash({ slot, other, groups }, offering) {
+  return (
+    `Elective clash, not blocked: ${describeSlot(slot)} overlaps ${describeSlot(other)}. Students of ` +
+    `group(s) ${formatGroups(groups)} (${studyLabel(offering)}) who take the elective would have a clash; ` +
+    'it is allowed because not every student takes electives'
+  );
+}
+
+// A structure problem of an elective, turned into a warning with the reason
+export function electiveStructureWarning(problem, code) {
+  return (
+    `Elective ${code}: ${problem.replace(/\.$/, '')}. Electives can have fewer or different groups because not every ` +
+    'student takes them, so this is only a warning'
+  );
+}
+
+// --- Delete a slot (req 26) ---
+// Can this slot be removed without leaving the offering in a state create would reject?
+// remainingSlots: the offering's other slots. Returns a list of problems; empty means it can go.
+export function checkSlotRemoval(course, slot, remainingSlots) {
+  const problems = [];
+
+  // The last slot of a type the course needs (e.g. its last lab when it has lab hours)
+  const hours = course[HOURS_FIELD[slot.type]];
+  const label = slot.type.toLowerCase();
+  if (hours > 0 && !remainingSlots.some((s) => s.type === slot.type)) {
+    problems.push(
+      `Cannot delete ${describeSlot(slot)}: ${course.code} has ${hours} ${label} hours, so its offering needs ` +
+        `at least one ${slot.type} slot. Update the course's ${label} hours to 0 first, or delete the whole offering`
+    );
+  }
+
+  // The last meeting of a lecture group that tutorials/labs still belong to
+  const lastOfItsGroup = !remainingSlots.some((s) => s.type === 'Lecture' && s.groupNumber === slot.groupNumber);
+  if (slot.type === 'Lecture' && lastOfItsGroup) {
+    const dependants = remainingSlots.filter((s) => s.type !== 'Lecture' && s.lectureGroup === slot.groupNumber);
+    if (dependants.length) {
+      problems.push(
+        `Cannot delete ${describeSlot(slot)}: it is the last meeting of lecture group ${slot.groupNumber}, and ` +
+          `${dependants.map(describeSlot).join(', ')} ${dependants.length === 1 ? 'belongs' : 'belong'} to it. ` +
+          'Delete or move those first'
+      );
+    }
+  }
+
+  return problems;
 }

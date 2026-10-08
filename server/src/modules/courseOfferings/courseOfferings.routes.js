@@ -4,7 +4,12 @@ import { Router } from 'express';
 import { validate } from '../../core/middleware/validate.js';
 // auth: must be logged in (sets req.user); requireRole: req.user.role must match
 import { auth, requireRole } from '../../core/middleware/auth.js';
-import { createOfferingSchema, listOfferingsQuerySchema, offeringIdSchema } from './courseOfferings.validation.js';
+import {
+  createOfferingSchema,
+  listOfferingsQuerySchema,
+  offeringIdSchema,
+  slotParamsSchema,
+} from './courseOfferings.validation.js';
 import * as controller from './courseOfferings.controller.js';
 
 const router = Router();
@@ -18,5 +23,16 @@ router.get('/', auth, requireRole('administrator'), validate(listOfferingsQueryS
 
 // Req 23: Administrator views one offering with all of its details and slots
 router.get('/:id', auth, requireRole('administrator'), validate(offeringIdSchema, 'params'), controller.getOffering);
+
+// Req 26: Administrator deletes an offering, or one of its slots
+// Blocked while students are assigned, and when it would leave the offering missing a required part
+router.delete('/:id', auth, requireRole('administrator'), validate(offeringIdSchema, 'params'), controller.deleteOffering);
+router.delete(
+  '/:id/slots/:slotId',
+  auth,
+  requireRole('administrator'),
+  validate(slotParamsSchema, 'params'),
+  controller.deleteSlot
+);
 
 export default router;
