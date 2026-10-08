@@ -12,17 +12,17 @@ const toAdvisor = (u) => ({
   accountStatus: u.isActive ? 'active' : 'inactive',
   inAdvisingSystem: u.inAdvisingSystem === true,
 });
-const STUDENT_OUT = 'fullName gucEmail studentId studentType major currentSemester assignedAdvisor';
+const STUDENT_OUT = 'fullName gucEmail studentId studentType major currentSemester advisorId';
 
 const toAssignment = (s) => ({
   id: s._id,
   fullName: s.fullName,
   gucEmail: s.gucEmail,
   studentId: s.studentId,
-  assignedAdvisor: s.assignedAdvisor && {
-    id: s.assignedAdvisor._id,
-    fullName: s.assignedAdvisor.fullName,
-    gucEmail: s.assignedAdvisor.gucEmail,
+  assignedAdvisor: s.advisorId && {
+    id: s.advisorId._id,
+    fullName: s.advisorId.fullName,
+    gucEmail: s.advisorId.gucEmail,
   },
 });
 
@@ -75,6 +75,15 @@ export async function removeAdvisor(rawEmail, performedBy) {
   ).select(FIELDS).lean();
 
   if (updated) {
+    // The removed advisor's students become unassigned, and their open history entry ends now.
+    // One update for all of them, so a reassignment at the same moment cannot be overwritten.
+    const now = new Date();
+    await User.updateMany(
+      { role: 'student', advisorId: updated._id },
+      { $unset: { advisorId: '' }, $set: { 'advisorHistory.$[open].to': now } },
+      { arrayFilters: [{ 'open.advisor': updated._id, 'open.to': null }] }
+    );
+
     // Req 13: email only after the soft-remove is saved
     const emailResult = await notifyAdvisorRemoved(updated, performedBy);
     return { ...toAdvisor(updated), emailSent: emailResult.sent };
@@ -96,18 +105,46 @@ export async function assignAdvisor(rawStudentId, rawAdvisorId, assignedBy) {
     throw new AdvisorError(400, 'This advisor is not in the advising system');
   }
 
-  // One atomic update: switch the advisor and log it. Nothing else on the student is touched,
-  // so schedule, requests and plans (other collections pointing at the student) are preserved
+  // One atomic update: switch the advisor, close the open history entry at the moment the new one
+  // starts, and log the new one. Nothing else on the student is touched, so schedule, requests and
+  // plans (other collections pointing at the student) are preserved. An update pipeline is needed
+  // because a single update cannot both edit and append to the same array.
+  const now = new Date();
+  const entry = {
+    advisor: advisor._id,
+    assignedAt: now,
+    ...(assignedBy && { assignedBy: new mongoose.Types.ObjectId(String(assignedBy)) }),
+    to: null,
+  };
   const updated = await User.findOneAndUpdate(
-    { _id: studentId, role: 'student', studentType: 'advising', assignedAdvisor: { $ne: advisor._id } },
-    {
-      $set: { assignedAdvisor: advisor._id },
-      $push: {
-        advisorHistory: { advisor: advisor._id, assignedAt: new Date(), ...(assignedBy && { assignedBy }) },
+    { _id: studentId, role: 'student', studentType: 'advising', advisorId: { $ne: advisor._id } },
+    [
+      {
+        $set: {
+          advisorId: advisor._id,
+          advisorHistory: {
+            $concatArrays: [
+              {
+                $map: {
+                  input: { $ifNull: ['$advisorHistory', []] },
+                  as: 'previous',
+                  in: {
+                    $cond: [
+                      { $ifNull: ['$$previous.to', false] },
+                      '$$previous',
+                      { $mergeObjects: ['$$previous', { to: now }] },
+                    ],
+                  },
+                },
+              },
+              [entry],
+            ],
+          },
+        },
       },
-    },
-    { new: true }
-  ).select(STUDENT_OUT).populate('assignedAdvisor', 'fullName gucEmail').lean();
+    ],
+    { new: true, updatePipeline: true }
+  ).select(STUDENT_OUT).populate('advisorId', 'fullName gucEmail').lean();
   if (updated) return toAssignment(updated);
 
   // Not updated: find out why
@@ -125,15 +162,15 @@ export async function getMyAdvisor(rawUserId) {
   const userId = requireId(String(rawUserId), 'User id');
 
   const student = await User.findOne({ _id: userId, role: 'student' })
-    .select('studentType assignedAdvisor')
-    .populate('assignedAdvisor', 'fullName gucEmail')
+    .select('studentType advisorId')
+    .populate('advisorId', 'fullName gucEmail')
     .lean();
   if (!student) throw new AdvisorError(404, 'Student not found');
   if (student.studentType !== 'advising') {
     throw new AdvisorError(403, 'Only advising students have an assigned advisor');
   }
 
-  const advisor = student.assignedAdvisor;
+  const advisor = student.advisorId;
   return {
     assignedAdvisor: advisor ? { fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
   };

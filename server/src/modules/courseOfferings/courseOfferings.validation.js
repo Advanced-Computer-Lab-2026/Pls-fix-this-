@@ -20,9 +20,12 @@ const time = Joi.string().pattern(TIME_PATTERN).messages({
 const slot = Joi.object({
   type: Joi.string().valid(...SLOT_TYPES).required(),
   groupNumber: Joi.number().integer().min(1).required(),
-  // Tutorials and labs: which lecture group they belong to. Not allowed on lectures.
-  // (Whether it's required and exists is checked in the rules, which know the course.)
-  lectureGroup: Joi.number().integer().min(1).when('type', { is: 'Lecture', then: Joi.forbidden() }),
+  // Tutorials and labs: which lecture group they belong to. Required on them, not allowed on lectures.
+  // (Whether it must match one of the offering's lectures is checked in the rules.)
+  lectureGroup: Joi.number()
+    .integer()
+    .min(1)
+    .when('type', { is: 'Lecture', then: Joi.forbidden(), otherwise: Joi.required() }),
   day: Joi.string().valid(...DAYS).required(),
   startTime: time.required(),
   endTime: time.required(),
@@ -63,3 +66,61 @@ export const listOfferingsQuerySchema = Joi.object({
 
 // GET /:id
 export const offeringIdSchema = Joi.object({ id: objectId.required() });
+
+// DELETE /:id/slots/:slotId
+export const slotParamsSchema = Joi.object({ id: objectId.required(), slotId: objectId.required() });
+
+// --- Adjusting an offering to its course's hours ---
+
+// POST /:id/slots: one new weekly meeting, same shape as a slot in create offering
+export const addSlotSchema = slot;
+
+// GET /:id/slot-options: where can a new meeting of this group go?
+// room / instructorId (optional) are also checked when given; lectureGroup is needed for a new
+// tutorial/lab group (for an existing group it's taken from the group's other meetings)
+export const slotOptionsQuerySchema = Joi.object({
+  type: Joi.string().valid(...SLOT_TYPES).required(),
+  groupNumber: Joi.number().integer().min(1).required(),
+  lectureGroup: Joi.number().integer().min(1),
+  room: Joi.string().trim().uppercase().min(1).max(20),
+  instructorId: objectId,
+});
+
+// --- Req 25: update ---
+
+// Fields that identify a slot or are set by the system: rejected with a clear message, not silently dropped
+const cannotChange = (what) => Joi.any().forbidden().messages({ 'any.unknown': `${what} can't be changed` });
+
+// PATCH /:id/slots/:slotId: any of these, at least one. startTime and endTime go together (a GUC slot).
+// instructorId: null removes the slot's instructor.
+export const updateSlotSchema = Joi.object({
+  day: Joi.string().valid(...DAYS),
+  startTime: time,
+  endTime: time,
+  room: Joi.string().trim().uppercase().min(1).max(20),
+  instructorId: objectId.allow(null),
+  maxCapacity: Joi.number().integer().min(0),
+  lectureGroup: Joi.number().integer().min(1),
+  type: cannotChange('A slot\'s type (delete it and add a new slot instead)'),
+  groupNumber: cannotChange('A slot\'s group number (delete it and add a new slot instead)'),
+  assignedCount: cannotChange('assignedCount (only assigning students changes it)'),
+})
+  .and('startTime', 'endTime')
+  .min(1);
+
+// PATCH /:id: the offering's instructors and/or eligible groups (same rules as create), at least one
+export const updateOfferingSchema = Joi.object({
+  instructorIds: createOfferingSchema.extract('instructorIds').optional(),
+  eligibleGroups: createOfferingSchema.extract('eligibleGroups').optional(),
+  courseCode: cannotChange('The course (delete the offering and create a new one instead)'),
+  termId: cannotChange('The term (delete the offering and create a new one instead)'),
+  status: cannotChange('The status (publishing is done with PATCH /api/offerings/:id/status)'),
+  slots: cannotChange('Slots (use the slot endpoints)'),
+}).min(1);
+
+// POST /:id/reduce-meetings: remove the extra weekly meetings automatically
+// (one group, or every group of the type when groupNumber is left out)
+export const reduceMeetingsSchema = Joi.object({
+  type: Joi.string().valid(...SLOT_TYPES).required(),
+  groupNumber: Joi.number().integer().min(1),
+});

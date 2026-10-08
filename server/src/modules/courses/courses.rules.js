@@ -18,6 +18,14 @@ export function seasonForSemester(semester) {
   return semester % 2 === 1 ? 'Winter' : 'Spring';
 }
 
+// When an offering's term runs compared to now: 'past', 'ongoing' or 'upcoming'
+// Only the term's start and end dates matter here (registration dates don't)
+export function termTiming(term, now = new Date()) {
+  if (now > new Date(term.endDate)) return 'past';
+  if (now >= new Date(term.startDate)) return 'ongoing';
+  return 'upcoming';
+}
+
 // Returns the codes that were requested but not found in the database
 // e.g. findMissingCodes(['CSEN 202', 'CSEN 999'], ['CSEN 202']) -> ['CSEN 999']
 export function findMissingCodes(requested, found) {

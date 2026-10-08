@@ -32,4 +32,7 @@ router.patch(
   controller.updateCourse
 );
 
+// Administrator deletes a course (no body). Past offerings are kept as history
+router.delete('/:id', auth, requireRole('administrator'), validate(idParamSchema, 'params'), controller.deleteCourse);
+
 export default router;

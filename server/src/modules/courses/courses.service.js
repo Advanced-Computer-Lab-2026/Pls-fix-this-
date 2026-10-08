@@ -6,8 +6,22 @@ import {
   findMissingCodes,
   calcCreditHours,
   findPrerequisiteCycle,
+  termTiming,
 } from './courses.rules.js';
-import { AppError, NotFoundError } from '../../core/errors/AppError.js';
+// Other modules are used only through their services (guide convention 2).
+// courseOfferings.service also imports this file; that's fine because both only call
+// each other inside functions, never at the top of the file.
+import {
+  findOfferings,
+  findSlots,
+  deleteOffering,
+  getChangesNeeded,
+} from '../courseOfferings/courseOfferings.service.js';
+import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { AppError, ConflictError, NotFoundError } from '../../core/errors/AppError.js';
+
+// Deleted courses stay in the database (for their past offerings) but are hidden everywhere else
+const ACTIVE = { deletedAt: null };
 
 // data is the validated body: codes are already cleaned up by courses.validation.js
 export async function createCourse(data) {
@@ -15,23 +29,33 @@ export async function createCourse(data) {
   const problems = checkNewCourse(data);
   if (problems.length) throw new AppError(400, problems.join(', '));
 
-  // 2. The course code must not already be in the catalogue
-  if (await Course.exists({ code: data.code })) {
+  // 2. The course code must not already be in the catalogue.
+  //    A deleted course with this code is brought back below instead (same course, new data)
+  const existing = await Course.findOne({ code: data.code });
+  if (existing && !existing.deletedAt) {
     throw new AppError(409, `Course ${data.code} already exists`);
   }
 
   // 3. Every prerequisite must already exist; convert codes to ids
-  const prereqs = await Course.find({ code: { $in: data.prerequisites } }).select('_id code');
+  const prereqs = await Course.find({ code: { $in: data.prerequisites }, ...ACTIVE }).select('_id code');
   const missing = findMissingCodes(data.prerequisites, prereqs.map((p) => p.code));
   if (missing.length) throw new AppError(400, `Unknown prerequisite(s): ${missing.join(', ')}`);
 
   // 4. Save, storing prerequisites as references
   //    creditHours is never taken from the client: always calculated here from the hours
-  const course = await Course.create({
+  const fields = {
     ...data,
     creditHours: calcCreditHours(data),
     prerequisites: prereqs.map((p) => p._id),
-  });
+  };
+  let course;
+  if (existing) {
+    // Restore the deleted course: same id, so its past offerings stay linked to it
+    existing.set({ ...fields, deletedAt: null });
+    course = await existing.save();
+  } else {
+    course = await Course.create(fields);
+  }
 
   // 5. Return prerequisites as { code, name } instead of bare ids
   return course.populate('prerequisites', 'code name');
@@ -39,7 +63,7 @@ export async function createCourse(data) {
 
 // The catalogue sorted by code; every filter is optional, so no filters = whole catalogue
 export async function listCourses({ courseType, major, offeringSeason, search } = {}) {
-  const filter = {};
+  const filter = { ...ACTIVE };
   if (courseType) filter.courseType = courseType;
   if (major) filter['recommendedFor.major'] = major;
   if (offeringSeason) filter.offeringSeasons = offeringSeason;
@@ -53,14 +77,15 @@ export async function listCourses({ courseType, major, offeringSeason, search } 
 
 // One course with all its details
 export async function getCourse(id) {
-  const course = await Course.findById(id).populate('prerequisites', 'code name');
+  const course = await Course.findOne({ _id: id, ...ACTIVE }).populate('prerequisites', 'code name');
   if (!course) throw new NotFoundError('Course not found');
   return course;
 }
 
-// changes is the validated body: only the fields the administrator wants to change
+// Req 20: changes is the validated body: only the fields the administrator wants to change
 export async function updateCourse(id, changes) {
-  const course = await Course.findById(id).populate('prerequisites', 'code');
+  // A deleted course can't be edited; creating it again brings it back (404)
+  const course = await Course.findOne({ _id: id, ...ACTIVE }).populate('prerequisites', 'code');
   if (!course) throw new NotFoundError('Course not found');
 
   // 1. University rules on the course as it would look after the update
@@ -73,15 +98,20 @@ export async function updateCourse(id, changes) {
   const problems = checkNewCourse(merged);
   if (problems.length) throw new AppError(400, problems.join(', '));
 
-  // 2. A new code must not belong to another course
-  if (changes.code && changes.code !== course.code && (await Course.exists({ code: changes.code }))) {
-    throw new AppError(409, `Course ${changes.code} already exists`);
+  // 2. A new code must not belong to another course, deleted ones included
+  //    (a deleted course keeps its code so it can be brought back)
+  if (changes.code && changes.code !== course.code) {
+    const owner = await Course.findOne({ code: changes.code }).select('deletedAt');
+    if (owner?.deletedAt) {
+      throw new AppError(409, `Course ${changes.code} belongs to a deleted course; create it again to bring it back`);
+    }
+    if (owner) throw new AppError(409, `Course ${changes.code} already exists`);
   }
 
-  // 3. New prerequisites must exist and must not create a loop; convert codes to ids
+  // 3. New prerequisites must exist (and not be deleted) and must not create a loop; convert codes to ids
   const update = { ...changes, creditHours: calcCreditHours(merged) };
   if (changes.prerequisites) {
-    const prereqs = await Course.find({ code: { $in: changes.prerequisites } }).select('_id code');
+    const prereqs = await Course.find({ code: { $in: changes.prerequisites }, ...ACTIVE }).select('_id code');
     const missing = findMissingCodes(changes.prerequisites, prereqs.map((p) => p.code));
     if (missing.length) throw new AppError(400, `Unknown prerequisite(s): ${missing.join(', ')}`);
 
@@ -90,14 +120,56 @@ export async function updateCourse(id, changes) {
   }
 
   // 4. Save; creditHours is always recalculated from the hours, never taken from the client
+  const hoursChanged = HOUR_FIELDS.some((field) => field in changes && changes[field] !== course[field]);
   course.set(update);
   await course.save();
-  return course.populate('prerequisites', 'code name');
+  await course.populate('prerequisites', 'code name');
+
+  // 5. New hours: list the ongoing and upcoming offerings whose slots no longer match them, so the
+  //    administrator can adjust them (the offerings module's changes-needed / reduce-meetings / add slot).
+  //    Offerings already show the new code, name and hours on their own: they only store the course id
+  const offeringsToAdjust = hoursChanged ? await findOfferingsToAdjust(course._id) : [];
+  return { course, offeringsToAdjust };
+}
+
+const HOUR_FIELDS = ['lectureHours', 'tutorialHours', 'labHours'];
+
+// Ongoing and upcoming offerings of the course that need meetings added or removed.
+// Past offerings are history and stay as they were
+//
+// FRONTEND (admin course page, to build later): after PATCH /api/courses/:id, if the response's
+// offeringsToAdjust is not empty, open an "Adjust offerings" screen straight away. It goes through
+// each entry and shows its changesNeeded (e.g. "Lecture group 1 needs 1 more meeting").
+//   - timing 'upcoming': the admin must resolve it there (the screen stays until every change is done;
+//     re-check with GET /api/course-offerings/:offeringId/changes-needed until changes is empty)
+//   - timing 'ongoing': shown so the admin knows, but optional (students are already attending)
+// Per change, the choices the offerings module already provides (its owner meant the admin to pick,
+// see courseOfferings.service.js "Adjusting an offering to its course's hours"):
+//   - change 'remove', automatically -> POST   /api/course-offerings/:offeringId/reduce-meetings { type, groupNumber? }
+//   - change 'remove', by hand       -> DELETE /api/course-offerings/:offeringId/slots/:slotId
+//   - change 'add'                   -> GET    /api/course-offerings/:offeringId/slot-options?type=&groupNumber=
+//                                       (the change's type and groupNumber; pick one of the safe times)
+//                                       then POST /api/course-offerings/:offeringId/slots
+// The course update itself never changes offerings or slots.
+async function findOfferingsToAdjust(courseId) {
+  const offerings = await findOfferings({ courseId });
+  const toAdjust = [];
+  for (const offering of offerings) {
+    const term = await getTermById(offering.term._id);
+    const timing = termTiming(term);
+    if (timing === 'past') continue;
+
+    const { changes, notes } = await getChangesNeeded(offering._id);
+    if (changes.length || notes.length) {
+      toAdjust.push({ offeringId: offering._id, term: term.name, timing, changesNeeded: changes, notes });
+    }
+  }
+  return toAdjust;
 }
 
 // Loads which course needs which and asks the rules whether the new prerequisites close a loop
 async function assertNoPrerequisiteLoop(courseId, prerequisiteIds, courseCode) {
-  const courses = await Course.find().select('code prerequisites').lean();
+  const courses = await Course.find(ACTIVE).select('code prerequisites').lean();
   const graph = new Map(courses.map((c) => [String(c._id), c.prerequisites.map(String)]));
 
   const loop = findPrerequisiteCycle(String(courseId), prerequisiteIds.map(String), graph);
@@ -109,17 +181,89 @@ async function assertNoPrerequisiteLoop(courseId, prerequisiteIds, courseCode) {
   throw new AppError(400, `Prerequisite loop: ${loop.map((id) => codes.get(id)).join(' -> ')}`);
 }
 
+// Req 21: delete a course. Its past offerings are kept as history, so the course itself is
+// only marked deleted (soft delete). The administrator was already warned by the frontend
+// if other courses list it as a prerequisite.
+export async function deleteCourse(id) {
+  // 1. The course must exist and not be deleted already (404)
+  const course = await Course.findOne({ _id: id, ...ACTIVE });
+  if (!course) throw new NotFoundError('Course not found');
+
+  // 2. Its offerings, by when their term runs (past, ongoing or upcoming)
+  const offerings = await findOfferings({ courseId: course._id });
+  const withTerms = await Promise.all(
+    offerings.map(async (offering) => {
+      const term = await getTermById(offering.term._id);
+      return { offering, term, timing: termTiming(term) };
+    })
+  );
+
+  // 3. An ongoing offering blocks the delete (409)
+  const ongoing = withTerms.filter((o) => o.timing === 'ongoing');
+  if (ongoing.length) {
+    const terms = ongoing.map((o) => o.term.name).join(', ');
+    throw new ConflictError(`${course.code} has an ongoing offering in ${terms} and can't be deleted`);
+  }
+
+  // 4. Upcoming offerings with assigned students block it too. Checked for all of them
+  //    before deleting anything, so nothing is deleted when the answer is no (409)
+  const upcoming = withTerms.filter((o) => o.timing === 'upcoming');
+  const upcomingIds = new Set(upcoming.map((o) => String(o.offering._id)));
+  const slots = await findSlots({ courseId: course._id });
+  const busy = new Set(
+    slots
+      .filter((slot) => slot.assignedCount > 0 && upcomingIds.has(String(slot.offering._id)))
+      .map((slot) => String(slot.offering._id))
+  );
+  if (busy.size) {
+    const terms = upcoming.filter((o) => busy.has(String(o.offering._id))).map((o) => o.term.name);
+    throw new ConflictError(
+      `${course.code} has assigned students in its ${terms.join(', ')} offering(s). Reassign or remove them first`
+    );
+  }
+
+  // 5. Delete the upcoming offerings with the offerings module's own delete (req 26), which
+  //    also checks student schedules and group timetables. Past offerings are kept.
+  let deletedOfferings = 0;
+  for (const { offering, term } of upcoming) {
+    try {
+      await deleteOffering(offering._id);
+      deletedOfferings += 1;
+    } catch (err) {
+      if (deletedOfferings === 0 || !(err instanceof AppError)) throw err;
+      throw new ConflictError(
+        `Deleted ${deletedOfferings} of ${upcoming.length} upcoming offerings; the ${term.name} offering ` +
+          `can't be deleted: ${err.message}. ${course.code} was kept`
+      );
+    }
+  }
+
+  // 6. Remove it from other courses' prerequisites, then mark it deleted
+  const dependents = await Course.find({ prerequisites: course._id, ...ACTIVE }).select('code');
+  await Course.updateMany({ prerequisites: course._id }, { $pull: { prerequisites: course._id } });
+  course.deletedAt = new Date();
+  await course.save();
+
+  return {
+    message: `${course.code} deleted`,
+    deletedOfferings,
+    removedFromPrerequisitesOf: dependents.map((c) => c.code).sort(),
+  };
+}
+
 // --- Used by other modules (they call these instead of importing the model) ---
 
-// code is already in the standard form ("CSEN 401"), e.g. from the exported code rule
+// code is already in the standard form ("CSEN 401"), e.g. from the exported code rule.
+// Deleted courses are not found, so no new offerings can be created for them
 export async function getCourseByCode(code) {
-  const course = await Course.findOne({ code });
+  const course = await Course.findOne({ code, ...ACTIVE });
   if (!course) throw new NotFoundError(`Course ${code} not found`);
   return course;
 }
 
 // Several courses by id, sorted by code. Ids that don't exist are simply not returned,
 // so callers can compare lengths to detect missing ones.
+// Deleted courses are included: callers use this for history (e.g. past offerings)
 export async function getCoursesByIds(courseIds) {
   return Course.find({ _id: { $in: courseIds } }).sort({ code: 1 });
 }

@@ -34,6 +34,11 @@ const fields = {
   tutorialHours: hours,
   labHours: hours,
 
+  // Always calculated from the hours by the service, so sending it is a mistake (create and update)
+  creditHours: Joi.forbidden().messages({
+    'any.unknown': "creditHours is calculated from the hours and can't be set",
+  }),
+
   courseType: Joi.string().valid(...COURSE_TYPES),
   faculty: Joi.string().trim().uppercase(),
 

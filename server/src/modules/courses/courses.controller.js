@@ -23,6 +23,11 @@ export async function getCourse(req, res) {
 
 // PATCH /api/courses/:id
 export async function updateCourse(req, res) {
-  const course = await service.updateCourse(req.params.id, req.body);
-  res.json({ course });
+  // { course, offeringsToAdjust }: offerings whose slots no longer match the course's new hours
+  res.json(await service.updateCourse(req.params.id, req.body));
+}
+
+// DELETE /api/courses/:id
+export async function deleteCourse(req, res) {
+  res.json(await service.deleteCourse(req.params.id));
 }

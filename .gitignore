@@ -14,3 +14,8 @@ Thumbs.db
 
 # Office lock files
 ~$*
+
+# Postman's own workspace files (it writes them when a workspace points at this folder).
+# The collections we share are the single *.postman_collection.json files.
+server/tests/postman/postman/
+server/tests/postman/.postman/

@@ -15,6 +15,49 @@ export async function listOfferings(req, res) {
   res.json({ term, offerings });
 }
 
+// DELETE /api/course-offerings/:id
+export async function deleteOffering(req, res) {
+  res.json(await service.deleteOffering(req.params.id));
+}
+
+// DELETE /api/course-offerings/:id/slots/:slotId
+export async function deleteSlot(req, res) {
+  res.json(await service.deleteSlot(req.params.id, req.params.slotId));
+}
+
+// GET /api/course-offerings/:id/changes-needed
+export async function getChangesNeeded(req, res) {
+  res.json(await service.getChangesNeeded(req.params.id));
+}
+
+// POST /api/course-offerings/:id/reduce-meetings
+export async function reduceMeetings(req, res) {
+  res.json(await service.reduceMeetings(req.params.id, req.body));
+}
+
+// GET /api/course-offerings/:id/slot-options?type=...&groupNumber=...
+export async function getSlotOptions(req, res) {
+  res.json(await service.getSlotOptions(req.params.id, req.query));
+}
+
+// POST /api/course-offerings/:id/slots
+export async function addSlot(req, res) {
+  const { offering, warnings } = await service.addSlot(req.params.id, req.body);
+  res.status(201).json({ offering, warnings });
+}
+
+// PATCH /api/course-offerings/:id/slots/:slotId
+export async function updateSlot(req, res) {
+  const { offering, warnings } = await service.updateSlot(req.params.id, req.params.slotId, req.body);
+  res.json({ offering, warnings });
+}
+
+// PATCH /api/course-offerings/:id
+export async function updateOffering(req, res) {
+  const { offering, warnings } = await service.updateOffering(req.params.id, req.body);
+  res.json({ offering, warnings });
+}
+
 // GET /api/course-offerings/:id
 export async function getOffering(req, res) {
   const offering = await service.getOfferingDetails(req.params.id);

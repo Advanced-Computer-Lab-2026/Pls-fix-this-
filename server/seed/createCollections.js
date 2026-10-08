@@ -10,6 +10,7 @@ import Counter from '../src/modules/counters/counter.model.js';
 import FinancialRecord from '../src/modules/payments/financialRecord.model.js';
 import Payment from '../src/modules/payments/payment.model.js';
 import DeferredCharge from '../src/modules/payments/deferredCharge.model.js';
+import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
 import RefreshToken from '../src/modules/auth/refreshToken.model.js';
 
 const models = [
@@ -20,6 +21,7 @@ const models = [
   FinancialRecord,
   Payment,
   DeferredCharge,
+  AcademicRecord,
   RefreshToken,
 ];
 
