@@ -33,6 +33,25 @@ const requireId = (value, label) => {
   return value;
 };
 
+// Reqs 11-12: every advisor currently in the advising system, sorted by name, with how many
+// students each advises (removing an advisor unassigns those students). Deactivated accounts
+// stay listed, marked inactive, so the coordinator can still remove them.
+export async function listAdvisors() {
+  const advisors = await User.find({ role: 'advisor', inAdvisingSystem: true })
+    .select(FIELDS)
+    .sort({ fullName: 1 })
+    .lean();
+  const counts = await User.aggregate([
+    { $match: { role: 'student', advisorId: { $in: advisors.map((advisor) => advisor._id) } } },
+    { $group: { _id: '$advisorId', count: { $sum: 1 } } },
+  ]);
+  const studentCount = new Map(counts.map((row) => [String(row._id), row.count]));
+  return advisors.map((advisor) => ({
+    ...toAdvisor(advisor),
+    assignedStudentCount: studentCount.get(String(advisor._id)) ?? 0,
+  }));
+}
+
 // Shows the advisor's full name once a valid email is entered
 export async function lookupAdvisor(rawEmail) {
   const gucEmail = parseEmail(rawEmail);
@@ -76,13 +95,16 @@ export async function removeAdvisor(rawEmail, performedBy) {
 
   if (updated) {
     // The removed advisor's students become unassigned, and their open history entry ends now.
-    // One update for all of them, so a reassignment at the same moment cannot be overwritten.
+    // Two updates: a student given an advisor directly (e.g. by a seed) may have no history array,
+    // and MongoDB refuses array updates on a missing array. Each update covers every student at once,
+    // and both match on advisorId, so a student reassigned in between is left alone.
     const now = new Date();
     await User.updateMany(
-      { role: 'student', advisorId: updated._id },
-      { $unset: { advisorId: '' }, $set: { 'advisorHistory.$[open].to': now } },
+      { role: 'student', advisorId: updated._id, advisorHistory: { $elemMatch: { advisor: updated._id, to: null } } },
+      { $set: { 'advisorHistory.$[open].to': now } },
       { arrayFilters: [{ 'open.advisor': updated._id, 'open.to': null }] }
     );
+    await User.updateMany({ role: 'student', advisorId: updated._id }, { $unset: { advisorId: '' } });
 
     // Req 13: email only after the soft-remove is saved
     const emailResult = await notifyAdvisorRemoved(updated, performedBy);
