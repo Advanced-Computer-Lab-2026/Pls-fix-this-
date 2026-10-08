@@ -16,6 +16,27 @@ import {
   OFFERING_STATUSES,
   checkMeetingCounts,
 } from './courseOfferings.rules.js';
+// Req 23 (view offerings of a term)
+import { countGroupsByType } from './courseOfferings.rules.js';
+// Req 26 (delete)
+import { checkSlotRemoval } from './courseOfferings.rules.js';
+// Study groups: structure, cross-course clashes, one offering per study group
+import {
+  groupKey,
+  sharedEligibleGroups,
+  checkEligibleGroups,
+  isElective,
+  checkStudyGroupStructure,
+  lectureCoverage,
+  knownGroupsFor,
+  hasUnknownLectureStudents,
+  findStudentClashes,
+  describeStudentClash,
+  describeElectiveClash,
+  electiveStructureWarning,
+} from './courseOfferings.rules.js';
+// TODO (Team 4): switch on once the schedules module is merged into dev; see assertSlotsNotInUse
+// import { findSchedulesUsingSlots, checkSlotMove } from '../schedules/schedules.service.js';
 // Other modules are used only through their services (guide convention 2)
 import { getCourseByCode } from '../courses/courses.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
@@ -32,12 +53,19 @@ export async function createOffering(data, createdBy) {
   const slots = data.slots.map(({ instructorId, ...slot }) => ({ ...slot, instructor: instructorId }));
 
   // 2. University rules (pure checks, no database) (400)
-  const problems = checkNewOffering({ course, instructorIds: data.instructorIds, slots });
+  const problems = [
+    ...checkEligibleGroups(data.eligibleGroups),
+    ...checkNewOffering({ course, instructorIds: data.instructorIds, slots }),
+  ];
   if (problems.length) throw new AppError(400, problems.join(', '));
 
-  // 3. One offering per course per term (409)
-  if (await CourseOffering.exists({ course: course._id, term: term._id })) {
-    throw new ConflictError(`${course.code} already has an offering in ${term.name}`);
+  // 3. One offering per course, per term, per study group (409): a study group gets each course
+  //    from one offering only, but a course can have separate offerings for different study groups
+  const groupKeys = data.eligibleGroups.map(groupKey);
+  const duplicate = await CourseOffering.findOne({ course: course._id, term: term._id, groupKeys: { $in: groupKeys } });
+  if (duplicate) {
+    const shared = sharedEligibleGroups(data.eligibleGroups, duplicate.eligibleGroups);
+    throw new ConflictError(`${course.code} already has an offering for ${shared.join(', ')} in ${term.name}`);
   }
 
   // 4. Every instructor must exist in the seeded Instructor table (400)
@@ -48,12 +76,16 @@ export async function createOffering(data, createdBy) {
   // 5. No room or instructor clash with slots already in this term (409)
   await assertNoTermClashes(slots, term._id);
 
-  // 6. Save the offering, its instructor links and its slots together:
+  // 6. Study group checks: same structure as the study group's other offerings (400) and no
+  //    clash for the same students across courses (409). Electives only get warnings.
+  const studyGroupWarnings = await checkStudyGroups({ course, slots, term, eligibleGroups: data.eligibleGroups });
+
+  // 7. Save the offering, its instructor links and its slots together:
   //    if any write fails, none of them are kept
   let offeringId;
   await mongoose.connection.transaction(async (session) => {
     const [offering] = await CourseOffering.create(
-      [{ course: course._id, term: term._id, eligibleGroups: data.eligibleGroups, createdBy }],
+      [{ course: course._id, term: term._id, eligibleGroups: data.eligibleGroups, groupKeys, createdBy }],
       { session }
     );
     offeringId = offering._id;
@@ -68,14 +100,15 @@ export async function createOffering(data, createdBy) {
     );
   });
 
-  // 7. Warn (not block) about unusual but allowed things:
-  //    the course is not normally given in this term's season, or a group's meetings
-  //    per week don't match the course's hours
+  // 8. Warn (not block) about unusual but allowed things:
+  //    the course is not normally given in this term's season, a group's meetings per week
+  //    don't match the course's hours, or the study group checks found elective differences
   const warnings = [
     ...(isOfferedInSeason(course, term.season)
       ? []
       : [`${course.code} is normally offered in ${course.offeringSeasons.join(', ')}, not ${term.season}`]),
     ...checkMeetingCounts(course, slots),
+    ...studyGroupWarnings,
   ];
 
   return { offering: await getOfferingDetails(offeringId), warnings };
@@ -91,6 +124,95 @@ async function assertNoTermClashes(slots, termId, excludeIds = []) {
     .populate('course', 'code');
   const clashes = findSlotClashes(slots, termSlots);
   if (clashes.length) throw new ConflictError(clashes.map(describeClash).join(', '));
+}
+
+// Study group checks for a new offering, against the term's other offerings in the same semester
+// (group numbers are unique per term + semester across majors, so only those can share students).
+// Throws 400 for structure problems and 409 for student clashes of core courses;
+// returns warnings for electives (and for lectures whose students can't be told apart).
+async function checkStudyGroups({ course, slots, term, eligibleGroups }) {
+  const semester = eligibleGroups[0].semester;
+  const toSummary = (offering, offeringSlots) => ({
+    code: offering.course.code,
+    courseType: offering.course.courseType,
+    majors: [...new Set(offering.eligibleGroups.map((g) => g.major))].sort(),
+    semester,
+    slots: offeringSlots,
+  });
+
+  // The term's offerings for this semester, oldest first (the first one sets a study group's structure)
+  const offerings = await CourseOffering.find({ term: term._id, 'eligibleGroups.semester': semester })
+    .populate('course', 'code courseType')
+    .sort({ createdAt: 1 });
+  const offeringSlots = await Slot.find({ offering: { $in: offerings.map((o) => o._id) } }).populate('course', 'code');
+  const existing = offerings.map((o) =>
+    toSummary(o, offeringSlots.filter((s) => String(s.offering) === String(o._id)))
+  );
+  const mine = toSummary(
+    { course, eligibleGroups },
+    slots.map((slot) => ({ ...slot, course })) // so messages show the course code
+  );
+
+  const warnings = [];
+  const elective = isElective(course);
+
+  // 1. Structure (400; warnings for electives)
+  const structureProblems = checkStudyGroupStructure(mine, existing);
+  if (elective) warnings.push(...structureProblems.map((p) => electiveStructureWarning(p, course.code)));
+  else if (structureProblems.length) throw new AppError(400, structureProblems.join(', '));
+
+  // 2. The same students in two places at once (409; warnings when an elective is involved)
+  const covers = new Map(
+    [mine, ...existing].map((o) => [o, lectureCoverage(o, knownGroupsFor(o, existing.filter((e) => e !== o)))])
+  );
+  const clashes = findStudentClashes(mine, existing, covers);
+  const blocking = clashes.filter((c) => !elective && !isElective(c.otherOffering));
+  if (blocking.length) throw new ConflictError(blocking.map((c) => describeStudentClash(c, mine)).join(', '));
+  warnings.push(...clashes.map((c) => describeElectiveClash(c, mine)));
+
+  if (hasUnknownLectureStudents(mine)) {
+    warnings.push(
+      `${course.code} has several lecture groups but no tutorials or labs, so the system can't tell which ` +
+        'students each lecture has: its lectures were not checked against other courses'
+    );
+  }
+  return warnings;
+}
+
+// Req 23: the offerings of one term, as a summary list to pick from (details: getOfferingDetails)
+// status (optional): only 'draft' or only 'published' offerings
+export async function listOfferingsForTerm(termId, { status } = {}) {
+  // 1. The term must exist (404), so a wrong id isn't mistaken for "no offerings"
+  const term = await getTermById(termId);
+
+  // 2. The term's offerings, then their instructors and slots in one query each (not one per offering)
+  const query = { term: term._id };
+  if (status) query.status = status;
+  const offerings = await CourseOffering.find(query).populate('course', 'code name creditHours');
+  const offeringIds = offerings.map((offering) => offering._id);
+  const links = await OfferingInstructor.find({ offering: { $in: offeringIds } }).populate('instructor', 'name email');
+  const slots = await Slot.find({ offering: { $in: offeringIds } }).select('offering type groupNumber');
+
+  // 3. One summary per offering, sorted by course code
+  const summaries = offerings.map((offering) => {
+    const mine = (doc) => String(doc.offering) === String(offering._id);
+    return {
+      _id: offering._id,
+      course: offering.course,
+      status: offering.status,
+      eligibleGroups: offering.eligibleGroups,
+      instructors: links.filter(mine).map((link) => link.instructor),
+      groupCounts: countGroupsByType(slots.filter(mine)),
+    };
+  });
+  // A course can have one offering per study group, so ties are ordered by semester, then major
+  const firstGroup = (s) => `${String(s.eligibleGroups[0]?.semester).padStart(2, '0')}-${s.eligibleGroups[0]?.major}`;
+  summaries.sort((a, b) => a.course.code.localeCompare(b.course.code) || firstGroup(a).localeCompare(firstGroup(b)));
+
+  return {
+    term: { _id: term._id, name: term.name, academicYear: term.academicYear, season: term.season },
+    offerings: summaries,
+  };
 }
 
 // One offering with its course, term, instructors and slots, ready for the API
@@ -112,6 +234,81 @@ export async function getOfferingDetails(offeringId) {
     // Derived values are computed, never stored
     slots: slots.map((slot) => ({ ...slot.toObject(), remainingCapacity: calcRemainingCapacity(slot) })),
   };
+}
+
+// --- Req 26: delete an offering or one of its slots ---
+
+// Throws 409 if any of the slots is in use, i.e. has students (the requirement) or is planned
+// into a group timetable. slots are Slot documents with course populated (for messages).
+async function assertSlotsNotInUse(slots) {
+  // 1. Students counted in the slot's seats
+  const withStudents = slots.filter((slot) => slot.assignedCount > 0);
+  if (withStudents.length) {
+    const list = withStudents.map((slot) => `${describeSlot(slot)} (${slot.assignedCount} student(s))`).join(', ');
+    throw new ConflictError(`Cannot delete: ${list} still have assigned students. Reassign or remove them first`);
+  }
+
+  // TODO (Team 4): switch on once the schedules module is merged into dev (and the import at the top)
+  // 2. Students whose schedule contains the slot (also catches schedules made without reserving seats)
+  // const schedules = await findSchedulesUsingSlots(slots.map((slot) => slot._id));
+  // if (schedules.length) {
+  //   throw new ConflictError(`Cannot delete: ${schedules.length} student schedule(s) use these slots. Reassign or remove those students first`);
+  // }
+  // 3. Group timetables (templates) that use the slot, even before any student is assigned
+  // for (const slot of slots) {
+  //   const { usedBy } = await checkSlotMove(slot._id);
+  //   if (usedBy.length) {
+  //     throw new ConflictError(`Cannot delete ${describeSlot(slot)}: it is in the timetable of ${usedBy.join(', ')}. Remove it from the group first`);
+  //   }
+  // }
+}
+
+// Delete a whole offering: its slots, its instructor links and the offering, together
+export async function deleteOffering(offeringId) {
+  const offering = await CourseOffering.findById(offeringId).populate('course', 'code');
+  if (!offering) throw new NotFoundError('Course offering not found');
+
+  const slots = await Slot.find({ offering: offeringId }).populate('course', 'code');
+  await assertSlotsNotInUse(slots);
+
+  await mongoose.connection.transaction(async (session) => {
+    // Only slots that still have no students: if one was assigned meanwhile, undo everything
+    const { deletedCount } = await Slot.deleteMany({ offering: offeringId, assignedCount: 0 }, { session });
+    if (deletedCount !== slots.length) {
+      throw new ConflictError('Cannot delete: a student was assigned to one of its slots meanwhile. Try again');
+    }
+    await OfferingInstructor.deleteMany({ offering: offeringId }, { session });
+    await CourseOffering.deleteOne({ _id: offeringId }, { session });
+  });
+
+  return { message: `${offering.course.code} offering deleted`, deletedSlots: slots.length };
+}
+
+// Delete one slot (one weekly meeting) of an offering
+export async function deleteSlot(offeringId, slotId) {
+  // 1. The offering and the slot exist, and the slot belongs to this offering (404)
+  const offering = await CourseOffering.findById(offeringId).populate(
+    'course',
+    'code lectureHours tutorialHours labHours'
+  );
+  if (!offering) throw new NotFoundError('Course offering not found');
+  const slot = await Slot.findOne({ _id: slotId, offering: offeringId }).populate('course', 'code');
+  if (!slot) throw new NotFoundError('Slot not found in this offering');
+
+  // 2. Not in use (409)
+  await assertSlotsNotInUse([slot]);
+
+  // 3. The offering must still make sense without it (409)
+  const remaining = await Slot.find({ offering: offeringId, _id: { $ne: slotId } }).populate('course', 'code');
+  const problems = checkSlotRemoval(offering.course, slot, remaining);
+  if (problems.length) throw new ConflictError(problems.join(', '));
+
+  // 4. Delete, only if it still has no students (someone could have been assigned meanwhile)
+  const { deletedCount } = await Slot.deleteOne({ _id: slotId, assignedCount: 0 });
+  if (!deletedCount) throw new ConflictError(`Cannot delete ${describeSlot(slot)}: a student was assigned meanwhile`);
+
+  // Allowed but worth knowing, e.g. a lecture group now meets once a week for 4 hours
+  return { message: `${describeSlot(slot)} deleted`, warnings: checkMeetingCounts(offering.course, remaining) };
 }
 
 // --- Used by other modules (they call these instead of importing the models) ---

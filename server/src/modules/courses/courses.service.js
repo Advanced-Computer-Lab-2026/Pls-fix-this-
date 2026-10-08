@@ -32,6 +32,26 @@ export async function createCourse(data) {
   return course.populate('prerequisites', 'code name');
 }
 
+// The catalogue sorted by code; every filter is optional, so no filters = whole catalogue
+export async function listCourses({ courseType, major, offeringSeason, search } = {}) {
+  const filter = {};
+  if (courseType) filter.courseType = courseType;
+  if (major) filter['recommendedFor.major'] = major;
+  if (offeringSeason) filter.offeringSeasons = offeringSeason;
+  if (search) {
+    // Escape regex characters so the search text is matched literally
+    const text = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ code: text }, { name: text }];
+  }
+  return Course.find(filter).sort({ code: 1 }).populate('prerequisites', 'code name');
+}
+
+// One course with all its details
+export async function getCourse(id) {
+  const course = await Course.findById(id).populate('prerequisites', 'code name');
+  if (!course) throw new NotFoundError('Course not found');
+  return course;
+}
 // --- Used by other modules (they call these instead of importing the model) ---
 
 // code is already in the standard form ("CSEN 401"), e.g. from the exported code rule

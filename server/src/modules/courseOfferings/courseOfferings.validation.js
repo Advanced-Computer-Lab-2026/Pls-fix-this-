@@ -1,7 +1,7 @@
 // Validation: checks the shape of request params, query and body
 // Only types, required fields and formats. Never touches the database.
 import Joi from 'joi';
-import { SLOT_TYPES, DAYS } from './courseOfferings.rules.js';
+import { SLOT_TYPES, DAYS, OFFERING_STATUSES } from './courseOfferings.rules.js';
 import { MAJORS } from '../courses/courses.rules.js';
 import { code } from '../courses/courses.validation.js';
 import { TIME_PATTERN } from '../../core/utils/time.js';
@@ -20,9 +20,12 @@ const time = Joi.string().pattern(TIME_PATTERN).messages({
 const slot = Joi.object({
   type: Joi.string().valid(...SLOT_TYPES).required(),
   groupNumber: Joi.number().integer().min(1).required(),
-  // Tutorials and labs: which lecture group they belong to. Not allowed on lectures.
-  // (Whether it's required and exists is checked in the rules, which know the course.)
-  lectureGroup: Joi.number().integer().min(1).when('type', { is: 'Lecture', then: Joi.forbidden() }),
+  // Tutorials and labs: which lecture group they belong to. Required on them, not allowed on lectures.
+  // (Whether it must match one of the offering's lectures is checked in the rules.)
+  lectureGroup: Joi.number()
+    .integer()
+    .min(1)
+    .when('type', { is: 'Lecture', then: Joi.forbidden(), otherwise: Joi.required() }),
   day: Joi.string().valid(...DAYS).required(),
   startTime: time.required(),
   endTime: time.required(),
@@ -55,5 +58,14 @@ export const createOfferingSchema = Joi.object({
   slots: Joi.array().items(slot).min(1).required(),
 });
 
+// GET /?termId=...&status=... : the term is required (offerings are always viewed per term)
+export const listOfferingsQuerySchema = Joi.object({
+  termId: objectId.required(),
+  status: Joi.string().valid(...OFFERING_STATUSES), // optional: only draft / only published
+});
+
 // GET /:id
 export const offeringIdSchema = Joi.object({ id: objectId.required() });
+
+// DELETE /:id/slots/:slotId
+export const slotParamsSchema = Joi.object({ id: objectId.required(), slotId: objectId.required() });

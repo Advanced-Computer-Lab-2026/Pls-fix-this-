@@ -8,3 +8,15 @@ export async function createCourse(req, res) {
   const course = await service.createCourse(req.body);
   res.status(201).json({ course });
 }
+
+// GET /api/courses (optional filters in the query string)
+export async function listCourses(req, res) {
+  const courses = await service.listCourses(req.query);
+  res.json({ courses });
+}
+
+// GET /api/courses/:id
+export async function getCourse(req, res) {
+  const course = await service.getCourse(req.params.id);
+  res.json({ course });
+}

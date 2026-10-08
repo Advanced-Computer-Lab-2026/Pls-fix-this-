@@ -16,6 +16,8 @@ Read this together with the **ACL Backend Structure Guide** (PDF). This document
 4. [Features](#4-features)
    - [Courses: create a course](#41-courses-create-a-course)
    - [Course offerings: create an offering and its slots](#42-course-offerings-create-an-offering-and-its-slots)
+   - [Course offerings: view a term's offerings and one offering's details](#43-course-offerings-view-a-terms-offerings-and-one-offerings-details)
+   - [Course offerings: delete an offering or one of its slots](#44-course-offerings-delete-an-offering-or-one-of-its-slots)
 5. [Template for a new feature](#5-template-for-a-new-feature)
 6. [Open decisions](#6-open-decisions)
 
@@ -337,7 +339,7 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 
 | Collection | Fields | Unique |
 |---|---|---|
-| **CourseOffering** | `course` → Course, `term` → AcademicTerm, `eligibleGroups: [{ major, semester }]` (embedded), `status` (`draft` / `published`, always created as `draft`), `publishedAt`, `publishedBy` (set by Team 4, req 27), `createdBy`, timestamps | `(course, term)` |
+| **CourseOffering** | `course` → Course, `term` → AcademicTerm, `eligibleGroups: [{ major, semester }]` (embedded), `status` (`draft` / `published`, always created as `draft`), `publishedAt`, `publishedBy` (set by Team 4, req 27), `groupKeys` (`["CSEN-4", "DMET-4"]`, set by the service from `eligibleGroups`, never an input), `createdBy`, timestamps | `(course, term, groupKeys)`: one offering per course, per term, **per study group** |
 | **Slot** (one weekly meeting) | `offering`, `term`, `course` (both copied from the offering for fast term-wide clash checks), `type` (`Lecture` / `Tutorial` / `Lab`), `groupNumber`, `lectureGroup` (tutorials and labs only: the lecture group they belong to), `day`, `startTime`, `endTime`, `room`, `instructor` (optional), `maxCapacity`, `assignedCount` (default 0, system only) | `(offering, type, groupNumber, day, startTime)` |
 | **OfferingInstructor** (link table) | `offering` → CourseOffering, `instructor` → Instructor | `(offering, instructor)` |
 | **Instructor** | `name`, `email` (`@guc.edu.eg`) | `email` |
@@ -356,9 +358,9 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 | `slots[].type` | `Lecture` / `Tutorial` / `Lab` | ✔ | |
 | `slots` (each item) | | | **One weekly meeting.** A group that meets twice a week (4 hours) is sent as two items with the same `type` + `groupNumber` |
 | `slots[].groupNumber` | integer ≥ 1 | ✔ | `Lecture 1`, `Tutorial 7`, … |
-| `slots[].lectureGroup` | integer ≥ 1 | Tutorials and labs, when the offering has lectures | The `groupNumber` of the lecture group it belongs to. Not allowed on lectures; left out when the course has no lectures |
+| `slots[].lectureGroup` | integer ≥ 1 | Every tutorial and lab | The lecture group it belongs to. If the offering has lectures, it must be one of their `groupNumber`s (Team 4's templates match it against the course's lecture). If the course has no lectures (lab-only, tutorial-only), it's just the student lecture group number. Not allowed on lectures |
 | `slots[].day` | `Sat` … `Thu` | ✔ | |
-| `slots[].startTime`, `endTime` | `"HH:MM"` | ✔ | Start before end |
+| `slots[].startTime`, `endTime` | `"HH:MM"` | ✔ | Must be exactly one of the 5 GUC slots: `08:15-09:45`, `10:00-11:30`, `11:45-13:15`, `13:45-15:15`, `15:45-17:15` (`GUC_SLOTS` in `courseOfferings.rules.js`) |
 | `slots[].room` | string | ✔ | Stored uppercase (`c7.203` → `C7.203`) |
 | `slots[].instructorId` | id | | Must be one of `instructorIds` |
 | `slots[].maxCapacity` | integer ≥ 0 | ✔ | |
@@ -401,6 +403,8 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 `warnings` lists things that are allowed but unusual:
 - the course is not normally offered in the term's season
 - a group's meetings per week don't match the course's hours (2 hours = 1 meeting, odd hours round up), e.g. `TST 406 Lecture 1 meets 1 time(s) a week; 4 lecture hours usually means 2`
+- **electives** (only warnings, each explaining why): a different group structure from the study group (`Elective TST 409: ... Electives can have fewer or different groups because not every student takes them, so this is only a warning`), or a clash with a core course's students (`Elective clash, not blocked: ... it is allowed because not every student takes electives`)
+- a lecture-only course with several lecture groups: its students can't be told apart, so its lectures weren't checked against other courses
 
 #### 4.2.4 Errors
 
@@ -409,16 +413,22 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 | `401` / `403` | `Not authenticated` / `Forbidden` | No token / not an administrator |
 | `400` | Joi messages, e.g. `"slots[0].startTime" must be a time like "08:30"` | Validation |
 | `404` | `Course CSEN 999 not found` / `Academic term not found` | Course or term doesn't exist |
-| `400` | `Lab 1 (...): start time must be before end time` | Rule |
+| `400` | `Lecture 1 (...): times must be one of the GUC slots (08:15-09:45, ...)` | Rule: GUC slots only |
+| `400` | `All eligible groups of one offering must be in the same semester (got semesters 5, 7). Create a separate offering for each semester` | Rule: one semester per offering |
+| `400` | `Group 3 is in lecture group 1 and 2: all its tutorials and labs must belong to the same lecture group` | Rule |
+| `400` | `TST 408 must have the same tutorial/lab groups as CSEN + DMET semester 4 (set by TST 401): 1-2. Missing: 2.` | Study-group structure (core courses) |
+| `400` | `In CSEN + DMET semester 4 (set by TST 401) the groups share lectures as {1-2}; TST 408 groups them as {1} {2}` | Study-group structure: split into lectures |
+| `400` | `Group(s) 4 belong to CSEN semester 1 (set by CSEN 103), so they can't be used in an offering for DMET semester 1` | Group numbers are unique per term + semester across majors |
+| `400` | `CSEN 102 is open to CSEN + DMET semester 1, so it needs every group of DMET semester 1 (set by DMET 101): missing 12` | A shared offering contains every major's groups |
+| `409` | `TST 408 Tutorial 1 (...) clashes with TST 401 Lab 1 (...): both have the students of group(s) 1 (CSEN + DMET semester 4)` | Same students in two places at once, across courses (core courses) |
 | `400` | `Tutorial 1 has overlapping meetings: ...` | Rule: two meetings of the same group overlap (also catches the same meeting sent twice) |
-| `400` | `Tutorial 1 (...): needs a lectureGroup` | Rule: the offering has lectures, but a tutorial/lab doesn't say which one it belongs to |
+| `400` | `"slots[1].lectureGroup" is required` | Validation: a tutorial/lab doesn't say which lecture group it belongs to |
 | `400` | `Tutorial 1 (...): lecture group 5 doesn't exist in this offering` | Rule |
-| `400` | `Lab 1 (...): CHEMp 102 has no lectures, so lectureGroup must be left out` | Rule |
 | `400` | `Tutorial 1 (...) overlaps its own lecture Lecture 1 (...)` | Rule: its students can't attend both |
 | `400` | `CSEN 401 has lab hours, so it needs at least one Lab slot` / `... has no tutorial hours, so it cannot have Tutorial slots` | Rule: slot types must match the course's hours |
 | `400` | `Lab 1 (...): its instructor is not one of the offering's instructors` | Rule |
 | `400` | `Lecture 1 (...) clashes with Tutorial 1 (...): same room H14` | Rule: the new slots clash with each other |
-| `409` | `CSEN 401 already has an offering in Spring 2026/2027` | One offering per course per term |
+| `409` | `TST 401 already has an offering for CSEN semester 4 in Spring 2026/2027` | One offering per course, per term, per study group |
 | `400` | `Unknown instructor(s): <id>` | Instructor id not in the Instructor table |
 | `409` | `Lab 1 (...) clashes with MATH 103 Lecture 1 (...): same instructor` | Clash with a slot already in this term |
 
@@ -443,16 +453,23 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 - **Eligible groups are embedded** in the offering; they're only ever read with it.
 - **Instructors have their own table, linked through `OfferingInstructor`.** Instructors are not system users, so they come from a seed. Using ids (not names) makes "same instructor in two rooms at once" reliable.
 - **Two kinds of clash, two owners.** Team 3 (here) checks **resource** clashes: same room or same instructor at overlapping times, across the whole term. Team 4 checks **student** clashes inside one template, whatever the room. Both use `timesOverlap` from `core/utils/time.js`, so the overlap maths exists once. `hasClash` is exported for req 25 (update a slot) and req 47.
-- **Back-to-back is not a clash:** 08:30–10:00 and 10:00–11:30 in the same room is fine.
+- **GUC slots only** (confirmed by the TA): every session is one of the 5 standard slots. Admins still send `startTime` / `endTime`, so Team 4's code (which reads them) is unchanged. Team 4 should import `GUC_SLOTS` instead of keeping their own `PERIODS`.
 - **A slot is one weekly meeting; a group can have several.** "2 hours = 1 lecture", so MATH 103 (4 lecture hours) has Lecture 1 on two days: two slots with the same `type` + `groupNumber`. A "group" (e.g. Lecture 1) means **all** its meetings; Team 4 templates take all of them.
-- **Tutorials and labs belong to a lecture group** (`lectureGroup`, a number, not a slot id, because a lecture group can have several meetings). A tutorial can't overlap **its own** lecture group's meetings, but may run at the same time as **another** lecture group (Tutorial 1 of Lecture 1 during Lecture 2 is fine). Courses with no lectures (e.g. a lab-only course) leave `lectureGroup` out.
+- **Tutorials and labs belong to a lecture group** (`lectureGroup`, a number, not a slot id, because a lecture group can have several meetings). A tutorial can't overlap **its own** lecture group's meetings, but may run at the same time as **another** lecture group (Tutorial 1 of Lecture 1 during Lecture 2 is fine). Labs work exactly like tutorials and don't need tutorial slots (lab group = tutorial group). `lectureGroup` is required on every tutorial and lab; for courses with no lectures it's just the student lecture group number.
+- **Study groups (confirmed by the TA: "your example is one of the cases that should be handled by the system").** Within one term and one semester, a tutorial/lab group number is **unique across majors** (CSEN T1-T10, DMET T11-T12) and always means the same students; a new semester starts over. Lecture numbers are **not** unique (DMET's lectures also start at 1), so a lecture "has" the students of the tutorial/lab groups that belong to it. From that:
+  - **Structure (core courses):** the first core offering of a study group sets its groups and how they're split into lectures; every later core offering of that study group must match (lecture numbers may differ, the split may not). A shared offering (e.g. CSEN 102 for CSEN + DMET semester 1) contains every major's groups; a one-major offering uses only its major's groups.
+  - **Cross-course clashes (core courses):** nothing two offerings share students in may overlap: same tutorial/lab group, a tutorial/lab and a lecture that has its students, or two lectures that share students. Tutorial 1 and Tutorial 2 of the same course at the same time are still fine (different students), as is a tutorial during another lecture group's lecture.
+  - **Electives** are exempt (not every student takes them, so they may have fewer groups and may overlap): they get **warnings that explain why**, never errors. They also never set a study group's structure.
+  - **Lecture-only courses** have no groups to compare; with one lecture group, the lecture has all the study group's students; with several, it can't be told (warning).
+  - **Advising students** aren't limited by this: advisors can still give them any combination of groups; Team 4's per-student checks catch clashes in those hand-built schedules.
+- **One offering per course, per term, per study group.** A course taken in different semesters by different majors (DMET 502: DMET semester 5, CSEN semester 7) gets a separate offering per semester; an offering's eligible groups must all be in one semester.
 - **Slot types follow the course's hours:** a course with `labHours: 0` can't have lab slots; a course with `labHours > 0` needs at least one.
 - **Season mismatch is a warning, not an error** (the Team 3 draft says "optionally warn"). `Summer Round 1/2` terms count as `Summer`.
 - **All or nothing:** the offering, its links and its slots are saved in one transaction.
 
 #### 4.2.7 Testing (Postman)
 
-**Automated:** import `server/tests/postman/courseOfferings.postman_collection.json` into Postman, fill in `lecturerId` and `taId` (from the seed) in the collection's Variables tab, and **Run collection** in order. It logs in, creates its own test term and courses, and checks 36 requests: the successful creates (including two-meetings-a-week groups and tutorials running during another lecture group), clashes, rules (including lecture groups), 404s, validation and auth. Each run uses a new far-future test term, so it can be run again and again.
+**Automated:** import `server/tests/postman/courseOfferings.postman_collection.json` into Postman, fill in `lecturerId` and `taId` (from the seed) in the collection's Variables tab, and **Run collection** in order. It logs in, creates its own test term and courses, and checks 78 requests: create (GUC slots, lecture groups, study-group structure, cross-course clashes, electives, one offering per study group), view and delete, plus 404s, validation and auth. Each run uses a new far-future test term, so it can be run again and again.
 
 **Manual setup (once):**
 1. `node seed/createInstructors.js` (from `server/`) and copy the printed ids.
@@ -462,23 +479,16 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 
 | Test | Change | Expected |
 |---|---|---|
-| O1 | The example body | `201`, `status: "draft"`, each slot has `remainingCapacity` equal to `maxCapacity` |
-| O2 | Send O1 again | `409` already has an offering in this term |
-| O3 | A Tutorial slot for a course with 0 tutorial hours | `400` cannot have Tutorial slots |
-| O4 | Remove all Lab slots from a course with lab hours | `400` needs at least one Lab slot |
-| O5 | Two slots, same room, same day, overlapping times | `400` clashes … same room |
-| O6 | `startTime` after `endTime` | `400` start time must be before end time |
-| O7 | Two meetings of the same group at overlapping times | `400` has overlapping meetings |
-| O7b | A tutorial at the same time as its own lecture group / as another lecture group | `400` overlaps its own lecture / `201` |
-| O7c | A tutorial without `lectureGroup`, or with one that doesn't exist | `400` |
-| O8 | A slot `instructorId` that isn't in `instructorIds` | `400` not one of the offering's instructors |
-| O9 | `instructorIds` with a made-up id (24 hex characters) | `400` Unknown instructor(s) |
-| O10 | A different course, slot in the same room and time as O1's lecture | `409` clashes with CSEN 401 Lecture 1 |
-| O11 | Same as O10 but a different room and the same instructor | `409` same instructor |
-| O12 | Same room as O1's lecture but starting exactly when it ends | `201` (back-to-back is fine) |
-| O13 | `courseCode` that doesn't exist / random `termId` | `404` |
-| O14 | Course not offered in the term's season | `201` with a message in `warnings` |
-| O15 | No token / a student's token | `401` / `403` |
+The collection's folders (78 requests; every time is a GUC slot):
+
+| Folder | Covers |
+|---|---|
+| 1 Successful creates (O1–O5) | the first core offering sets the study group (CSEN + DMET semester 4: groups 1–2 under one lecture); a second course with the same structure; season and meeting-count warnings; a different study group with two lecture groups meeting twice a week |
+| 2 Duplicates and room/instructor clashes (E1–E3) | same course + term + study group → `409`; same room / same instructor in the same slot → `409` |
+| 3 University rules (R1–R11) | slot types vs hours, room clash inside the offering, non-GUC times, overlapping meetings, instructors, lecture groups, eligible groups in two semesters |
+| 4 Not found, 5 Validation, 6 View, 7 Auth | as before |
+| 8 Study groups (G1–G10) | lab-only course with the study group's groups → `201`; missing group / different split → `400`; the TA's example (Tutorial 1 vs another course's Lab 1) and a lecture vs another course's tutorial of the same students → `409`; electives with fewer groups or a clash → `201` + explained warnings; the same course for another study group → `201`; for a study group it already covers → `409` |
+| 9 Delete (D0–D13) | see 4.4 |
 
 **In the database:** one `courseofferings` document, its `offeringinstructors` links and its `slots`; no `remainingCapacity` field stored; nothing saved for any failed request.
 
@@ -546,10 +556,155 @@ for (const slot of slots) {
 
 - **View offerings / one offering (req 23):** `getOfferingDetails` already builds the full response.
 - **Update an offering or slot (req 25):** reuse `hasClash` / `findSlotClashes` (skip the slot being edited); `maxCapacity` can't drop below `assignedCount`.
-- **Delete an offering or slot (req 26):** blocked while any slot has `assignedCount > 0`. Delete links and slots in the same transaction.
+- **Delete an offering or slot (req 26):** done, see 4.4.
+- **Update course (req 20):** if a course's lecture, tutorial or lab hours become 0 while offerings still have slots of that type, block it or tell the admin which offerings. `findSlots({ courseId, type })` lists them. (Delete's "last slot" message tells the admin to change the hours first.)
+- **Check before saving (dry run):** `POST /api/course-offerings?dryRun=true` could run every check and return problems and warnings without saving, so the admin can fix times first.
+- **Suggested free times** in the group-number warning, reusing Team 4's pure `freePeriods` / `commonPeriods` helpers.
+- **Group-number warning → error:** if Team 4's templates start requiring that study group T5 only takes Tutorial 5 / Lab 5 slots, move the warning into the rules' problems.
 - **Publish / unpublish (req 27, Team 4):** sets `status`, `publishedAt`, `publishedBy`.
 - **Delete course (req 21):** should ask this module whether the course has offerings.
-- **Duplicate offerings from a previous term (Sprint 2, req 24):** the unique `(course, term)` index lets existing ones be skipped.
+- **Duplicate offerings from a previous term (Sprint 2, req 24):** the unique `(course, term, groupKeys)` index lets existing ones (same course + term + study group) be skipped.
+
+### 4.3 Course offerings: view a term's offerings and one offering's details
+
+| | |
+|---|---|
+| **Requirement** | Req 23. Administrator views the course offerings for an academic term and selects an offering to view all its details and slots. Publishing (req 27) is Team 4's; this only **shows** each offering's `status`. |
+| **Endpoints** | `GET /api/course-offerings?termId=<id>[&status=draft\|published]` (list) · `GET /api/course-offerings/:id` (details) |
+| **Access** | Administrator only (`auth, requireRole('administrator')`), as the requirement says |
+| **Module** | `server/src/modules/courseOfferings/` (no model changes) |
+
+#### 4.3.1 List: `GET /api/course-offerings?termId=...`
+
+`termId` is required (offerings are always viewed per term); `status` is optional. Response `200`:
+
+```json
+{
+  "term": { "_id": "...", "name": "Spring 2026/2027", "academicYear": "2026/2027", "season": "Spring" },
+  "offerings": [
+    {
+      "_id": "...",
+      "course": { "_id": "...", "code": "CSEN 401", "name": "Computer Programming Lab", "creditHours": 4 },
+      "status": "draft",
+      "eligibleGroups": [{ "major": "CSEN", "semester": 4 }],
+      "instructors": [{ "_id": "...", "name": "Test Lecturer 1", "email": "test.lecturer1@guc.edu.eg" }],
+      "groupCounts": { "Lecture": 1, "Tutorial": 0, "Lab": 2 }
+    }
+  ]
+}
+```
+
+- Sorted by course code.
+- `groupCounts` counts **groups**, not meetings: Lecture 1 meeting on Sat and Mon is 1 lecture group.
+- Built with a fixed number of queries (offerings, instructor links, slots), not one per offering.
+
+#### 4.3.2 Details: `GET /api/course-offerings/:id`
+
+Returns `{ offering }` from `getOfferingDetails`: course, term, status, eligible groups, instructors and **every slot** (type, group, lecture group, day, times, room, instructor, max capacity, assigned count, computed `remainingCapacity`). The same shape as the create response.
+
+#### 4.3.3 Errors
+
+| Status | Message | Cause |
+|---|---|---|
+| `401` / `403` | `Not authenticated` / `Forbidden` | No token / not an administrator |
+| `400` | `"termId" is required` / `"termId" must be a valid id` / `"status" must be one of [draft, published]` | List query |
+| `400` | `"id" must be a valid id` | Details id |
+| `404` | `Academic term not found` | List: the term doesn't exist |
+| `404` | `Course offering not found` | Details: the offering doesn't exist |
+
+#### 4.3.4 How it's implemented
+
+| File | Added |
+|---|---|
+| `courseOfferings.routes.js` | `GET /` (list) and `GET /:id` (details), both `auth, requireRole('administrator')`, validating `query` / `params` |
+| `courseOfferings.validation.js` | `listOfferingsQuerySchema`, `offeringIdSchema` |
+| `courseOfferings.controller.js` | `listOfferings`, `getOffering` |
+| `courseOfferings.service.js` | `listOfferingsForTerm(termId, { status })` (checks the term via `academicTerms.service.getTermById`); details reuse `getOfferingDetails` |
+| `courseOfferings.rules.js` | `countGroupsByType(slots)` |
+
+Nothing used by create offering (req 22) was changed.
+
+#### 4.3.5 Testing (Postman)
+
+Folder **"6 View offerings (req 23)"** in the same collection, plus A4–A6 in the Auth folder. They run after the creates, against the run's own test term:
+
+| Test | Expected |
+|---|---|
+| W1 list for the run's term | `200`, the 5 offerings created in the run, sorted by code; TST 401 `groupCounts` `{ Lecture: 1, Tutorial: 0, Lab: 2 }`; TST 405 counts 2 lecture groups (not 4 meetings) |
+| W2 `status=published` | `200`, empty |
+| W3 / W4 / W5 no / bad / unknown `termId` | `400` / `400` / `404` |
+| W6 details of TST 401 | `200`, 3 slots with `remainingCapacity`, instructors, eligible groups |
+| W7 / W8 unknown / bad id | `404` / `400` |
+| A4 list without a token | `401` |
+| A5 / A6 student token on list / details | `403` |
+
+### 4.4 Course offerings: delete an offering or one of its slots
+
+| | |
+|---|---|
+| **Requirement** | Req 26. Administrator deletes a course offering or one of its lecture, tutorial or lab slots. An offering or slot with assigned students cannot be deleted until those assignments are moved or removed (by the Coordinator, req 30, Team 4). |
+| **Endpoints** | `DELETE /api/course-offerings/:id` (whole offering) · `DELETE /api/course-offerings/:id/slots/:slotId` (one slot = one weekly meeting) |
+| **Access** | Administrator only (`auth, requireRole('administrator')`) |
+| **Status** | Implemented. The two Team 4 checks (2 and 3 below) are written but **switched off** until Team 4's `schedules` module is merged into `dev`. |
+
+#### 4.4.1 What blocks a delete (`409`)
+
+| # | Check | Whole offering | One slot | Source |
+|---|---|---|---|---|
+| 1 | A slot has `assignedCount > 0` | any of its slots | that slot | ours (the requirement) |
+| 2 | A student schedule contains the slot (also catches schedules made without reserving seats) | any of its slots | that slot | Team 4: `findSchedulesUsingSlots(slotIds)`, **switched off for now** |
+| 3 | A group timetable (template) uses the slot, even before students are assigned | any of its slots | that slot | Team 4: `checkSlotMove(slotId).usedBy`, **switched off for now** |
+| 4 | It's the **last slot of a type the course needs** (e.g. last lab when the course has lab hours) | – | ✔ | ours. Message: `… needs at least one Lab slot. Update the course's lab hours to 0 first, or delete the whole offering` |
+| 5 | It's the **last meeting of a lecture group** that tutorials/labs still belong to | – | ✔ | ours. Message: `… it is the last meeting of lecture group 2, and Tutorial 2 (...) belongs to it. Delete or move those first` |
+
+**To switch on checks 2 and 3** (once `server/src/modules/schedules/` exists in this branch): in `courseOfferings.service.js`, uncomment the `import { findSchedulesUsingSlots, checkSlotMove } …` line at the top and the two marked blocks in `assertSlotsNotInUse`. Then run the Postman collection again.
+
+#### 4.4.2 Responses
+
+| Request | `200` body |
+|---|---|
+| Delete offering | `{ "message": "TST 403 offering deleted", "deletedSlots": 1 }` |
+| Delete slot | `{ "message": "Lab 2 (...) deleted", "warnings": [] }`. `warnings` uses the same meeting-count check as create, e.g. after deleting one of Lecture 2's two weekly meetings |
+
+| Status | Message | Cause |
+|---|---|---|
+| `400` | `"id" must be a valid id` / `"slotId" must be a valid id` | Bad ids |
+| `404` | `Course offering not found` | The offering doesn't exist |
+| `404` | `Slot not found in this offering` | The slot doesn't exist, or belongs to another offering |
+| `409` | See 4.4.1 | In use, or would leave the offering missing a required part |
+| `401` / `403` | `Not authenticated` / `Forbidden` | No token / not an administrator |
+
+#### 4.4.3 How it's implemented
+
+| File | Added |
+|---|---|
+| `courseOfferings.routes.js` | `DELETE /:id`, `DELETE /:id/slots/:slotId` (auth, administrator, validate params) |
+| `courseOfferings.validation.js` | `slotParamsSchema` (`offeringIdSchema` reused) |
+| `courseOfferings.controller.js` | `deleteOffering`, `deleteSlot` |
+| `courseOfferings.service.js` | `deleteOffering` (checks, then deletes slots + instructor links + offering in **one transaction**); `deleteSlot` (checks, then deletes); private `assertSlotsNotInUse` (checks 1–3) |
+| `courseOfferings.rules.js` | `checkSlotRemoval(course, slot, remainingSlots)` (checks 4–5) |
+
+**Race safety:** the final delete only removes slots that still have `assignedCount: 0`. If a student was assigned between the check and the delete, it fails with `409` (and the whole-offering transaction is undone).
+
+#### 4.4.4 Testing (Postman)
+
+Folder **"9 Delete (req 26)"**, run after everything else on the run's own test term:
+
+| Test | Expected |
+|---|---|
+| D0a–D0c | load the run's offering and slot ids |
+| D1 delete TST 401 Lab 2 (Lab 1 remains) | `200` |
+| D2 delete TST 401's last Lab | `409` "Update the course's lab hours to 0 first, or delete the whole offering" |
+| D3 delete TST 401's last Lecture | `409` (lecture hours) |
+| D4 delete one of TST 405 Lecture 2's two meetings | `200` + warning "Lecture 2 meets 1 time(s) a week" |
+| D5 delete Lecture 2's last meeting while Tutorial 2 belongs to it | `409` "last meeting of lecture group 2" |
+| D6 / D7 slot through the wrong offering / unknown slot | `404` |
+| D8 bad ids | `400` |
+| D9 / D10 student token / no token | `403` / `401` |
+| D11 delete the whole TST 403 offering | `200`, `deletedSlots: 1` |
+| D12 / D13 get it / delete it again | `404` |
+
+**Not covered by Postman:** "slot with assigned students → 409", because there is no endpoint that assigns students yet (req 30, Team 4). It needs `reserveSeats`, which the database check script can do.
 
 ---
 

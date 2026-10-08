@@ -22,6 +22,9 @@ const courseOfferingSchema = new mongoose.Schema(
     term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm', required: true },
 
     eligibleGroups: { type: [eligibleGroupSchema], default: [] },
+    // The eligible groups as keys ("CSEN-4"), set by the service from eligibleGroups (never an input).
+    // Only there for the unique index below: one offering per course, per term, per study group.
+    groupKeys: { type: [String], default: [] },
 
     // Always created as draft; Team 4's publish feature (req 27) changes it
     status: { type: String, enum: OFFERING_STATUSES, default: 'draft' },
@@ -34,7 +37,9 @@ const courseOfferingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// A course has at most one offering per term (req 24's "duplicate offerings" relies on this)
-courseOfferingSchema.index({ course: 1, term: 1 }, { unique: true });
+// A study group gets each course from at most one offering per term; the same course can have
+// separate offerings for different study groups (e.g. DMET 502 for DMET sem 5 and for CSEN sem 7).
+// Req 24's "duplicate offerings" skips existing (course, term, study group) combinations.
+courseOfferingSchema.index({ course: 1, term: 1, groupKeys: 1 }, { unique: true });
 
 export default mongoose.model('CourseOffering', courseOfferingSchema);

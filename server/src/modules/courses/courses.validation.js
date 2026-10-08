@@ -53,3 +53,20 @@ export const createCourseSchema = Joi.object({
   // Prerequisite course codes; checked against the database in the service
   prerequisites: Joi.array().items(code).default([]),
 });
+
+// GET /api/courses filters: all optional; none means the whole catalogue
+export const listCoursesQuerySchema = Joi.object({
+  courseType: Joi.string().valid(...COURSE_TYPES),
+  major: Joi.string().valid(...MAJORS),
+  offeringSeason: Joi.string().valid(...SEASONS),
+  // Matches part of the code or name, any case: "csen", "programming"
+  search: Joi.string().trim().max(100),
+});
+
+// :id must be a MongoDB ObjectId
+export const idParamSchema = Joi.object({
+  id: Joi.string().hex().length(24).required().messages({
+    'string.hex': 'id must be a valid ObjectId',
+    'string.length': 'id must be a valid ObjectId',
+  }),
+});

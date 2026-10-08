@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Course offerings (req 22)",
-    "description": "Create a course offering and its lecture, tutorial and lab slots.\n\nBefore running: start the server, run `node seed/createInstructors.js` from server/, and paste one lecturer id into `lecturerId` and one TA id into `taId` (collection Variables tab). Then Run collection; keep the order.",
+    "name": "Course offerings (req 22 + 23 + 26)",
+    "description": "Create (GUC slots, study-group structure, cross-course clashes), view and delete course offerings.\n\nBefore running: start the server, run `node seed/createInstructors.js` from server/, and paste one lecturer id into `lecturerId` and one TA id into `taId` (collection Variables tab). Then Run collection; keep the order.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -61,6 +61,42 @@
     },
     {
       "key": "termNextYear",
+      "value": ""
+    },
+    {
+      "key": "offeringId",
+      "value": ""
+    },
+    {
+      "key": "tst401Id",
+      "value": ""
+    },
+    {
+      "key": "tst403Id",
+      "value": ""
+    },
+    {
+      "key": "tst405Id",
+      "value": ""
+    },
+    {
+      "key": "tst401LectureId",
+      "value": ""
+    },
+    {
+      "key": "tst401Lab1Id",
+      "value": ""
+    },
+    {
+      "key": "tst401Lab2Id",
+      "value": ""
+    },
+    {
+      "key": "tst405Lec2TueId",
+      "value": ""
+    },
+    {
+      "key": "tst405Lec2ThuId",
       "value": ""
     }
   ],
@@ -176,7 +212,7 @@
           }
         },
         {
-          "name": "S3 Course TST 401 (lecture + lab, Spring)",
+          "name": "S3 Course TST 401 (lecture + lab)",
           "event": [
             {
               "listen": "test",
@@ -209,7 +245,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"TST 401\",\n  \"name\": \"Test Lecture And Lab\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 0,\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "raw": "{\n  \"code\": \"TST 401\",\n  \"name\": \"Test Lecture And Lab\",\n  \"lectureHours\": 2,\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -219,7 +255,7 @@
           }
         },
         {
-          "name": "S4 Course TST 402 (lecture + tutorial, Spring)",
+          "name": "S4 Course TST 402 (lecture + tutorial)",
           "event": [
             {
               "listen": "test",
@@ -252,7 +288,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"TST 402\",\n  \"name\": \"Test Lecture And Tutorial\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"labHours\": 0,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "raw": "{\n  \"code\": \"TST 402\",\n  \"name\": \"Test Lecture And Tutorial\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -305,7 +341,7 @@
           }
         },
         {
-          "name": "S6 Course TST 404 (lecture + tutorial, Spring) for clash tests",
+          "name": "S6 Course TST 404 (lecture + tutorial) for error tests",
           "event": [
             {
               "listen": "test",
@@ -348,7 +384,7 @@
           }
         },
         {
-          "name": "S7 Course TST 405 (4 lecture + 2 tutorial hours, Spring)",
+          "name": "S7 Course TST 405 (4 lecture + 2 tutorial hours)",
           "event": [
             {
               "listen": "test",
@@ -391,7 +427,7 @@
           }
         },
         {
-          "name": "S8 Course TST 406 (4 lecture hours, Spring)",
+          "name": "S8 Course TST 406 (4 lecture hours)",
           "event": [
             {
               "listen": "test",
@@ -439,7 +475,7 @@
       "name": "1 Successful creates",
       "item": [
         {
-          "name": "O1 Create offering TST 401 (lecture + 2 labs)",
+          "name": "O1 Create offering TST 401 (lecture + labs 1 and 2): sets the study group structure",
           "event": [
             {
               "listen": "test",
@@ -457,7 +493,7 @@
                   "pm.test('assignedCount ignored (0, not 99)', () => offering.slots.forEach((s) => pm.expect(s.assignedCount).to.eql(0)));",
                   "pm.test('remainingCapacity = maxCapacity - assignedCount', () =>",
                   "  offering.slots.forEach((s) => pm.expect(s.remainingCapacity).to.eql(s.maxCapacity - s.assignedCount)));",
-                  "pm.test('no season warning (Spring course, Spring term)', () => pm.expect(warnings).to.eql([]));"
+                  "pm.test('no warnings', () => pm.expect(warnings).to.eql([]));"
                 ]
               }
             }
@@ -479,10 +515,10 @@
                 "course-offerings"
               ]
             },
-            "description": "Also sends status and assignedCount, which must be ignored.",
+            "description": "The first core offering for CSEN + DMET semester 4: groups 1 and 2, both under lecture 1. Also sends status and assignedCount, which must be ignored.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"tst401\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"h14\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300,\n      \"assignedCount\": 99\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"10:15\",\n      \"endTime\": \"11:45\",\n      \"room\": \"c7.203\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C7.203\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ],\n  \"status\": \"published\"\n}",
+              "raw": "{\n  \"courseCode\": \"tst401\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"h14\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300,\n      \"assignedCount\": 99\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"c7.203\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"C7.203\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ],\n  \"status\": \"published\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -492,7 +528,7 @@
           }
         },
         {
-          "name": "O2 Back-to-back with O1 is allowed (TST 402)",
+          "name": "O2 Same study group, same groups: TST 402 (next GUC slot, same room and lecturer)",
           "event": [
             {
               "listen": "test",
@@ -500,7 +536,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('2 slots created', () => pm.expect(pm.response.json().offering.slots).to.have.length(2));"
+                  "pm.test('3 slots created', () => pm.expect(pm.response.json().offering.slots).to.have.length(3));",
+                  "pm.test('no warnings', () => pm.expect(pm.response.json().warnings).to.eql([]));"
                 ]
               }
             }
@@ -522,10 +559,10 @@
                 "course-offerings"
               ]
             },
-            "description": "Same room H14 and same lecturer as O1's lecture, starting exactly when it ends (10:00).",
+            "description": "Groups 1 and 2 under one lecture, like TST 401. Its lecture is in the next GUC slot after TST 401's, same room and lecturer.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 402\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"H14\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"C3.101\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 402\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"H14\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"C3.101\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C3.101\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -571,7 +608,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 403\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H15\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 403\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H15\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -581,7 +618,7 @@
           }
         },
         {
-          "name": "O4 Lecture groups meeting twice a week; tutorials run during the OTHER lecture group (TST 405)",
+          "name": "O4 Lecture groups meeting twice a week; tutorials run during the OTHER lecture group (TST 405, CSEN sem 6)",
           "event": [
             {
               "listen": "test",
@@ -617,10 +654,10 @@
                 "course-offerings"
               ]
             },
-            "description": "Lecture 1 and Lecture 2 each meet Tue and Thu (4 lecture hours = 2 meetings). Tutorial 1 (lecture group 1) runs at the same time as Lecture 2, and Tutorial 2 (lecture group 2) at the same time as Lecture 1: allowed, because each tutorial only has to avoid its own lecture.",
+            "description": "A different study group (CSEN semester 6) with two lecture groups. Tutorial 1 (lecture group 1) runs at the same time as Lecture 2, and Tutorial 2 (lecture group 2) at the same time as Lecture 1: allowed.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 405\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 2,\n      \"day\": \"Tue\",\n      \"startTime\": \"10:15\",\n      \"endTime\": \"11:45\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 2,\n      \"day\": \"Thu\",\n      \"startTime\": \"10:15\",\n      \"endTime\": \"11:45\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"10:15\",\n      \"endTime\": \"11:45\",\n      \"room\": \"C3.401\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 2,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"C3.402\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 405\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 6\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 2,\n      \"day\": \"Tue\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 2,\n      \"day\": \"Thu\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"H40\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C3.401\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 2,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"C3.402\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -666,7 +703,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 406\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"H41\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 406\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H41\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -678,10 +715,10 @@
       ]
     },
     {
-      "name": "2 Duplicates and clashes with existing slots (409)",
+      "name": "2 Duplicates and room/instructor clashes (409)",
       "item": [
         {
-          "name": "E1 Same course + term again -> 409",
+          "name": "E1 Same course, term and study group again -> 409",
           "event": [
             {
               "listen": "test",
@@ -689,8 +726,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status is 409', () => pm.response.to.have.status(409));",
-                  "pm.test('message mentions: TST 401 already has an offering', () => {",
-                  "  pm.expect(pm.response.json().message).to.include('TST 401 already has an offering');",
+                  "pm.test('message mentions: TST 401 already has an offering for CSEN semester 4, DMET semester 4', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('TST 401 already has an offering for CSEN semester 4, DMET semester 4');",
                   "});"
                 ]
               }
@@ -715,7 +752,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 401\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H20\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"10:15\",\n      \"endTime\": \"11:45\",\n      \"room\": \"C7.204\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 401\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H20\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C7.204\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -725,7 +762,7 @@
           }
         },
         {
-          "name": "E2 Same room as O1's lecture at an overlapping time -> 409",
+          "name": "E2 Same room as TST 401's lecture in the same GUC slot -> 409",
           "event": [
             {
               "listen": "test",
@@ -758,10 +795,10 @@
                 "course-offerings"
               ]
             },
-            "description": "Different instructor (TA), same room H14, Sat 09:00 overlaps 08:30-10:00.",
+            "description": "Different instructor (TA), same room H14, Sat slot 1.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"10:30\",\n      \"room\": \"H14\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H14\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -771,7 +808,7 @@
           }
         },
         {
-          "name": "E3 Same instructor as O1's lecture at an overlapping time, different room -> 409",
+          "name": "E3 Same instructor as TST 401's lecture in the same GUC slot, different room -> 409",
           "event": [
             {
               "listen": "test",
@@ -805,7 +842,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"10:30\",\n      \"room\": \"H99\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H99\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -855,7 +892,7 @@
             "description": "TST 404 has no lab hours, but a Lab slot is sent.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"14:00\",\n      \"endTime\": \"15:30\",\n      \"room\": \"C7.300\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C7.300\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -897,10 +934,9 @@
                 "course-offerings"
               ]
             },
-            "description": "TST 404 has tutorial hours, but no Tutorial slot is sent.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -944,7 +980,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"10:30\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -954,7 +990,7 @@
           }
         },
         {
-          "name": "R4 Start time after end time -> 400",
+          "name": "R4 Times that are not a GUC slot -> 400",
           "event": [
             {
               "listen": "test",
@@ -962,8 +998,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status is 400', () => pm.response.to.have.status(400));",
-                  "pm.test('message mentions: start time must be before end time', () => {",
-                  "  pm.expect(pm.response.json().message).to.include('start time must be before end time');",
+                  "pm.test('message mentions: times must be one of the GUC slots (08:15-09:45, 10:00-11:30, 11:45-13:15, 13:45-15:15, 15:45-17:15)', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('times must be one of the GUC slots (08:15-09:45, 10:00-11:30, 11:45-13:15, 13:45-15:15, 15:45-17:15)');",
                   "});"
                 ]
               }
@@ -988,7 +1024,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"08:30\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1030,10 +1066,10 @@
                 "course-offerings"
               ]
             },
-            "description": "Tutorial 1 meets Tue 12:00-13:30 and Tue 12:30-14:00: its students can't be in both.",
+            "description": "Tutorial 1 meets twice in Tue slot 3 (two rooms): its students can't be in both.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:30\",\n      \"endTime\": \"14:00\",\n      \"room\": \"C3.202\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.202\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1077,7 +1113,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1121,7 +1157,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"ffffffffffffffffffffffff\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"ffffffffffffffffffffffff\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1165,7 +1201,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"10:30\",\n      \"room\": \"C3.300\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"C3.300\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1183,8 +1219,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('status is 400', () => pm.response.to.have.status(400));",
-                  "pm.test('message mentions: needs a lectureGroup', () => {",
-                  "  pm.expect(pm.response.json().message).to.include('needs a lectureGroup');",
+                  "pm.test('message mentions: \"slots[1].lectureGroup\" is required', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"slots[1].lectureGroup\" is required');",
                   "});"
                 ]
               }
@@ -1209,7 +1245,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1253,7 +1289,51 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 5,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 5,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R11 Eligible groups in two semesters -> 400 (one offering per semester)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: must be in the same semester', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('must be in the same semester');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"DMET\",\n      \"semester\": 5\n    },\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 7\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1302,7 +1382,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 999\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 999\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1346,7 +1426,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"eeeeeeeeeeeeeeeeeeeeeeee\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"eeeeeeeeeeeeeeeeeeeeeeee\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1444,7 +1524,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Seminar\",\n      \"groupNumber\": 1,\n      \"day\": \"Fri\",\n      \"startTime\": \"8:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"maxCapacity\": 10\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Seminar\",\n      \"groupNumber\": 1,\n      \"day\": \"Fri\",\n      \"startTime\": \"8:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H30\",\n      \"maxCapacity\": 10\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1488,7 +1568,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1532,7 +1612,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"abc\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"abc\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1576,7 +1656,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300,\n      \"lectureGroup\": 1\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300,\n      \"lectureGroup\": 1\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1588,7 +1668,347 @@
       ]
     },
     {
-      "name": "6 Auth (401 / 403)",
+      "name": "6 View offerings (req 23)",
+      "item": [
+        {
+          "name": "W1 List the offerings of this run's term",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const { term, offerings } = pm.response.json();",
+                  "pm.test('returns the term', () => {",
+                  "  pm.expect(term._id).to.eql(pm.collectionVariables.get('termId'));",
+                  "  pm.expect(term.name).to.include(pm.collectionVariables.get('termYear'));",
+                  "});",
+                  "pm.test('the 5 offerings created in this run, sorted by course code', () => {",
+                  "  pm.expect(offerings.map((o) => o.course.code)).to.eql(['TST 401', 'TST 402', 'TST 403', 'TST 405', 'TST 406']);",
+                  "});",
+                  "const tst401 = offerings.find((o) => o.course.code === 'TST 401');",
+                  "pm.test('TST 401 summary: draft, 2 instructors, 1 lecture group + 2 lab groups', () => {",
+                  "  pm.expect(tst401.status).to.eql('draft');",
+                  "  pm.expect(tst401.instructors).to.have.length(2);",
+                  "  pm.expect(tst401.groupCounts).to.eql({ Lecture: 1, Tutorial: 0, Lab: 2 });",
+                  "});",
+                  "pm.test('TST 405 counts groups, not meetings (2 lecture groups meeting twice each)', () => {",
+                  "  const tst405 = offerings.find((o) => o.course.code === 'TST 405');",
+                  "  pm.expect(tst405.groupCounts).to.eql({ Lecture: 2, Tutorial: 2, Lab: 0 });",
+                  "});",
+                  "pm.collectionVariables.set('offeringId', tst401._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W2 Only published offerings (none yet)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('empty: everything is still draft', () => pm.expect(pm.response.json().offerings).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}&status=published",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                },
+                {
+                  "key": "status",
+                  "value": "published"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W3 List without termId -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"termId\" is required', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"termId\" is required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "W4 List with a bad termId -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"termId\" must be a valid id', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"termId\" must be a valid id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "abc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W5 List for a term that doesn't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Academic term not found', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Academic term not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId=eeeeeeeeeeeeeeeeeeeeeeee",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "eeeeeeeeeeeeeeeeeeeeeeee"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W6 Details of TST 401's offering",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const { offering } = pm.response.json();",
+                  "pm.test('the right offering', () => {",
+                  "  pm.expect(offering._id).to.eql(pm.collectionVariables.get('offeringId'));",
+                  "  pm.expect(offering.course.code).to.eql('TST 401');",
+                  "});",
+                  "pm.test('all 3 slots, each with remainingCapacity', () => {",
+                  "  pm.expect(offering.slots).to.have.length(3);",
+                  "  offering.slots.forEach((s) => pm.expect(s.remainingCapacity).to.eql(s.maxCapacity - s.assignedCount));",
+                  "});",
+                  "pm.test('instructors and eligible groups included', () => {",
+                  "  pm.expect(offering.instructors).to.have.length(2);",
+                  "  pm.expect(offering.eligibleGroups).to.have.length(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{offeringId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{offeringId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "W7 Details of an offering that doesn't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Course offering not found', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Course offering not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/eeeeeeeeeeeeeeeeeeeeeeee",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "eeeeeeeeeeeeeeeeeeeeeeee"
+              ]
+            }
+          }
+        },
+        {
+          "name": "W8 Details with a bad id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"id\" must be a valid id', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"id\" must be a valid id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/xyz",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "xyz"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 Auth (401 / 403)",
       "item": [
         {
           "name": "A1 No token -> 401",
@@ -1625,7 +2045,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1650,7 +2070,7 @@
                   "  pm.test('student logged in', () => pm.expect(pm.response.json().user.role).to.eql('student'));",
                   "} else {",
                   "  pm.collectionVariables.unset('studentToken');",
-                  "  pm.test('SKIPPED: no test student in the database (run Team 2\\'s seed to enable A3)', () => true);",
+                  "  pm.test(\"SKIPPED: no test student in the database (run Team 2's seed to enable A3)\", () => true);",
                   "}"
                 ]
               }
@@ -1725,7 +2145,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:30\",\n      \"endTime\": \"10:00\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"12:00\",\n      \"endTime\": \"13:30\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "raw": "{\n  \"courseCode\": \"TST 404\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H30\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C3.201\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1740,6 +2160,1396 @@
                   "value": "{{studentToken}}",
                   "type": "string"
                 }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A4 List offerings with no token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('message mentions: Not authenticated', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Not authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A5 List offerings with a student token -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('studentToken')) {",
+                  "  pm.test('SKIPPED: no student token (see A2)', () => true);",
+                  "} else {",
+                  "  pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A6 Offering details with a student token -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('studentToken')) {",
+                  "  pm.test('SKIPPED: no student token (see A2)', () => true);",
+                  "} else {",
+                  "  pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{offeringId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{offeringId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 Study groups: structure, clashes, electives, one offering per study group",
+      "item": [
+        {
+          "name": "G0a Course TST 407 (lab only)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 407\",\n  \"name\": \"Test Lab Only\",\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G0b Course TST 408 (lecture + tutorial)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 408\",\n  \"name\": \"Test Study Group Rules\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G0c Course TST 409 (elective, lecture + tutorial)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 409\",\n  \"name\": \"Test Elective Fewer Groups\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"courseType\": \"elective\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\"\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G0d Course TST 410 (elective, lecture + tutorial)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 410\",\n  \"name\": \"Test Elective Clash\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"courseType\": \"elective\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\"\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G1 Lab-only course with the study group's groups 1 and 2 -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('labs keep lectureGroup 1', () => pm.response.json().offering.slots.forEach((s) => pm.expect(s.lectureGroup).to.eql(1)));",
+                  "pm.test('no warnings', () => pm.expect(pm.response.json().warnings).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "description": "TST 407 has no lectures: lectureGroup 1 is just the student lecture group. Groups 1 and 2, like TST 401.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 407\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.400\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C7.400\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G2 Lab without a lectureGroup -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"slots[1].lectureGroup\" is required', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"slots[1].lectureGroup\" is required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 408\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H50\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.501\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G3 Structure: missing one of the study group's groups -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: must have the same tutorial/lab groups as CSEN + DMET semester 4 (set by TST 401): 1-2. Missing: 2', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('must have the same tutorial/lab groups as CSEN + DMET semester 4 (set by TST 401): 1-2. Missing: 2');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "description": "CSEN + DMET semester 4 has groups 1-2 (set by TST 401); TST 408 only has group 1.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 408\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H50\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.501\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G4 Structure: groups split into lectures differently -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: the groups share lectures as {1-2}', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('the groups share lectures as {1-2}');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "description": "In TST 401 groups 1 and 2 share one lecture; here each has its own lecture.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 408\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H50\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 2,\n      \"day\": \"Thu\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"H50\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.501\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 2,\n      \"day\": \"Mon\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C7.501\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G5 TA's example: Tutorial 1 at the same time as TST 401 Lab 1 (same students) -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message mentions: clashes with TST 401 Lab 1', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('clashes with TST 401 Lab 1');",
+                  "});",
+                  "pm.test('says which students', () => pm.expect(pm.response.json().message).to.include('both have the students of group(s) 1'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "description": "Different room and no instructor, so no room/instructor clash: the clash is for the students of group 1.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 408\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"11:45\",\n      \"endTime\": \"13:15\",\n      \"room\": \"H50\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C7.500\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.501\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G6 Lecture at the same time as another course's tutorial of the same students -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message mentions: clashes with TST 402 Tutorial 1', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('clashes with TST 402 Tutorial 1');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "description": "TST 408's lecture (groups 1-2) in Mon slot 1, where TST 402 Tutorial 1 (group 1) is.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 408\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"H50\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 300\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.501\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C7.501\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G7 Elective with fewer groups -> 201 + explained warning (TST 409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('structure warning that explains electives', () => {",
+                  "  const { warnings } = pm.response.json();",
+                  "  pm.expect(warnings).to.have.length(1);",
+                  "  pm.expect(warnings[0]).to.include('Elective TST 409');",
+                  "  pm.expect(warnings[0]).to.include('Electives can have fewer or different groups because not every student takes them');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 409\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"H51\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C7.502\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G8 Elective clashing with a core course's group 1 -> 201 + explained warning (TST 410)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('clash warning that explains electives', () => {",
+                  "  const text = pm.response.json().warnings.join(' ');",
+                  "  pm.expect(text).to.include('Elective clash, not blocked');",
+                  "  pm.expect(text).to.include('TST 401 Lab 1');",
+                  "  pm.expect(text).to.include('not every student takes electives');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 410\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"H53\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C7.503\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G9 Same course for another study group (CSEN sem 8) -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('for CSEN semester 8', () => pm.expect(pm.response.json().offering.eligibleGroups).to.eql([{ major: 'CSEN', semester: 8 }]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "description": "One offering per course, per term, per study group: TST 401 already has one for semester 4.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 401\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 8\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"H54\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"C7.600\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "G10 Same course for a study group it already covers -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message mentions: TST 401 already has an offering for CSEN semester 4', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('TST 401 already has an offering for CSEN semester 4');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "description": "TST 401 already has an offering open to CSEN semester 4 (shared with DMET).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 401\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"13:45\",\n      \"endTime\": \"15:15\",\n      \"room\": \"H55\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 200\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"15:45\",\n      \"endTime\": \"17:15\",\n      \"room\": \"C7.601\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "9 Delete (req 26)",
+      "item": [
+        {
+          "name": "D0a Load this run's offering ids",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('tst401Id', pm.response.json().offerings.find((o) => o.course.code === 'TST 401' && o.eligibleGroups.some((g) => g.semester !== 8))._id);",
+                  "pm.collectionVariables.set('tst403Id', pm.response.json().offerings.find((o) => o.course.code === 'TST 403' && o.eligibleGroups.some((g) => g.semester !== 8))._id);",
+                  "pm.collectionVariables.set('tst405Id', pm.response.json().offerings.find((o) => o.course.code === 'TST 405' && o.eligibleGroups.some((g) => g.semester !== 8))._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "D0b Load TST 401's slot ids",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const slots = pm.response.json().offering.slots;",
+                  "const find = (type, n) => slots.find((s) => s.type === type && s.groupNumber === n)._id;",
+                  "pm.collectionVariables.set('tst401LectureId', find('Lecture', 1));",
+                  "pm.collectionVariables.set('tst401Lab1Id', find('Lab', 1));",
+                  "pm.collectionVariables.set('tst401Lab2Id', find('Lab', 2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D0c Load TST 405's Lecture 2 meeting ids",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const slots = pm.response.json().offering.slots;",
+                  "const find = (day) => slots.find((s) => s.type === 'Lecture' && s.groupNumber === 2 && s.day === day)._id;",
+                  "pm.collectionVariables.set('tst405Lec2TueId', find('Tue'));",
+                  "pm.collectionVariables.set('tst405Lec2ThuId', find('Thu'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst405Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst405Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D1 Delete TST 401 Lab 2 (Lab 1 remains) -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('says what was deleted', () => pm.expect(pm.response.json().message).to.include('Lab 2'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Id}}/slots/{{tst401Lab2Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Id}}",
+                "slots",
+                "{{tst401Lab2Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D2 Delete TST 401's last Lab -> 409 (update the course's hours first)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message mentions: needs at least one Lab slot. Update the course\\'s lab hours to 0 first, or delete the whole offering', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('needs at least one Lab slot. Update the course\\'s lab hours to 0 first, or delete the whole offering');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Id}}/slots/{{tst401Lab1Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Id}}",
+                "slots",
+                "{{tst401Lab1Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D3 Delete TST 401's last Lecture -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message mentions: Update the course\\'s lecture hours to 0 first', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Update the course\\'s lecture hours to 0 first');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Id}}/slots/{{tst401LectureId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Id}}",
+                "slots",
+                "{{tst401LectureId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D4 Delete one of Lecture 2's two meetings (TST 405) -> 200 + meeting-count warning",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('warns that Lecture 2 now meets once a week', () => {",
+                  "  pm.expect(pm.response.json().warnings.join(' ')).to.include('Lecture 2 meets 1 time(s) a week');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst405Id}}/slots/{{tst405Lec2TueId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst405Id}}",
+                "slots",
+                "{{tst405Lec2TueId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D5 Delete Lecture 2's last meeting while Tutorial 2 belongs to it -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message mentions: last meeting of lecture group 2', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('last meeting of lecture group 2');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst405Id}}/slots/{{tst405Lec2ThuId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst405Id}}",
+                "slots",
+                "{{tst405Lec2ThuId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D6 Delete a slot through the wrong offering -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Slot not found in this offering', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Slot not found in this offering');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst403Id}}/slots/{{tst401Lab1Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst403Id}}",
+                "slots",
+                "{{tst401Lab1Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D7 Delete a slot that doesn't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Slot not found in this offering', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Slot not found in this offering');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst401Id}}/slots/eeeeeeeeeeeeeeeeeeeeeeee",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst401Id}}",
+                "slots",
+                "eeeeeeeeeeeeeeeeeeeeeeee"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D8 Delete with bad ids -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"id\" must be a valid id', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"id\" must be a valid id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/abc/slots/xyz",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "abc",
+                "slots",
+                "xyz"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D9 Delete with a student token -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('studentToken')) {",
+                  "  pm.test('SKIPPED: no student token (see A2)', () => true);",
+                  "} else {",
+                  "  pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst403Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst403Id}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "D10 Delete with no token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('message mentions: Not authenticated', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Not authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst403Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst403Id}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "D11 Delete the whole TST 403 offering -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('reports what was deleted', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.include('TST 403 offering deleted');",
+                  "  pm.expect(body.deletedSlots).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst403Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst403Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D12 The deleted offering is gone -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Course offering not found', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Course offering not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst403Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst403Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "D13 Delete it again -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Course offering not found', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Course offering not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{tst403Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{tst403Id}}"
               ]
             }
           }
