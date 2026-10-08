@@ -15,6 +15,7 @@ Read this together with the **ACL Backend Structure Guide** (PDF). This document
 3. [Conventions](#3-conventions)
 4. [Features](#4-features)
    - [Courses: create a course](#41-courses-create-a-course)
+   - [Course offerings: create an offering and its slots](#42-course-offerings-create-an-offering-and-its-slots)
 5. [Template for a new feature](#5-template-for-a-new-feature)
 6. [Open decisions](#6-open-decisions)
 
@@ -52,7 +53,7 @@ MONGO_URI=<your Atlas connection string>
 ## 2. How a request flows
 
 ```
-index.js (the guide's server.js)  connect to MongoDB, start listening
+server.js                         connect to MongoDB, start listening
   → src/app.js                    express.json(), mounts routes under /api, error handler
   → src/routes.js                 one line per module: router.use('/courses', courseRoutes)
   → <feature>.routes.js           maps URL + method to a controller, attaches middleware
@@ -68,24 +69,35 @@ index.js (the guide's server.js)  connect to MongoDB, start listening
 
 ```
 server/
-├── index.js                     entry point
-├── .env                         PORT, MONGO_URI (not committed)
-├── seed/                        evaluation data script (to do)
+├── server.js                    entry point
+├── .env                         see .env.example (not committed)
+├── seed/                        scripts that fill the database (e.g. createInstructors.js)
 └── src/
     ├── app.js
     ├── routes.js
-    ├── config/db.js
+    ├── config/
     ├── core/
-    │   ├── errors/AppError.js       error class with an HTTP status
-    │   └── middleware/validate.js   runs a Joi schema on req.body
+    │   ├── errors/AppError.js       AppError, NotFoundError, ForbiddenError, ConflictError
+    │   ├── middleware/              auth, requireRole, validate, rateLimit, errorHandler
+    │   └── utils/                   asyncHandler, schemaHelpers, tokens, time (slot time maths)
     └── modules/
-        └── courses/
-            ├── courses.routes.js
-            ├── courses.validation.js
-            ├── courses.controller.js
-            ├── courses.service.js
-            ├── courses.rules.js
-            └── courses.model.js
+        ├── courses/
+        │   ├── courses.routes.js
+        │   ├── courses.validation.js
+        │   ├── courses.controller.js
+        │   ├── courses.service.js
+        │   ├── courses.rules.js
+        │   └── courses.model.js
+        └── courseOfferings/
+            ├── courseOfferings.routes.js
+            ├── courseOfferings.validation.js
+            ├── courseOfferings.controller.js
+            ├── courseOfferings.service.js
+            ├── courseOfferings.rules.js
+            ├── courseOfferings.model.js     CourseOffering
+            ├── slots.model.js               Slot (lecture / tutorial / lab)
+            ├── offeringInstructors.model.js link table offering ↔ instructor
+            └── instructors.model.js         Instructor (seeded)
 ```
 
 ---
@@ -96,6 +108,7 @@ server/
 
 - **One folder per feature** in `src/modules/`, named in the plural: `courses`, `offerings`, `terms`.
 - **File names:** `<feature>.<layer>.js`, for example `courses.service.js`.
+- **A module with several collections** gets one model file per collection, named after it: `slots.model.js`, `offeringInstructors.model.js`. Only that module's service uses them.
 - **Create only the layers you need.** A feature with no university rules doesn't need a `rules.js`.
 - **Start every file with a comment** saying its one job, e.g. `// Service: all business logic; the only file that uses the model`.
 - **Register the module** in `src/routes.js` with one line: `router.use('/courses', courseRoutes)`.
@@ -110,7 +123,7 @@ Taken from the structure guide (page 2) and checked for every file we write.
 | validation | Joi schema: types, required fields, formats, allowed values. May **tidy input** (trim, uppercase, fix spacing in codes) | Touches the database |
 | controller | Reads `req`, calls **one** service function, sends `res` | Has business rules, DB calls, or `try/catch` |
 | service | Loads data, calls rules, checks references, saves, throws errors | Reads `req` or writes `res` |
-| rules | Pure functions: same input → same output | Imports anything, uses `await`, touches the DB |
+| rules | Pure functions: same input → same output. May import **pure** helpers only (`core/utils`, other modules' rules) | Imports a model or service, uses `await`, touches the DB |
 | model | Fields, types, enums, indexes | Calculates anything (no virtuals, no hooks for logic) |
 
 **Rule of thumb:** if it needs `await`, it goes in the service. If it's a pure university rule or calculation, it goes in rules.
@@ -118,15 +131,17 @@ Taken from the structure guide (page 2) and checked for every file we write.
 ### 3.3 Errors
 
 - **Services throw, they don't respond:** `throw new AppError(409, 'Course CSEN 102 already exists')`.
-- `AppError(status, message)` lives in `core/errors/AppError.js`. The error handler in `app.js` turns it into `res.status(status).json({ message })`.
+- `AppError(status, message)` and the shortcuts `NotFoundError`, `ForbiddenError`, `ConflictError` live in `core/errors/AppError.js`. The error handler in `app.js` turns them into `res.status(status).json({ message })`.
 - **Status codes we use:**
 
   | Code | When |
   |---|---|
   | `201` | Created |
   | `400` | Invalid input, or a university rule was broken |
+  | `401` | Not logged in, or the token is invalid/expired (`auth`) |
+  | `403` | Logged in, but the wrong role (`requireRole`) |
   | `404` | Item or route not found |
-  | `409` | Duplicate (e.g. a course code already exists) |
+  | `409` | Duplicate or clash (e.g. a course code already exists, a room is double-booked) |
 
 - **Rules don't throw.** Rules can't import `AppError`, so a check function **returns a list of problems** (an empty list means valid). The service throws if the list isn't empty. This also lets us reuse the same function for row-level errors in CSV import.
 - **No `try/catch` or `asyncHandler` in controllers.** We're on Express 5, which forwards errors from `async` handlers to the error handler automatically.
@@ -145,8 +160,12 @@ Taken from the structure guide (page 2) and checked for every file we write.
 
   | Constant | Values | Used by |
   |---|---|---|
-  | `SEASONS` | `Winter`, `Spring`, `Summer` | Course `offeringSeasons`, AcademicTerm `season`, graduation plans |
-  | `MAJORS` | `CSEN`, `DMET` | Course `recommendedFor.major`, User `major` |
+  | `SEASONS` (courses) | `Winter`, `Spring`, `Summer` | Course `offeringSeasons`, graduation plans |
+  | `SEASONS` (academicTerms) | `Winter`, `Spring`, `Summer Round 1`, `Summer Round 2` | AcademicTerm `season`. Both summer rounds count as `Summer` when compared with a course (`toCourseSeason` in `courseOfferings.rules.js`). |
+  | `MAJORS` | `CSEN`, `DMET` | Course `recommendedFor.major`, offering `eligibleGroups.major`, User `major` |
+  | `SLOT_TYPES` | `Lecture`, `Tutorial`, `Lab` | Slot `type` |
+  | `DAYS` | `Sat`, `Sun`, `Mon`, `Tue`, `Wed`, `Thu` | Slot `day` |
+  | Time | `"HH:MM"` 24-hour, e.g. `"08:30"` (`TIME_PATTERN` in `core/utils/time.js`) | Slot `startTime`, `endTime` |
   | `COURSE_TYPES` | `core`, `elective`, `huma` | Course `courseType` |
 
 - **Semesters and seasons:** odd semesters (1, 3, 5, 7, 9) run in **Winter**, even ones in **Spring**.
@@ -156,7 +175,8 @@ Taken from the structure guide (page 2) and checked for every file we write.
 - **Store references as ObjectIds** (`ref: 'Course'`), never as free text. When returning, `populate` only the fields the client needs: `.populate('prerequisites', 'code name')`.
 - **Calculated values:** the formula lives in `rules.js`. If the value is also stored as a field, the **service** always sets it on every write (create, update, import); clients never send it. Don't use a Mongoose `pre('save')` hook for this: hooks are logic in the model, and `updateOne` / `findByIdAndUpdate` skip them.
 - **Snapshots are fine:** collections that record history (transcripts, financial records) copy values like `creditHours` at that moment.
-- **Modules talk only through services:** another module calls `courses.service`, never imports `Course` from `courses.model.js`.
+- **Modules talk only through services:** another module calls `courses.service`, never imports `Course` from `courses.model.js`. Functions meant for other modules go at the bottom of the service under `// --- Used by other modules ---` (e.g. `getCourseByCode`, `getTermById`).
+- **Writes to several collections happen in one transaction** (`mongoose.connection.transaction`), so either all of them are saved or none (e.g. an offering, its instructor links and its slots).
 - **Course codes** are stored as `DEPT NUMBER` with one space: `CSEN 102`, `HUMA 1001`, `CHEMp 102` (a lowercase `p`/`t` marks practical/theory variants).
 
 ### 3.7 Responses
@@ -186,7 +206,7 @@ Validation (shape of input) has already run before the controller.
 |---|---|
 | **Requirement** | Administrator creates a course in the catalogue: code, name, credit hours, course type (core / elective / huma), faculty/major, recommended semester, offering season and prerequisites. Electives use the same catalogue. Source: MET and DMET Curriculum sheet. |
 | **Endpoint** | `POST /api/courses` |
-| **Access** | Administrator *(auth not wired yet, see [Open decisions](#6-open-decisions))* |
+| **Access** | Administrator (`auth, requireRole('administrator')`) |
 | **Module** | `server/src/modules/courses/` |
 | **Status** | Implemented. `creditHours` is calculated and stored by the service. |
 
@@ -262,7 +282,7 @@ Validation (shape of input) has already run before the controller.
 
 | File | What it does for this feature |
 |---|---|
-| `courses.routes.js` | `router.post('/', validate(createCourseSchema), controller.createCourse)`. `auth, requireRole('Admin')` are commented out until `core/middleware/auth.js` exists. |
+| `courses.routes.js` | `router.post('/', auth, requireRole('administrator'), validate(createCourseSchema), controller.createCourse)` |
 | `courses.validation.js` | `createCourseSchema`: required fields, ranges, enums, unique majors and seasons. Puts course codes in the standard form (`csen103` → `CSEN 103`, `chemp 102` → `CHEMp 102`) for both `code` and `prerequisites`. |
 | `courses.controller.js` | `createCourse`: calls `service.createCourse(req.body)` and sends `201 { course }`. |
 | `courses.service.js` | `createCourse`: (1) `checkNewCourse` → 400; (2) code already exists → 409; (3) finds prerequisites by code, `findMissingCodes` → 400; (4) saves with `creditHours: calcCreditHours(data)` and prerequisites as ObjectIds; (5) populates prerequisites with `code name`. |
@@ -302,6 +322,234 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 - **Delete course:** block it if another course lists it as a prerequisite, or if it has offerings (ask `offerings.service`). Consider `isActive: false` instead of deleting (see Open decisions).
 - **View catalogue / course details:** `GET /` and `GET /:id`, with `404` when the course isn't found.
 - **CSV import:** the file has Lecture / Tutorial / Lab columns, and the total is calculated. Reuse `createCourseSchema` and `checkNewCourse` per row for row-level errors. Prerequisites may be rows in the same file, so check against the database **plus** the file (`findMissingCodes` accepts any list). Validate every row before saving anything (all or nothing). Existing codes are updated, not duplicated.
+
+### 4.2 Course offerings: create an offering and its slots
+
+| | |
+|---|---|
+| **Requirement** | Req 22 (depends on reqs 16 and 18). Administrator creates a course offering and its lecture, tutorial and lab slots. An offering is a catalogue course delivered in one academic term, with its instructor(s), eligible major/semester groups, publication status and all its groups. Every group records its type, group number, day, start and end times, room, maximum capacity, assigned-student count and system-calculated remaining capacity. |
+| **Endpoint** | `POST /api/course-offerings` |
+| **Access** | Administrator (`auth, requireRole('administrator')`) |
+| **Module** | `server/src/modules/courseOfferings/` |
+| **Status** | Implemented. Instructors come from `seed/createInstructors.js`. |
+
+#### 4.2.1 Tables
+
+| Collection | Fields | Unique |
+|---|---|---|
+| **CourseOffering** | `course` → Course, `term` → AcademicTerm, `eligibleGroups: [{ major, semester }]` (embedded), `status` (`draft` / `published`, always created as `draft`), `publishedAt`, `publishedBy` (set by Team 4, req 27), `createdBy`, timestamps | `(course, term)` |
+| **Slot** (one weekly meeting) | `offering`, `term`, `course` (both copied from the offering for fast term-wide clash checks), `type` (`Lecture` / `Tutorial` / `Lab`), `groupNumber`, `lectureGroup` (tutorials and labs only: the lecture group they belong to), `day`, `startTime`, `endTime`, `room`, `instructor` (optional), `maxCapacity`, `assignedCount` (default 0, system only) | `(offering, type, groupNumber, day, startTime)` |
+| **OfferingInstructor** (link table) | `offering` → CourseOffering, `instructor` → Instructor | `(offering, instructor)` |
+| **Instructor** | `name`, `email` (`@guc.edu.eg`) | `email` |
+
+**Not stored:** `remainingCapacity = maxCapacity − assignedCount`, computed in the response.
+
+#### 4.2.2 Request body
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `courseCode` | string | ✔ | Same format as create course (`csen401` → `CSEN 401`). Must exist. |
+| `termId` | id | ✔ | Must exist (`GET /api/academic-terms` lists them) |
+| `instructorIds` | array of ids | ✔ | At least one, no repeats. Ids from the seeded Instructor table. |
+| `eligibleGroups` | array of `{ major, semester }` | ✔ | At least one; each major+semester pair once |
+| `slots` | array | ✔ | At least one; fields below |
+| `slots[].type` | `Lecture` / `Tutorial` / `Lab` | ✔ | |
+| `slots` (each item) | | | **One weekly meeting.** A group that meets twice a week (4 hours) is sent as two items with the same `type` + `groupNumber` |
+| `slots[].groupNumber` | integer ≥ 1 | ✔ | `Lecture 1`, `Tutorial 7`, … |
+| `slots[].lectureGroup` | integer ≥ 1 | Tutorials and labs, when the offering has lectures | The `groupNumber` of the lecture group it belongs to. Not allowed on lectures; left out when the course has no lectures |
+| `slots[].day` | `Sat` … `Thu` | ✔ | |
+| `slots[].startTime`, `endTime` | `"HH:MM"` | ✔ | Start before end |
+| `slots[].room` | string | ✔ | Stored uppercase (`c7.203` → `C7.203`) |
+| `slots[].instructorId` | id | | Must be one of `instructorIds` |
+| `slots[].maxCapacity` | integer ≥ 0 | ✔ | |
+
+`status` and `assignedCount` are **not** inputs; if sent, they are dropped.
+
+```json
+{
+  "courseCode": "CSEN 401",
+  "termId": "<academic term id>",
+  "instructorIds": ["<lecturer id>", "<ta id>"],
+  "eligibleGroups": [{ "major": "CSEN", "semester": 4 }, { "major": "DMET", "semester": 4 }],
+  "slots": [
+    { "type": "Lecture", "groupNumber": 1, "day": "Sat", "startTime": "08:30", "endTime": "10:00", "room": "H14", "instructorId": "<lecturer id>", "maxCapacity": 300 },
+    { "type": "Lab", "groupNumber": 1, "lectureGroup": 1, "day": "Sun", "startTime": "10:15", "endTime": "11:45", "room": "C7.203", "instructorId": "<ta id>", "maxCapacity": 25 }
+  ]
+}
+```
+
+#### 4.2.3 Response: `201 Created`
+
+```json
+{
+  "offering": {
+    "_id": "...",
+    "course": { "_id": "...", "code": "CSEN 401", "name": "Computer Programming Lab", "creditHours": 4 },
+    "term": { "_id": "...", "academicYear": "2026/2027", "season": "Spring" },
+    "eligibleGroups": [{ "major": "CSEN", "semester": 4 }, { "major": "DMET", "semester": 4 }],
+    "status": "draft",
+    "createdBy": "...",
+    "instructors": [{ "_id": "...", "name": "Test Lecturer 1", "email": "test.lecturer1@guc.edu.eg" }],
+    "slots": [
+      { "_id": "...", "type": "Lab", "groupNumber": 1, "day": "Sun", "startTime": "10:15", "endTime": "11:45", "room": "C7.203", "instructor": { "...": "..." }, "maxCapacity": 25, "assignedCount": 0, "remainingCapacity": 25 }
+    ]
+  },
+  "warnings": []
+}
+```
+
+`warnings` lists things that are allowed but unusual:
+- the course is not normally offered in the term's season
+- a group's meetings per week don't match the course's hours (2 hours = 1 meeting, odd hours round up), e.g. `TST 406 Lecture 1 meets 1 time(s) a week; 4 lecture hours usually means 2`
+
+#### 4.2.4 Errors
+
+| Status | Message (example) | Cause |
+|---|---|---|
+| `401` / `403` | `Not authenticated` / `Forbidden` | No token / not an administrator |
+| `400` | Joi messages, e.g. `"slots[0].startTime" must be a time like "08:30"` | Validation |
+| `404` | `Course CSEN 999 not found` / `Academic term not found` | Course or term doesn't exist |
+| `400` | `Lab 1 (...): start time must be before end time` | Rule |
+| `400` | `Tutorial 1 has overlapping meetings: ...` | Rule: two meetings of the same group overlap (also catches the same meeting sent twice) |
+| `400` | `Tutorial 1 (...): needs a lectureGroup` | Rule: the offering has lectures, but a tutorial/lab doesn't say which one it belongs to |
+| `400` | `Tutorial 1 (...): lecture group 5 doesn't exist in this offering` | Rule |
+| `400` | `Lab 1 (...): CHEMp 102 has no lectures, so lectureGroup must be left out` | Rule |
+| `400` | `Tutorial 1 (...) overlaps its own lecture Lecture 1 (...)` | Rule: its students can't attend both |
+| `400` | `CSEN 401 has lab hours, so it needs at least one Lab slot` / `... has no tutorial hours, so it cannot have Tutorial slots` | Rule: slot types must match the course's hours |
+| `400` | `Lab 1 (...): its instructor is not one of the offering's instructors` | Rule |
+| `400` | `Lecture 1 (...) clashes with Tutorial 1 (...): same room H14` | Rule: the new slots clash with each other |
+| `409` | `CSEN 401 already has an offering in Spring 2026/2027` | One offering per course per term |
+| `400` | `Unknown instructor(s): <id>` | Instructor id not in the Instructor table |
+| `409` | `Lab 1 (...) clashes with MATH 103 Lecture 1 (...): same instructor` | Clash with a slot already in this term |
+
+#### 4.2.5 How it's implemented
+
+| File | What it does for this feature |
+|---|---|
+| `courseOfferings.routes.js` | `router.post('/', auth, requireRole('administrator'), validate(createOfferingSchema), controller.createOffering)`. Mounted at `/api/course-offerings`. |
+| `courseOfferings.validation.js` | `createOfferingSchema`. Reuses the exported course `code` rule and `MAJORS`; times use `TIME_PATTERN`. |
+| `courseOfferings.controller.js` | Calls `service.createOffering(req.body, req.user.id)` and sends `201 { offering, warnings }`. |
+| `courseOfferings.service.js` | `createOffering`: (1) course via `courses.service.getCourseByCode` and term via `academicTerms.service.getTermById` → 404; (2) `checkNewOffering` → 400; (3) existing offering for course + term → 409; (4) instructors exist → 400; (5) clashes with the term's existing slots → 409; (6) saves offering + instructor links + slots in **one transaction**; (7) season warning. `getOfferingDetails(id)` builds the response with `remainingCapacity`. |
+| `courseOfferings.rules.js` | `SLOT_TYPES`, `DAYS`, `OFFERING_STATUSES`; `checkNewOffering` (per-slot `checkSlot`, slot types vs hours, overlapping meetings of a group, lecture groups, clashes between the new slots); `checkMeetingCounts` (warnings); `hasClash(a, b)` (same room or instructor, overlapping times); `findSlotClashes`; `describeSlot` / `describeClash`; `isOfferedInSeason` / `toCourseSeason`; `calcRemainingCapacity`; `findMissingIds`. |
+| `courseOfferings.model.js`, `slots.model.js`, `offeringInstructors.model.js`, `instructors.model.js` | The four collections in 4.2.1. |
+| `core/utils/time.js` | `toMinutes`, `timesOverlap`, `TIME_PATTERN`. Shared with Team 4. |
+| `courses.service.js` | Added `getCourseByCode` for other modules. |
+| `courses.validation.js` | The `code` rule is now exported. |
+| `seed/createInstructors.js` | Creates the test instructors and prints their ids. Safe to run again. |
+
+#### 4.2.6 Design decisions
+
+- **One `Slot` collection for lectures, tutorials and labs** (`type` field). Clash checks compare every type at once, and Team 4's `ScheduleSlot` / `TemplateSlot` point to a single `slotId`.
+- **Eligible groups are embedded** in the offering; they're only ever read with it.
+- **Instructors have their own table, linked through `OfferingInstructor`.** Instructors are not system users, so they come from a seed. Using ids (not names) makes "same instructor in two rooms at once" reliable.
+- **Two kinds of clash, two owners.** Team 3 (here) checks **resource** clashes: same room or same instructor at overlapping times, across the whole term. Team 4 checks **student** clashes inside one template, whatever the room. Both use `timesOverlap` from `core/utils/time.js`, so the overlap maths exists once. `hasClash` is exported for req 25 (update a slot) and req 47.
+- **Back-to-back is not a clash:** 08:30–10:00 and 10:00–11:30 in the same room is fine.
+- **A slot is one weekly meeting; a group can have several.** "2 hours = 1 lecture", so MATH 103 (4 lecture hours) has Lecture 1 on two days: two slots with the same `type` + `groupNumber`. A "group" (e.g. Lecture 1) means **all** its meetings; Team 4 templates take all of them.
+- **Tutorials and labs belong to a lecture group** (`lectureGroup`, a number, not a slot id, because a lecture group can have several meetings). A tutorial can't overlap **its own** lecture group's meetings, but may run at the same time as **another** lecture group (Tutorial 1 of Lecture 1 during Lecture 2 is fine). Courses with no lectures (e.g. a lab-only course) leave `lectureGroup` out.
+- **Slot types follow the course's hours:** a course with `labHours: 0` can't have lab slots; a course with `labHours > 0` needs at least one.
+- **Season mismatch is a warning, not an error** (the Team 3 draft says "optionally warn"). `Summer Round 1/2` terms count as `Summer`.
+- **All or nothing:** the offering, its links and its slots are saved in one transaction.
+
+#### 4.2.7 Testing (Postman)
+
+**Automated:** import `server/tests/postman/courseOfferings.postman_collection.json` into Postman, fill in `lecturerId` and `taId` (from the seed) in the collection's Variables tab, and **Run collection** in order. It logs in, creates its own test term and courses, and checks 36 requests: the successful creates (including two-meetings-a-week groups and tutorials running during another lecture group), clashes, rules (including lecture groups), 404s, validation and auth. Each run uses a new far-future test term, so it can be run again and again.
+
+**Manual setup (once):**
+1. `node seed/createInstructors.js` (from `server/`) and copy the printed ids.
+2. Log in as an administrator (`POST /api/auth/login`) and use the token as **Bearer Token**.
+3. Get a term id: `GET /api/academic-terms`, or create one with `POST /api/academic-terms`.
+4. Make sure the course exists (`POST /api/courses`).
+
+| Test | Change | Expected |
+|---|---|---|
+| O1 | The example body | `201`, `status: "draft"`, each slot has `remainingCapacity` equal to `maxCapacity` |
+| O2 | Send O1 again | `409` already has an offering in this term |
+| O3 | A Tutorial slot for a course with 0 tutorial hours | `400` cannot have Tutorial slots |
+| O4 | Remove all Lab slots from a course with lab hours | `400` needs at least one Lab slot |
+| O5 | Two slots, same room, same day, overlapping times | `400` clashes … same room |
+| O6 | `startTime` after `endTime` | `400` start time must be before end time |
+| O7 | Two meetings of the same group at overlapping times | `400` has overlapping meetings |
+| O7b | A tutorial at the same time as its own lecture group / as another lecture group | `400` overlaps its own lecture / `201` |
+| O7c | A tutorial without `lectureGroup`, or with one that doesn't exist | `400` |
+| O8 | A slot `instructorId` that isn't in `instructorIds` | `400` not one of the offering's instructors |
+| O9 | `instructorIds` with a made-up id (24 hex characters) | `400` Unknown instructor(s) |
+| O10 | A different course, slot in the same room and time as O1's lecture | `409` clashes with CSEN 401 Lecture 1 |
+| O11 | Same as O10 but a different room and the same instructor | `409` same instructor |
+| O12 | Same room as O1's lecture but starting exactly when it ends | `201` (back-to-back is fine) |
+| O13 | `courseCode` that doesn't exist / random `termId` | `404` |
+| O14 | Course not offered in the term's season | `201` with a message in `warnings` |
+| O15 | No token / a student's token | `401` / `403` |
+
+**In the database:** one `courseofferings` document, its `offeringinstructors` links and its `slots`; no `remainingCapacity` field stored; nothing saved for any failed request.
+
+#### 4.2.8 Functions for other modules
+
+Other modules never import the Course, CourseOffering or Slot models; they call these service functions instead.
+
+**`courseOfferings.service.js`**
+
+| Function | Returns / does | Errors | For |
+|---|---|---|---|
+| `getOfferingById(id)` | The offering document | `404` | Any module that needs an offering |
+| `setOfferingStatus(id, status, userId)` | Sets `draft` / `published`; on publish also sets `publishedAt`, `publishedBy` (kept on unpublish). Returns the saved offering. Team 4 checks its own rules (e.g. no unpublish while slots are in active schedules) **before** calling it. | `400` bad status, `404` | Req 27 publish / unpublish |
+| `getSlotIdsByOffering(id)` | The ids of all the offering's slots (empty list if none) | none | Req 27 unpublish check |
+| `findOfferings(filter)` | Offerings with `course { code, name, creditHours, lectureHours, tutorialHours, labHours }` and `term`. `filter`: `{ termId, courseId, status, major, semester }`, all optional; `major` + `semester` keeps only offerings whose `eligibleGroups` include that group. | none | Building templates ("what can CSEN sem 4 take?"), publish screens |
+| `findSlotsByIds(ids)` | Slots (incl. `lectureGroup`) with `course { code, name, creditHours, lectureHours, tutorialHours, labHours }`, `instructor { name, email }`, `offering { status, term, eligibleGroups }` and `remainingCapacity`. Missing ids are left out (compare lengths). | none | Templates, schedules |
+| `findSlots(filter, { publishedOnly, withSeats })` | Same shape. `filter`: `{ termId, offeringId, courseId, type, day }`, all optional. `publishedOnly`: only published offerings. `withSeats`: only `assignedCount < maxCapacity`. | none | `/slots/available`, req 75 |
+| `reserveSeats(ids, { session })` | +1 `assignedCount` per slot, **only if a seat is free** (atomic, so two users can't take the last seat) | `409` slot full, `404` | Req 30, 76 |
+| `releaseSeats(ids, { session })` | −1 `assignedCount` per slot, never below 0 | `409` nothing to release, `404` | Req 30, 77, 78 |
+| `getOfferingDetails(id)` | Full offering with course, term, instructors and slots | `404` | Req 23 view |
+
+**Seats must be changed inside a transaction.** Pass the transaction's `session`; if any slot is full, the thrown error rolls back the seats already taken:
+
+```js
+await mongoose.connection.transaction(async (session) => {
+  await releaseSeats(oldSlotIds, { session });
+  await reserveSeats(newSlotIds, { session }); // 409 here undoes the release too
+  // ... save the schedule with the same session
+});
+```
+
+**Pure helpers other modules may import directly** (no database, so not a service):
+
+| From | Function | Use |
+|---|---|---|
+| `core/utils/time.js` | `timesOverlap(a, b)`, `toMinutes(time)` | Student-timetable clashes (Team 4, reqs 28, 79) |
+| `courseOfferings.rules.js` | `hasClash(a, b)`, `findSlotClashes(slots, others)` | Room / instructor clashes (req 47) |
+| `courseOfferings.rules.js` | `calcRemainingCapacity(slot)` | `maxCapacity − assignedCount` |
+| `courseOfferings.rules.js` | `SLOT_TYPES`, `DAYS`, `OFFERING_STATUSES` | Allowed values (`'draft'`, `'published'` are lowercase) |
+
+**Example: checking a template's slots (req 28) with these helpers**
+
+```js
+const slots = await findSlotsByIds(slotIds);
+if (slots.length !== slotIds.length) throw new AppError(400, 'Unknown slot(s)');
+for (const slot of slots) {
+  // published offering in the template's term
+  if (slot.offering.status !== 'published' || String(slot.offering.term) !== String(template.term)) { /* 400 */ }
+  // the offering lists the template's major + semester
+  const eligible = slot.offering.eligibleGroups.some((g) => g.major === template.major && g.semester === template.semester);
+  if (!eligible) { /* 400 */ }
+}
+// components: the course's lectureHours / tutorialHours / labHours say which types it needs;
+// a tutorial/lab's lectureGroup should match the lecture group picked for that course
+```
+
+**`courses.service.js`**
+
+| Function | Returns | Errors |
+|---|---|---|
+| `getCourseByCode(code)` | One course document | `404` |
+| `getCoursesByIds(ids)` | Courses sorted by code; missing ids are left out | none |
+
+#### 4.2.9 Follow-ups for related requirements
+
+- **View offerings / one offering (req 23):** `getOfferingDetails` already builds the full response.
+- **Update an offering or slot (req 25):** reuse `hasClash` / `findSlotClashes` (skip the slot being edited); `maxCapacity` can't drop below `assignedCount`.
+- **Delete an offering or slot (req 26):** blocked while any slot has `assignedCount > 0`. Delete links and slots in the same transaction.
+- **Publish / unpublish (req 27, Team 4):** sets `status`, `publishedAt`, `publishedBy`.
+- **Delete course (req 21):** should ask this module whether the course has offerings.
+- **Duplicate offerings from a previous term (Sprint 2, req 24):** the unique `(course, term)` index lets existing ones be skipped.
 
 ---
 
@@ -353,5 +601,6 @@ Items the team still needs to agree on. Move each one into Conventions or a feat
 | Course schema: major / semester | The team schema lists separate `major` and `recommendedSemester` fields. The code uses `recommendedFor: [{ major, semester }]` because the sheet needs it (see 4.1.5). | Code uses `recommendedFor`; team schema needs updating |
 | Course schema: `faculty` | The team schema has no `faculty`; the requirement says "faculty/major". Keep or remove? | Required in the code |
 | Course schema: `isActive` | In the team schema, likely for soft-deleting courses. | Not in the code yet |
-| Auth | `core/middleware/auth.js` (`auth`, `requireRole`) doesn't exist yet. | Course routes are unprotected |
+| Major values | Courses and offerings use `CSEN` / `DMET`, but the User model accepts any text and Team 2's seed uses `"Computer Engineering"`. Filters such as "eligible for CSEN semester 4" only work if every team uses the same values. | Not agreed |
+| Team 3 table draft vs code | The draft names the course type `type` (code: `courseType`), adds `isBachelorProject`, and writes codes as `CSEN401` (code: `CSEN 401`). | Code as described in 4.1 |
 | CSV format | How the CSV writes several majors and semesters in one column, e.g. `CSEN:7;DMET:5`. | Not decided |

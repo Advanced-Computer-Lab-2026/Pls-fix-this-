@@ -6,7 +6,8 @@ import { COURSE_TYPES, MAJORS, SEASONS } from './courses.rules.js';
 // Course code: 2-4 department letters, optional p/t variant letter, then the number
 // Any case and spacing is accepted and stored in the standard form:
 // "csen103" -> "CSEN 103", "chemp 102" -> "CHEMp 102", "DMET603" -> "DMET 603"
-const code = Joi.string()
+// Exported so other modules (e.g. courseOfferings) accept course codes the same way
+export const code = Joi.string()
   .trim()
   .pattern(/^[A-Za-z]{2,5}\s*\d{3,4}$/)
   .custom((value) => {

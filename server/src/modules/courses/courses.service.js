@@ -52,3 +52,17 @@ export async function getCourse(id) {
   if (!course) throw new NotFoundError('Course not found');
   return course;
 }
+// --- Used by other modules (they call these instead of importing the model) ---
+
+// code is already in the standard form ("CSEN 401"), e.g. from the exported code rule
+export async function getCourseByCode(code) {
+  const course = await Course.findOne({ code });
+  if (!course) throw new NotFoundError(`Course ${code} not found`);
+  return course;
+}
+
+// Several courses by id, sorted by code. Ids that don't exist are simply not returned,
+// so callers can compare lengths to detect missing ones.
+export async function getCoursesByIds(courseIds) {
+  return Course.find({ _id: { $in: courseIds } }).sort({ code: 1 });
+}
