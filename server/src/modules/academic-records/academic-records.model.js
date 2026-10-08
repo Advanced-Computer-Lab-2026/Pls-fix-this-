@@ -18,7 +18,9 @@ const academicYear = {
 const entrySchema = new mongoose.Schema(
   {
     course: { type: ObjectId, ref: COURSE_MODEL, required: true },
-    courseCode: { type: String, required: true, trim: true, uppercase: true }, // e.g. "CSEN 102"
+    // Team 3's standard form, e.g. "CSEN 102" or "CHEMp 102". Not upper-cased: the variant letter
+    // is lowercase in the catalogue, and codes are compared with it as-is.
+    courseCode: { type: String, required: true, trim: true },
     courseName: { type: String, required: true, trim: true },
     creditHours: integer({ required: true, min: 0 }),
     academicYear,

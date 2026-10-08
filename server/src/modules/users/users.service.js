@@ -79,6 +79,14 @@ export async function updateAccountStatus(userId, isActive) {
   return buildAccountStatus(user);
 }
 
+// Active advisors in the advising system, by name (used by Team 5's Advisor filter, req 52)
+export function findAdvisingAdvisors() {
+  return User.find({ role: 'advisor', isActive: true, inAdvisingSystem: true })
+    .select('fullName gucEmail')
+    .sort({ fullName: 1 })
+    .lean();
+}
+
 // One student by university ID (e.g. 58-1001) with their advisor's name and email, or null
 export function findStudentByStudentId(studentId) {
   return User.findOne({ studentId, role: 'student' }).populate('advisorId', ADVISOR_FIELDS).lean();

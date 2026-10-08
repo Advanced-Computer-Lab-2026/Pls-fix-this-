@@ -1,8 +1,11 @@
 // Rules: pure business functions with no database access
+import { GUC_SLOTS } from '../courseOfferings/courseOfferings.rules.js';
 
-// GUC teaching week; Friday is never a teaching day
+// GUC teaching week; Friday is never a teaching day. Full names are kept for readability;
+// they are in the same order as Team 3's slot days (Sat, Sun, ... Thu).
 export const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
-export const SLOTS = [1, 2, 3, 4, 5];
+// Team 3's numbered GUC slots of a teaching day (1-5)
+export const SLOTS = GUC_SLOTS.map((slot) => slot.number);
 
 // The preference sections; each one is ranked on its own (priority 1, 2, 3... inside the section).
 // kind: what one item holds. legacyType: the item type used by the old single-list format.

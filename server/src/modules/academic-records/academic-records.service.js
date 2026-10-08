@@ -17,9 +17,10 @@ import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 
 const EMPTY_RECORD = { entries: [] };
 
-// Students are read only through users.service (comes with the advisor populated)
+// Students are read only through users.service (comes with the advisor populated).
+// A deactivated student is not found, the same as in the advising list and details (reqs 50-53).
 async function findStudent(studentId) {
-  const [student] = await findStudents({ studentId });
+  const [student] = await findStudents({ studentId, isActive: true });
   if (!student) throw new AppError(404, `Student ${studentId} not found`);
   return student;
 }
@@ -127,7 +128,17 @@ export async function getAcademicHistory(user, studentId) {
     student: { ...toProfile(student), gpa, completedHours },
     completedCourses: completed.map(toTranscriptRow),
     currentCourses,
-    remainingCourses: remaining,
+    remainingCourses: remaining.map(toRemainingCourse),
+  };
+}
+
+// Same course keys as completedCourses and currentCourses (courseCode, courseName)
+function toRemainingCourse({ code, name, prerequisites, ...details }) {
+  return {
+    courseCode: code,
+    courseName: name,
+    ...details, // creditHours, courseType, recommendedSemester, offeringSeasons
+    prerequisites: prerequisites.map((p) => ({ courseCode: p.code, courseName: p.name })),
   };
 }
 

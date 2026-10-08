@@ -170,6 +170,11 @@ describe("Req 58: an Advisor or Coordinator views a student's scheduling prefere
     assertError(await ofStudent('61-1004', String(world.term._id), 'advisor'), 403);
   });
 
+  it('treats a deactivated advising student as not found', SLOW, async () => {
+    assertError(await ofStudent('58-1003', String(world.term._id), 'advisor'), 404, 'Student 58-1003 not found');
+    assertError(await ofStudent('58-1003', String(world.term._id), 'coordinator'), 404);
+  });
+
   it('answers 400 for a malformed term and 404 for an unknown one', SLOW, async () => {
     assertError(await ofStudent('58-1001', 'abc', 'advisor'), 400);
     assertError(await ofStudent('58-1001', new mongoose.Types.ObjectId().toString(), 'advisor'), 404);

@@ -403,14 +403,17 @@ describe('GET /api/users/me/profile: scheduleStatus', () => {
     const hour = 60 * 60 * 1000;
     const older = new Date(Date.now() - 3 * hour);
     const newer = new Date(Date.now() - 1 * hour);
+    // Team 4 allows one schedule per student per term, so a student's two schedules are in two terms
+    const olderTerm = new mongoose.Types.ObjectId();
+    const newerTerm = new mongoose.Types.ObjectId();
 
     const newestInsertedLast = await createUser('student', { studentType: 'advising' });
-    await addRow('Schedule', newestInsertedLast, { status: 'Processed' }, older);
-    await addRow('Schedule', newestInsertedLast, { status: 'Draft' }, newer);
+    await addRow('Schedule', newestInsertedLast, { status: 'Processed', termId: olderTerm }, older);
+    await addRow('Schedule', newestInsertedLast, { status: 'Draft', termId: newerTerm }, newer);
 
     const newestInsertedFirst = await createUser('student', { studentType: 'advising' });
-    await addRow('Schedule', newestInsertedFirst, { status: 'Draft' }, newer);
-    await addRow('Schedule', newestInsertedFirst, { status: 'Processed' }, older);
+    await addRow('Schedule', newestInsertedFirst, { status: 'Draft', termId: newerTerm }, newer);
+    await addRow('Schedule', newestInsertedFirst, { status: 'Processed', termId: olderTerm }, older);
 
     for (const student of [newestInsertedLast, newestInsertedFirst]) {
       const res = await profileOf(student);

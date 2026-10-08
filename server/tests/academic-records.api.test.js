@@ -98,6 +98,21 @@ after(async () => {
 describe("Req 54: a student's academic history", () => {
   const history = (studentId, who) => get(`${RECORDS}/${studentId}/history`, who);
 
+  it('treats a deactivated advising student as not found, in every records endpoint', SLOW, async () => {
+    assertError(await history('58-1003', 'advisor'), 404, 'Student 58-1003 not found');
+    assertError(await get(`${RECORDS}/58-1003/transcript/years`, 'coordinator'), 404);
+    assertError(await get(`${RECORDS}/58-1003/transcript?year=2023%2F2024`, 'advisor'), 404);
+    assertError(await get(`${RECORDS}/58-1003/transcript/pdf?year=2023%2F2024`, 'advisor'), 404);
+  });
+
+  it('marks each remaining course with its type, so electives can be told apart', SLOW, async () => {
+    const res = await history('58-1001', 'advisor');
+    assertOk(res);
+    for (const course of res.body.remainingCourses) {
+      assert.ok(['core', 'elective', 'huma'].includes(course.courseType), `${course.courseCode}: ${course.courseType}`);
+    }
+  });
+
   it('takes current courses from the processed schedule of the running term', SLOW, async () => {
     const res = await history('64-12345', 'advisor');
     assertOk(res);
@@ -136,20 +151,20 @@ describe("Req 54: a student's academic history", () => {
     assertOk(res);
     // Not remaining: MATH 101 (passed), CSEN 102 (current), DMET 101 (DMET only), CSEN 199 (deleted)
     assert.deepEqual(
-      res.body.remainingCourses.map((course) => course.code),
+      res.body.remainingCourses.map((course) => course.courseCode),
       ['CSEN 201', 'CSEN 301', 'DMET 501', 'GERM 101', 'NETW 501', 'PHYS 101']
     );
-    const dataStructures = res.body.remainingCourses.find((course) => course.code === 'CSEN 201');
+    const dataStructures = res.body.remainingCourses.find((course) => course.courseCode === 'CSEN 201');
     assert.deepEqual(dataStructures, {
-      code: 'CSEN 201',
-      name: 'Data Structures',
+      courseCode: 'CSEN 201',
+      courseName: 'Data Structures',
       creditHours: 4,
       courseType: 'core',
       recommendedSemester: 2,
       offeringSeasons: ['Winter', 'Spring'],
       prerequisites: [],
     });
-    const german = res.body.remainingCourses.find((course) => course.code === 'GERM 101');
+    const german = res.body.remainingCourses.find((course) => course.courseCode === 'GERM 101');
     assert.equal(german.recommendedSemester, null);
   });
 
@@ -157,7 +172,7 @@ describe("Req 54: a student's academic history", () => {
     const omar = await history('58-1001', 'advisor'); // processed in the upcoming term only
     assertOk(omar);
     assert.deepEqual(omar.body.currentCourses, []);
-    assert.ok(omar.body.remainingCourses.some((course) => course.code === 'DMET 501'));
+    assert.ok(omar.body.remainingCourses.some((course) => course.courseCode === 'DMET 501'));
 
     const nour = await history('58-1002', 'advisor'); // a Draft in the running term
     assertOk(nour);
@@ -170,7 +185,7 @@ describe("Req 54: a student's academic history", () => {
     assert.deepEqual(res.body.completedCourses.map((course) => course.courseCode), ['MATH 101', 'PHYS 101']);
     assert.equal(res.body.student.gpa, 3.5);
     assert.equal(res.body.student.completedHours, 8);
-    assert.ok(res.body.remainingCourses.some((course) => course.code === 'CSEN 102'), 'the FA course is missing');
+    assert.ok(res.body.remainingCourses.some((course) => course.courseCode === 'CSEN 102'), 'the FA course is missing');
   });
 
   it('shows the assigned advisor as assignedAdvisor', SLOW, async () => {

@@ -11,6 +11,7 @@ import {
 } from './schedule-preferences.rules.js';
 
 const isSlot = (n) => Number.isInteger(n) && SLOTS.includes(n);
+const SLOT_RANGE = `${SLOTS[0]} to ${SLOTS.at(-1)}`;
 const STUDENT_ID = /^\d{2}-\d{4,5}$/; // e.g. 58-1001 or 64-12345
 
 export function validateStudentId(req, res, next) {
@@ -40,8 +41,8 @@ function itemErrors(kind, item, at) {
     if (!DAYS.includes(item.day)) errors.push(dayError);
   } else if (kind === 'slots') {
     if (item.day != null && !DAYS.includes(item.day)) errors.push(`${dayError}, or left out for every day`);
-    if (!isSlot(item.fromSlot)) errors.push(`${at}.fromSlot must be a slot number from 1 to 5`);
-    if (!isSlot(item.toSlot)) errors.push(`${at}.toSlot must be a slot number from 1 to 5`);
+    if (!isSlot(item.fromSlot)) errors.push(`${at}.fromSlot must be a slot number from ${SLOT_RANGE}`);
+    if (!isSlot(item.toSlot)) errors.push(`${at}.toSlot must be a slot number from ${SLOT_RANGE}`);
     if (isSlot(item.fromSlot) && isSlot(item.toSlot) && item.fromSlot > item.toSlot) {
       errors.push(`${at}.fromSlot must not be after toSlot`);
     }

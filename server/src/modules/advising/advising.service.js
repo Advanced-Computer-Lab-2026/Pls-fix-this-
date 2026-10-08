@@ -1,7 +1,7 @@
 // Service: all business logic; reads other modules only through their services
 import { NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
-import { findStudents, findStudentByStudentId } from '../users/users.service.js';
+import { findStudents, findStudentByStudentId, findAdvisingAdvisors } from '../users/users.service.js';
 import {
   findCurriculum,
   getCourseOutcomes,
@@ -36,6 +36,12 @@ export async function listAdvisingStudents({ search, advisor, major, reason, sta
         (!status || student.workflowStatus === status) &&
         (!pendingType || student.pendingRequestTypes.includes(pendingType))
     );
+}
+
+// Req 52: the advisors the Advisor filter can choose from (an Advisor may pick themselves or others)
+export async function listAdvisors() {
+  const advisors = await findAdvisingAdvisors();
+  return advisors.map((advisor) => ({ id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail }));
 }
 
 // Req 53: one advising student's advising details

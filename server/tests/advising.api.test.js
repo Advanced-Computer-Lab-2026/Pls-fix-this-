@@ -330,6 +330,24 @@ describe('Req 61: mandatory-course candidates', () => {
   });
 });
 
+describe('Req 52: the advisors the Advisor filter can choose from', () => {
+  it('lists every active advisor in the advising system, and their ids filter the list', SLOW, async () => {
+    const res = await get('/api/advising/advisors', 'advisor');
+    assertOk(res);
+    const ids = res.body.advisors.map((advisor) => advisor.id).sort();
+    assert.deepEqual(ids, [world.users.advisor.id, world.users.otherAdvisor.id].map(String).sort());
+    const hoda = res.body.advisors.find((advisor) => advisor.id === String(world.users.advisor.id));
+    assert.deepEqual(hoda, { id: String(world.users.advisor.id), ...HODA });
+    assert.deepEqual(studentIds(await get(`${STUDENTS}?advisor=${hoda.id}`, 'advisor')), ['58-1001']);
+  });
+
+  it('is for Advisors only', SLOW, async () => {
+    assertError(await get('/api/advising/advisors'), 401);
+    assertError(await get('/api/advising/advisors', 'coordinator'), 403);
+    assertError(await get('/api/advising/advisors', 'omar'), 403);
+  });
+});
+
 describe('Deactivated advising students', () => {
   it('never appear in the list, a search or a filter that matches them', SLOW, async () => {
     assert.deepEqual(studentIds(await get(`${STUDENTS}?search=Karim`, 'advisor')), []);

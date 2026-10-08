@@ -7,6 +7,11 @@ export const listStudents = asyncHandler(async (req, res) => {
   res.json({ students });
 });
 
+export const listAdvisors = asyncHandler(async (req, res) => {
+  const advisors = await advisingService.listAdvisors();
+  res.json({ advisors });
+});
+
 export const getStudent = asyncHandler(async (req, res) => {
   const student = await advisingService.getAdvisingStudent(req.params.studentId);
   res.json({ student });

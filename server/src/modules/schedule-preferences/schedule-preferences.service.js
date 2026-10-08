@@ -138,7 +138,8 @@ export async function submitMyPreferences(user, termId, { sections, note }) {
 // The preferences panel shown while creating or updating a draft schedule (req 62 reuses it)
 
 export async function getStudentPreferences(user, studentId, termId) {
-  const [student] = await findStudents({ studentId }); // advisor comes populated
+  // Advisor comes populated; a deactivated student is not found, as in reqs 50-56
+  const [student] = await findStudents({ studentId, isActive: true });
   if (!student) throw new AppError(404, `Student ${studentId} not found`);
   if (!canViewStudentPreferences(user, student)) {
     throw new AppError(403, "You are not allowed to view this student's scheduling preferences");
