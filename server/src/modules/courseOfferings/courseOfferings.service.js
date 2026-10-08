@@ -20,6 +20,8 @@ import {
 import { countGroupsByType } from './courseOfferings.rules.js';
 // Req 26 (delete)
 import { checkSlotRemoval, checkGroupRemoval, isExtraMeeting } from './courseOfferings.rules.js';
+// Adjusting an offering to its course's hours
+import { findMeetingChanges, pickMeetingsToRemove, allGucTimes, newSlotProblems } from './courseOfferings.rules.js';
 // Study groups: structure, cross-course clashes, one offering per study group
 import {
   groupKey,
@@ -130,11 +132,11 @@ async function assertNoTermClashes(slots, termId, excludeIds = []) {
   if (clashes.length) throw new ConflictError(clashes.map(describeClash).join(', '));
 }
 
-// Study group checks for a new offering, against the term's other offerings in the same semester
-// (group numbers are unique per term + semester across majors, so only those can share students).
-// Throws 400 for structure problems and 409 for student clashes of core courses;
-// returns warnings for electives (and for lectures whose students can't be told apart).
-async function checkStudyGroups({ course, slots, term, eligibleGroups }) {
+// The study-group picture for an offering: "mine" (the course with these slots) and the term's other
+// offerings in the same semester (group numbers are unique per term + semester across majors, so only
+// those can share students), oldest first (the first one sets a study group's structure).
+// excludeOfferingId: leave this offering out of "existing" (when changing an offering that already exists)
+async function loadStudyGroupContext({ course, slots, termId, eligibleGroups, excludeOfferingId }) {
   const semester = eligibleGroups[0].semester;
   const toSummary = (offering, offeringSlots) => ({
     code: offering.course.code,
@@ -144,18 +146,45 @@ async function checkStudyGroups({ course, slots, term, eligibleGroups }) {
     slots: offeringSlots,
   });
 
-  // The term's offerings for this semester, oldest first (the first one sets a study group's structure)
-  const offerings = await CourseOffering.find({ term: term._id, 'eligibleGroups.semester': semester })
-    .populate('course', 'code courseType')
-    .sort({ createdAt: 1 });
+  const filter = { term: termId, 'eligibleGroups.semester': semester };
+  if (excludeOfferingId) filter._id = { $ne: excludeOfferingId };
+  const offerings = await CourseOffering.find(filter).populate('course', 'code courseType').sort({ createdAt: 1 });
   const offeringSlots = await Slot.find({ offering: { $in: offerings.map((o) => o._id) } }).populate('course', 'code');
   const existing = offerings.map((o) =>
     toSummary(o, offeringSlots.filter((s) => String(s.offering) === String(o._id)))
   );
   const mine = toSummary(
     { course, eligibleGroups },
-    slots.map((slot) => ({ ...slot, course })) // so messages show the course code
+    slots.map((slot) => ({ ...slot, course: { code: course.code } })) // so messages show the course code
   );
+  return { mine, existing };
+}
+
+// Clashes of the same students across courses, as { blocking, warnings }: blocking for core courses,
+// warnings when an elective is involved
+function studentClashesFor(mine, existing, course) {
+  const covers = new Map(
+    [mine, ...existing].map((o) => [o, lectureCoverage(o, knownGroupsFor(o, existing.filter((e) => e !== o)))])
+  );
+  const clashes = findStudentClashes(mine, existing, covers);
+  const elective = isElective(course);
+  return {
+    blocking: clashes.filter((c) => !elective && !isElective(c.otherOffering)),
+    warnings: clashes.filter((c) => elective || isElective(c.otherOffering)),
+  };
+}
+
+// Study group checks for a new offering, against the term's other offerings in the same semester.
+// Throws 400 for structure problems and 409 for student clashes of core courses;
+// returns warnings for electives (and for lectures whose students can't be told apart).
+async function checkStudyGroups({ course, slots, term, eligibleGroups, excludeOfferingId }) {
+  const { mine, existing } = await loadStudyGroupContext({
+    course,
+    slots,
+    termId: term._id,
+    eligibleGroups,
+    excludeOfferingId,
+  });
 
   const warnings = [];
   const elective = isElective(course);
@@ -166,13 +195,9 @@ async function checkStudyGroups({ course, slots, term, eligibleGroups }) {
   else if (structureProblems.length) throw new AppError(400, structureProblems.join(', '));
 
   // 2. The same students in two places at once (409; warnings when an elective is involved)
-  const covers = new Map(
-    [mine, ...existing].map((o) => [o, lectureCoverage(o, knownGroupsFor(o, existing.filter((e) => e !== o)))])
-  );
-  const clashes = findStudentClashes(mine, existing, covers);
-  const blocking = clashes.filter((c) => !elective && !isElective(c.otherOffering));
-  if (blocking.length) throw new ConflictError(blocking.map((c) => describeStudentClash(c, mine)).join(', '));
-  warnings.push(...clashes.map((c) => describeElectiveClash(c, mine)));
+  const clashes = studentClashesFor(mine, existing, course);
+  if (clashes.blocking.length) throw new ConflictError(clashes.blocking.map((c) => describeStudentClash(c, mine)).join(', '));
+  warnings.push(...clashes.warnings.map((c) => describeElectiveClash(c, mine)));
 
   if (hasUnknownLectureStudents(mine)) {
     warnings.push(
@@ -375,6 +400,404 @@ export async function deleteSlot(offeringId, slotId) {
     removedFrom,
     warnings,
   };
+}
+
+// --- Adjusting an offering to its course's hours ---
+// When a course's hours change, its offerings may need more or fewer weekly meetings. The admin
+// chooses in the frontend: remove meetings manually (delete a slot) or automatically
+// (reduce-meetings), and add meetings by picking one of the safe times (slot-options -> add a slot).
+
+// An offering with its course (incl. hours), term and slots as plain objects (404 if missing)
+async function loadOfferingForChanges(offeringId) {
+  const offering = await CourseOffering.findById(offeringId)
+    .populate('course', 'code name courseType lectureHours tutorialHours labHours')
+    .populate('term', 'academicYear season');
+  if (!offering) throw new NotFoundError('Course offering not found');
+  const slots = (await Slot.find({ offering: offeringId }).populate('course', 'code')).map((s) => s.toObject());
+  const instructorIds = (await OfferingInstructor.find({ offering: offeringId }).distinct('instructor')).map(String);
+  return { offering, course: offering.course, slots, instructorIds };
+}
+
+// A slot of the offering that Team 4's group timetables would show next to a new meeting of this
+// group: another meeting of the same group, or (for a new type) the same group number's other type
+function timetableReference(slots, { type, groupNumber }) {
+  const sameGroup = (s) => s.groupNumber === groupNumber && (type === 'Lecture') === (s.type === 'Lecture');
+  return slots.find((s) => s.type === type && sameGroup(s)) ?? slots.find(sameGroup) ?? null;
+}
+
+// GET /:id/changes-needed: what each group needs to match the course's hours
+export async function getChangesNeeded(offeringId) {
+  const { offering, course, slots } = await loadOfferingForChanges(offeringId);
+  const changes = findMeetingChanges(course, slots);
+  const notes = [];
+  const hasGroups = slots.some((s) => s.type !== 'Lecture');
+  for (const type of ['Tutorial', 'Lab']) {
+    const hours = course[`${type.toLowerCase()}Hours`];
+    if (hours > 0 && !hasGroups) {
+      notes.push(
+        `${course.code} has ${type.toLowerCase()} hours but the offering has no tutorial or lab groups yet: add ${type} ` +
+          "groups with the study group's group numbers (see slot-options)"
+      );
+    }
+  }
+  return {
+    offeringId: offering._id,
+    course: { code: course.code, name: course.name },
+    term: offering.term,
+    hours: { lecture: course.lectureHours, tutorial: course.tutorialHours, lab: course.labHours },
+    changes,
+    notes,
+  };
+}
+
+// POST /:id/reduce-meetings: the automatic option for "fewer meetings". In each group of the type
+// (or only groupNumber) that meets more often than the hours call for, the earliest meetings of the
+// week are kept and the latest removed, also from schedules and group timetables (students keep
+// the group's remaining meetings).
+export async function reduceMeetings(offeringId, { type, groupNumber }) {
+  const { course, slots } = await loadOfferingForChanges(offeringId);
+  const picked = pickMeetingsToRemove(course, slots, type, groupNumber);
+  if (!picked.length) {
+    const which = groupNumber ? `${type} ${groupNumber}` : `${type} group`;
+    throw new AppError(400, `No ${which} of ${course.code} meets more often than its ${type.toLowerCase()} hours call for`);
+  }
+
+  const ids = picked.map((s) => s._id);
+  let removedFrom;
+  await mongoose.connection.transaction(async (session) => {
+    await Slot.deleteMany({ _id: { $in: ids } }, { session });
+    removedFrom = await removeSlotsFromSchedules(ids, { session });
+  });
+
+  const remaining = slots.filter((s) => !ids.some((id) => String(id) === String(s._id)));
+  return {
+    message: `Removed ${picked.length} extra ${type.toLowerCase()} meeting(s) from ${course.code}; each group keeps its earliest meeting(s) of the week`,
+    removed: picked.map(describeSlot),
+    removedFrom,
+    warnings: checkMeetingCounts(course, remaining),
+  };
+}
+
+// The new meeting the admin is choosing a time for (without a time yet)
+function newMeetingDraft({ course, slots, type, groupNumber, lectureGroup, room, instructorId }) {
+  // An existing tutorial/lab group keeps its lecture group; a new one needs it given
+  const known = slots.find((s) => s.type !== 'Lecture' && s.groupNumber === groupNumber)?.lectureGroup;
+  const lg = type === 'Lecture' ? undefined : lectureGroup ?? known;
+  if (type !== 'Lecture' && lg == null) {
+    throw new AppError(400, `lectureGroup is required for a new ${type} group ${groupNumber} (the lecture group it belongs to)`);
+  }
+  return {
+    type,
+    groupNumber,
+    ...(lg != null ? { lectureGroup: lg } : {}),
+    room: room ?? null,
+    instructor: instructorId ?? null,
+    course: { code: course.code },
+  };
+}
+
+// Throws 400 if the course has no hours for this type (an offering of it can't have such slots)
+function assertCourseHasType(course, type) {
+  if (!course[`${type.toLowerCase()}Hours`]) {
+    throw new AppError(400, `${course.code} has no ${type.toLowerCase()} hours, so it cannot have ${type} slots`);
+  }
+}
+
+// GET /:id/slot-options: every GUC time where a new meeting of this group could go without breaking
+// any create rule: the group's own meetings, its lecture group's lectures, the same students in other
+// courses (study group), group timetables using the group (Team 4), and the room / instructor if given.
+// Each option may carry elective warnings (allowed, but worth knowing).
+export async function getSlotOptions(offeringId, rawQuery) {
+  // Query values arrive as text ("1"); validation checked they're numbers, but Express 5 doesn't keep
+  // its converted copy on req.query, so convert the number fields here
+  const query = {
+    ...rawQuery,
+    groupNumber: Number(rawQuery.groupNumber),
+    ...(rawQuery.lectureGroup != null ? { lectureGroup: Number(rawQuery.lectureGroup) } : {}),
+  };
+  const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId);
+  assertCourseHasType(course, query.type);
+  const draft = newMeetingDraft({ course, slots, ...query });
+
+  // Time-independent first: a new group number may change the study group's structure (400)
+  const { mine, existing } = await loadStudyGroupContext({
+    course,
+    slots,
+    termId: offering.term._id,
+    eligibleGroups: offering.eligibleGroups,
+    excludeOfferingId: offering._id,
+  });
+  const probe = { ...draft, ...allGucTimes()[0] };
+  const structure = checkStudyGroupStructure({ ...mine, slots: [...mine.slots, probe] }, existing);
+  const structureWarnings = [];
+  if (structure.length && !isElective(course)) throw new AppError(400, structure.join(', '));
+  structureWarnings.push(...structure.map((p) => electiveStructureWarning(p, course.code)));
+
+  // The term's other slots, for room and instructor clashes
+  const termSlots = await Slot.find({ term: offering.term._id, offering: { $ne: offering._id } }).populate('course', 'code');
+
+  const options = [];
+  for (const time of allGucTimes()) {
+    const candidate = { ...draft, ...time };
+    if (newSlotProblems({ course, instructorIds, slots, newSlot: candidate }).length) continue;
+    if (findSlotClashes([candidate], termSlots).length) continue;
+    const clashes = studentClashesFor({ ...mine, slots: [...mine.slots, candidate] }, existing, course);
+    if (clashes.blocking.some((c) => c.slot === candidate)) continue;
+    const warnings = clashes.warnings.filter((c) => c.slot === candidate).map((c) => describeElectiveClash(c, mine));
+    options.push({ ...time, warnings });
+  }
+
+  // Group timetables (Team 4) that already contain this group: only times free there too.
+  // Asked once first; only if a timetable uses the group are the times checked (in parallel, since
+  // each check runs several database queries)
+  const reference = timetableReference(slots, draft);
+  const usedBy = reference ? (await checkSlotMove(reference._id)).usedBy : [];
+  let safe = options;
+  if (usedBy.length) {
+    const results = await Promise.all(
+      options.map((o) => checkSlotMove(reference._id, { day: o.day, startTime: o.startTime, endTime: o.endTime }))
+    );
+    safe = options.filter((_, i) => results[i].clashFree);
+  }
+
+  return {
+    offeringId: offering._id,
+    group: { type: draft.type, groupNumber: draft.groupNumber, lectureGroup: draft.lectureGroup ?? null },
+    checkedRoom: query.room ?? null,
+    checkedInstructorId: query.instructorId ?? null,
+    options: safe,
+    warnings: structureWarnings,
+    notes: usedBy.length
+      ? [`Also checked against the timetable(s) of ${usedBy.join(', ')}`]
+      : ['No group timetable uses this group yet, so only the offering and study-group rules were checked'],
+  };
+}
+
+// POST /:id/slots: add one weekly meeting (e.g. picked from slot-options). Every create rule is
+// checked again for this meeting, in case something changed since the options were listed.
+export async function addSlot(offeringId, data) {
+  const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId);
+  assertCourseHasType(course, data.type);
+  const { instructorId, ...fields } = data;
+  const newSlot = { ...fields, instructor: instructorId };
+
+  // 1. The offering with the new meeting still passes the create rules (400)
+  const problems = newSlotProblems({ course, instructorIds, slots, newSlot: { ...newSlot, course: { code: course.code } } });
+  if (problems.length) throw new AppError(400, problems.join(', '));
+
+  // 2. Room / instructor free in the term (409)
+  await assertNoTermClashes([newSlot], offering.term._id, slots.map((s) => s._id));
+
+  // 3. Study groups: structure (400) and the same students across courses (409); electives warn
+  const warnings = await checkStudyGroups({
+    course,
+    slots: [...slots, newSlot],
+    term: offering.term,
+    eligibleGroups: offering.eligibleGroups,
+    excludeOfferingId: offering._id,
+  });
+
+  // 4. Group timetables (Team 4) that already contain this group (409)
+  const reference = timetableReference(slots, newSlot);
+  if (reference) {
+    const move = await checkSlotMove(reference._id, { day: newSlot.day, startTime: newSlot.startTime, endTime: newSlot.endTime });
+    if (!move.clashFree) {
+      throw new ConflictError(
+        `${describeSlot({ ...newSlot, course: { code: course.code } })} would clash in the timetable of ` +
+          `${move.clashes.map((c) => c.group).join(', ')}`
+      );
+    }
+  }
+
+  // 5. Save
+  await Slot.create({ ...newSlot, offering: offering._id, term: offering.term._id, course: course._id });
+  warnings.push(...checkMeetingCounts(course, [...slots, newSlot]));
+  return { offering: await getOfferingDetails(offering._id), warnings };
+}
+
+// --- Req 25: update an offering or one of its slots ---
+// "Updating a slot must not create a timetable conflict or reduce capacity below its assigned-student count."
+// The changed slot / offering must pass the same rules as create; students and group timetables
+// that use a slot follow its new day, time or room automatically (they point to the slot).
+
+// PATCH /:id/slots/:slotId: change a slot's day / time, room, instructor, capacity or lecture group
+export async function updateSlot(offeringId, slotId, changes) {
+  const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId);
+  const current = slots.find((s) => String(s._id) === String(slotId));
+  if (!current) throw new NotFoundError('Slot not found in this offering');
+  if (current.type === 'Lecture' && changes.lectureGroup != null) {
+    throw new AppError(400, 'lectureGroup is only for tutorials and labs');
+  }
+
+  const { instructorId, ...fields } = changes;
+  const updated = { ...current, ...fields };
+  if (instructorId !== undefined) updated.instructor = instructorId; // null removes the instructor
+  const others = slots.filter((s) => s !== current);
+  const named = (slot) => ({ ...slot, course: { code: course.code } });
+
+  // 1. Capacity can't drop below the students already assigned (the requirement) (400)
+  if (updated.maxCapacity < current.assignedCount) {
+    throw new AppError(
+      400,
+      `${describeSlot(named(current))}: maxCapacity can't be lower than the ${current.assignedCount} student(s) assigned`
+    );
+  }
+
+  // 2. The offering with the changed slot still passes the create rules (400)
+  const problems = newSlotProblems({ course, instructorIds, slots: others, newSlot: named(updated) });
+  if (problems.length) throw new AppError(400, problems.join(', '));
+
+  // 3. Room / instructor free in the term (409)
+  await assertNoTermClashes([updated], offering.term._id, slots.map((s) => s._id));
+
+  // 4. Study groups: structure (400) and the same students across courses (409); electives warn
+  const warnings = await checkStudyGroups({
+    course,
+    slots: [...others, updated],
+    term: offering.term,
+    eligibleGroups: offering.eligibleGroups,
+    excludeOfferingId: offering._id,
+  });
+
+  // 5. Group timetables that use the slot (Team 4): the new time must not clash there (the requirement's
+  //    "timetable conflict"), and its lecture group can't change under them (409)
+  const timeChanged = ['day', 'startTime', 'endTime'].some((key) => updated[key] !== current[key]);
+  const newTime = { day: updated.day, startTime: updated.startTime, endTime: updated.endTime };
+  const move = await checkSlotMove(slotId, timeChanged ? newTime : undefined);
+  if (timeChanged && !move.clashFree) {
+    throw new ConflictError(
+      `${describeSlot(named(updated))} would clash in the timetable of ${move.clashes.map((c) => c.group).join(', ')}`
+    );
+  }
+  if (updated.lectureGroup !== current.lectureGroup && move.usedBy.length) {
+    throw new ConflictError(
+      `${describeSlot(named(current))}: its lecture group can't change while it is in the timetable of ` +
+        `${move.usedBy.join(', ')}. Remove it from the group first`
+    );
+  }
+
+  // 6. Save, only if capacity is still enough (a student could have been assigned meanwhile) (409)
+  const set = {};
+  const unset = {};
+  for (const key of ['day', 'startTime', 'endTime', 'room', 'maxCapacity', 'lectureGroup']) {
+    if (fields[key] !== undefined) set[key] = fields[key];
+  }
+  if (instructorId === null) unset.instructor = '';
+  else if (instructorId !== undefined) set.instructor = instructorId;
+  const { matchedCount } = await Slot.updateOne(
+    { _id: slotId, assignedCount: { $lte: updated.maxCapacity } },
+    { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) }
+  );
+  if (!matchedCount) {
+    throw new ConflictError(`${describeSlot(named(current))}: students were assigned meanwhile; maxCapacity is now too low`);
+  }
+
+  // Allowed but worth knowing: assigned students' schedules follow the change
+  const roomChanged = updated.room !== current.room;
+  if (current.assignedCount > 0 && (timeChanged || roomChanged)) {
+    warnings.push(
+      `${current.assignedCount} student(s) assigned to ${describeSlot(named(current))} now have it as ` +
+        `${describeSlot(named(updated))}`
+    );
+  }
+  return { offering: await getOfferingDetails(offering._id), warnings };
+}
+
+// Whether any of the slots is used by an active student schedule or a group timetable (Team 4)
+async function findSlotUsage(slots) {
+  const schedules = await findSchedulesUsingSlots(slots.map((slot) => slot._id));
+  const timetables = new Set();
+  for (const slot of slots) (await checkSlotMove(slot._id)).usedBy.forEach((label) => timetables.add(label));
+  return { activeSchedules: schedules.filter(blocksUnpublish).length, timetables: [...timetables] };
+}
+
+// PATCH /:id: change the offering's instructors and/or eligible groups
+export async function updateOffering(offeringId, changes) {
+  const { offering, course, slots } = await loadOfferingForChanges(offeringId);
+  const warnings = [];
+
+  // Instructors: they must exist, and anyone still teaching one of its slots must stay (400)
+  if (changes.instructorIds) {
+    const found = await Instructor.find({ _id: { $in: changes.instructorIds } }).select('_id');
+    const missing = findMissingIds(changes.instructorIds, found.map((i) => i._id));
+    if (missing.length) throw new AppError(400, `Unknown instructor(s): ${missing.join(', ')}`);
+    const keep = changes.instructorIds.map(String);
+    const stillTeaching = slots.filter((s) => s.instructor && !keep.includes(String(s.instructor)));
+    if (stillTeaching.length) {
+      const names = await Instructor.find({ _id: { $in: stillTeaching.map((s) => s.instructor) } }).select('name');
+      throw new AppError(
+        400,
+        `${names.map((i) => i.name).join(', ')} still teach(es) ${stillTeaching.map(describeSlot).join(', ')}: ` +
+          'change those slots first'
+      );
+    }
+  }
+
+  // Eligible groups: one semester, no other offering of the course for those study groups, and no
+  // study group removed (or semester changed) while students or group timetables use the offering
+  let groupKeys;
+  if (changes.eligibleGroups) {
+    const problems = checkEligibleGroups(changes.eligibleGroups);
+    if (problems.length) throw new AppError(400, problems.join(', '));
+
+    groupKeys = changes.eligibleGroups.map(groupKey);
+    const duplicate = await CourseOffering.findOne({
+      course: course._id,
+      term: offering.term._id,
+      _id: { $ne: offering._id },
+      groupKeys: { $in: groupKeys },
+    });
+    if (duplicate) {
+      const shared = sharedEligibleGroups(changes.eligibleGroups, duplicate.eligibleGroups);
+      throw new ConflictError(`${course.code} already has an offering for ${shared.join(', ')} in ${offering.term.name ?? 'this term'}`);
+    }
+
+    const removed = offering.eligibleGroups.filter((g) => !groupKeys.includes(groupKey(g)));
+    if (removed.length && slots.length) {
+      const usage = await findSlotUsage(slots);
+      if (usage.activeSchedules || usage.timetables.length) {
+        const users = [
+          ...(usage.activeSchedules ? [`${usage.activeSchedules} student schedule(s)`] : []),
+          ...(usage.timetables.length ? [`the timetable(s) of ${usage.timetables.join(', ')}`] : []),
+        ];
+        throw new ConflictError(
+          `Cannot remove ${removed.map((g) => `${g.major} semester ${g.semester}`).join(', ')}: ` +
+            `${users.join(' and ')} use this offering. Remove them first`
+        );
+      }
+    }
+
+    // The same study-group rules as create, for the new set of groups (400 / 409; electives warn)
+    warnings.push(
+      ...(await checkStudyGroups({
+        course,
+        slots,
+        term: offering.term,
+        eligibleGroups: changes.eligibleGroups,
+        excludeOfferingId: offering._id,
+      }))
+    );
+  }
+
+  // Save both together
+  await mongoose.connection.transaction(async (session) => {
+    if (changes.eligibleGroups) {
+      await CourseOffering.updateOne(
+        { _id: offering._id },
+        { $set: { eligibleGroups: changes.eligibleGroups, groupKeys } },
+        { session }
+      );
+    }
+    if (changes.instructorIds) {
+      await OfferingInstructor.deleteMany({ offering: offering._id }, { session });
+      await OfferingInstructor.insertMany(
+        changes.instructorIds.map((instructor) => ({ offering: offering._id, instructor })),
+        { session }
+      );
+    }
+  });
+
+  return { offering: await getOfferingDetails(offering._id), warnings };
 }
 
 // --- Used by other modules (they call these instead of importing the models) ---
