@@ -1,11 +1,15 @@
-// Seed: creates two academic terms for testing req 57; skips any that exist, never deletes
-// Run from server/:  node src/modules/schedule-preferences/schedule-preferences.seed.js
-// Dates follow Team 3's term rules so the terms stay valid after their module is merged.
+// Seed: creates the two academic terms Team 5's features are tried with; skips any that exist
+// (same year and season), never deletes. Winter 2026/2027 is the running term (current courses,
+// req 54 and 61); Spring 2026/2027's advising deadline is still ahead (preferences, req 57).
+// Run from server/:  node seed/terms.seed.js   (or npm run seed:team5 for all Team 5 seeds)
+// Dates follow Team 3's term rules (academicTerms.rules.js).
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
-import { connectDB } from '../../config/db.js';
-import { getAcademicTermModel } from './schedule-preferences.model.js';
+import { connectDB } from '../src/config/db.js';
+import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
+import { createTerm } from '../src/modules/academicTerms/academicTerms.service.js';
+import { isBeforeDeadline } from '../src/modules/academicTerms/academicTerms.rules.js';
 
 const TERMS = [
   {
@@ -38,13 +42,21 @@ const TERMS = [
 
 async function seed() {
   await connectDB();
-  const AcademicTerm = getAcademicTermModel();
 
   for (const data of TERMS) {
     const { academicYear, season } = data;
     const existing = await AcademicTerm.findOne({ academicYear, season });
-    const term = existing ?? (await AcademicTerm.create(data));
-    const open = new Date() <= new Date(term.advisingDeadline);
+    let term = existing;
+    if (!term) {
+      try {
+        // Team 3's service applies their date rules and refuses a term overlapping another
+        term = await createTerm(data);
+      } catch (err) {
+        console.log(`skipped  ${season} ${academicYear}: ${err.message}`);
+        continue;
+      }
+    }
+    const open = isBeforeDeadline(term, 'advising');
     console.log(
       `${existing ? 'exists ' : 'created'}  ${season} ${academicYear}  id=${term._id}  ` +
         `advising deadline ${new Date(term.advisingDeadline).toISOString()} (${open ? 'open' : 'closed'})`

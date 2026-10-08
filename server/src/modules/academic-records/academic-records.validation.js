@@ -13,7 +13,7 @@ export function validateStudentId(req, res, next) {
 
 export function validateAcademicYear(req, res, next) {
   if (!isAcademicYear(req.query.year)) {
-    throw new AppError(400, 'Query parameter "year" must be an academic year such as 2023-2024');
+    throw new AppError(400, 'Query parameter "year" must be an academic year such as 2023/2024');
   }
   next();
 }

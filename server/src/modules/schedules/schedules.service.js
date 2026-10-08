@@ -203,13 +203,11 @@ export async function getMySwapGroups(user) {
   return { termId: schedule.termId, currentGroup, groups };
 }
 
-// req 32 — my registered courses + total credit hours
-export async function getMyCourses(user, termId) {
-  const schedule = await findVisibleSchedule(user.id, termId, user);
-
-  // schedule → slots (with their course, from Team 3) → distinct courses.
-  // A course's lecture, tutorial and lab are separate slots, so the Map keeps each course once.
-  const slotIds = await ScheduleSlot.distinct('slotId', { scheduleId: schedule._id });
+// Helper (req 32 and other modules): the distinct courses in a schedule, sorted by code.
+// schedule → slots (with their course, from Team 3) → distinct courses.
+// A course's lecture, tutorial and lab are separate slots, so the Map keeps each course once.
+async function loadScheduleCourses(scheduleId) {
+  const slotIds = await ScheduleSlot.distinct('slotId', { scheduleId });
   const slots = await findSlotsByIds(slotIds);
   const byId = new Map();
   for (const { course } of slots) {
@@ -222,7 +220,20 @@ export async function getMyCourses(user, termId) {
       });
     }
   }
-  const courses = [...byId.values()].sort((a, b) => a.code.localeCompare(b.code));
+  return [...byId.values()].sort((a, b) => a.code.localeCompare(b.code));
+}
+
+// Used by other modules (Team 5's academic records): the courses of a student's processed
+// schedule in one term, or [] when there is none. No viewer check: the caller checks access.
+export async function getProcessedCourses(studentId, termId) {
+  const schedule = await Schedule.findOne({ student: studentId, termId, status: 'Processed' }).lean();
+  return schedule ? loadScheduleCourses(schedule._id) : [];
+}
+
+// req 32 — my registered courses + total credit hours
+export async function getMyCourses(user, termId) {
+  const schedule = await findVisibleSchedule(user.id, termId, user);
+  const courses = await loadScheduleCourses(schedule._id);
 
   return {
     termId: schedule.termId,

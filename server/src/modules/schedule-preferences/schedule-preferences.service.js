@@ -1,28 +1,22 @@
 // Service: all business logic; the only file that uses the model
-import SchedulePreference, { getAcademicTermModel } from './schedule-preferences.model.js';
+import SchedulePreference from './schedule-preferences.model.js';
 import { findUserById, findStudents } from '../users/users.service.js';
+import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
+import { isBeforeDeadline } from '../academicTerms/academicTerms.rules.js';
+import { listTemplates } from '../schedules/schedules.service.js';
 import { AppError } from '../../core/errors/AppError.js';
 import {
   DISCLAIMER,
   NO_PREFERENCES_MESSAGE,
   isAdvisingStudent,
-  isBeforeAdvisingDeadline,
   canViewStudentPreferences,
   describePreference,
   findPreferenceConflicts,
+  findUnknownGroups,
   normalizeSections,
   sectionsFromLegacy,
   SECTION_KEYS,
 } from './schedule-preferences.rules.js';
-
-// --- Academic terms (Team 3) ------------------------------------------------
-// Uses Team 3's AcademicTerm model, or a stand-in until it is merged. Once it is,
-// this can call academicTerms.service's getTermById / assertBeforeDeadline instead.
-async function findTerm(termId) {
-  const term = await getAcademicTermModel().findById(termId).lean();
-  if (!term) throw new AppError(404, 'Academic term not found');
-  return term;
-}
 
 function toTermSummary(term) {
   return {
@@ -30,8 +24,22 @@ function toTermSummary(term) {
     academicYear: term.academicYear,
     season: term.season,
     advisingDeadline: term.advisingDeadline,
-    isOpen: isBeforeAdvisingDeadline(term),
+    isOpen: isBeforeDeadline(term, 'advising'),
   };
+}
+
+// --- Groups (Team 4) ----------------------------------------------------------
+
+// The published tutorial group numbers of the student's major and semester in the term
+async function findGroupNumbers(student, term) {
+  const { lectureGroups } = await listTemplates({
+    termId: term._id,
+    major: student.major,
+    semester: student.currentSemester,
+  });
+  return lectureGroups.flatMap((lectureGroup) =>
+    lectureGroup.tutorialGroups.filter((group) => group.status === 'Published').map((group) => group.tutorialNum)
+  );
 }
 
 // req.user only carries id and role, so load the account to check the student type
@@ -86,7 +94,7 @@ function toStudentSummary(student) {
 
 export async function getMyPreferences(user, termId) {
   const student = await loadAdvisingStudent(user);
-  const term = await findTerm(termId);
+  const term = await getTermById(termId);
   const doc = await SchedulePreference.findOne({ student: student._id, term: term._id }).lean();
   return toResponse(doc, term);
 }
@@ -95,13 +103,22 @@ export async function getMyPreferences(user, termId) {
 
 export async function submitMyPreferences(user, termId, { sections, note }) {
   const student = await loadAdvisingStudent(user);
-  const term = await findTerm(termId);
-  if (!isBeforeAdvisingDeadline(term)) {
-    throw new AppError(403, `The advising deadline for ${term.season} ${term.academicYear} has passed`);
-  }
+  // Team 3's check: 404 for an unknown term, 403 once its advising deadline has passed
+  const term = await assertBeforeDeadline(termId, 'advising');
 
   const conflicts = findPreferenceConflicts(sections);
   if (conflicts.length) throw new AppError(400, conflicts.join('; '));
+
+  if (sections.preferredGroups.length) {
+    const unknown = findUnknownGroups(sections.preferredGroups, await findGroupNumbers(student, term));
+    if (unknown.length) {
+      throw new AppError(
+        400,
+        `Group ${unknown.join(', ')} is not a group of ${student.major} semester ${student.currentSemester} ` +
+          `in ${term.season} ${term.academicYear}`
+      );
+    }
+  }
 
   // Upsert: the first submission creates the document, later ones replace every section.
   // $unset drops the old single-list format if this document still had it.
@@ -127,7 +144,7 @@ export async function getStudentPreferences(user, studentId, termId) {
     throw new AppError(403, "You are not allowed to view this student's scheduling preferences");
   }
 
-  const term = await findTerm(termId);
+  const term = await getTermById(termId);
   const doc = await SchedulePreference.findOne({ student: student._id, term: term._id }).lean();
   return {
     student: toStudentSummary(student),

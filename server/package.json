@@ -8,8 +8,9 @@
     "dev": "nodemon server.js",
     "start": "node server.js",
     "seed:advising": "node seed/advising.seed.js",
+    "seed:team5": "node seed/advising.seed.js && node seed/terms.seed.js && node seed/academic-records.seed.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/**/*.test.js\"",
-    "test:team5": "node --test --test-concurrency=1 --test-reporter=spec tests/advising.rules.test.js tests/advising.api.test.js"
+    "test:team5": "node --test --test-concurrency=1 --test-reporter=spec tests/advising.rules.test.js tests/schedule-preferences.rules.test.js tests/advising.api.test.js tests/academic-records.api.test.js tests/schedule-preferences.api.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

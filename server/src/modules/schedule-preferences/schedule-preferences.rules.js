@@ -40,9 +40,10 @@ export function canViewStudentPreferences(user, student) {
   return user.role === ROLES.ADVISOR || user.role === ROLES.COORDINATOR;
 }
 
-// True while preferences may still be submitted (same comparison as Team 3's isBeforeDeadline)
-export function isBeforeAdvisingDeadline(term, now = new Date()) {
-  return term?.advisingDeadline != null && now.getTime() <= new Date(term.advisingDeadline).getTime();
+// Preferred group numbers that are not among the groups that exist, without repeats, in order
+export function findUnknownGroups(preferredGroups, groupNumbers) {
+  const existing = new Set(groupNumbers);
+  return [...new Set(preferredGroups.map((item) => item.group))].filter((group) => !existing.has(group));
 }
 
 // --- Sections ----------------------------------------------------------------
