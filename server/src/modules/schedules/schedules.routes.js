@@ -48,7 +48,7 @@ router.post('/schedules/assign', coordinator, validate(assignStudentsSchema), as
 // Reqs 31–34, 49 (students)
 router.get('/schedules/me', student, validate(termQuerySchema, 'query'), getMySchedule);
 router.get('/schedules/me/courses', student, validate(termQuerySchema, 'query'), getMyCourses);
-router.get('/schedules/me/courses/:courseCode', student, validate(courseCodeParamSchema, 'params'), getMyCourseDetails);
+router.get('/schedules/me/courses/:courseCode', student, validate(courseCodeParamSchema, 'params'), validate(termQuerySchema, 'query'), getMyCourseDetails);
 router.get('/schedules/me/swap-groups', student, getMySwapGroups);
 router.get('/schedules/me/pdf', student, downloadMySchedulePdf);
 

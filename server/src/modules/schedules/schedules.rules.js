@@ -124,6 +124,15 @@ export const slotsForCourse = (slots, courseCode) => {
   return slots.filter((slot) => slot.courseCode && normalizeCourseCode(slot.courseCode) === wanted);
 };
 
+// req 33 — lectures first, then tutorials, then labs; each by group number, day and start time
+const TYPE_ORDER = [SLOT_TYPES.LECTURE, SLOT_TYPES.TUTORIAL, SLOT_TYPES.LAB];
+export const sortCourseSlots = (slots) =>
+  [...slots].sort((a, b) =>
+    TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) ||
+    a.groupNumber - b.groupNumber ||
+    DAYS.indexOf(a.day) - DAYS.indexOf(b.day) ||
+    toMinutes(a.startTime) - toMinutes(b.startTime));
+
 // req 34 — the distinct course codes in a list of slots
 export const courseCodeSet = (slots) =>
   new Set(slots.filter((slot) => slot.courseCode).map((slot) => normalizeCourseCode(slot.courseCode)));
