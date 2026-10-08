@@ -21,12 +21,12 @@ export async function setOfferingStatus(offeringId, status) {
   const slotIds = await mongoose.model('Slot').distinct('_id', { offering: offeringId });
 
   // 4. publishing: an offering with no slots cannot be scheduled
-  if (status === 'Published' && slotIds.length === 0) {
+  if (status === 'published' && slotIds.length === 0) {
     throw new AppError(400, 'Cannot publish an offering with no slots');
   }
 
   // 5. unpublishing: blocked while any schedule still uses one of its slots
-  if (status === 'Draft') {
+  if (status === 'draft') {
     const schedules = await findSchedulesUsingSlots(slotIds);
     const blocking = schedules.filter(blocksUnpublish);
     if (blocking.length > 0) {
