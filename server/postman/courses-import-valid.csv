@@ -1,0 +1,4 @@
+code,name,lectureHours,tutorialHours,labHours,creditHours,courseType,faculty,recommendedFor,offeringSeasons,prerequisites
+TEST 901,"Import Test I, Basics",2,2,2,6,core,MET,CSEN:1;DMET:1,Winter,
+TEST 902,Import Test II,2,2,0,,core,MET,CSEN:2,Spring,TEST 901
+test903,Import Test Elective,2,2,0,4,elective,MET,CSEN;DMET,Winter;Spring,TEST 901;TEST 902

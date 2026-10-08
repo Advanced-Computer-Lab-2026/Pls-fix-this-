@@ -1,0 +1,7 @@
+code,name,lectureHours,tutorialHours,labHours,creditHours,courseType,faculty,recommendedFor,offeringSeasons,prerequisites
+TEST 911,Fine Row,2,2,0,4,core,MET,CSEN:1,Winter,
+TEST 912,Wrong Credit Hours,3,2,0,6,core,MET,CSEN:1,Winter,
+BAD,,2,2,0,,core,MET,CSEN:1,Winter,
+TEST 911,Same Code Again,2,2,0,,core,MET,CSEN:1,Winter,
+TEST 914,Wrong Season,2,2,0,,core,MET,CSEN:2,Winter,XYZ 999
+TEST 915,Too Few Cells,2,2
