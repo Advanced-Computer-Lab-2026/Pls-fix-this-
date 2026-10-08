@@ -42,6 +42,10 @@ const courseSchema = new mongoose.Schema(
 
     // References to other courses that must be passed first
     prerequisites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
+
+    // Set when the course is deleted (req 21). The course is kept so its past offerings
+    // still show it; it is hidden from the catalogue. null while the course is active.
+    deletedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

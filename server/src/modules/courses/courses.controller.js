@@ -20,3 +20,8 @@ export async function getCourse(req, res) {
   const course = await service.getCourse(req.params.id);
   res.json({ course });
 }
+
+// DELETE /api/courses/:id
+export async function deleteCourse(req, res) {
+  res.json(await service.deleteCourse(req.params.id));
+}

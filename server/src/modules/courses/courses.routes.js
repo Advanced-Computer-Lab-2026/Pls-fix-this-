@@ -17,4 +17,7 @@ router.post('/', auth, requireRole('administrator'), validate(createCourseSchema
 router.get('/', auth, validate(listCoursesQuerySchema, 'query'), controller.listCourses);
 router.get('/:id', auth, validate(idParamSchema, 'params'), controller.getCourse);
 
+// Administrator deletes a course (no body). Past offerings are kept as history
+router.delete('/:id', auth, requireRole('administrator'), validate(idParamSchema, 'params'), controller.deleteCourse);
+
 export default router;
