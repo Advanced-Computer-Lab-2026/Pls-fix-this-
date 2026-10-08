@@ -1,0 +1,59 @@
+$kind: http-request
+name: E3 Same instructor as O1's lecture at an overlapping time, different room -> 409
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "TST 404",
+      "termId": "{{termId}}",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "{{taId}}"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Sat",
+          "startTime": "09:00",
+          "endTime": "10:30",
+          "room": "H99",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 300
+        },
+        {
+          "type": "Tutorial",
+          "groupNumber": 1,
+          "lectureGroup": 1,
+          "day": "Tue",
+          "startTime": "12:00",
+          "endTime": "13:30",
+          "room": "C3.201",
+          "instructorId": "{{taId}}",
+          "maxCapacity": 25
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 409', () => pm.response.to.have.status(409));
+      pm.test('message mentions: same instructor', () => {
+        pm.expect(pm.response.json().message).to.include('same instructor');
+      });
+    language: text/javascript
+order: 3000

@@ -1,0 +1,59 @@
+$kind: http-request
+name: N2 Term id that doesn't exist -> 404
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "TST 404",
+      "termId": "eeeeeeeeeeeeeeeeeeeeeeee",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "{{taId}}"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Tue",
+          "startTime": "08:30",
+          "endTime": "10:00",
+          "room": "H30",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 300
+        },
+        {
+          "type": "Tutorial",
+          "groupNumber": 1,
+          "lectureGroup": 1,
+          "day": "Tue",
+          "startTime": "12:00",
+          "endTime": "13:30",
+          "room": "C3.201",
+          "instructorId": "{{taId}}",
+          "maxCapacity": 25
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 404', () => pm.response.to.have.status(404));
+      pm.test('message mentions: Academic term not found', () => {
+        pm.expect(pm.response.json().message).to.include('Academic term not found');
+      });
+    language: text/javascript
+order: 2000

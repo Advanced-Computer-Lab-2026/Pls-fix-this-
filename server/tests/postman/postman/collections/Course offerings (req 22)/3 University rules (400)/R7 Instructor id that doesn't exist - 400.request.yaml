@@ -1,0 +1,58 @@
+$kind: http-request
+name: R7 Instructor id that doesn't exist -> 400
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "TST 404",
+      "termId": "{{termId}}",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "ffffffffffffffffffffffff"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Tue",
+          "startTime": "08:30",
+          "endTime": "10:00",
+          "room": "H30",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 300
+        },
+        {
+          "type": "Tutorial",
+          "groupNumber": 1,
+          "lectureGroup": 1,
+          "day": "Tue",
+          "startTime": "12:00",
+          "endTime": "13:30",
+          "room": "C3.201",
+          "maxCapacity": 25
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 400', () => pm.response.to.have.status(400));
+      pm.test('message mentions: Unknown instructor(s): ffffffffffffffffffffffff', () => {
+        pm.expect(pm.response.json().message).to.include('Unknown instructor(s): ffffffffffffffffffffffff');
+      });
+    language: text/javascript
+order: 7000

@@ -1,0 +1,65 @@
+$kind: http-request
+name: A3 Student token -> 403
+url: "{{baseUrl}}/course-offerings"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "courseCode": "TST 404",
+      "termId": "{{termId}}",
+      "instructorIds": [
+        "{{lecturerId}}",
+        "{{taId}}"
+      ],
+      "eligibleGroups": [
+        {
+          "major": "CSEN",
+          "semester": 4
+        },
+        {
+          "major": "DMET",
+          "semester": 4
+        }
+      ],
+      "slots": [
+        {
+          "type": "Lecture",
+          "groupNumber": 1,
+          "day": "Tue",
+          "startTime": "08:30",
+          "endTime": "10:00",
+          "room": "H30",
+          "instructorId": "{{lecturerId}}",
+          "maxCapacity": 300
+        },
+        {
+          "type": "Tutorial",
+          "groupNumber": 1,
+          "lectureGroup": 1,
+          "day": "Tue",
+          "startTime": "12:00",
+          "endTime": "13:30",
+          "room": "C3.201",
+          "instructorId": "{{taId}}",
+          "maxCapacity": 25
+        }
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{studentToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      if (!pm.collectionVariables.get('studentToken')) {
+        pm.test('SKIPPED: no student token (see A2)', () => true);
+      } else {
+        pm.test('status is 403', () => pm.response.to.have.status(403));
+        pm.test('message is Forbidden', () => pm.expect(pm.response.json().message).to.eql('Forbidden'));
+      }
+    language: text/javascript
+order: 3000
