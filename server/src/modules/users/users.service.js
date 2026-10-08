@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import User from './user.model.js';
 import { buildAccountStatus, buildProfile } from './users.rules.js';
 import { NotFoundError } from '../../core/errors/AppError.js';
+import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { loadWorkflowContext } from '../student_list/services/workflowContext.service.js';
 import { calculateWorkflowStatus } from '../student_list/services/workflowStatus.service.js';
 
@@ -77,6 +78,35 @@ export async function updateAccountStatus(userId, isActive) {
   if (!user) throw new NotFoundError('User not found');
 
   return buildAccountStatus(user);
+}
+
+const DEFAULT_PAGE_SIZE = 20;
+
+// Req 10: every account an administrator may activate or deactivate, staff and students alike,
+// including deactivated ones, sorted by role then name. Each row has the same shape as the
+// response of PATCH /api/users/:id/status, so a client can update the row in place.
+// page and limit are converted here: in Express 5 the validated query does not reach the controller.
+export async function listAccounts({ search, role, accountStatus, page, limit } = {}) {
+  const pageNumber = Number(page) || 1;
+  const pageSize = Number(limit) || DEFAULT_PAGE_SIZE;
+
+  const filter = {};
+  if (role) filter.role = role;
+  if (accountStatus) filter.isActive = accountStatus === 'active';
+  if (search?.trim()) {
+    const pattern = new RegExp(escapeRegex(search.trim()), 'i');
+    filter.$or = [{ fullName: pattern }, { gucEmail: pattern }, { studentId: pattern }];
+  }
+
+  const [users, total] = await Promise.all([
+    User.find(filter)
+      .sort({ role: 1, fullName: 1 })
+      .skip((pageNumber - 1) * pageSize)
+      .limit(pageSize)
+      .lean(),
+    User.countDocuments(filter),
+  ]);
+  return { users: users.map(buildAccountStatus), page: pageNumber, limit: pageSize, total };
 }
 
 // Active advisors in the advising system, by name (used by Team 5's Advisor filter, req 52)

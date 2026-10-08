@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { integer } from '../../core/utils/schemaHelpers.js';
 
-const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
+export const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
 export const ADVISING_REASONS = [
   'probation',
   'failed_courses',
