@@ -20,3 +20,9 @@ export async function getCourse(req, res) {
   const course = await service.getCourse(req.params.id);
   res.json({ course });
 }
+
+// PATCH /api/courses/:id
+export async function updateCourse(req, res) {
+  const course = await service.updateCourse(req.params.id, req.body);
+  res.json({ course });
+}

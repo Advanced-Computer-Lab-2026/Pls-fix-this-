@@ -24,7 +24,8 @@ export function findMissingCodes(requested, found) {
   return requested.filter((code) => !found.includes(code));
 }
 
-// Checks a new course against the university rules
+// Checks a course against the university rules: a new one, or an existing one after an update
+// (given the merged result, with prerequisites as codes)
 // Returns a list of broken rules; an empty list means the course is valid
 export function checkNewCourse(course) {
   const problems = [];
@@ -64,4 +65,30 @@ export function checkNewCourse(course) {
   }
 
   return problems;
+}
+
+// Would giving courseId these prerequisites create a loop (A needs B, B needs A)?
+// graph maps each course id to the ids of its current prerequisites.
+// Follows the chain from each new prerequisite; reaching courseId again means a loop.
+// Returns the loop as a list of ids (courseId first and last), or null if there is none.
+// e.g. CSEN 102 -> CSEN 202 -> CSEN 102
+export function findPrerequisiteCycle(courseId, newPrerequisites, graph) {
+  const visited = new Set();
+
+  function walk(id, path) {
+    if (id === courseId) return [...path, id];
+    if (visited.has(id)) return null;
+    visited.add(id);
+    for (const next of graph.get(id) ?? []) {
+      const loop = walk(next, [...path, id]);
+      if (loop) return loop;
+    }
+    return null;
+  }
+
+  for (const id of newPrerequisites) {
+    const loop = walk(id, [courseId]);
+    if (loop) return loop;
+  }
+  return null;
 }

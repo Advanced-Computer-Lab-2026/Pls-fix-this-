@@ -21,19 +21,21 @@ export const code = Joi.string()
   })
   .messages({ 'string.pattern.base': '{{#label}} must look like "CSEN 102"' });
 
-// Weekly contact hours; missing hours default to 0
-const hours = Joi.number().integer().min(0).max(12).default(0);
+// Weekly contact hours
+const hours = Joi.number().integer().min(0).max(12);
 
-export const createCourseSchema = Joi.object({
-  code: code.required(),
-  name: Joi.string().trim().min(2).max(100).required(),
+// Each field's shape, written once. No required() or default() here:
+// create adds them below, update must not (a missing field there means "leave it unchanged")
+const fields = {
+  code,
+  name: Joi.string().trim().min(2).max(100),
 
   lectureHours: hours,
   tutorialHours: hours,
   labHours: hours,
 
-  courseType: Joi.string().valid(...COURSE_TYPES).required(),
-  faculty: Joi.string().trim().uppercase().required(),
+  courseType: Joi.string().valid(...COURSE_TYPES),
+  faculty: Joi.string().trim().uppercase(),
 
   // At least one major, and each major listed only once
   recommendedFor: Joi.array()
@@ -44,15 +46,32 @@ export const createCourseSchema = Joi.object({
       })
     )
     .min(1)
-    .unique('major')
-    .required(),
+    .unique('major'),
 
   // At least one season, no repeats
-  offeringSeasons: Joi.array().items(Joi.string().valid(...SEASONS)).min(1).unique().required(),
+  offeringSeasons: Joi.array().items(Joi.string().valid(...SEASONS)).min(1).unique(),
 
   // Prerequisite course codes; checked against the database in the service
-  prerequisites: Joi.array().items(code).default([]),
+  prerequisites: Joi.array().items(code),
+};
+
+export const createCourseSchema = Joi.object({
+  ...fields,
+  code: fields.code.required(),
+  name: fields.name.required(),
+  // Missing hours default to 0
+  lectureHours: fields.lectureHours.default(0),
+  tutorialHours: fields.tutorialHours.default(0),
+  labHours: fields.labHours.default(0),
+  courseType: fields.courseType.required(),
+  faculty: fields.faculty.required(),
+  recommendedFor: fields.recommendedFor.required(),
+  offeringSeasons: fields.offeringSeasons.required(),
+  prerequisites: fields.prerequisites.default([]),
 });
+
+// Update: any subset of fields, at least one, and no defaults
+export const updateCourseSchema = Joi.object(fields).min(1);
 
 // GET /api/courses filters: all optional; none means the whole catalogue
 export const listCoursesQuerySchema = Joi.object({

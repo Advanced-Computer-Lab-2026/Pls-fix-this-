@@ -4,7 +4,12 @@ import { Router } from 'express';
 import { validate } from '../../core/middleware/validate.js';
 // auth: must be logged in (sets req.user); requireRole: req.user.role must match
 import { auth, requireRole } from '../../core/middleware/auth.js';
-import { createCourseSchema, listCoursesQuerySchema, idParamSchema } from './courses.validation.js';
+import {
+  createCourseSchema,
+  updateCourseSchema,
+  listCoursesQuerySchema,
+  idParamSchema,
+} from './courses.validation.js';
 import * as controller from './courses.controller.js';
 
 const router = Router();
@@ -16,5 +21,15 @@ router.post('/', auth, requireRole('administrator'), validate(createCourseSchema
 // Any logged-in user can view the catalogue and a course's details
 router.get('/', auth, validate(listCoursesQuerySchema, 'query'), controller.listCourses);
 router.get('/:id', auth, validate(idParamSchema, 'params'), controller.getCourse);
+
+// Administrator updates a course; send only the fields to change
+router.patch(
+  '/:id',
+  auth,
+  requireRole('administrator'),
+  validate(idParamSchema, 'params'),
+  validate(updateCourseSchema),
+  controller.updateCourse
+);
 
 export default router;
