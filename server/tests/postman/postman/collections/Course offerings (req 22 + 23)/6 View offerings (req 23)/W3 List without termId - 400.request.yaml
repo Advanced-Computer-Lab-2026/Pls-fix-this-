@@ -1,0 +1,15 @@
+$kind: http-request
+name: W3 List without termId -> 400
+url: "{{baseUrl}}/course-offerings"
+method: GET
+headers:
+  Content-Type: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 400', () => pm.response.to.have.status(400));
+      pm.test('message mentions: "termId" is required', () => {
+        pm.expect(pm.response.json().message).to.include('"termId" is required');
+      });
+    language: text/javascript
+order: 3000

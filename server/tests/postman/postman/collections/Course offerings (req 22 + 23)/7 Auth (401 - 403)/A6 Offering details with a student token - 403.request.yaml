@@ -1,0 +1,20 @@
+$kind: http-request
+name: A6 Offering details with a student token -> 403
+url: "{{baseUrl}}/course-offerings/{{offeringId}}"
+method: GET
+headers:
+  Content-Type: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{studentToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      if (!pm.collectionVariables.get('studentToken')) {
+        pm.test('SKIPPED: no student token (see A2)', () => true);
+      } else {
+        pm.test('status is 403', () => pm.response.to.have.status(403));
+      }
+    language: text/javascript
+order: 6000

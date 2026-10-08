@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/course-offerings?termId={{termId}}&status=published"
+method: GET
+headers:
+  Content-Type: application/json
+queryParams:
+  termId: "{{termId}}"
+  status: published
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      pm.test('empty: everything is still draft', () => pm.expect(pm.response.json().offerings).to.eql([]));
+    language: text/javascript
+order: 2000

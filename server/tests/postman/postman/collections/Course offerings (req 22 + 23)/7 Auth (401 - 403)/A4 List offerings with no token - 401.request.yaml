@@ -1,0 +1,19 @@
+$kind: http-request
+name: A4 List offerings with no token -> 401
+url: "{{baseUrl}}/course-offerings?termId={{termId}}"
+method: GET
+headers:
+  Content-Type: application/json
+queryParams:
+  termId: "{{termId}}"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 401', () => pm.response.to.have.status(401));
+      pm.test('message mentions: Not authenticated', () => {
+        pm.expect(pm.response.json().message).to.include('Not authenticated');
+      });
+    language: text/javascript
+order: 4000

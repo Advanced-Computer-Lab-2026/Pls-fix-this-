@@ -1,0 +1,15 @@
+$kind: http-request
+name: W7 Details of an offering that doesn't exist -> 404
+url: "{{baseUrl}}/course-offerings/eeeeeeeeeeeeeeeeeeeeeeee"
+method: GET
+headers:
+  Content-Type: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 404', () => pm.response.to.have.status(404));
+      pm.test('message mentions: Course offering not found', () => {
+        pm.expect(pm.response.json().message).to.include('Course offering not found');
+      });
+    language: text/javascript
+order: 7000

@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Course offerings (req 22)",
+    "name": "Course offerings (req 22 + 23)",
     "description": "Create a course offering and its lecture, tutorial and lab slots.\n\nBefore running: start the server, run `node seed/createInstructors.js` from server/, and paste one lecturer id into `lecturerId` and one TA id into `taId` (collection Variables tab). Then Run collection; keep the order.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -53,6 +53,10 @@
     },
     {
       "key": "termId",
+      "value": ""
+    },
+    {
+      "key": "offeringId",
       "value": ""
     },
     {
@@ -1588,7 +1592,347 @@
       ]
     },
     {
-      "name": "6 Auth (401 / 403)",
+      "name": "6 View offerings (req 23)",
+      "item": [
+        {
+          "name": "W1 List the offerings of this run's term",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const { term, offerings } = pm.response.json();",
+                  "pm.test('returns the term', () => {",
+                  "  pm.expect(term._id).to.eql(pm.collectionVariables.get('termId'));",
+                  "  pm.expect(term.name).to.include(pm.collectionVariables.get('termYear'));",
+                  "});",
+                  "pm.test('the 5 offerings created in this run, sorted by course code', () => {",
+                  "  pm.expect(offerings.map((o) => o.course.code)).to.eql(['TST 401', 'TST 402', 'TST 403', 'TST 405', 'TST 406']);",
+                  "});",
+                  "const tst401 = offerings.find((o) => o.course.code === 'TST 401');",
+                  "pm.test('TST 401 summary: draft, 2 instructors, 1 lecture group + 2 lab groups', () => {",
+                  "  pm.expect(tst401.status).to.eql('draft');",
+                  "  pm.expect(tst401.instructors).to.have.length(2);",
+                  "  pm.expect(tst401.groupCounts).to.eql({ Lecture: 1, Tutorial: 0, Lab: 2 });",
+                  "});",
+                  "pm.test('TST 405 counts groups, not meetings (2 lecture groups meeting twice each)', () => {",
+                  "  const tst405 = offerings.find((o) => o.course.code === 'TST 405');",
+                  "  pm.expect(tst405.groupCounts).to.eql({ Lecture: 2, Tutorial: 2, Lab: 0 });",
+                  "});",
+                  "pm.collectionVariables.set('offeringId', tst401._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W2 Only published offerings (none yet)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('empty: everything is still draft', () => pm.expect(pm.response.json().offerings).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}&status=published",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                },
+                {
+                  "key": "status",
+                  "value": "published"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W3 List without termId -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"termId\" is required', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"termId\" is required');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "W4 List with a bad termId -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"termId\" must be a valid id', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"termId\" must be a valid id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "abc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W5 List for a term that doesn't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Academic term not found', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Academic term not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId=eeeeeeeeeeeeeeeeeeeeeeee",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "eeeeeeeeeeeeeeeeeeeeeeee"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "W6 Details of TST 401's offering",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const { offering } = pm.response.json();",
+                  "pm.test('the right offering', () => {",
+                  "  pm.expect(offering._id).to.eql(pm.collectionVariables.get('offeringId'));",
+                  "  pm.expect(offering.course.code).to.eql('TST 401');",
+                  "});",
+                  "pm.test('all 3 slots, each with remainingCapacity', () => {",
+                  "  pm.expect(offering.slots).to.have.length(3);",
+                  "  offering.slots.forEach((s) => pm.expect(s.remainingCapacity).to.eql(s.maxCapacity - s.assignedCount));",
+                  "});",
+                  "pm.test('instructors and eligible groups included', () => {",
+                  "  pm.expect(offering.instructors).to.have.length(2);",
+                  "  pm.expect(offering.eligibleGroups).to.have.length(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{offeringId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{offeringId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "W7 Details of an offering that doesn't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message mentions: Course offering not found', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Course offering not found');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/eeeeeeeeeeeeeeeeeeeeeeee",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "eeeeeeeeeeeeeeeeeeeeeeee"
+              ]
+            }
+          }
+        },
+        {
+          "name": "W8 Details with a bad id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: \"id\" must be a valid id', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('\"id\" must be a valid id');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/xyz",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "xyz"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 Auth (401 / 403)",
       "item": [
         {
           "name": "A1 No token -> 401",
@@ -1731,6 +2075,149 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A4 List offerings with no token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('message mentions: Not authenticated', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('Not authenticated');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A5 List offerings with a student token -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('studentToken')) {",
+                  "  pm.test('SKIPPED: no student token (see A2)', () => true);",
+                  "} else {",
+                  "  pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{termId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{termId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A6 Offering details with a student token -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('studentToken')) {",
+                  "  pm.test('SKIPPED: no student token (see A2)', () => true);",
+                  "} else {",
+                  "  pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{offeringId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{offeringId}}"
+              ]
             },
             "auth": {
               "type": "bearer",

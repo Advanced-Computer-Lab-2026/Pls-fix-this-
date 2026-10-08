@@ -1,0 +1,15 @@
+$kind: http-request
+name: W8 Details with a bad id -> 400
+url: "{{baseUrl}}/course-offerings/xyz"
+method: GET
+headers:
+  Content-Type: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 400', () => pm.response.to.have.status(400));
+      pm.test('message mentions: "id" must be a valid id', () => {
+        pm.expect(pm.response.json().message).to.include('"id" must be a valid id');
+      });
+    language: text/javascript
+order: 8000

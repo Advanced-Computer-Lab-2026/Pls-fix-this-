@@ -1,7 +1,7 @@
 // Validation: checks the shape of request params, query and body
 // Only types, required fields and formats. Never touches the database.
 import Joi from 'joi';
-import { SLOT_TYPES, DAYS } from './courseOfferings.rules.js';
+import { SLOT_TYPES, DAYS, OFFERING_STATUSES } from './courseOfferings.rules.js';
 import { MAJORS } from '../courses/courses.rules.js';
 import { code } from '../courses/courses.validation.js';
 import { TIME_PATTERN } from '../../core/utils/time.js';
@@ -53,6 +53,12 @@ export const createOfferingSchema = Joi.object({
 
   // The lecture, tutorial and lab groups, created together with the offering
   slots: Joi.array().items(slot).min(1).required(),
+});
+
+// GET /?termId=...&status=... : the term is required (offerings are always viewed per term)
+export const listOfferingsQuerySchema = Joi.object({
+  termId: objectId.required(),
+  status: Joi.string().valid(...OFFERING_STATUSES), // optional: only draft / only published
 });
 
 // GET /:id

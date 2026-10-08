@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/course-offerings/{{offeringId}}"
+method: GET
+headers:
+  Content-Type: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 200', () => pm.response.to.have.status(200));
+      const { offering } = pm.response.json();
+      pm.test('the right offering', () => {
+        pm.expect(offering._id).to.eql(pm.collectionVariables.get('offeringId'));
+        pm.expect(offering.course.code).to.eql('TST 401');
+      });
+      pm.test('all 3 slots, each with remainingCapacity', () => {
+        pm.expect(offering.slots).to.have.length(3);
+        offering.slots.forEach((s) => pm.expect(s.remainingCapacity).to.eql(s.maxCapacity - s.assignedCount));
+      });
+      pm.test('instructors and eligible groups included', () => {
+        pm.expect(offering.instructors).to.have.length(2);
+        pm.expect(offering.eligibleGroups).to.have.length(2);
+      });
+    language: text/javascript
+order: 6000

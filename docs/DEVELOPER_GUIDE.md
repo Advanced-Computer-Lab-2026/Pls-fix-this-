@@ -16,6 +16,7 @@ Read this together with the **ACL Backend Structure Guide** (PDF). This document
 4. [Features](#4-features)
    - [Courses: create a course](#41-courses-create-a-course)
    - [Course offerings: create an offering and its slots](#42-course-offerings-create-an-offering-and-its-slots)
+   - [Course offerings: view a term's offerings and one offering's details](#43-course-offerings-view-a-terms-offerings-and-one-offerings-details)
 5. [Template for a new feature](#5-template-for-a-new-feature)
 6. [Open decisions](#6-open-decisions)
 
@@ -550,6 +551,79 @@ for (const slot of slots) {
 - **Publish / unpublish (req 27, Team 4):** sets `status`, `publishedAt`, `publishedBy`.
 - **Delete course (req 21):** should ask this module whether the course has offerings.
 - **Duplicate offerings from a previous term (Sprint 2, req 24):** the unique `(course, term)` index lets existing ones be skipped.
+
+### 4.3 Course offerings: view a term's offerings and one offering's details
+
+| | |
+|---|---|
+| **Requirement** | Req 23. Administrator views the course offerings for an academic term and selects an offering to view all its details and slots. Publishing (req 27) is Team 4's; this only **shows** each offering's `status`. |
+| **Endpoints** | `GET /api/course-offerings?termId=<id>[&status=draft\|published]` (list) · `GET /api/course-offerings/:id` (details) |
+| **Access** | Administrator only (`auth, requireRole('administrator')`), as the requirement says |
+| **Module** | `server/src/modules/courseOfferings/` (no model changes) |
+
+#### 4.3.1 List: `GET /api/course-offerings?termId=...`
+
+`termId` is required (offerings are always viewed per term); `status` is optional. Response `200`:
+
+```json
+{
+  "term": { "_id": "...", "name": "Spring 2026/2027", "academicYear": "2026/2027", "season": "Spring" },
+  "offerings": [
+    {
+      "_id": "...",
+      "course": { "_id": "...", "code": "CSEN 401", "name": "Computer Programming Lab", "creditHours": 4 },
+      "status": "draft",
+      "eligibleGroups": [{ "major": "CSEN", "semester": 4 }],
+      "instructors": [{ "_id": "...", "name": "Test Lecturer 1", "email": "test.lecturer1@guc.edu.eg" }],
+      "groupCounts": { "Lecture": 1, "Tutorial": 0, "Lab": 2 }
+    }
+  ]
+}
+```
+
+- Sorted by course code.
+- `groupCounts` counts **groups**, not meetings: Lecture 1 meeting on Sat and Mon is 1 lecture group.
+- Built with a fixed number of queries (offerings, instructor links, slots), not one per offering.
+
+#### 4.3.2 Details: `GET /api/course-offerings/:id`
+
+Returns `{ offering }` from `getOfferingDetails`: course, term, status, eligible groups, instructors and **every slot** (type, group, lecture group, day, times, room, instructor, max capacity, assigned count, computed `remainingCapacity`). The same shape as the create response.
+
+#### 4.3.3 Errors
+
+| Status | Message | Cause |
+|---|---|---|
+| `401` / `403` | `Not authenticated` / `Forbidden` | No token / not an administrator |
+| `400` | `"termId" is required` / `"termId" must be a valid id` / `"status" must be one of [draft, published]` | List query |
+| `400` | `"id" must be a valid id` | Details id |
+| `404` | `Academic term not found` | List: the term doesn't exist |
+| `404` | `Course offering not found` | Details: the offering doesn't exist |
+
+#### 4.3.4 How it's implemented
+
+| File | Added |
+|---|---|
+| `courseOfferings.routes.js` | `GET /` (list) and `GET /:id` (details), both `auth, requireRole('administrator')`, validating `query` / `params` |
+| `courseOfferings.validation.js` | `listOfferingsQuerySchema`, `offeringIdSchema` |
+| `courseOfferings.controller.js` | `listOfferings`, `getOffering` |
+| `courseOfferings.service.js` | `listOfferingsForTerm(termId, { status })` (checks the term via `academicTerms.service.getTermById`); details reuse `getOfferingDetails` |
+| `courseOfferings.rules.js` | `countGroupsByType(slots)` |
+
+Nothing used by create offering (req 22) was changed.
+
+#### 4.3.5 Testing (Postman)
+
+Folder **"6 View offerings (req 23)"** in the same collection, plus A4–A6 in the Auth folder. They run after the creates, against the run's own test term:
+
+| Test | Expected |
+|---|---|
+| W1 list for the run's term | `200`, the 5 offerings created in the run, sorted by code; TST 401 `groupCounts` `{ Lecture: 1, Tutorial: 0, Lab: 2 }`; TST 405 counts 2 lecture groups (not 4 meetings) |
+| W2 `status=published` | `200`, empty |
+| W3 / W4 / W5 no / bad / unknown `termId` | `400` / `400` / `404` |
+| W6 details of TST 401 | `200`, 3 slots with `remainingCapacity`, instructors, eligible groups |
+| W7 / W8 unknown / bad id | `404` / `400` |
+| A4 list without a token | `401` |
+| A5 / A6 student token on list / details | `403` |
 
 ---
 

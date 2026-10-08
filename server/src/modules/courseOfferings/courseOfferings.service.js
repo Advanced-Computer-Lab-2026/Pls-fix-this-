@@ -16,6 +16,8 @@ import {
   OFFERING_STATUSES,
   checkMeetingCounts,
 } from './courseOfferings.rules.js';
+// Req 23 (view offerings of a term)
+import { countGroupsByType } from './courseOfferings.rules.js';
 // Other modules are used only through their services (guide convention 2)
 import { getCourseByCode } from '../courses/courses.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
@@ -91,6 +93,40 @@ async function assertNoTermClashes(slots, termId, excludeIds = []) {
     .populate('course', 'code');
   const clashes = findSlotClashes(slots, termSlots);
   if (clashes.length) throw new ConflictError(clashes.map(describeClash).join(', '));
+}
+
+// Req 23: the offerings of one term, as a summary list to pick from (details: getOfferingDetails)
+// status (optional): only 'draft' or only 'published' offerings
+export async function listOfferingsForTerm(termId, { status } = {}) {
+  // 1. The term must exist (404), so a wrong id isn't mistaken for "no offerings"
+  const term = await getTermById(termId);
+
+  // 2. The term's offerings, then their instructors and slots in one query each (not one per offering)
+  const query = { term: term._id };
+  if (status) query.status = status;
+  const offerings = await CourseOffering.find(query).populate('course', 'code name creditHours');
+  const offeringIds = offerings.map((offering) => offering._id);
+  const links = await OfferingInstructor.find({ offering: { $in: offeringIds } }).populate('instructor', 'name email');
+  const slots = await Slot.find({ offering: { $in: offeringIds } }).select('offering type groupNumber');
+
+  // 3. One summary per offering, sorted by course code
+  const summaries = offerings.map((offering) => {
+    const mine = (doc) => String(doc.offering) === String(offering._id);
+    return {
+      _id: offering._id,
+      course: offering.course,
+      status: offering.status,
+      eligibleGroups: offering.eligibleGroups,
+      instructors: links.filter(mine).map((link) => link.instructor),
+      groupCounts: countGroupsByType(slots.filter(mine)),
+    };
+  });
+  summaries.sort((a, b) => a.course.code.localeCompare(b.course.code));
+
+  return {
+    term: { _id: term._id, name: term.name, academicYear: term.academicYear, season: term.season },
+    offerings: summaries,
+  };
 }
 
 // One offering with its course, term, instructors and slots, ready for the API

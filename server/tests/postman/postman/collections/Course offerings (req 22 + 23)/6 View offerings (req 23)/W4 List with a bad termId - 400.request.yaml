@@ -1,0 +1,17 @@
+$kind: http-request
+name: W4 List with a bad termId -> 400
+url: "{{baseUrl}}/course-offerings?termId=abc"
+method: GET
+headers:
+  Content-Type: application/json
+queryParams:
+  termId: abc
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 400', () => pm.response.to.have.status(400));
+      pm.test('message mentions: "termId" must be a valid id', () => {
+        pm.expect(pm.response.json().message).to.include('"termId" must be a valid id');
+      });
+    language: text/javascript
+order: 4000

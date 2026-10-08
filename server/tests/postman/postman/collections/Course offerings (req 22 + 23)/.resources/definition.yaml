@@ -14,10 +14,11 @@ variables:
   token: ""
   studentToken: ""
   termId: ""
+  offeringId: ""
   termYear: ""
   termNextYear: ""
 auth:
-  - id: 5b37e67d-72b7-4ebc-a9fd-8776199cee66
+  - id: a49f5d85-8068-47f8-af2f-9c1267e9fe2a
     type: bearer
     name: bearer auth
     credentials:

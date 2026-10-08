@@ -16,6 +16,14 @@ export function calcRemainingCapacity({ maxCapacity, assignedCount = 0 }) {
   return maxCapacity - assignedCount;
 }
 
+// How many groups of each type an offering has, e.g. { Lecture: 2, Tutorial: 14, Lab: 14 }
+// Counts groups, not meetings: Lecture 1 meeting on Sat and Mon is still 1 lecture group
+export function countGroupsByType(slots) {
+  const counts = Object.fromEntries(SLOT_TYPES.map((type) => [type, new Set()]));
+  for (const slot of slots) counts[slot.type].add(slot.groupNumber);
+  return Object.fromEntries(SLOT_TYPES.map((type) => [type, counts[type].size]));
+}
+
 // Terms have "Summer Round 1" and "Summer Round 2"; courses just say "Summer"
 export function toCourseSeason(termSeason) {
   return termSeason.startsWith('Summer') ? 'Summer' : termSeason;
