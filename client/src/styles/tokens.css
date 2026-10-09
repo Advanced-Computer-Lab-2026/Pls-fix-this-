@@ -1,0 +1,129 @@
+/* Design tokens. Components reference these only, never raw values.
+   Palette: deep jade ink for structure, marigold for "look here" (active page, unread),
+   cool grey-green paper for the page. */
+:root {
+  /* Base palette */
+  --jade-950: #10241f;
+  --jade-900: #16302b;
+  --jade-800: #1d4038;
+  --jade-700: #1f5a4c;
+  --jade-600: #1f7a63;
+  --jade-100: #dcebe5;
+  --jade-50: #eef5f2;
+  --marigold-500: #e2a52b;
+  --marigold-100: #fbefd2;
+
+  --gray-900: #1d2725;
+  --gray-700: #3d4846;
+  --gray-600: #5b6764;
+  --gray-400: #97a29f;
+  --gray-300: #c4ccc9;
+  --gray-200: #d9dfdd;
+  --gray-100: #eaeeec;
+  --gray-50: #f3f5f4;
+  --white: #ffffff;
+
+  /* Roles */
+  --color-page: var(--gray-50);
+  --color-surface: var(--white);
+  --color-surface-sunken: var(--gray-100);
+  --color-text: var(--gray-900);
+  --color-text-muted: var(--gray-600);
+  --color-text-subtle: var(--gray-400);
+  --color-border: var(--gray-200);
+  --color-border-strong: var(--gray-300);
+  --color-accent: var(--jade-600);
+  --color-accent-hover: var(--jade-700);
+  --color-accent-soft: var(--jade-50);
+  --color-highlight: var(--marigold-500);
+  --color-focus: #2f6fd6;
+
+  --color-nav-bg: var(--jade-900);
+  --color-nav-bg-hover: var(--jade-800);
+  --color-nav-text: #c9dbd5;
+  --color-nav-text-active: var(--white);
+
+  /* Status tones: text on soft background, both pairs pass WCAG AA */
+  --tone-neutral-fg: #46524f;
+  --tone-neutral-bg: #e8ecea;
+  --tone-info-fg: #23529a;
+  --tone-info-bg: #e3ebf8;
+  --tone-progress-fg: #5b3f9a;
+  --tone-progress-bg: #ece6f7;
+  --tone-warning-fg: #7f5200;
+  --tone-warning-bg: #fbefd2;
+  --tone-success-fg: #1c6b3d;
+  --tone-success-bg: #e0f1e6;
+  --tone-danger-fg: #a3231b;
+  --tone-danger-bg: #fbe4e1;
+
+  --color-danger: #b3261e;
+  --color-danger-hover: #92201a;
+  --color-success: #1e7a45;
+
+  /* Type: IBM Plex Sans, one family; tabular figures for ids, dates and money */
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.375rem;
+  --text-xl: 1.75rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Space: 4px grid */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  /* Radius grows with the size of the thing it rounds */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  /* Shadows only on things that float above the page */
+  --shadow-overlay: 0 12px 32px rgba(16, 36, 31, 0.18), 0 2px 6px rgba(16, 36, 31, 0.08);
+  --shadow-toast: 0 8px 24px rgba(16, 36, 31, 0.2);
+
+  /* Layout */
+  --sidebar-width: 15rem;
+  /* The collapsed desktop menu: icons only */
+  --rail-width: 4.25rem;
+  --topbar-height: 3.5rem;
+  --content-max: 80rem;
+  --gutter: var(--space-6);
+
+  --z-sticky: 10;
+  --z-drawer: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --gutter: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+  }
+}

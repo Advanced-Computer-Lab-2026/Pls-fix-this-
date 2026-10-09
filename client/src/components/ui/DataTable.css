@@ -1,0 +1,159 @@
+.datatable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.datatable-frame {
+  position: relative;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+
+.datatable-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.datatable-table th {
+  position: sticky;
+  top: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-sunken);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.datatable-table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.datatable-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.datatable-table .is-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.datatable-table.is-clickable tbody tr {
+  cursor: pointer;
+}
+
+.datatable-table.is-clickable tbody tr:hover {
+  background: var(--color-accent-soft);
+}
+
+.datatable-table.is-clickable tbody tr:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.datatable-empty {
+  padding: var(--space-10) var(--space-4);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.datatable-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.6);
+  min-height: 6rem;
+}
+
+.datatable-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.datatable-page {
+  font-size: var(--text-sm);
+}
+
+/* Phones: every row becomes a card of label/value pairs */
+@media (max-width: 767px) {
+  .datatable-frame {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+
+  .datatable-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .datatable-table,
+  .datatable-table tbody,
+  .datatable-table tr,
+  .datatable-table td {
+    display: block;
+  }
+
+  .datatable-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .datatable-table tbody tr {
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .datatable-table td,
+  .datatable-table tbody tr:last-child td {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 38%) 1fr;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .datatable-table td > * {
+    justify-self: start;
+  }
+
+  .datatable-table td::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font-weight: var(--weight-medium);
+  }
+
+  .datatable-table .is-numeric {
+    text-align: left;
+  }
+
+  .datatable-empty {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .datatable-pagination {
+    justify-content: space-between;
+  }
+}

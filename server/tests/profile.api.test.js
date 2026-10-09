@@ -706,7 +706,7 @@ describe('GET /api/users/me/profile: only your own profile', () => {
       `/api/users/me/${bob.id}`,
       '/api/users/me',
       '/api/users/profile',
-      '/api/users',
+      // Not '/api/users': that is the administrator's account list (req 10, tests/users.list.api.test.js)
     ];
 
     for (const [caller, token] of Object.entries(tokens)) {

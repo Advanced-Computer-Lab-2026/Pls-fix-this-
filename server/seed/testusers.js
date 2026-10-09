@@ -9,7 +9,7 @@ await User.create([
   { fullName: 'Test Advisor', gucEmail: 'advisor@guc.edu.eg', role: 'advisor', password: 'Test1234!' },
   {
     fullName: 'Test Student', gucEmail: 'student@student.guc.edu.eg', role: 'student', password: 'Test1234!',
-    studentId: '64-12345', studentType: 'normal', major: 'CS', currentSemester: 5, academicStanding: 'good_standing',
+    studentId: '64-12345', studentType: 'normal', faculty: 'MET', major: 'CS', currentSemester: 5, academicStanding: 'good_standing',
   },
 ]);
 

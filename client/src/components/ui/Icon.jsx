@@ -1,0 +1,43 @@
+// Small stroke icon set, so no icon library is needed. 20px, inherits currentColor.
+const PATHS = {
+  students: 'M3 8l7-4 7 4-7 4-7-4z M6 10v4c1.5 1.3 2.8 2 4 2s2.5-.7 4-2v-4',
+  advisors: 'M7 9a3 3 0 100-6 3 3 0 000 6z M2 17c0-3 2.2-5 5-5s5 2 5 5 M14 4.5a2.5 2.5 0 010 5 M15 12c1.8.4 3 2.1 3 5',
+  accounts: 'M10 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M3 17.5c.8-3.4 3.6-5 7-5s6.2 1.6 7 5',
+  profile: 'M4 3h12v14H4z M10 9a2.2 2.2 0 100-4.4A2.2 2.2 0 0010 9z M7 13.5c.6-1.4 1.7-2 3-2s2.4.6 3 2',
+  notifications: 'M5 14V9a5 5 0 0110 0v5l1.5 2h-13L5 14z M8.5 18a1.6 1.6 0 003 0',
+  wallet: 'M3 6h13a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V6z M3 6l10-3v3 M13 11.5h4',
+  advisor: 'M10 9a3 3 0 100-6 3 3 0 000 6z M4 17c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5 M10 12.5v2.5',
+  menu: 'M3 6h14 M3 10h14 M3 14h14',
+  close: 'M5 5l10 10 M15 5L5 15',
+  logout: 'M8 4H4v12h4 M12 6l4 4-4 4 M16 10H8',
+  search: 'M9 15a6 6 0 100-12 6 6 0 000 12z M13.5 13.5L17 17',
+  chevronLeft: 'M12 5l-5 5 5 5',
+  chevronRight: 'M8 5l5 5-5 5',
+  filter: 'M3 5h14 M6 10h8 M8.5 15h3',
+  check: 'M4.5 10.5l3.5 3.5 7.5-8',
+  alert: 'M10 3l8 14H2L10 3z M10 8v4 M10 14.5v.5',
+  info: 'M10 18a8 8 0 100-16 8 8 0 000 16z M10 9v5 M10 6v.5',
+};
+
+export function Icon({ name, size = 20, className, title }) {
+  const d = PATHS[name];
+  if (!d) return null;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden={title ? undefined : true}
+      role={title ? 'img' : undefined}
+    >
+      {title && <title>{title}</title>}
+      <path d={d} />
+    </svg>
+  );
+}
