@@ -27,8 +27,8 @@
   width: 2.25rem;
   height: 2.25rem;
   border-radius: var(--radius-md);
-  background: var(--color-nav-bg);
-  color: var(--color-highlight);
+  background: var(--color-accent);
+  color: var(--white);
   font-weight: var(--weight-bold);
 }
 

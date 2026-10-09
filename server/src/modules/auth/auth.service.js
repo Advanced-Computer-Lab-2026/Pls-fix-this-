@@ -145,6 +145,7 @@ export async function requestPasswordReset({ email }) {
     },
     { upsert: true }
   );
+  
   await sendOtpEmail(email, code);
 }
 

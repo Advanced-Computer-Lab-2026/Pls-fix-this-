@@ -109,6 +109,42 @@ const seedUsers = async () => {
     }
 
     // --------------------------------------------------
+    // 4. Create Lilian Eskaros
+    // --------------------------------------------------
+    let lilian = await User.findOne({
+      gucEmail: 'lilian.eskaros@student.guc.edu.eg',
+    });
+
+    if (!lilian) {
+      lilian = await User.create({
+        fullName: 'Lilian Eskaros',
+        gucEmail: 'lilian.eskaros@student.guc.edu.eg',
+        role: 'student',
+        password: 'Password123!',
+        studentId: '64-90003',
+        studentType: 'normal',
+        faculty: 'MET',
+        major: 'Computer Engineering',
+        currentSemester: 7,
+        academicStanding: 'good_standing',
+        
+        // You can assign an advisor if needed, or leave it blank
+        advisorId: advisor2._id,
+        advisorHistory: [
+          {
+            advisor: advisor2._id,
+            assignedBy: advisor2._id,
+          },
+        ],
+        isActive: true,
+      });
+
+      console.log('Lilian Eskaros created');
+    } else {
+      console.log('Lilian Eskaros already exists');
+    }
+
+    // --------------------------------------------------
     // Print results
     // --------------------------------------------------
     console.log('\n========== TEST USERS ==========');
@@ -130,6 +166,12 @@ const seedUsers = async () => {
     console.log('Email:', normalStudent.gucEmail);
     console.log('Password: Password123!');
     console.log('ID:', normalStudent._id);
+    
+    console.log('\nLilian Eskaros');
+    console.log('Name:', lilian.fullName);
+    console.log('Email:', lilian.gucEmail);
+    console.log('Password: Password123!');
+    console.log('ID:', lilian._id);
 
     console.log('\n================================');
 

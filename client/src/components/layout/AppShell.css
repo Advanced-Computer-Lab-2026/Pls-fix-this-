@@ -44,8 +44,8 @@
   width: 2rem;
   height: 2rem;
   border-radius: var(--radius-md);
-  background: var(--color-highlight);
-  color: var(--jade-950);
+  background: var(--color-accent);
+  color: var(--white);
   font-weight: var(--weight-bold);
 }
 

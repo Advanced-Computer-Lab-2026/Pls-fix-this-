@@ -53,10 +53,8 @@ export function NotificationsPage() {
         <ul className="notifications" data-testid="notifications-list">
           {notifications.map((n) => (
             <li key={n.id}>
-              <button
-                type="button"
+              <div
                 className={`notification ${n.read ? '' : 'is-unread'}`}
-                onClick={() => handleOpen(n)}
                 aria-label={`${n.read ? '' : 'Unread: '}${n.title}`}
                 data-testid="notifications-item"
                 data-id={n.id}
@@ -67,10 +65,23 @@ export function NotificationsPage() {
                   <span className="notification-title">{n.title}</span>
                   <span className="notification-message">{n.message}</span>
                 </span>
-                <time className="notification-time" dateTime={n.createdAt} title={formatDateTime(n.createdAt)}>
-                  {timeAgo(n.createdAt)}
-                </time>
-              </button>
+                <div className="notification-actions">
+                  <time className="notification-time" dateTime={n.createdAt} title={formatDateTime(n.createdAt)}>
+                    {timeAgo(n.createdAt)}
+                  </time>
+                  {!n.read && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => handleOpen(n)}
+                      aria-label={`Mark "${n.title}" as read`}
+                      data-testid="notifications-mark-read"
+                    >
+                      Mark as read
+                    </button>
+                  )}
+                </div>
+              </div>
             </li>
           ))}
         </ul>
