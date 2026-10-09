@@ -15,6 +15,11 @@ export async function listOfferings(req, res) {
   res.json({ term, offerings });
 }
 
+// GET /api/course-offerings/instructors
+export async function listInstructors(req, res) {
+  res.json({ instructors: await service.listInstructors() });
+}
+
 // DELETE /api/course-offerings/:id
 export async function deleteOffering(req, res) {
   res.json(await service.deleteOffering(req.params.id));

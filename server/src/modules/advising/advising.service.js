@@ -91,6 +91,8 @@ function toListItem(student, context) {
   const { status, blockingStep } = calculateWorkflowStatus(student, context);
   const advisor = student.advisorId;
   return {
+    // The database id, for routes that take it (e.g. Team 4's GET /students/:studentId/schedule)
+    id: student._id,
     studentId: student.studentId,
     fullName: student.fullName,
     gucEmail: student.gucEmail,

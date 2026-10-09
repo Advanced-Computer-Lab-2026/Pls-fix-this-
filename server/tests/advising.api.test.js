@@ -17,6 +17,7 @@ const VERY_SLOW = { timeout: 300_000 };
 const STUDENTS = '/api/advising/students';
 
 const LIST_KEYS = [
+  'id',
   'studentId',
   'fullName',
   'gucEmail',
@@ -31,7 +32,7 @@ const LIST_KEYS = [
   'pendingRequestTypes',
 ];
 const DETAIL_KEYS = [...LIST_KEYS, 'faculty', 'gpa'];
-const NEVER_SHOWN = ['password', '_id', 'id', 'advisorId', 'advisorHistory', 'isActive', 'role', '__v'];
+const NEVER_SHOWN = ['password', '_id', 'advisorId', 'advisorHistory', 'isActive', 'role', '__v'];
 const HODA = { fullName: 'Hoda Samir', gucEmail: 'hoda.samir@guc.edu.eg' };
 
 let world;
@@ -86,6 +87,7 @@ describe('Req 50: an Advisor views the list of advising students', () => {
     const storedOmar = await storedUser(world.users.omar);
 
     assert.deepEqual(omar, {
+      id: String(world.users.omar._id),
       studentId: '58-1001',
       fullName: 'Omar Hassan',
       gucEmail: 'omar.hassan@student.guc.edu.eg',

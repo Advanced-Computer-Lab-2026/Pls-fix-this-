@@ -26,6 +26,10 @@ router.post('/', auth, requireRole('administrator'), validate(createOfferingSche
 // Req 23: Administrator views the course offerings of an academic term (summary list)
 router.get('/', auth, requireRole('administrator'), validate(listOfferingsQuerySchema, 'query'), controller.listOfferings);
 
+// Reqs 22 and 25: every instructor, for the instructor pickers when creating or updating an offering.
+// Must stay above '/:id', or Express would read "instructors" as an offering id.
+router.get('/instructors', auth, requireRole('administrator'), controller.listInstructors);
+
 // Req 23: Administrator views one offering with all of its details and slots
 router.get('/:id', auth, requireRole('administrator'), validate(offeringIdSchema, 'params'), controller.getOffering);
 

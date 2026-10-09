@@ -1,6 +1,6 @@
 // Model: Mongoose schema and model
 // An instructor (lecturer or TA). Not a system user, so no login.
-// Filled by seed/createInstructors.js; there are no instructor endpoints.
+// Filled by seed/createInstructors.js. Read-only over the API: GET /api/course-offerings/instructors.
 import mongoose from 'mongoose';
 
 const instructorSchema = new mongoose.Schema(

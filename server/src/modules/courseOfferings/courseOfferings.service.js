@@ -208,6 +208,12 @@ async function checkStudyGroups({ course, slots, term, eligibleGroups, excludeOf
   return warnings;
 }
 
+// Reqs 22 and 25: every instructor, A-Z, in the same { _id, name, email } shape an offering's
+// instructors have, so a picker can preselect an offering's current instructors
+export async function listInstructors() {
+  return Instructor.find().select('name email').sort({ name: 1 }).lean();
+}
+
 // Req 23: the offerings of one term, as a summary list to pick from (details: getOfferingDetails)
 // status (optional): only 'draft' or only 'published' offerings
 export async function listOfferingsForTerm(termId, { status } = {}) {
