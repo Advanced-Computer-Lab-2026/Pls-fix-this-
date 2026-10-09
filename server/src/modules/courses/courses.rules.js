@@ -156,8 +156,10 @@ export function readImportRow(columns, cells, columnCount) {
     if (!cell) continue;
 
     if (field === 'creditHours') {
-      if (Number.isInteger(Number(cell))) creditHours = Number(cell);
-      else problems.push(`creditHours "${cell}" must be a whole number`);
+      // Only compared with the sum of the hours, but it still has to be a sensible number
+      if (!Number.isInteger(Number(cell))) problems.push(`creditHours "${cell}" must be a whole number`);
+      else if (Number(cell) < 0) problems.push(`creditHours ${cell} can't be negative`);
+      else creditHours = Number(cell);
     } else if (field === 'recommendedFor') {
       course.recommendedFor = splitList(cell).map((part) => {
         const [major, semester] = part.split(':').map((s) => s.trim());

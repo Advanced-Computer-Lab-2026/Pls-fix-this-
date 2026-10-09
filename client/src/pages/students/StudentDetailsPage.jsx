@@ -8,11 +8,13 @@ import { Icon, Spinner, StatusBadge } from '../../components/ui';
 import { useSession } from '../../session/SessionContext.jsx';
 import { AssignAdvisorButton } from '../advisors/AssignAdvisorButton.jsx';
 import { AccountStatusToggle } from '../accounts/AccountStatusToggle.jsx';
+import { StudentSchedule } from '../schedule/ScheduleView.jsx';
 import { accountLabel, formatDateTime, standingLabel, studentTypeLabel } from './studentFormat.js';
 import './students.css';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'schedule', label: 'Schedule' }, // Team 4, req 31
   { id: 'advising', label: 'Advising info' },
   { id: 'history', label: 'History' },
 ];
@@ -159,6 +161,8 @@ export function StudentDetailsPage() {
               </div>
             ))}
           </dl>
+        ) : tab === 'schedule' ? (
+          <StudentSchedule studentId={student.id} />
         ) : (
           <p className="muted">This section arrives in Sprint 2.</p>
         )}

@@ -60,7 +60,13 @@ export function AppShell() {
           <ul className="shell-nav">
             {items.map((item) => (
               <li key={item.id}>
-                <NavLink to={item.to} className="shell-nav-link" data-testid={item.testId}>
+                <NavLink
+                  to={item.to}
+                  // An entry under another one (/templates/assign under /templates) is the only one marked
+                  end={items.some((other) => other.to.startsWith(`${item.to}/`) && location.pathname.startsWith(other.to))}
+                  className="shell-nav-link"
+                  data-testid={item.testId}
+                >
                   <Icon name={item.icon} />
                   <span className="shell-nav-label">{item.label}</span>
                 </NavLink>

@@ -50,6 +50,14 @@ export const updateTutorialGroup = asyncHandler(async (req, res) => {
   res.json({ tutorialGroup });
 });
 
+export const deleteLectureGroup = asyncHandler(async (req, res) => {
+  res.json(await service.deleteLectureGroup(req.params.id));
+});
+
+export const deleteTutorialGroup = asyncHandler(async (req, res) => {
+  res.json(await service.deleteTutorialGroup(req.params.id));
+});
+
 // Req 30
 // Req 30
 export const assignStudents = asyncHandler(async (req, res) => {

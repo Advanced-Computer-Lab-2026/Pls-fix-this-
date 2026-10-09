@@ -11,6 +11,7 @@ import {
   idParamSchema,
   importCoursesSchema,
   importQuerySchema,
+  proposedHoursQuerySchema,
 } from './courses.validation.js';
 import * as controller from './courses.controller.js';
 
@@ -34,7 +35,18 @@ router.post(
 router.get('/', auth, validate(listCoursesQuerySchema, 'query'), controller.listCourses);
 router.get('/:id', auth, validate(idParamSchema, 'params'), controller.getCourse);
 
-// Administrator updates a course; send only the fields to change
+// Before changing a course's hours: which of its offerings would not match them (Administrator)
+router.get(
+  '/:id/offerings-to-adjust',
+  auth,
+  requireRole('administrator'),
+  validate(idParamSchema, 'params'),
+  validate(proposedHoursQuerySchema, 'query'),
+  controller.getOfferingsToAdjust
+);
+
+// Administrator updates a course; send only the fields to change.
+// New hours are refused (409) until the course's offerings match them
 router.patch(
   '/:id',
   auth,

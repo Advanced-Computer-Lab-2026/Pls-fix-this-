@@ -52,7 +52,8 @@ function toError(res, body) {
   return new ApiError(res.status, message, { retryAfter, body });
 }
 
-async function send(path, { method = 'GET', body, query, headers = {} } = {}) {
+// Opens the request; the caller decides how to read the body (JSON in send, a file in download)
+async function open(path, { method = 'GET', body, query, headers = {} } = {}) {
   let url = `/api${path}`;
   if (query) {
     const params = new URLSearchParams();
@@ -67,9 +68,8 @@ async function send(path, { method = 'GET', body, query, headers = {} } = {}) {
   if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
   if (accessToken) finalHeaders.Authorization = `Bearer ${accessToken}`;
 
-  let res;
   try {
-    res = await fetch(url, {
+    return await fetch(url, {
       method,
       headers: finalHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -78,6 +78,10 @@ async function send(path, { method = 'GET', body, query, headers = {} } = {}) {
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
   }
+}
+
+async function send(path, options) {
+  const res = await open(path, options);
   return { res, data: await readBody(res) };
 }
 
@@ -117,7 +121,35 @@ async function request(path, options = {}) {
   return unwrap(data);
 }
 
+// Fetches a file (e.g. the schedule PDF) and saves it under filename, with the same token and
+// one-time refresh as the JSON calls. A refusal is still the server's JSON message, thrown as
+// ApiError like every other call.
+async function download(path, filename, query) {
+  const options = { query, headers: { Accept: 'application/pdf, application/json' } };
+  let res = await open(path, options);
+
+  if (res.status === 401) {
+    try {
+      await refreshSession();
+    } catch {
+      setAccessToken(null);
+      onAuthFailure();
+      throw toError(res, await readBody(res));
+    }
+    res = await open(path, options);
+  }
+  if (!res.ok) throw toError(res, await readBody(res));
+
+  const url = URL.createObjectURL(await res.blob());
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
+  download,
   get: (path, query) => request(path, { query }),
   post: (path, body) => request(path, { method: 'POST', body }),
   put: (path, body) => request(path, { method: 'PUT', body }),

@@ -9,14 +9,25 @@ const ITEMS = {
   notifications: { to: '/notifications', label: 'Notifications', icon: 'notifications' },
   wallet: { to: '/wallet', label: 'Wallet', icon: 'wallet' },
   myAdvisor: { to: '/my-advisor', label: 'My advisor', icon: 'advisor' },
+  // Teams 3 and 4 (docs/UI_PLAN_TEAMS_3_4.md, "Menu additions")
+  terms: { to: '/admin/terms', label: 'Terms', icon: 'terms' },
+  courses: { to: '/admin/courses', label: 'Courses', icon: 'courses' },
+  offerings: { to: '/admin/offerings', label: 'Offerings', icon: 'offerings' },
+  templates: { to: '/templates', label: 'Templates', icon: 'templates' },
+  assign: { to: '/templates/assign', label: 'Assign students', icon: 'assign' },
+  schedule: { to: '/schedule', label: 'My schedule', icon: 'terms' },
+  myCourses: { to: '/schedule/courses', label: 'My courses', icon: 'courses' },
+  swapGroups: { to: '/schedule/swap-groups', label: 'Swap groups', icon: 'swap' },
 };
 
+// Team 4's student entries come after the existing ones, so a student still lands on the same
+// page after login (homeFor takes the first entry)
 const MENUS = {
-  student: ['profile', 'notifications'],
-  advisingStudent: ['profile', 'notifications', 'wallet', 'myAdvisor'],
+  student: ['profile', 'notifications', 'schedule', 'myCourses', 'swapGroups'],
+  advisingStudent: ['profile', 'notifications', 'wallet', 'myAdvisor', 'schedule', 'myCourses'],
   advisor: ['profile', 'notifications'],
-  coordinator: ['students', 'advisors', 'profile', 'notifications'],
-  administrator: ['students', 'accounts', 'profile', 'notifications'],
+  coordinator: ['students', 'advisors', 'templates', 'assign', 'profile', 'notifications'],
+  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile', 'notifications'],
 };
 
 export function menuFor(role, studentType) {

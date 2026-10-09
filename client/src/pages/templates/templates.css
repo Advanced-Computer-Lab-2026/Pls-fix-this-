@@ -1,0 +1,125 @@
+.template-code {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.template-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  align-self: flex-start;
+}
+
+/* Term, major and semester above the list */
+.templates-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-4);
+}
+
+/* The major and semester next to a lecture group's name */
+.template-scope {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular, 400);
+  white-space: nowrap;
+}
+
+.template-head {
+  justify-content: space-between;
+}
+
+.template-slots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+/* Edit and Remove of a tutorial group row */
+.template-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+/* Assign students: "select all" above the table, and the row checkboxes */
+.assign-all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  align-self: flex-start;
+  cursor: pointer;
+}
+
+.assign-all input,
+[data-testid='assign-select'] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--color-accent);
+}
+
+/* Builder */
+.template-form {
+  gap: var(--space-6);
+}
+
+.template-number {
+  max-width: 14rem;
+}
+
+.template-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.template-group legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+
+.template-picks {
+  display: flex;
+  flex-direction: column;
+}
+
+/* One course: its name, then a select per type */
+.template-pick {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) repeat(auto-fit, minmax(16rem, 1.5fr));
+  align-items: end;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+.template-pick-course {
+  margin: 0;
+  padding-bottom: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.template-pick select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 720px) {
+  .template-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

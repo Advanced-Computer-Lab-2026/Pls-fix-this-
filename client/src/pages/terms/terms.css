@@ -1,0 +1,31 @@
+.term-form {
+  gap: var(--space-6);
+}
+
+.term-group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.term-group legend {
+  padding: 0;
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-muted);
+}
+
+/* Two dates side by side; one column when there is no room */
+.term-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4) var(--space-5);
+  max-width: 44rem;
+}
+
+.term-errors {
+  margin: 0;
+  padding-left: var(--space-8);
+}

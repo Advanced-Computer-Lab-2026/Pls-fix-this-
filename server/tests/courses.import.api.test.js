@@ -130,13 +130,20 @@ describe('POST /api/courses/import (req 128)', SLOW, () => {
     );
 
     assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body, {
+    const { preview, ...summary } = res.body;
+    assert.deepEqual(summary, {
       valid: true,
       dryRun: true,
       created: ['TST 332'],
       updated: ['TST 330'],
       restored: ['TST 331'],
     });
+    // every row as it will be saved, in file order, with what happens to it
+    assert.deepEqual(preview.map((row) => [row.row, row.action, row.code, row.name, row.creditHours]), [
+      [2, 'updated', 'TST 330', 'Updated', 2],
+      [3, 'restored', 'TST 331', 'Back', 2],
+      [4, 'created', 'TST 332', 'New', 2],
+    ]);
     assert.equal((await Course.findOne({ code: 'TST 330' })).name, 'TST 330 course');
     assert.ok((await Course.findOne({ code: 'TST 331' })).deletedAt);
     assert.equal(await Course.exists({ code: 'TST 332' }), null);

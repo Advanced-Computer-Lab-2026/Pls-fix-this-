@@ -618,3 +618,23 @@ export function newSlotProblems({ course, instructorIds, slots, newSlot }) {
   const before = new Set(checkNewOffering({ course, instructorIds, slots }));
   return checkNewOffering({ course, instructorIds, slots: [...slots, newSlot] }).filter((p) => !before.has(p));
 }
+
+// The tutorial and lab sections one offering has that another offering of the same study group
+// still lacks, so the administrator can bring every course to the same number of groups (a group
+// added to one course is offered to the others). Not an error: only a list to work through.
+// mySlots: this offering's slots; otherCourse / otherSlots: the other offering's course and slots.
+// A type the other course has no hours for is never missing there.
+export function findMissingGroups(mySlots, otherCourse, otherSlots) {
+  const lectureGroupOf = new Map();
+  for (const slot of mySlots) {
+    if (slot.type !== 'Lecture' && !lectureGroupOf.has(slot.groupNumber)) lectureGroupOf.set(slot.groupNumber, slot.lectureGroup);
+  }
+  const has = (type, groupNumber) => otherSlots.some((s) => s.type === type && s.groupNumber === groupNumber);
+  const missing = [];
+  for (const [groupNumber, lectureGroup] of [...lectureGroupOf].sort((a, b) => a[0] - b[0])) {
+    for (const type of ['Tutorial', 'Lab']) {
+      if (otherCourse[HOURS_FIELD[type]] > 0 && !has(type, groupNumber)) missing.push({ type, groupNumber, lectureGroup });
+    }
+  }
+  return missing;
+}

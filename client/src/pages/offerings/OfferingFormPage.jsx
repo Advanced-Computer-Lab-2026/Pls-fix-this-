@@ -1,0 +1,356 @@
+// Req 22: create a course offering with its lecture, tutorial and lab slots. The server owns the
+// rules (rooms, instructors, the course's hours); its message is shown in full. An offering only
+// says which sections exist: which students attend which is decided in the schedule templates. A new
+// offering is always a draft; whatever the server only warns about is shown on the details page.
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api.js';
+import { useQueryState } from '../../hooks/useQueryState.js';
+import { Button, Field, Icon, Spinner, useToast } from '../../components/ui';
+import { TermPicker } from '../../components/schedule/TermPicker.jsx';
+import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
+import {
+  DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, meetingsText, newGroupRow, newSlotRow, offeringBody, previewSlots, rowsLike, suggestedGroups,
+} from './offeringFields.js';
+import './offerings.css';
+
+const MAJOR_OPTIONS = MAJORS.map((major) => ({ value: major, label: major }));
+const SEMESTER_OPTIONS = SEMESTERS.map((n) => ({ value: String(n), label: `Semester ${n}` }));
+const TYPE_OPTIONS = SLOT_TYPES.map((type) => ({ value: type, label: type }));
+const DAY_OPTIONS = DAYS.map((day) => ({ value: day.key, label: day.label }));
+const PERIOD_OPTIONS = PERIODS.map((period) => ({ value: String(period.number), label: `${period.startTime}–${period.endTime}` }));
+
+export function OfferingFormPage() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [query] = useQueryState();
+  const { termId } = query;
+
+  const [courses, setCourses] = useState(null);
+  const [instructors, setInstructors] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+
+  const [courseCode, setCourseCode] = useState('');
+  const [instructorIds, setInstructorIds] = useState([]);
+  const [groups, setGroups] = useState([newGroupRow()]);
+  const [slots, setSlots] = useState([newSlotRow()]);
+  const [generate, setGenerate] = useState({ lectureGroup: '1', count: '2' });
+  const [matched, setMatched] = useState(null); // the offering whose groups the rows were copied from
+  const [matching, setMatching] = useState(false);
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.get('/courses'), api.get('/course-offerings/instructors')])
+      .then(([catalogue, staff]) => {
+        if (cancelled) return;
+        setCourses(catalogue.courses);
+        setInstructors(staff.instructors);
+      })
+      .catch((err) => !cancelled && setLoadError(err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const course = courses?.find((entry) => entry.code === courseCode) ?? null;
+  const chosenInstructors = (instructors ?? []).filter((instructor) => instructorIds.includes(instructor._id));
+  // Every slot needs an instructor. While the offering has exactly one, rows without a choice are
+  // taken to be hers or his, so the same name does not have to be picked on every row.
+  const onlyInstructor = chosenInstructors.length === 1 ? chosenInstructors[0]._id : '';
+  const instructorOf = (row) => row.instructorId || onlyInstructor;
+
+  function chooseCourse(code) {
+    setCourseCode(code);
+    // Start from the study groups the catalogue recommends the course for
+    const chosen = courses.find((entry) => entry.code === code);
+    const suggested = suggestedGroups(chosen);
+    if (suggested.length) setGroups(suggested);
+    matchStudyGroup(chosen, suggested.length ? suggested : groups);
+  }
+
+  // Once a study group has an offering in the term, the next course starts with the same lecture
+  // groups and tutorial groups (the administrator can still change them). Only while the slots
+  // are untouched, so nothing typed is ever replaced.
+  async function matchStudyGroup(chosen, forGroups) {
+    setMatched(null);
+    if (!chosen || !termId) return;
+    setMatching(true);
+    try {
+      const { offerings } = await api.get('/course-offerings', { termId });
+      const groupCount = (offering) => offering.groupCounts?.Tutorial ?? offering.groupCounts?.Lab ?? 0;
+      const reference = offerings
+        .filter((offering) => offering.course.code !== chosen.code)
+        .filter((offering) => offering.eligibleGroups.some((group) => forGroups.some((row) => row.major === group.major && Number(row.semester) === group.semester)))
+        .sort((a, b) => groupCount(b) - groupCount(a))[0];
+      if (!reference) return;
+      const { offering } = await api.get(`/course-offerings/${reference._id}`);
+      const like = rowsLike(offering.slots, chosen);
+      if (like.rows.length === 0) return;
+      if (!slotsRef.current.every((row) => row.room.trim() === '')) return; // something was typed meanwhile
+      setSlots(like.rows);
+      setGenerate((now) => ({ ...now, count: String(groupsUnder(like.rows, now.lectureGroup)) }));
+      setMatched({ code: offering.course.code, lectureGroups: like.lectureGroups, groups: like.groups });
+    } catch {
+      // only a convenience: without it the rows are created by hand as before
+    } finally {
+      setMatching(false);
+    }
+  }
+
+  function toggleInstructor(id) {
+    setInstructorIds((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
+    // A slot cannot keep an instructor who is no longer on the offering
+    setSlots((current) => current.map((row) => (row.instructorId === id ? { ...row, instructorId: '' } : row)));
+  }
+
+  const setGroup = (key, change) => setGroups((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)));
+  const setSlot = (key, change) => setSlots((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)));
+  // A new row repeats the last one's type, day and capacity: groups are usually entered in runs
+  const addSlot = () =>
+    setSlots((current) => {
+      const last = current[current.length - 1];
+      return [...current, newSlotRow(last ? { type: last.type, groupNumber: String(Number(last.groupNumber) + 1), lectureGroup: last.lectureGroup, day: last.day, period: last.period, maxCapacity: last.maxCapacity } : {})];
+    });
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      const { offering, warnings } = await api.post('/course-offerings', offeringBody({ courseCode, termId, instructorIds, groups, slots: slots.map((row) => ({ ...row, instructorId: instructorOf(row) })) }));
+      toast.success(`${offering.course.code} offering created as a draft`);
+      navigate(`/admin/offerings/${offering._id}`, { state: { warnings } });
+    } catch (err) {
+      setError(err.message);
+      window.scrollTo({ top: 0 });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const backTo = `/admin/offerings${termId ? `?termId=${termId}` : ''}`;
+  const back = (
+    <Link to={backTo} className="offering-back" data-testid="offering-form-back">
+      <Icon name="chevronLeft" size={16} /> Course offerings
+    </Link>
+  );
+
+  if (loadError) {
+    return (
+      <div className="page" data-testid="offering-form-page">
+        {back}
+        <p className="notice notice-danger" data-testid="offering-load-error">
+          {loadError.message}
+        </p>
+      </div>
+    );
+  }
+  if (!courses || !instructors) return <Spinner fullPage />;
+
+  const missingInstructor = slots.some((row) => !instructorOf(row));
+  const canSave = Boolean(courseCode && termId && instructorIds.length > 0) && !missingInstructor;
+
+  return (
+    <div className="page" data-testid="offering-form-page">
+      {back}
+      <header className="page-header">
+        <div>
+          <h1>New offering</h1>
+          <p>A catalogue course given in one term, with its lecture, tutorial and lab groups. It starts as a draft.</p>
+        </div>
+      </header>
+
+      <form className="panel stack offering-form" onSubmit={handleSubmit} data-testid="offering-form">
+        {error && (
+          <p role="alert" className="notice notice-danger" data-testid="offering-form-error">
+            {error}
+          </p>
+        )}
+
+        <fieldset className="offering-group">
+          <legend>Course and term</legend>
+          <div className="offering-grid">
+            <Field
+              as="select"
+              label="Course"
+              hint={meetingsText(course) || 'From the course catalogue.'}
+              options={[{ value: '', label: 'Choose a course…' }, ...courses.map((entry) => ({ value: entry.code, label: `${entry.code} ${entry.name}` }))]}
+              value={courseCode}
+              onChange={(event) => chooseCourse(event.target.value)}
+              required
+              testId="offering-course"
+            />
+            <TermPicker testId="offering-term" />
+          </div>
+        </fieldset>
+
+        <fieldset className="offering-group">
+          <legend>Instructors</legend>
+          {instructors.length === 0 ? (
+            <p className="notice" data-testid="offering-no-instructors">
+              No instructors exist yet. They are added with the instructor seed.
+            </p>
+          ) : (
+            <div className="offering-checks" data-testid="offering-instructors">
+              {instructors.map((instructor) => (
+                <label className="offering-check" key={instructor._id}>
+                  <input
+                    type="checkbox"
+                    checked={instructorIds.includes(instructor._id)}
+                    onChange={() => toggleInstructor(instructor._id)}
+                    data-testid="offering-instructor"
+                    data-name={instructor.name}
+                  />
+                  <span>
+                    {instructor.name} <span className="muted">{instructor.email}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+          <p className="field-hint">Choose at least one. Every slot is taught by one of them, and nobody can teach two slots at the same time.</p>
+        </fieldset>
+
+        <fieldset className="offering-group">
+          <legend>Eligible groups</legend>
+          <p className="field-hint">Who may take this offering. All groups of one offering are in the same semester.</p>
+          <div className="offering-rows">
+            {groups.map((row, index) => (
+              <div className="offering-row offering-row-group" key={row.key} data-testid="offering-group-row">
+                <Field as="select" label="Major" options={MAJOR_OPTIONS} value={row.major} onChange={(event) => setGroup(row.key, { major: event.target.value })} testId={`offering-group-major-${index}`} />
+                <Field as="select" label="Semester" options={SEMESTER_OPTIONS} value={row.semester} onChange={(event) => setGroup(row.key, { semester: event.target.value })} testId={`offering-group-semester-${index}`} />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setGroups((current) => current.filter((other) => other.key !== row.key))}
+                  disabled={groups.length === 1}
+                  aria-label={`Remove ${row.major} semester ${row.semester}`}
+                  testId={`offering-group-remove-${index}`}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
+          </div>
+          <div>
+            <Button variant="secondary" size="sm" onClick={() => setGroups((current) => [...current, newGroupRow({ major: 'DMET', semester: current[0]?.semester ?? '1' })])} testId="offering-group-add">
+              Add a group
+            </Button>
+          </div>
+        </fieldset>
+
+        <fieldset className="offering-group" data-matching={matching || undefined}>
+          <legend>Slots</legend>
+          <p className="field-hint">
+            One row per weekly meeting. A group that meets twice a week has two rows with the same group number. Tutorials and labs
+            name the lecture group their students attend.
+          </p>
+          {matched && (
+            <p className="notice" data-testid="slot-matched">
+              The rows below match <span className="tabular">{matched.code}</span> in this term: {matched.lectureGroups} lecture group
+              {matched.lectureGroups === 1 ? '' : 's'} and {matched.groups} tutorial group{matched.groups === 1 ? '' : 's'}. Give each its day, period
+              and room; add or remove rows if this course needs a different number.
+            </p>
+          )}
+          {/* "Lecture group 1 has 10 tutorial groups": sets the rows for that one lecture group; times and rooms are filled in below */}
+          <div className="offering-generate" data-testid="slot-gen">
+            <Field type="number" min="1" step="1" label="Lecture group" value={generate.lectureGroup} onChange={(event) => setGenerate({ lectureGroup: event.target.value, count: String(groupsUnder(slots, event.target.value) || 2) })} testId="slot-gen-lecture" />
+            <Field
+              type="number"
+              min="0"
+              max="40"
+              step="1"
+              label="Tutorial groups it has"
+              value={generate.count}
+              onChange={(event) => setGenerate((now) => ({ ...now, count: event.target.value }))}
+              testId="slot-gen-count"
+            />
+            <Button
+              variant="secondary"
+              onClick={() => setSlots((current) => generateSlotRows(current, course, Number(generate.lectureGroup), Number(generate.count)))}
+              disabled={!(Number(generate.lectureGroup) >= 1) || !(Number(generate.count) >= 0) || Number(generate.count) > 40}
+              testId="slot-gen-create"
+            >
+              Apply
+            </Button>
+            <p className="field-hint">
+              Sets how many tutorial{course?.labHours > 0 ? ' and lab' : ''} groups this lecture group has: missing groups are added (numbered after the
+              highest group so far), surplus ones are removed from the end. Other lecture groups and the rows you filled in stay as they
+              are. Which students attend which group is decided later, in the schedule templates.
+            </p>
+          </div>
+          <div className="offering-rows">
+            {slots.map((row, index) => (
+              <div className="offering-row offering-row-slot" key={row.key} data-testid="offering-slot-row">
+                <Field as="select" label="Type" options={TYPE_OPTIONS} value={row.type} onChange={(event) => setSlot(row.key, { type: event.target.value })} testId={`slot-type-${index}`} />
+                <Field type="number" min="1" step="1" label="Group" value={row.groupNumber} onChange={(event) => setSlot(row.key, { groupNumber: event.target.value })} required testId={`slot-group-${index}`} />
+                <Field
+                  type="number"
+                  min="1"
+                  step="1"
+                  label="Lecture group"
+                  value={row.type === 'Lecture' ? '' : row.lectureGroup}
+                  onChange={(event) => setSlot(row.key, { lectureGroup: event.target.value })}
+                  disabled={row.type === 'Lecture'}
+                  required={row.type !== 'Lecture'}
+                  testId={`slot-lectureGroup-${index}`}
+                />
+                <Field as="select" label="Day" options={DAY_OPTIONS} value={row.day} onChange={(event) => setSlot(row.key, { day: event.target.value })} testId={`slot-day-${index}`} />
+                <Field as="select" label="Period" options={PERIOD_OPTIONS} value={row.period} onChange={(event) => setSlot(row.key, { period: event.target.value })} testId={`slot-period-${index}`} />
+                <Field label="Room" value={row.room} onChange={(event) => setSlot(row.key, { room: event.target.value })} required testId={`slot-room-${index}`} />
+                <Field
+                  as="select"
+                  label="Instructor"
+                  options={[{ value: '', label: 'Choose…' }, ...chosenInstructors.map((instructor) => ({ value: instructor._id, label: instructor.name }))]}
+                  value={instructorOf(row)}
+                  required
+                  onChange={(event) => setSlot(row.key, { instructorId: event.target.value })}
+                  testId={`slot-instructor-${index}`}
+                />
+                <Field type="number" min="0" step="1" label="Capacity" value={row.maxCapacity} onChange={(event) => setSlot(row.key, { maxCapacity: event.target.value })} required testId={`slot-capacity-${index}`} />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSlots((current) => current.filter((other) => other.key !== row.key))}
+                  disabled={slots.length === 1}
+                  aria-label={`Remove ${row.type} ${row.groupNumber}`}
+                  testId={`slot-remove-${index}`}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
+          </div>
+          <div>
+            <Button variant="secondary" size="sm" onClick={addSlot} testId="slot-add">
+              Add a slot
+            </Button>
+          </div>
+        </fieldset>
+
+        <fieldset className="offering-group">
+          <legend>Week so far</legend>
+          <WeeklySchedule slots={previewSlots(slots, course)} testId="offering-preview" />
+        </fieldset>
+
+        <div className="row">
+          <Button type="submit" loading={saving} disabled={!canSave} testId="offering-save">
+            Create offering
+          </Button>
+          <Button variant="ghost" onClick={() => navigate(backTo)} testId="offering-cancel">
+            Cancel
+          </Button>
+          {!canSave && (
+            <span className="field-hint" data-testid="offering-save-hint">
+              {courseCode && termId && instructorIds.length > 0 && missingInstructor ? 'Give every slot an instructor.' : 'Choose a course, a term and at least one instructor.'}
+            </span>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}

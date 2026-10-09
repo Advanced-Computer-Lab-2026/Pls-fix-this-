@@ -32,12 +32,18 @@ export async function deleteSlot(req, res) {
 
 // GET /api/course-offerings/:id/changes-needed
 export async function getChangesNeeded(req, res) {
-  res.json(await service.getChangesNeeded(req.params.id));
+  // ?lectureHours=&tutorialHours=&labHours= : check against hours the course is about to get
+  res.json(await service.getChangesNeeded(req.params.id, service.proposedHours(req.query)));
+}
+
+// GET /api/course-offerings/:id/missing-groups
+export async function getMissingGroups(req, res) {
+  res.json(await service.getMissingGroups(req.params.id));
 }
 
 // POST /api/course-offerings/:id/reduce-meetings
 export async function reduceMeetings(req, res) {
-  res.json(await service.reduceMeetings(req.params.id, req.body));
+  res.json(await service.reduceMeetings(req.params.id, req.body, service.proposedHours(req.query)));
 }
 
 // GET /api/course-offerings/:id/slot-options?type=...&groupNumber=...
@@ -47,7 +53,7 @@ export async function getSlotOptions(req, res) {
 
 // POST /api/course-offerings/:id/slots
 export async function addSlot(req, res) {
-  const { offering, warnings } = await service.addSlot(req.params.id, req.body);
+  const { offering, warnings } = await service.addSlot(req.params.id, req.body, service.proposedHours(req.query));
   res.status(201).json({ offering, warnings });
 }
 

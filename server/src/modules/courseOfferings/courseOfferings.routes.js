@@ -11,6 +11,7 @@ import {
   slotParamsSchema,
   addSlotSchema,
   slotOptionsQuerySchema,
+  proposedHoursQuerySchema,
   reduceMeetingsSchema,
   updateSlotSchema,
   updateOfferingSchema,
@@ -36,10 +37,11 @@ router.get('/:id', auth, requireRole('administrator'), validate(offeringIdSchema
 // Adjusting an offering to its course's hours (Administrator): what each group needs, remove the
 // extra meetings automatically, list the safe times for a new meeting, add a meeting
 const admin = [auth, requireRole('administrator')];
-router.get('/:id/changes-needed', ...admin, validate(offeringIdSchema, 'params'), controller.getChangesNeeded);
-router.post('/:id/reduce-meetings', ...admin, validate(offeringIdSchema, 'params'), validate(reduceMeetingsSchema), controller.reduceMeetings);
+router.get('/:id/changes-needed', ...admin, validate(offeringIdSchema, 'params'), validate(proposedHoursQuerySchema, 'query'), controller.getChangesNeeded);
+router.get('/:id/missing-groups', ...admin, validate(offeringIdSchema, 'params'), controller.getMissingGroups);
+router.post('/:id/reduce-meetings', ...admin, validate(offeringIdSchema, 'params'), validate(proposedHoursQuerySchema, 'query'), validate(reduceMeetingsSchema), controller.reduceMeetings);
 router.get('/:id/slot-options', ...admin, validate(offeringIdSchema, 'params'), validate(slotOptionsQuerySchema, 'query'), controller.getSlotOptions);
-router.post('/:id/slots', ...admin, validate(offeringIdSchema, 'params'), validate(addSlotSchema), controller.addSlot);
+router.post('/:id/slots', ...admin, validate(offeringIdSchema, 'params'), validate(proposedHoursQuerySchema, 'query'), validate(addSlotSchema), controller.addSlot);
 
 // Req 25: Administrator updates an offering (instructors, eligible groups) or one of its slots
 // (day / time, room, instructor, capacity, lecture group)

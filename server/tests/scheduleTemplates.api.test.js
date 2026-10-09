@@ -723,4 +723,56 @@ describe('req 28: standard schedule templates', SLOW, () => {
       assert.equal(res.body.subarray(0, 5).toString(), '%PDF-');
     });
   });
+
+  // Removing template groups. Runs last: by now some groups hold students and others do not.
+  describe('DELETE /api/tutorial-groups/:id and /api/lecture-groups/:id', () => {
+    const del = (path, token = coordinator) => as(token, 'delete', path);
+    let lectureGroupId;
+    let emptyId;
+
+    before(async () => {
+      const lecture = await postLectureGroup(lectureGroupBody(40, ['CSEN L1']));
+      assert.equal(lecture.status, 201, lecture.text);
+      lectureGroupId = lecture.body.lectureGroup.lectureGroupId;
+      const tutorial = await postTutorialGroup({ lectureGroupId, tutorialNum: 41, slotIds: [slot['CSEN T1']] });
+      assert.equal(tutorial.status, 201, tutorial.text);
+      emptyId = tutorial.body.tutorialGroup.tutorialGroupId;
+    });
+
+    it('is for coordinators only and answers 404 for an unknown group', async () => {
+      assertError(await api().delete(`/api/tutorial-groups/${emptyId}`), 401);
+      assertError(await del(`/api/tutorial-groups/${emptyId}`, student), 403);
+      assertError(await del(`/api/lecture-groups/${lectureGroupId}`, student), 403);
+      assertError(await del(`/api/tutorial-groups/${newId()}`), 404, 'Tutorial group not found');
+      assertError(await del(`/api/lecture-groups/${newId()}`), 404, 'Lecture group not found');
+    });
+
+    it('refuses a tutorial group, and its lecture group, while students are assigned', async () => {
+      const used = await Schedule.findOne({ tutorialGroupId: { $ne: null } }).lean();
+      const group = await TutorialGroup.findById(used.tutorialGroupId).lean();
+      assertError(await del(`/api/tutorial-groups/${group._id}`), 409, /student\(s\) are assigned to L\d+\/T\d+/);
+      assertError(await del(`/api/lecture-groups/${group.lectureGroupId}`), 409, /student\(s\) are assigned to tutorial groups of lecture group/);
+      assert.ok(await TutorialGroup.exists({ _id: group._id }), 'the group is still there');
+    });
+
+    it('removes a tutorial group without students, and leaves its slots alone', async () => {
+      const res = await del(`/api/tutorial-groups/${emptyId}`);
+      assert.equal(res.status, 200, res.text);
+      assert.match(res.body.message, /Tutorial group L40\/T41 removed/);
+      assert.equal(await TutorialGroup.countDocuments({ _id: emptyId }), 0);
+      assert.equal(await TutorialGroupSlot.countDocuments({ tutorialGroupId: emptyId }), 0);
+      assert.ok(await Slot.exists({ _id: slot['CSEN T1'] }), "Team 3's slot is not deleted");
+    });
+
+    it('removes a lecture group with the tutorial groups under it', async () => {
+      const again = await postTutorialGroup({ lectureGroupId, tutorialNum: 42, slotIds: [slot['CSEN T1']] });
+      assert.equal(again.status, 201, again.text);
+      const res = await del(`/api/lecture-groups/${lectureGroupId}`);
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.body.removedTutorialGroups, 1);
+      assert.equal(await LectureGroup.countDocuments({ _id: lectureGroupId }), 0);
+      assert.equal(await LectureGroupSlot.countDocuments({ lectureGroupId }), 0);
+      assert.equal(await TutorialGroup.countDocuments({ lectureGroupId }), 0);
+    });
+  });
 });
