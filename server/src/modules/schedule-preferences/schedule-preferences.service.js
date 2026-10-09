@@ -9,37 +9,40 @@ import {
   DISCLAIMER,
   NO_PREFERENCES_MESSAGE,
   isAdvisingStudent,
+  isCurrentTerm,
   canViewStudentPreferences,
   describePreference,
   findPreferenceConflicts,
   findUnknownGroups,
+  publishedGroups,
   normalizeSections,
   sectionsFromLegacy,
   SECTION_KEYS,
 } from './schedule-preferences.rules.js';
 
+// isOpen: preferences can be submitted now (the current term, before its advising deadline)
 function toTermSummary(term) {
+  const isCurrent = isCurrentTerm(term);
   return {
     id: term._id,
     academicYear: term.academicYear,
     season: term.season,
     advisingDeadline: term.advisingDeadline,
-    isOpen: isBeforeDeadline(term, 'advising'),
+    isCurrent,
+    isOpen: isCurrent && isBeforeDeadline(term, 'advising'),
   };
 }
 
 // --- Groups (Team 4) ----------------------------------------------------------
 
-// The published tutorial group numbers of the student's major and semester in the term
-async function findGroupNumbers(student, term) {
+// The published tutorial groups of the student's major and semester in the term
+async function findGroups(student, term) {
   const { lectureGroups } = await listTemplates({
     termId: term._id,
     major: student.major,
     semester: student.currentSemester,
   });
-  return lectureGroups.flatMap((lectureGroup) =>
-    lectureGroup.tutorialGroups.filter((group) => group.status === 'Published').map((group) => group.tutorialNum)
-  );
+  return publishedGroups(lectureGroups);
 }
 
 // req.user only carries id and role, so load the account to check the student type
@@ -69,10 +72,12 @@ function toPreferences(doc) {
   };
 }
 
-function toResponse(doc, term) {
+// availableGroups: the groups the student may prefer, shown next to the preferred-groups list
+function toResponse(doc, term, availableGroups) {
   return {
     term: toTermSummary(term),
     preferences: toPreferences(doc),
+    availableGroups,
     disclaimer: DISCLAIMER,
   };
 }
@@ -96,7 +101,7 @@ export async function getMyPreferences(user, termId) {
   const student = await loadAdvisingStudent(user);
   const term = await getTermById(termId);
   const doc = await SchedulePreference.findOne({ student: student._id, term: term._id }).lean();
-  return toResponse(doc, term);
+  return toResponse(doc, term, await findGroups(student, term));
 }
 
 // --- Req 57: submit or update my preferences before the advising deadline ---
@@ -105,12 +110,16 @@ export async function submitMyPreferences(user, termId, { sections, note }) {
   const student = await loadAdvisingStudent(user);
   // Team 3's check: 404 for an unknown term, 403 once its advising deadline has passed
   const term = await assertBeforeDeadline(termId, 'advising');
+  if (!isCurrentTerm(term)) {
+    throw new AppError(403, `Preferences can only be submitted for the current term, not ${term.season} ${term.academicYear}`);
+  }
 
   const conflicts = findPreferenceConflicts(sections);
   if (conflicts.length) throw new AppError(400, conflicts.join('; '));
 
+  const groups = await findGroups(student, term);
   if (sections.preferredGroups.length) {
-    const unknown = findUnknownGroups(sections.preferredGroups, await findGroupNumbers(student, term));
+    const unknown = findUnknownGroups(sections.preferredGroups, groups.map((item) => item.group));
     if (unknown.length) {
       throw new AppError(
         400,
@@ -131,7 +140,7 @@ export async function submitMyPreferences(user, termId, { sections, note }) {
     },
     { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: false, lean: true }
   );
-  return toResponse(doc, term);
+  return toResponse(doc, term, groups);
 }
 
 // --- Req 58: an Advisor / Coordinator views a student's preferences ---------

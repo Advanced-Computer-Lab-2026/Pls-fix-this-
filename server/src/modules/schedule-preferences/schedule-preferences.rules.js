@@ -19,6 +19,12 @@ export const SECTIONS = {
 };
 export const SECTION_KEYS = Object.keys(SECTIONS);
 
+// Section pairs a student fills only one of: [preferred, avoided, what they hold]
+export const EITHER_OR = [
+  ['preferredDays', 'avoidedDays', 'days'],
+  ['preferredTimes', 'avoidedTimes', 'times'],
+];
+
 export const MAX_NOTE_LENGTH = 500;
 
 export const ROLES = { STUDENT: 'student', ADVISOR: 'advisor', COORDINATOR: 'coordinator' };
@@ -32,6 +38,12 @@ export const DISCLAIMER =
 // Shown to Advisors / Coordinators when a student submitted nothing (req 58)
 export const NO_PREFERENCES_MESSAGE = 'No preferences submitted for this term; a schedule can still be created.';
 
+// Preferences are submitted only for the term running now (between its start and end dates)
+export function isCurrentTerm(term, now = new Date()) {
+  const n = now.getTime();
+  return n >= new Date(term.startDate).getTime() && n <= new Date(term.endDate).getTime();
+}
+
 export function isAdvisingStudent(user) {
   return user?.role === ROLES.STUDENT && user.studentType === ADVISING_STUDENT_TYPE;
 }
@@ -41,6 +53,18 @@ export function isAdvisingStudent(user) {
 export function canViewStudentPreferences(user, student) {
   if (!user || !isAdvisingStudent(student)) return false;
   return user.role === ROLES.ADVISOR || user.role === ROLES.COORDINATOR;
+}
+
+// The published tutorial groups of a lecture-group template, as the student picks them:
+// [{ group: 3, lectureGroup: 1 }, ...] sorted by group number
+export function publishedGroups(lectureGroups) {
+  return lectureGroups
+    .flatMap((lectureGroup) =>
+      lectureGroup.tutorialGroups
+        .filter((group) => group.status === 'Published')
+        .map((group) => ({ group: group.tutorialNum, lectureGroup: lectureGroup.lectureGroupNum }))
+    )
+    .sort((a, b) => a.group - b.group);
 }
 
 // Preferred group numbers that are not among the groups that exist, without repeats, in order
@@ -113,25 +137,20 @@ export function findPreferenceConflicts(sections) {
     }
   }
 
+  // Days and times are each given one way: as preferred or as avoided, not both
+  for (const [preferredKey, avoidedKey, what] of EITHER_OR) {
+    if (sections[preferredKey].length && sections[avoidedKey].length) {
+      errors.push(`Choose either preferred ${what} or avoided ${what}, not both`);
+    }
+  }
+
+  // An avoided day may also be a desired day off; a preferred one may not
   const days = (key) => new Set(sections[key].map((i) => i.day));
-  const preferred = days('preferredDays');
-  const avoided = days('avoidedDays');
   const off = days('daysOff');
-  for (const day of preferred) {
-    if (avoided.has(day)) errors.push(`${day} is both a preferred and an avoided day`);
+  for (const day of days('preferredDays')) {
     if (off.has(day)) errors.push(`${day} is both a preferred day and a desired day off`);
   }
   if (off.size === DAYS.length) errors.push('Every teaching day cannot be a desired day off');
-
-  // Same day (or both "every day") with overlapping slot ranges
-  const overlaps = (a, b) => (a.day ?? null) === (b.day ?? null) && a.fromSlot <= b.toSlot && b.fromSlot <= a.toSlot;
-  for (const p of sections.preferredTimes) {
-    for (const a of sections.avoidedTimes) {
-      if (overlaps(p, a)) {
-        errors.push(`${describeSlots(p)} overlaps the avoided ${describeSlots(a)}`);
-      }
-    }
-  }
 
   return errors;
 }

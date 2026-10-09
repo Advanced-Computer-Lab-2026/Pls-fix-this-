@@ -1,9 +1,17 @@
-// Unit tests for the scheduling-preferences rules that check preferred groups (req 57, no database)
+// Unit tests for the scheduling-preferences rules (req 57, no database)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findUnknownGroups } from '../src/modules/schedule-preferences/schedule-preferences.rules.js';
+import {
+  findPreferenceConflicts,
+  findUnknownGroups,
+  isCurrentTerm,
+  normalizeSections,
+  publishedGroups,
+} from '../src/modules/schedule-preferences/schedule-preferences.rules.js';
 
 const prefer = (...groups) => groups.map((group, i) => ({ group, priority: i + 1 }));
+const days = (...list) => list.map((day, i) => ({ day, priority: i + 1 }));
+const conflicts = (input) => findPreferenceConflicts(normalizeSections(input));
 
 test('accepts groups that exist', () => {
   assert.deepEqual(findUnknownGroups(prefer(3, 5), [3, 5, 7]), []);
@@ -19,4 +27,54 @@ test('finds every group unknown when the student has no groups', () => {
 
 test('has nothing to check without preferred groups', () => {
   assert.deepEqual(findUnknownGroups([], []), []);
+});
+
+test('offers only published tutorial groups, sorted by number, with their lecture group', () => {
+  const lectureGroups = [
+    { lectureGroupNum: 2, tutorialGroups: [{ tutorialNum: 7, status: 'Published' }] },
+    {
+      lectureGroupNum: 1,
+      tutorialGroups: [
+        { tutorialNum: 4, status: 'Draft' },
+        { tutorialNum: 3, status: 'Published' },
+      ],
+    },
+  ];
+  assert.deepEqual(publishedGroups(lectureGroups), [
+    { group: 3, lectureGroup: 1 },
+    { group: 7, lectureGroup: 2 },
+  ]);
+});
+
+test('treats only the term running on the date as current, start and end days included', () => {
+  const term = { startDate: '2026-09-12T00:00:00Z', endDate: '2027-01-23T00:00:00Z' };
+  assert.equal(isCurrentTerm(term, new Date('2026-10-09T00:00:00Z')), true);
+  assert.equal(isCurrentTerm(term, new Date('2026-09-12T00:00:00Z')), true);
+  assert.equal(isCurrentTerm(term, new Date('2027-01-23T00:00:00Z')), true);
+  assert.equal(isCurrentTerm(term, new Date('2026-09-11T00:00:00Z')), false);
+  assert.equal(isCurrentTerm(term, new Date('2027-01-24T00:00:00Z')), false);
+});
+
+test('refuses preferred and avoided days together', () => {
+  assert.deepEqual(conflicts({ preferredDays: days('Sunday'), avoidedDays: days('Monday') }), [
+    'Choose either preferred days or avoided days, not both',
+  ]);
+});
+
+test('refuses preferred and avoided times together', () => {
+  const input = {
+    preferredTimes: [{ fromSlot: 1, toSlot: 2, priority: 1 }],
+    avoidedTimes: [{ fromSlot: 4, toSlot: 5, priority: 1 }],
+  };
+  assert.deepEqual(conflicts(input), ['Choose either preferred times or avoided times, not both']);
+});
+
+test('lets an avoided day also be a desired day off', () => {
+  assert.deepEqual(conflicts({ avoidedDays: days('Thursday'), daysOff: days('Thursday') }), []);
+});
+
+test('still refuses a preferred day that is also a desired day off', () => {
+  assert.deepEqual(conflicts({ preferredDays: days('Sunday'), daysOff: days('Sunday') }), [
+    'Sunday is both a preferred day and a desired day off',
+  ]);
 });

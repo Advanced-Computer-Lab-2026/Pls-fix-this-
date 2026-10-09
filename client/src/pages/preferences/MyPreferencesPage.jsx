@@ -1,6 +1,6 @@
 // Req 57: the advising student's own scheduling preferences for a term. Every section is a ranked
 // list (top = priority 1); the student adds, removes and reorders items, then saves the whole set.
-// After the advising deadline the saved preferences are shown read-only.
+// Only the current term can be edited, until its advising deadline; any other term is shown read-only.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
@@ -10,10 +10,12 @@ import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { PreferencesView } from './PreferencesView.jsx';
 import {
   DAYS,
+  LAYOUT,
   MAX_NOTE_LENGTH,
   SECTIONS,
   SLOTS,
   blankItem,
+  choose,
   move,
   parseErrors,
   slotLabel,
@@ -23,6 +25,10 @@ import {
 import './preferences.css';
 
 const NO_ERRORS = { items: {}, general: [] };
+
+// Upcoming terms are left out of the picker: preferences are only submitted for the current
+// term, and past ones stay listed so the student can still read what they submitted
+const hasStarted = (term) => new Date(term.startDate) <= new Date();
 
 function ItemFields({ kind, item, onChange, testId }) {
   if (kind === 'day') {
@@ -95,13 +101,58 @@ function ItemFields({ kind, item, onChange, testId }) {
   );
 }
 
-function SectionEditor({ section, items, errors, onChange }) {
+// "Preferred | Avoided": which section of a pair the box edits
+function PairSwitch({ pair, chosen, onChoose }) {
+  return (
+    <div className="prefs-switch" role="group" aria-label={`${pair.title}: preferred or avoided`}>
+      {pair.options.map((key) => {
+        const { title } = SECTIONS.find((s) => s.key === key);
+        return (
+          <button
+            key={key}
+            type="button"
+            className="prefs-switch-option"
+            aria-pressed={chosen === key}
+            onClick={() => onChoose(key)}
+            data-testid={`prefs-${pair.key}-${key}`}
+          >
+            {title}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// The published groups the student may prefer, shown beside the list
+function OfferedGroups({ groups }) {
+  return (
+    <aside className="prefs-offered" data-testid="prefs-offered-groups">
+      <p className="prefs-offered-title">Offered for your major and semester</p>
+      {groups.length === 0 ? (
+        <p className="muted">No groups are published for this term yet.</p>
+      ) : (
+        <ul className="prefs-offered-list">
+          {groups.map(({ group, lectureGroup }) => (
+            <li key={group}>
+              Group {group} <span className="muted">(lecture group {lectureGroup})</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+function SectionEditor({ section, items, errors, onChange, title = section.title, header, aside }) {
   const testId = `prefs-${section.key}`;
   const update = (index, changes) => onChange(items.map((item, i) => (i === index ? { ...item, ...changes } : item)));
 
   return (
     <fieldset className="prefs-section" data-testid={testId}>
-      <legend>{section.title}</legend>
+      <legend>{title}</legend>
+      {header}
+      {aside}
       {items.length === 0 && <p className="muted">None yet.</p>}
       <ol className="prefs-items">
         {items.map((item, index) => {
@@ -236,7 +287,9 @@ export function MyPreferencesPage() {
     body = (
       <div className="stack">
         <p className="notice" data-testid="prefs-closed">
-          The advising deadline has passed. Your preferences can no longer be changed.
+          {term.isCurrent
+            ? 'The advising deadline has passed. Your preferences can no longer be changed.'
+            : 'Preferences can only be submitted for the current term. Choose the ongoing term above.'}
         </p>
         {result.preferences ? (
           <PreferencesView preferences={result.preferences} testId="prefs-view" />
@@ -261,15 +314,29 @@ export function MyPreferencesPage() {
         <p className="muted">Each list is ranked: the top item matters most. Use the arrows to reorder.</p>
 
         <div className="prefs-grid">
-          {SECTIONS.map((section) => (
-            <SectionEditor
-              key={section.key}
-              section={section}
-              items={draft[section.key]}
-              errors={errors.items}
-              onChange={(items) => setDraft((d) => ({ ...d, [section.key]: items }))}
-            />
-          ))}
+          {LAYOUT.map(({ pair, section: single }) => {
+            const section = pair ? SECTIONS.find((s) => s.key === draft.chosen[pair.key]) : single;
+            return (
+              <SectionEditor
+                key={pair?.key ?? section.key}
+                section={section}
+                title={pair?.title}
+                header={
+                  pair && (
+                    <PairSwitch
+                      pair={pair}
+                      chosen={section.key}
+                      onChoose={(key) => setDraft((d) => choose(d, pair.key, key))}
+                    />
+                  )
+                }
+                aside={section.kind === 'group' && <OfferedGroups groups={result.availableGroups ?? []} />}
+                items={draft[section.key]}
+                errors={errors.items}
+                onChange={(items) => setDraft((d) => ({ ...d, [section.key]: items }))}
+              />
+            );
+          })}
         </div>
 
         <div className="field">
@@ -315,7 +382,7 @@ export function MyPreferencesPage() {
 
       <section className="panel stack">
         <div className="prefs-term">
-          <TermPicker testId="prefs-term" />
+          <TermPicker testId="prefs-term" filter={hasStarted} />
         </div>
         {term && (
           <p className="muted" data-testid="prefs-deadline">

@@ -28,8 +28,9 @@ export function defaultTerm(terms) {
   );
 }
 
-// onLoaded(terms) is called once with every term, for pages that show more than the name
-export function TermPicker({ label = 'Term', testId = 'term-picker', onLoaded }) {
+// onLoaded(terms) is called once with every term shown, for pages that show more than the name.
+// filter(term) keeps only the terms a page works on (e.g. no upcoming ones); all by default.
+export function TermPicker({ label = 'Term', testId = 'term-picker', onLoaded, filter }) {
   const [query, setQuery] = useQueryState();
   const [, setParams] = useSearchParams();
   const [terms, setTerms] = useState(null);
@@ -39,8 +40,9 @@ export function TermPicker({ label = 'Term', testId = 'term-picker', onLoaded })
     let cancelled = false;
     api
       .get('/academic-terms')
-      .then(({ terms: loaded }) => {
+      .then(({ terms: all }) => {
         if (cancelled) return;
+        const loaded = filter ? all.filter(filter) : all;
         setTerms(loaded);
         onLoaded?.(loaded);
       })
@@ -48,7 +50,7 @@ export function TermPicker({ label = 'Term', testId = 'term-picker', onLoaded })
     return () => {
       cancelled = true;
     };
-    // Loaded once per page; onLoaded is a callback, not a dependency
+    // Loaded once per page; onLoaded and filter are callbacks, not dependencies
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

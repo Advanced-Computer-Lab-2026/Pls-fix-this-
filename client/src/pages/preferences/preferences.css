@@ -27,6 +27,61 @@
   font-weight: var(--weight-medium);
 }
 
+/* "Preferred | Avoided" switch at the top of a days or times box */
+.prefs-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.prefs-switch-option {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.prefs-switch-option[aria-pressed='true'] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.prefs-switch-option:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* The groups the student may prefer, inside the preferred-groups box */
+.prefs-offered {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--tone-info-bg);
+  color: var(--tone-info-fg);
+  font-size: var(--text-sm);
+}
+
+.prefs-offered p {
+  margin: 0;
+}
+
+.prefs-offered-title {
+  font-weight: var(--weight-medium);
+}
+
+.prefs-offered-list {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
 .prefs-items {
   display: flex;
   flex-direction: column;

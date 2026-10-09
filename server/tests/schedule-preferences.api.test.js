@@ -1,12 +1,13 @@
 // API tests for Team 5's scheduling preferences, run against Timeplex_test with Teams 3 and 4's real
-// models: 57 (an advising student submits or updates their preferences before Team 3's advising
-// deadline, preferring only Team 4's real groups) and 58 (an Advisor or Coordinator views them).
+// models: 57 (an advising student submits or updates their preferences for the current term, before
+// Team 3's advising deadline, preferring only Team 4's real groups) and 58 (an Advisor or Coordinator views them).
 // Expected bodies are written out from the requirements, never built with the app's own functions.
 import 'dotenv/config';
 import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import SchedulePreference from '../src/modules/schedule-preferences/schedule-preferences.model.js';
+import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import { TEST_DB_NAME, buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError } from './helpers/authFixtures.js';
 import { mockResend } from './helpers/emailFixtures.js';
@@ -60,6 +61,7 @@ describe('Req 57: an advising student submits or updates their scheduling prefer
     assertOk(res);
     assert.equal(res.body.term.academicYear, '2026/2027');
     assert.equal(res.body.term.season, 'Winter');
+    assert.equal(res.body.term.isCurrent, true);
     assert.equal(res.body.term.isOpen, true);
     assert.equal(res.body.preferences.version, 1);
     assert.deepEqual(res.body.preferences.preferredDays.map(({ day, priority }) => ({ day, priority })), [
@@ -94,6 +96,32 @@ describe('Req 57: an advising student submits or updates their scheduling prefer
     assert.equal(await SchedulePreference.countDocuments({ term: world.closedTerm._id }), 0, 'it was saved anyway');
   });
 
+  it('refuses a term that is not the current one, even before its advising deadline', SLOW, async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const daysFromNow = (days) => new Date(Date.now() + days * day);
+    const upcoming = await AcademicTerm.create({
+      academicYear: '2026/2027',
+      season: 'Summer Round 1',
+      startDate: daysFromNow(160),
+      endDate: daysFromNow(200),
+      teachingStartDate: daysFromNow(162),
+      teachingEndDate: daysFromNow(195),
+      registrationStartDate: daysFromNow(152),
+      registrationEndDate: daysFromNow(159),
+      advisingDeadline: daysFromNow(158),
+      swapDeadline: daysFromNow(170),
+    });
+    const res = await submit(String(upcoming._id), { daysOff: [{ day: 'Monday', priority: 1 }] }, 'omar');
+    assertError(res, 403, /only be submitted for the current term/);
+    assert.equal(await SchedulePreference.countDocuments({ term: upcoming._id }), 0, 'it was saved anyway');
+
+    const view = await mine(String(upcoming._id), 'omar');
+    assertOk(view);
+    assert.equal(view.body.term.isCurrent, false);
+    assert.equal(view.body.term.isOpen, false);
+    await AcademicTerm.deleteOne({ _id: upcoming._id });
+  });
+
   it('marks a closed term as not open when the student views it', SLOW, async () => {
     const res = await mine(String(world.closedTerm._id), 'omar');
     assertOk(res);
@@ -113,12 +141,25 @@ describe('Req 57: an advising student submits or updates their scheduling prefer
     assertError(await submit(String(world.term._id), { preferredGroups: [{ group: 3, priority: 1 }] }, 'nour'), 400, /Group 3/);
   });
 
+  it('lists the published groups the student may prefer', SLOW, async () => {
+    const res = await mine(String(world.term._id), 'omar');
+    assertOk(res);
+    // Group 4 is still a draft, so only group 3 is offered
+    assert.deepEqual(res.body.availableGroups, [{ group: 3, lectureGroup: 1 }]);
+    assert.deepEqual((await mine(String(world.term._id), 'nour')).body.availableGroups, []);
+  });
+
   it('rejects conflicting or malformed preferences', SLOW, async () => {
-    const conflicting = {
+    const bothDays = {
       preferredDays: [{ day: 'Sunday', priority: 1 }],
-      avoidedDays: [{ day: 'Sunday', priority: 1 }],
+      avoidedDays: [{ day: 'Monday', priority: 1 }],
     };
-    assertError(await submit(String(world.term._id), conflicting, 'omar'), 400, /Sunday is both a preferred and an avoided day/);
+    assertError(await submit(String(world.term._id), bothDays, 'omar'), 400, /either preferred days or avoided days/);
+    const bothTimes = {
+      preferredTimes: [{ fromSlot: 1, toSlot: 2, priority: 1 }],
+      avoidedTimes: [{ fromSlot: 4, toSlot: 5, priority: 1 }],
+    };
+    assertError(await submit(String(world.term._id), bothTimes, 'omar'), 400, /either preferred times or avoided times/);
     assertError(await submit(String(world.term._id), { preferredDays: [{ day: 'Friday', priority: 1 }] }, 'omar'), 400);
     assertError(
       await submit(String(world.term._id), { preferredTimes: [{ fromSlot: 4, toSlot: 2, priority: 1 }] }, 'omar'),

@@ -21,6 +21,34 @@ export const SECTIONS = [
   { key: 'preferredGroups', title: 'Preferred groups', kind: 'group' },
 ];
 
+// Days and times are each given one way, preferred or avoided (the server refuses both).
+// The editor shows one box per pair with a switch between its two sections.
+export const PAIRS = [
+  { key: 'days', title: 'Days', options: ['preferredDays', 'avoidedDays'] },
+  { key: 'times', title: 'Times', options: ['preferredTimes', 'avoidedTimes'] },
+];
+const pairOf = (sectionKey) => PAIRS.find((pair) => pair.options.includes(sectionKey));
+
+// The boxes of the editor in screen order: a pair, or a section on its own
+export const LAYOUT = [
+  { pair: PAIRS[0] },
+  { section: SECTIONS.find((s) => s.key === 'daysOff') },
+  { pair: PAIRS[1] },
+  { section: SECTIONS.find((s) => s.key === 'preferredGroups') },
+];
+
+// Switches a pair to another of its sections; the items already listed keep their order
+export function choose(draft, pairKey, sectionKey) {
+  const current = draft.chosen[pairKey];
+  if (current === sectionKey) return draft;
+  return {
+    ...draft,
+    chosen: { ...draft.chosen, [pairKey]: sectionKey },
+    [sectionKey]: draft[current],
+    [current]: [],
+  };
+}
+
 // Short enough for two slot pickers to sit on one line: "4 · 13:45"
 export const slotLabel = (number) => {
   const slot = SLOTS.find((s) => s.number === Number(number));
@@ -35,8 +63,9 @@ export function blankItem(kind) {
 }
 
 // Saved preferences → the editable lists (already in priority order). null → every section empty.
+// Each pair opens on its avoided section only when that is the one saved.
 export function toDraft(preferences) {
-  const draft = { note: preferences?.note ?? '' };
+  const draft = { note: preferences?.note ?? '', chosen: {} };
   for (const { key, kind } of SECTIONS) {
     draft[key] = (preferences?.[key] ?? []).map((item) => {
       if (kind === 'day') return { day: item.day };
@@ -44,15 +73,22 @@ export function toDraft(preferences) {
       return { group: String(item.group) };
     });
   }
+  for (const { key, options } of PAIRS) {
+    const [preferred, avoided] = options;
+    draft.chosen[key] = draft[avoided].length && !draft[preferred].length ? avoided : preferred;
+  }
   return draft;
 }
 
 // The editable lists → the PUT body. Priority is the place on screen (1 = top).
 // "Every day" is sent without a day; a group is sent as typed so the server can reject a bad one.
+// The section a pair is not switched to is sent empty.
 export function toBody(draft) {
   const body = { note: draft.note };
   for (const { key, kind } of SECTIONS) {
-    body[key] = draft[key].map((item, index) => {
+    const pair = pairOf(key);
+    const items = pair && draft.chosen[pair.key] !== key ? [] : draft[key];
+    body[key] = items.map((item, index) => {
       const priority = index + 1;
       if (kind === 'day') return { priority, day: item.day };
       if (kind === 'slots') {
