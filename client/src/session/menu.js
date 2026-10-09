@@ -28,10 +28,9 @@ const ITEMS = {
 // Team 4's student entries come after the existing ones, so a student still lands on the same
 // page after login (homeFor takes the first entry)
 const MENUS = {
-  student: ['profile', 'notifications', 'schedule', 'myCourses', 'swapGroups'],
+  student: ['profile', 'schedule', 'myCourses', 'swapGroups'],
   advisingStudent: [
     'profile',
-    'notifications',
     'wallet',
     'myAdvisor',
     'schedule',
@@ -40,9 +39,9 @@ const MENUS = {
     'transcript',
     'preferences',
   ],
-  advisor: ['advising', 'profile', 'notifications'],
-  coordinator: ['students', 'advisors', 'templates', 'assign', 'profile', 'notifications'],
-  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile', 'notifications'],
+  advisor: ['advising', 'profile'],
+  coordinator: ['students', 'advisors', 'templates', 'assign', 'profile'],
+  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
 };
 
 export function menuFor(role, studentType) {
