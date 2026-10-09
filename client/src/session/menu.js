@@ -18,14 +18,29 @@ const ITEMS = {
   schedule: { to: '/schedule', label: 'My schedule', icon: 'terms' },
   myCourses: { to: '/schedule/courses', label: 'My courses', icon: 'courses' },
   swapGroups: { to: '/schedule/swap-groups', label: 'Swap groups', icon: 'swap' },
+  // Team 5 (docs/UI_PLAN_TEAM_5.md, "Menu additions")
+  advising: { to: '/advising', label: 'Advising students', icon: 'students' },
+  academicHistory: { to: '/academic-history', label: 'Academic history', icon: 'history' },
+  transcript: { to: '/transcript', label: 'Transcript', icon: 'transcript' },
+  preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
 };
 
 // Team 4's student entries come after the existing ones, so a student still lands on the same
 // page after login (homeFor takes the first entry)
 const MENUS = {
   student: ['profile', 'notifications', 'schedule', 'myCourses', 'swapGroups'],
-  advisingStudent: ['profile', 'notifications', 'wallet', 'myAdvisor', 'schedule', 'myCourses'],
-  advisor: ['profile', 'notifications'],
+  advisingStudent: [
+    'profile',
+    'notifications',
+    'wallet',
+    'myAdvisor',
+    'schedule',
+    'myCourses',
+    'academicHistory',
+    'transcript',
+    'preferences',
+  ],
+  advisor: ['advising', 'profile', 'notifications'],
   coordinator: ['students', 'advisors', 'templates', 'assign', 'profile', 'notifications'],
   administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile', 'notifications'],
 };

@@ -9,6 +9,10 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { AssignAdvisorButton } from '../advisors/AssignAdvisorButton.jsx';
 import { AccountStatusToggle } from '../accounts/AccountStatusToggle.jsx';
 import { StudentSchedule } from '../schedule/ScheduleView.jsx';
+import { AcademicHistory } from '../academic/AcademicHistory.jsx';
+import { Transcript } from '../academic/Transcript.jsx';
+import { StudentPreferences } from '../preferences/StudentPreferences.jsx';
+import { MandatoryCandidates } from '../advising/MandatoryCandidates.jsx';
 import { accountLabel, formatDateTime, standingLabel, studentTypeLabel } from './studentFormat.js';
 import './students.css';
 
@@ -17,6 +21,15 @@ const TABS = [
   { id: 'schedule', label: 'Schedule' }, // Team 4, req 31
   { id: 'advising', label: 'Advising info' },
   { id: 'history', label: 'History' },
+];
+
+// Team 5 (reqs 54-61): the coordinator also sees an advising student's academic record and
+// preferences. Administrators do not: the server refuses them these endpoints.
+const ADVISING_TABS = [
+  { id: 'academicHistory', label: 'Academic history' },
+  { id: 'transcript', label: 'Transcript' },
+  { id: 'preferences', label: 'Preferences' },
+  { id: 'mandatory', label: 'Mandatory candidates' },
 ];
 
 function fieldsOf(student) {
@@ -61,8 +74,9 @@ export function StudentDetailsPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('overview');
 
-  // Back returns to the list with the search and filters it was opened from
-  const backTo = `/students${location.state?.fromList ?? ''}`;
+  // Back returns to the list with the search and filters it was opened from. Read once: the
+  // Preferences tab's term picker rewrites the URL, which drops the router state.
+  const [backTo] = useState(() => `/students${location.state?.fromList ?? ''}`);
 
   // quiet: reload after a change without blanking the page
   const load = useCallback(
@@ -103,6 +117,9 @@ export function StudentDetailsPage() {
 
   if (!student) return <Spinner fullPage label="Loading student" />;
 
+  const tabs =
+    user.role === 'coordinator' && student.studentType === 'advising' ? [...TABS, ...ADVISING_TABS] : TABS;
+
   return (
     <div className="page" data-testid="student-page">
       {backLink}
@@ -128,7 +145,7 @@ export function StudentDetailsPage() {
       </header>
 
       <div className="student-tabs" role="tablist" aria-label="Student sections">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -163,6 +180,14 @@ export function StudentDetailsPage() {
           </dl>
         ) : tab === 'schedule' ? (
           <StudentSchedule studentId={student.id} />
+        ) : tab === 'academicHistory' ? (
+          <AcademicHistory studentId={student.studentId} />
+        ) : tab === 'transcript' ? (
+          <Transcript studentId={student.studentId} />
+        ) : tab === 'preferences' ? (
+          <StudentPreferences studentId={student.studentId} />
+        ) : tab === 'mandatory' ? (
+          <MandatoryCandidates studentId={student.studentId} />
         ) : (
           <p className="muted">This section arrives in Sprint 2.</p>
         )}

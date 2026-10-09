@@ -50,7 +50,7 @@ const seedUsers = async () => {
         studentId: '64-90001',
         studentType: 'advising',
         faculty: 'MET',
-        major: 'Computer Engineering',
+        major: 'CSEN',
         currentSemester: 7,
         academicStanding: 'good_standing',
 
@@ -87,7 +87,7 @@ const seedUsers = async () => {
         studentId: '64-90002',
         studentType: 'normal',
         faculty: 'MET',
-        major: 'Computer Engineering',
+        major: 'CSEN',
         currentSemester: 7,
         academicStanding: 'good_standing',
 

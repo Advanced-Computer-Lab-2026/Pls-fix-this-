@@ -44,7 +44,7 @@ export function StudentSchedule({ studentId }) {
       .get(`/students/${studentId}/schedule`)
       .then((data) => !cancelled && setSchedule(data.schedule))
       // 404: the student has no schedule yet
-      .catch((err) => !cancelled && setMessage(err.status === 404 ? 'This student has no schedule yet.' : err.message));
+      .catch((err) => !cancelled && setMessage(err.status === 404 ? 'No schedule yet' : err.message));
     return () => {
       cancelled = true;
     };

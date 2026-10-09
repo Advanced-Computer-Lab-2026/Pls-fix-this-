@@ -44,10 +44,16 @@ const RECORDS = {
     ['DMET 501', '2023/2024', 'Spring', 'F', 'First Makeup'],
     ['DMET 501', '2023/2024', 'Spring', 'D+', 'Second Makeup'],
   ],
+  // Latest attempts still F and FA, so the mandatory candidates show "Failed" and "Unattended"
+  '58-1003': [
+    ['MATH 101', '2025/2026', 'Winter', 'B'],
+    ['PHYS 101', '2025/2026', 'Winter', 'F'],
+    ['CSEN 102', '2025/2026', 'Winter', 'FA'],
+  ],
 };
 
 // The course each student is registered in this term (their processed schedule)
-const CURRENT = { '58-1001': 'DMET 501', '58-1002': 'CSEN 102' };
+const CURRENT = { '58-1001': 'DMET 501', '58-1002': 'CSEN 102', '58-1003': 'CSEN 201' };
 
 const ADMIN_EMAIL = 'adam.admin@guc.edu.eg';
 

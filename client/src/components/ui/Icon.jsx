@@ -23,6 +23,13 @@ const PATHS = {
   check: 'M4.5 10.5l3.5 3.5 7.5-8',
   alert: 'M10 3l8 14H2L10 3z M10 8v4 M10 14.5v.5',
   info: 'M10 18a8 8 0 100-16 8 8 0 000 16z M10 9v5 M10 6v.5',
+  download: 'M10 3v10 M6 9.5l4 4 4-4 M4 16.5h12',
+  arrowUp: 'M10 16V4 M5.5 8.5L10 4l4.5 4.5',
+  arrowDown: 'M10 4v12 M5.5 11.5L10 16l4.5-4.5',
+  plus: 'M10 4v12 M4 10h12',
+  history: 'M3.5 10a6.5 6.5 0 106.5-6.5 6.6 6.6 0 00-5 2.3 M4 3.5v3h3 M10 6.5V10l2.5 1.5',
+  transcript: 'M5 3h7l3 3v11H5z M12 3v3h3 M7.5 9.5h5 M7.5 12.5h5',
+  preferences: 'M4 6h7 M15 6h1 M4 14h1 M9 14h7 M13 4v4 M7 12v4',
 };
 
 export function Icon({ name, size = 20, className, title }) {

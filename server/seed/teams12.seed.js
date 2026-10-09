@@ -29,7 +29,7 @@ const ACCOUNTS = {
   },
   advising: {
     password: 'Password123!',
-    data: student({ fullName: 'Test Advising Student', gucEmail: 'test.advising@student.guc.edu.eg', studentId: '64-90001', studentType: 'advising', major: 'Computer Engineering', currentSemester: 7 }),
+    data: student({ fullName: 'Test Advising Student', gucEmail: 'test.advising@student.guc.edu.eg', studentId: '64-90001', studentType: 'advising', major: 'CSEN', currentSemester: 7 }),
   },
 };
 

@@ -9,6 +9,10 @@ import User from '../src/modules/users/user.model.js';
 
 const PASSWORD = 'Password123!';
 
+// The advisor the Team 5 test checklist logs in with (created by seed/teams12.seed.js). Youssef is
+// assigned to them so "My assigned students" (T504) has a result; Ahmed takes him if they don't exist.
+const CHECKLIST_ADVISOR_EMAIL = 'advisor@guc.edu.eg';
+
 // Majors use Team 3's values (CSEN, DMET), the same as courses, offerings and templates
 const student = (data) => ({ role: 'student', faculty: 'MET', academicStanding: 'good_standing', ...data });
 
@@ -33,6 +37,8 @@ async function seed() {
   });
   const coordinator = await upsert({ fullName: 'Mona Coordinator', gucEmail: 'mona.coordinator@guc.edu.eg', role: 'coordinator' });
   const admin = await upsert({ fullName: 'Adam Admin', gucEmail: 'adam.admin@guc.edu.eg', role: 'administrator' });
+  const checklistAdvisor = await User.findOne({ gucEmail: CHECKLIST_ADVISOR_EMAIL, role: 'advisor' });
+  if (!checklistAdvisor) console.log(`note: ${CHECKLIST_ADVISOR_EMAIL} not found (run seed/teams12.seed.js); Youssef goes to Ahmed`);
 
   const users = [
     advisor,
@@ -40,6 +46,8 @@ async function seed() {
     admin,
     await upsert(student({ fullName: 'Omar Hassan', gucEmail: 'omar.hassan@student.guc.edu.eg', studentId: '58-1001', studentType: 'advising', major: 'CSEN', currentSemester: 5, gpa: 3.9, academicStanding: 'probation', advisingReasons: ['probation'], advisorId: advisor._id })),
     await upsert(student({ fullName: 'Nour Adel', gucEmail: 'nour.adel@student.guc.edu.eg', studentId: '58-1002', studentType: 'advising', major: 'DMET', currentSemester: 4, gpa: 3.1, advisingReasons: ['failed_courses'] })),
+    // A course failed (F) and one missed (FA), neither retaken yet: req 61 lists both (T517)
+    await upsert(student({ fullName: 'Youssef Samir', gucEmail: 'youssef.samir@student.guc.edu.eg', studentId: '58-1003', studentType: 'advising', major: 'CSEN', currentSemester: 3, advisingReasons: ['failed_courses', 'unattended_courses'], advisorId: (checklistAdvisor ?? advisor)._id })),
     await upsert(student({ fullName: 'Laila Mostafa', gucEmail: 'laila.mostafa@student.guc.edu.eg', studentId: '61-1004', studentType: 'normal', major: 'CSEN', currentSemester: 3, gpa: 1.8 })),
   ];
 

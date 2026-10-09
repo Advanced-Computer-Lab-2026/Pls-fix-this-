@@ -1,0 +1,145 @@
+/* Scheduling preferences: the student's editor and the read-only view */
+.prefs-term {
+  max-width: 24rem;
+}
+
+.prefs-grid,
+.prefs-view-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+}
+
+.prefs-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.prefs-section legend {
+  padding-inline: var(--space-1);
+  font-weight: var(--weight-medium);
+}
+
+.prefs-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prefs-item-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.prefs-rank {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--tone-info-bg);
+  color: var(--tone-info-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  /* Centred on the first line of controls (2.5rem tall, see Field.css) */
+  margin-top: 0.375rem;
+}
+
+.prefs-item-fields {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.prefs-item-fields .field-control {
+  width: auto;
+  min-width: 0;
+}
+
+.prefs-group {
+  max-width: 10rem;
+}
+
+/* "from [slot] to [slot]": its own line under the day, the two pickers sharing the width */
+.prefs-range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.prefs-item-fields .prefs-range .field-control {
+  flex: 1 1 0;
+  padding-inline: var(--space-2);
+}
+
+/* Phones: a little less padding so both slot pickers show their whole time */
+@media (max-width: 480px) {
+  .prefs-section {
+    padding: var(--space-3);
+  }
+
+  /* "[4 · 13:45] to [5 · 15:45]" reads fine without the leading "from" */
+  .prefs-range .prefs-sep:first-child {
+    display: none;
+  }
+}
+
+.prefs-sep {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.prefs-item-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: 0.25rem;
+}
+
+.prefs-item-error {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--tone-danger-fg);
+}
+
+.prefs-general-errors {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.prefs-note-input {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.prefs-view-section h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.prefs-view-list {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.prefs-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

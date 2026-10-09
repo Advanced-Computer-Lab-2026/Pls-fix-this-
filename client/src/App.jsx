@@ -34,6 +34,10 @@ import { AssignStudentsPage } from './pages/templates/AssignStudentsPage.jsx';
 import { MySchedulePage } from './pages/schedule/MySchedulePage.jsx';
 import { MyCourseDetailsPage, MyCoursesPage } from './pages/schedule/MyCoursesPage.jsx';
 import { SwapGroupsPage } from './pages/schedule/SwapGroupsPage.jsx';
+import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
+import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
+import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
+import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
 
 // Component gallery for checking the design system; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -78,6 +82,10 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute roles={['student']} advisingOnly />}>
             <Route path="/my-advisor" element={<MyAdvisorPage />} />
+            {/* Team 5: the advising student's own record and preferences (reqs 54-57) */}
+            <Route path="/academic-history" element={<MyAcademicHistoryPage />} />
+            <Route path="/transcript" element={<MyTranscriptPage />} />
+            <Route path="/preferences" element={<MyPreferencesPage />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={STAFF} />}>
@@ -86,6 +94,11 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             <Route path="/advisors" element={<AdvisorsPage />} />
+          </Route>
+          {/* Team 5: advising students list and details (reqs 50-53) */}
+          <Route element={<ProtectedRoute roles={['advisor']} />}>
+            <Route path="/advising" element={<AdvisingStudentsPage />} />
+            <Route path="/advising/:studentId" element={<AdvisingDetailsPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['administrator']} />}>
             <Route path="/admin/accounts" element={<AccountsPage />} />

@@ -121,9 +121,15 @@ async function request(path, options = {}) {
   return unwrap(data);
 }
 
-// Fetches a file (e.g. the schedule PDF) and saves it under filename, with the same token and
-// one-time refresh as the JSON calls. A refusal is still the server's JSON message, thrown as
-// ApiError like every other call.
+// The file name the server gives in Content-Disposition, or null
+function fileNameOf(res) {
+  const match = /filename="?([^";]+)"?/i.exec(res.headers.get('Content-Disposition') ?? '');
+  return match ? match[1] : null;
+}
+
+// Fetches a file (e.g. the schedule PDF) and saves it under the server's file name, else filename,
+// with the same token and one-time refresh as the JSON calls. A refusal is still the server's
+// JSON message, thrown as ApiError like every other call.
 async function download(path, filename, query) {
   const options = { query, headers: { Accept: 'application/pdf, application/json' } };
   let res = await open(path, options);
@@ -141,7 +147,7 @@ async function download(path, filename, query) {
   if (!res.ok) throw toError(res, await readBody(res));
 
   const url = URL.createObjectURL(await res.blob());
-  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  const link = Object.assign(document.createElement('a'), { href: url, download: fileNameOf(res) ?? filename });
   document.body.append(link);
   link.click();
   link.remove();

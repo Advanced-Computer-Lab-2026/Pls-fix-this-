@@ -1,0 +1,21 @@
+/* Advising students list and advising details */
+/* Twelve columns: tighter cells so they fit a laptop screen without scrolling sideways */
+.advising-page .datatable-table th,
+.advising-page .datatable-table td {
+  padding-inline: var(--space-2);
+}
+
+.advising-small {
+  display: inline-block;
+  max-width: 11rem;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.advising-error {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+  font-size: var(--text-sm);
+}
