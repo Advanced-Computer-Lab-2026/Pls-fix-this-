@@ -1,6 +1,6 @@
-// Reqs 11-13: the coordinator adds advisors to the advising system by GUC email and removes them.
-// The advisor's full name is looked up before Add is enabled. Each change emails the advisor; the
-// toast says whether that email went out.
+// Reqs 11-13: the coordinator adds advisors to the advising system by GUC email and removes them
+// the same way. The advisor's full name is looked up before Add / Remove is enabled; removing
+// asks for confirmation first. Each change emails the advisor; the toast says whether it went out.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, ConfirmDialog, DataTable, Spinner, StatusBadge, useToast } from '../../components/ui';
@@ -11,25 +11,42 @@ const LOOKUP_DELAY_MS = 300;
 
 const emailNote = (emailSent) => (emailSent ? 'email sent' : 'email could not be sent');
 
-// What the lookup found, as the message under the email box and whether Add may be pressed
-function lookupState(lookup) {
+// The two email forms differ only in wording and in which advisors they accept
+const MODES = {
+  add: { title: 'Add an advisor', button: 'Add advisor', testId: 'advisors' },
+  remove: { title: 'Remove an advisor', button: 'Remove advisor', testId: 'advisors-remove' },
+};
+
+// What the lookup found, as the message under the email box and whether the button may be pressed
+function lookupState(lookup, mode) {
   if (lookup.status === 'found') {
     const { advisor } = lookup;
-    if (advisor.inAdvisingSystem) return { tone: 'info', text: 'This advisor is already in the advising system', canAdd: false };
-    if (advisor.accountStatus !== 'active') return { tone: 'danger', text: 'This advisor account is deactivated', canAdd: false };
-    return { tone: 'success', text: advisor.fullName, canAdd: true };
+    if (mode === 'remove') {
+      if (!advisor.inAdvisingSystem) return { tone: 'info', text: 'This advisor is not in the advising system', canSubmit: false };
+      return { tone: 'success', text: advisor.fullName, canSubmit: true };
+    }
+    if (advisor.inAdvisingSystem) return { tone: 'info', text: 'This advisor is already in the advising system', canSubmit: false };
+    if (advisor.accountStatus !== 'active') return { tone: 'danger', text: 'This advisor account is deactivated', canSubmit: false };
+    return { tone: 'success', text: advisor.fullName, canSubmit: true };
   }
-  if (lookup.status === 'error') return { tone: 'danger', text: lookup.message, canAdd: false };
-  return { tone: null, text: '', canAdd: false };
+  if (lookup.status === 'error') return { tone: 'danger', text: lookup.message, canSubmit: false };
+  return { tone: null, text: '', canSubmit: false };
 }
 
-function AddAdvisorForm({ onAdded }) {
+// mode 'add' adds the advisor straight away; mode 'remove' hands the advisor to onConfirmRemove,
+// which asks first. reset is bumped by the page to clear the box after a removal.
+function AdvisorEmailForm({ mode, onAdded, onConfirmRemove, reset }) {
   const toast = useToast();
+  const { title, button, testId } = MODES[mode];
   const [email, setEmail] = useState('');
   const [lookup, setLookup] = useState({ status: 'idle' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const requestId = useRef(0);
+
+  useEffect(() => {
+    if (reset) setEmail('');
+  }, [reset]);
 
   // Look the email up once the user stops typing and it is a full staff email
   useEffect(() => {
@@ -50,12 +67,18 @@ function AddAdvisorForm({ onAdded }) {
     return () => clearTimeout(timer);
   }, [email]);
 
-  const state = lookupState(lookup);
+  const state = lookupState(lookup, mode);
   const showFormatHint = email.trim() !== '' && lookup.status === 'idle';
+  const inputId = `${testId}-email`;
+  const lookupId = `${testId}-lookup`;
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!state.canAdd) return;
+    if (!state.canSubmit) return;
+    if (mode === 'remove') {
+      onConfirmRemove(lookup.advisor);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -72,15 +95,15 @@ function AddAdvisorForm({ onAdded }) {
   }
 
   return (
-    <form className="panel advisors-add" onSubmit={handleSubmit} noValidate aria-labelledby="advisors-add-title">
-      <h2 id="advisors-add-title">Add an advisor</h2>
+    <form className="panel advisors-add" onSubmit={handleSubmit} noValidate aria-labelledby={`${testId}-title`}>
+      <h2 id={`${testId}-title`}>{title}</h2>
       <div className="advisors-add-row">
         <div className="field">
-          <label htmlFor="advisors-email" className="field-label">
+          <label htmlFor={inputId} className="field-label">
             Advisor GUC email
           </label>
           <input
-            id="advisors-email"
+            id={inputId}
             className="field-control"
             type="email"
             inputMode="email"
@@ -88,26 +111,32 @@ function AddAdvisorForm({ onAdded }) {
             placeholder="name@guc.edu.eg"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            aria-describedby="advisors-lookup"
-            data-testid="advisors-email"
+            aria-describedby={lookupId}
+            data-testid={inputId}
           />
         </div>
-        <Button type="submit" loading={busy} disabled={!state.canAdd} testId="advisors-add-button">
-          Add advisor
+        <Button
+          type="submit"
+          variant={mode === 'remove' ? 'danger' : 'primary'}
+          loading={busy}
+          disabled={!state.canSubmit}
+          testId={mode === 'remove' ? 'advisors-remove-button' : 'advisors-add-button'}
+        >
+          {button}
         </Button>
       </div>
-      <div id="advisors-lookup" className="advisors-lookup" aria-live="polite" data-testid="advisors-lookup">
+      <div id={lookupId} className="advisors-lookup" aria-live="polite" data-testid={lookupId}>
         {lookup.status === 'looking' && <Spinner size={16} label="Looking up the advisor" />}
         {showFormatHint && <span className="muted">Enter a full email ending in @guc.edu.eg</span>}
         {state.text && (
-          <span className={`advisors-lookup-${state.tone}`} data-testid={`advisors-lookup-${lookup.status}`}>
+          <span className={`advisors-lookup-${state.tone}`} data-testid={`${lookupId}-${lookup.status}`}>
             {state.text}
-            {lookup.status === 'found' && state.canAdd && <span className="muted"> · {lookup.advisor.gucEmail}</span>}
+            {lookup.status === 'found' && state.canSubmit && <span className="muted"> · {lookup.advisor.gucEmail}</span>}
           </span>
         )}
       </div>
       {error && (
-        <p role="alert" className="notice notice-danger" data-testid="advisors-add-error">
+        <p role="alert" className="notice notice-danger" data-testid={`advisors-${mode}-error`}>
           {error}
         </p>
       )}
@@ -122,6 +151,7 @@ export function AdvisorsPage() {
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [removed, setRemoved] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -146,6 +176,7 @@ export function AdvisorsPage() {
       const { data } = await api.del('/advisors', { email: removing.gucEmail });
       toast.success(`Advisor removed, ${emailNote(data.emailSent)}`);
       setRemoving(null);
+      setRemoved((n) => n + 1);
       await load();
     } catch (err) {
       toast.error(err.message);
@@ -163,18 +194,10 @@ export function AdvisorsPage() {
       render: (a) => <StatusBadge status={a.accountStatus === 'active' ? 'Active' : 'Inactive'} />,
     },
     { key: 'assignedStudentCount', header: 'Students', numeric: true },
-    {
-      key: 'actions',
-      header: 'Action',
-      render: (a) => (
-        <Button variant="secondary" size="sm" onClick={() => setRemoving(a)} testId="advisors-remove">
-          Remove
-        </Button>
-      ),
-    },
   ];
 
-  const count = removing?.assignedStudentCount ?? 0;
+  // The lookup has no student count; the list does
+  const count = advisors.find((a) => a.gucEmail === removing?.gucEmail)?.assignedStudentCount ?? 0;
 
   return (
     <div className="page" data-testid="advisors-page">
@@ -185,7 +208,10 @@ export function AdvisorsPage() {
         </div>
       </header>
 
-      <AddAdvisorForm onAdded={load} />
+      <div className="advisors-forms">
+        <AdvisorEmailForm mode="add" onAdded={load} />
+        <AdvisorEmailForm mode="remove" onConfirmRemove={setRemoving} reset={removed} />
+      </div>
 
       {error && (
         <p role="alert" className="notice notice-danger" data-testid="advisors-error">

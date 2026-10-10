@@ -1,3 +1,10 @@
+/* Add and Remove side by side when there is room, stacked on narrow screens */
+.advisors-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--space-4);
+}
+
 .advisors-add {
   display: flex;
   flex-direction: column;
