@@ -2,6 +2,7 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import User from '../src/modules/users/user.model.js';
+import { Notification } from '../src/modules/notifications/notifications.model.js';
 
 dotenv.config();
 
@@ -11,6 +12,21 @@ const seedUsers = async () => {
   try {
     await mongoose.connect(MONGO_URI);
     console.log('Connected to MongoDB');
+
+    const seedWelcomeNotification = async (user) => {
+      if (!user) return;
+      const title = 'Welcome to Advisely!';
+      const existing = await Notification.findOne({ user: user._id, title });
+      if (!existing) {
+        await Notification.create({
+          user: user._id,
+          title,
+          message: 'We are glad to have you on board. Check out your dashboard to get started!',
+          read: false,
+        });
+        console.log(`Seeded welcome notification for ${user.fullName}`);
+      }
+    };
 
     // --------------------------------------------------
     // 1. Create Advisor 2
@@ -143,6 +159,14 @@ const seedUsers = async () => {
     } else {
       console.log('Lilian Eskaros already exists');
     }
+
+    // --------------------------------------------------
+    // Seed Notifications
+    // --------------------------------------------------
+    await seedWelcomeNotification(advisor2);
+    await seedWelcomeNotification(advisingStudent);
+    await seedWelcomeNotification(normalStudent);
+    await seedWelcomeNotification(lilian);
 
     // --------------------------------------------------
     // Print results
