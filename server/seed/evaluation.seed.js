@@ -5,7 +5,7 @@
 //
 // Run on an empty database, after the courses and terms exist:
 //   node seed/wipe.js --yes        (only to start over: deletes everything)
-//   npm run seed:evaluation         (curriculum.seed.js, terms.seed.js, createInstructors.js, then this file)
+//   npm run seed:evaluation         (curriculum, terms, instructors, this file, then normalStudents.seed.js)
 // It refuses to run if any user exists, so it never creates duplicates.
 //
 // Accounts: the checklist ones keep their documented passwords (docs/UI_PLAN_*.md); every other
@@ -99,12 +99,7 @@ const ADVISING_STUDENTS = [
   },
 ];
 
-const NORMAL_STUDENTS = [
-  {
-    fullName: 'David Hanna', gucEmail: 'david.hanna@student.guc.edu.eg', studentId: '58-3001',
-    major: 'CSEN', currentSemester: 5, academicStanding: 'good_standing', gpa: 1.9,
-  },
-];
+// Normal students (David Hanna and the others) are created by seed/normalStudents.seed.js
 
 // --- Transcripts -------------------------------------------------------------------------------
 
@@ -205,10 +200,6 @@ async function seed() {
       `advising  ${user.studentId}  ${user.fullName.padEnd(16)} ${user.major} sem ${user.currentSemester}  ` +
         `${user.academicStanding.padEnd(13)} GPA ${gpa.toFixed(2)}  ${completedHours} h  ${entries.length} grades  -> ${advisor.fullName}`
     );
-  }
-  for (const s of NORMAL_STUDENTS) {
-    const user = await createUser({ ...base, ...s, studentType: 'normal' });
-    console.log(`normal    ${user.studentId}  ${user.fullName}`);
   }
 }
 

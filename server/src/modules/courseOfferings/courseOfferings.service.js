@@ -36,6 +36,9 @@ import { getCourseByCode } from '../courses/courses.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { AppError, ConflictError, NotFoundError } from '../../core/errors/AppError.js';
 
+// The five GUC periods of a teaching day, for modules that lay out a week (e.g. the schedule PDF, req 49)
+export { GUC_SLOTS } from './courseOfferings.rules.js';
+
 // Req 22: create a course offering with its lecture, tutorial and lab slots
 // data is the validated body; createdBy is the logged-in administrator's id
 export async function createOffering(data, createdBy) {

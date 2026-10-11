@@ -264,22 +264,29 @@ export const sameCourseSet = (a, b) => {
   return true;
 };
 
-// req 49 — the rows of the printed timetable: one per slot in day and time order, with the day
-// named on its first row only. A day without classes becomes a single "Day off" row.
-// week: the result of buildWeek
-export const timetableRows = (week) =>
-  Object.entries(week).flatMap(([day, slots]) => {
-    if (slots.length === 0) return [{ day, course: 'Day off' }];
-    return slots.map((slot, index) => ({
-      day: index === 0 ? day : '',
-      time: `${slot.startTime}-${slot.endTime}`,
-      course: slot.courseCode, // the full name is in the courses table; it does not fit one row here
-      type: slot.type,
-      group: slot.groupNumber,
-      room: slot.room,
-      instructor: slot.instructor ?? '',
-    }));
-  });
+// req 49 — the downloaded schedule is the same weekly grid as the screen and the print
+// (client WeeklySchedule): the six days down the side, the five GUC periods across the top.
+const DAY_LABELS = { Sat: 'Saturday', Sun: 'Sunday', Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday' };
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
+export const dayName = (day) => DAY_LABELS[day] ?? day;
+
+// periods: the GUC periods ({ number, startTime, endTime }). A slot belongs to the period it
+// starts in; one that starts at another time is listed under the grid instead (otherSlots).
+export const weekGrid = (slots, periods) => {
+  const periodOf = (slot) => periods.find((period) => period.startTime === slot.startTime) ?? null;
+  const placed = slots.filter((slot) => DAYS.includes(slot.day) && periodOf(slot));
+  return {
+    columns: periods.map((period, i) => ({
+      title: ORDINALS[i] ?? `Period ${period.number}`,
+      subtitle: `${period.startTime}-${period.endTime}`,
+    })),
+    rows: DAYS.map((day) => ({
+      label: DAY_LABELS[day],
+      cells: periods.map((period) => placed.filter((slot) => slot.day === day && periodOf(slot) === period)),
+    })),
+    otherSlots: slots.filter((slot) => !placed.includes(slot)),
+  };
+};
 
 // reqs 31, 34 — the group label, e.g. "L1/T8"
 export const groupLabel = (lectureGroupNum, tutorialNum) => `L${lectureGroupNum}/T${tutorialNum}`;

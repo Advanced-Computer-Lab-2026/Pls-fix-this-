@@ -8,11 +8,11 @@ import {
   slotsForCourse, sortCourseSlots, normalizeCourseCode, courseCodeSet, sameCourseSet,
   LECTURE_GROUP_TYPES, TUTORIAL_GROUP_TYPES, allOfType, findClashes, slotLabel, templateBlocker,
   missingMeetings, duplicateGroups, missingLectures, wrongLectureGroup,
-  freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, timetableRows,
+  freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,
 } from './schedules.rules.js';
-import { renderTablesPdf } from '../../shared/services/pdf.service.js';
+import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
-  findSlotsByIds, findSlots, findOfferings, reserveSeats, releaseSeats,
+  findSlotsByIds, findSlots, findOfferings, reserveSeats, releaseSeats, GUC_SLOTS as GUC_PERIODS,
 } from '../courseOfferings/courseOfferings.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
@@ -1056,12 +1056,22 @@ export async function getMyProcessedSchedule(user, termId) {
   };
 }
 
-// req 49 — writes the schedule as a PDF into stream (e.g. the Express response).
-// Takes a schedule returned by getMyProcessedSchedule, so access is already checked
+// req 49 — writes the schedule as a PDF into stream (e.g. the Express response): the same weekly
+// grid and facts the student sees and prints. Takes a schedule returned by
+// getMyProcessedSchedule, so access is already checked
+const SLOT_TONES = { Lecture: 'info', Tutorial: 'progress', Lab: 'warning' }; // the web grid's colours
+
 export function writeSchedulePdf(schedule, stream) {
   const { student } = schedule;
+  const grid = weekGrid(schedule.slots, GUC_PERIODS);
+  const card = (slot) => ({
+    title: slot.courseCode,
+    name: slot.courseName,
+    meta: [`${slot.type} ${slot.groupNumber}`, slot.room].filter(Boolean).join(' · '),
+    tone: SLOT_TONES[slot.type] ?? 'neutral',
+  });
 
-  renderTablesPdf(stream, {
+  renderWeekPdf(stream, {
     title: 'Weekly Schedule',
     subtitle: schedule.termName,
     details: [
@@ -1069,35 +1079,21 @@ export function writeSchedulePdf(schedule, stream) {
       ['Student ID', student.studentId],
       ['Major', student.major],
       ['Semester', String(student.currentSemester)],
-      ...(schedule.group ? [['Group', schedule.group]] : []),
     ],
-    tables: [
-      {
-        heading: 'Timetable',
-        columns: [
-          { header: 'Day', key: 'day', width: 45 },
-          { header: 'Time', key: 'time', width: 90 },
-          { header: 'Course', key: 'course', width: 85 },
-          { header: 'Type', key: 'type', width: 65 },
-          { header: 'Group', key: 'group', width: 50 },
-          { header: 'Room', key: 'room', width: 65 },
-          { header: 'Instructor', key: 'instructor', width: 95 },
-        ],
-        rows: timetableRows(schedule.week),
-      },
-      {
-        heading: 'Registered courses',
-        columns: [
-          { header: 'Code', key: 'code', width: 90 },
-          { header: 'Course', key: 'name', width: 315 },
-          { header: 'Credit hours', key: 'creditHours', width: 90 },
-        ],
-        rows: schedule.courses,
-      },
-    ],
-    summary: [
+    facts: [
+      ['Group', schedule.group ?? '-'],
+      ['Status', schedule.status],
+      ['Days off', schedule.daysOff.map(dayName).join(', ') || 'None'],
+      ['Classes a week', String(schedule.slots.length)],
       ['Total credit hours', String(schedule.totalCreditHours)],
-      ['Days off', schedule.daysOff.join(', ') || 'None'],
     ],
+    columns: grid.columns,
+    rows: grid.rows.map((row) => ({ label: row.label, emptyText: 'Day off', cells: row.cells.map((cell) => cell.map(card)) })),
+    notes: {
+      heading: 'Other times',
+      lines: grid.otherSlots.map(
+        (slot) => `${dayName(slot.day)} ${slot.startTime}-${slot.endTime}: ${slot.courseCode} ${slot.courseName}, ${slot.type} ${slot.groupNumber}${slot.room ? `, ${slot.room}` : ''}`
+      ),
+    },
   });
 }
