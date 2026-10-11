@@ -12,8 +12,11 @@ if (!password) {
 
 await mongoose.connect(process.env.MONGO_URI);
 
-if (await User.exists({ gucEmail })) {
-  console.log(`${gucEmail} already exists`);
+const existing = await User.findOne({ gucEmail });
+if (existing) {
+  existing.password = password;
+  await existing.save();
+  console.log(`Updated password for ${gucEmail}`);
 } else {
   // create() runs the pre-save hook, so the password is stored hashed
   await User.create({ fullName: 'Test Administrator', gucEmail, role: 'administrator', password });

@@ -51,6 +51,50 @@ const seedUsers = async () => {
     }
 
     // --------------------------------------------------
+    // 1b. Create Advisor Mohamed Amr Omar
+    // --------------------------------------------------
+    let mohamedAmr = await User.findOne({
+      gucEmail: 'mohamed.amr-omar@guc.edu.eg',
+    }).select('+password');
+
+    if (!mohamedAmr) {
+      mohamedAmr = await User.create({
+        fullName: 'Mohamed Amr Omar',
+        gucEmail: 'mohamed.amr-omar@guc.edu.eg',
+        role: 'advisor',
+        password: 'Password123!',
+        isActive: true,
+        inAdvisingSystem: true,
+      });
+
+      console.log('Mohamed Amr Omar created');
+    } else {
+      console.log('Mohamed Amr Omar already exists');
+    }
+
+    // --------------------------------------------------
+    // 1c. Create Advisor Meriam Khalifa
+    // --------------------------------------------------
+    let meriamKhalifa = await User.findOne({
+      gucEmail: 'meriam.khalifa@guc.edu.eg',
+    }).select('+password');
+
+    if (!meriamKhalifa) {
+      meriamKhalifa = await User.create({
+        fullName: 'Meriam Khalifa',
+        gucEmail: 'meriam.khalifa@guc.edu.eg',
+        role: 'advisor',
+        password: 'Password123!',
+        isActive: true,
+        inAdvisingSystem: true,
+      });
+
+      console.log('Meriam Khalifa created');
+    } else {
+      console.log('Meriam Khalifa already exists');
+    }
+
+    // --------------------------------------------------
     // 2. Create Advising Student
     // --------------------------------------------------
     let advisingStudent = await User.findOne({
@@ -164,6 +208,8 @@ const seedUsers = async () => {
     // Seed Notifications
     // --------------------------------------------------
     await seedWelcomeNotification(advisor2);
+    await seedWelcomeNotification(mohamedAmr);
+    await seedWelcomeNotification(meriamKhalifa);
     await seedWelcomeNotification(advisingStudent);
     await seedWelcomeNotification(normalStudent);
     await seedWelcomeNotification(lilian);
@@ -172,6 +218,18 @@ const seedUsers = async () => {
     // Print results
     // --------------------------------------------------
     console.log('\n========== TEST USERS ==========');
+
+    console.log('\nAdvisor Meriam Khalifa');
+    console.log('Name:', meriamKhalifa.fullName);
+    console.log('Email:', meriamKhalifa.gucEmail);
+    console.log('Password: Password123!');
+    console.log('ID:', meriamKhalifa._id);
+
+    console.log('\nAdvisor Mohamed Amr Omar');
+    console.log('Name:', mohamedAmr.fullName);
+    console.log('Email:', mohamedAmr.gucEmail);
+    console.log('Password: Password123!');
+    console.log('ID:', mohamedAmr._id);
 
     console.log('\nAdvisor 2');
     console.log('Name:', advisor2.fullName);
