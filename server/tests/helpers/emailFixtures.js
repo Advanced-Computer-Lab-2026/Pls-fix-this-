@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mock } from 'node:test';
 
 export const TEST_API_KEY = 're_test_key_that_is_not_real';
-export const TEST_FROM = 'Advisely <no-reply@auth.advisely.site>';
+export const TEST_FROM = 'Advisely <no-reply@auth.good-patient.net>';
 
 const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
 

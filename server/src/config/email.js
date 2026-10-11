@@ -4,7 +4,7 @@ export const emailConfig = {
   get apiKey() {
     return process.env.RESEND_API_KEY;
   },
-  // The sender, on a domain verified in Resend, e.g. "Advisely <no-reply@auth.advisely.site>"
+  // The sender, on a domain verified in Resend, e.g. "Advisely <no-reply@auth.good-patient.net>"
   get from() {
     return process.env.EMAIL_FROM;
   },

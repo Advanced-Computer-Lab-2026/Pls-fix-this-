@@ -383,7 +383,7 @@ The test files are in [server/tests/](server/tests/).
 
 A user who forgot their password resets it without logging in. They enter their GUC email, receive a 6-digit code by email, enter the code, and then choose a new password. After that they log in normally with the new password.
 
-Emails are sent through [Resend](https://resend.com) from `Advisely <no-reply@auth.advisely.site>`.
+Emails are sent through [Resend](https://resend.com) from `Advisely <no-reply@auth.good-patient.net>`.
 
 #### The three steps
 
@@ -601,12 +601,14 @@ Add these to `server/.env`:
 
 ```
 RESEND_API_KEY=<the key from the Resend dashboard>
-EMAIL_FROM="Advisely <no-reply@auth.advisely.site>"
+EMAIL_FROM="Advisely <no-reply@auth.good-patient.net>"
+EMAIL_FROM_NOTIFY="Advisely <no-reply@auth.good-patient.net>"
 OTP_TTL_MINUTES=10
 OTP_MAX_ATTEMPTS=5
 ```
 
-- To create the key: Resend dashboard, **API Keys**, **Create API key**, permission **Sending access**, domain **auth.advisely.site**. The key is shown only once.
+- `EMAIL_FROM` sends the password-reset codes. `EMAIL_FROM_NOTIFY` sends the advisor added/removed notifications; when it is not set, those are sent from `EMAIL_FROM`. Both use the same address.
+- To create the key: Resend dashboard, **API Keys**, **Create API key**, permission **Sending access**, domain **auth.good-patient.net**. The key is shown only once.
 - Never commit the key and never use it in the frontend.
 - The server starts without `RESEND_API_KEY`. Everything else works, but a reset request for a real account answers 503.
 - When the API runs behind a proxy such as Cloudflare or Render, also set `TRUST_PROXY=1`. Without it every user appears to come from the proxy's address, and the per-IP limits would block everyone together.
