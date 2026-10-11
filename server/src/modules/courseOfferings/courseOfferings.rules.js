@@ -626,15 +626,56 @@ export function newSlotProblems({ course, instructorIds, slots, newSlot }) {
 // A type the other course has no hours for is never missing there.
 export function findMissingGroups(mySlots, otherCourse, otherSlots) {
   const lectureGroupOf = new Map();
+  const majorOf = new Map();
   for (const slot of mySlots) {
     if (slot.type !== 'Lecture' && !lectureGroupOf.has(slot.groupNumber)) lectureGroupOf.set(slot.groupNumber, slot.lectureGroup);
+    if (slot.type !== 'Lecture' && slot.major) majorOf.set(slot.groupNumber, slot.major);
   }
   const has = (type, groupNumber) => otherSlots.some((s) => s.type === type && s.groupNumber === groupNumber);
   const missing = [];
   for (const [groupNumber, lectureGroup] of [...lectureGroupOf].sort((a, b) => a[0] - b[0])) {
     for (const type of ['Tutorial', 'Lab']) {
-      if (otherCourse[HOURS_FIELD[type]] > 0 && !has(type, groupNumber)) missing.push({ type, groupNumber, lectureGroup });
+      if (otherCourse[HOURS_FIELD[type]] > 0 && !has(type, groupNumber)) {
+        // major: the major the group is for here, so the same group can be added for the same major
+        missing.push({ type, groupNumber, lectureGroup, ...(majorOf.has(groupNumber) ? { major: majorOf.get(groupNumber) } : {}) });
+      }
     }
   }
   return missing;
+}
+
+// --- Which major a tutorial or lab section is for ---
+// An offering open to CSEN and DMET has lectures both attend, but every tutorial and lab section is
+// for one of them, decided here by the administrator (not by whichever template takes it first).
+// slots: the offering's slots (plain objects); eligibleGroups: the offering's [{ major, semester }].
+// Returns { slots, problems }: the slots with their major filled in where there is no choice
+// (an offering for one major), and what is wrong otherwise.
+export function assignSlotMajors(slots, eligibleGroups) {
+  const majors = [...new Set(eligibleGroups.map((group) => group.major))];
+  const problems = [];
+  const filled = slots.map((slot) => {
+    if (slot.type === 'Lecture') {
+      if (slot.major) problems.push(`${describeSlot(slot)}: a lecture is shared by the majors and has no major of its own`);
+      return slot;
+    }
+    const major = slot.major ?? (majors.length === 1 ? majors[0] : undefined);
+    if (!major) {
+      problems.push(`${describeSlot(slot)}: say which major this section is for (${majors.join(' or ')}); the offering is open to both`);
+    } else if (!majors.includes(major)) {
+      problems.push(`${describeSlot(slot)}: ${major} is not one of the offering's majors (${majors.join(', ')})`);
+    }
+    return major ? { ...slot, major } : slot;
+  });
+
+  // Every weekly meeting of a group is for the same major
+  const majorOf = new Map();
+  for (const slot of filled) {
+    if (slot.type === 'Lecture' || !slot.major) continue;
+    const key = `${slot.type} ${slot.groupNumber}`;
+    if (majorOf.has(key) && majorOf.get(key) !== slot.major) {
+      problems.push(`${key} is listed for ${majorOf.get(key)} and for ${slot.major}: all its meetings are for one major`);
+    }
+    majorOf.set(key, slot.major);
+  }
+  return { slots: filled, problems: [...new Set(problems)] };
 }

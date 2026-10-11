@@ -11,11 +11,14 @@ const TYPE_OPTIONS = SLOT_TYPES.map((type) => ({ value: type, label: type }));
 const timeKey = (time) => `${time.day}|${time.startTime}|${time.endTime}`;
 const timeLabel = (time) => `${dayLabel(time.day)} ${timeText(time)}`;
 
-// slot: the slot being changed, or null to add one. preset: { type, groupNumber, lectureGroup } for
+// slot: the slot being changed, or null to add one. preset: { type, groupNumber, lectureGroup, major } for
 // a new meeting of a known group (from the Adjust screen). hours: the course's proposed hours while
 // an update of them is waiting for its offerings (the server then checks against those).
 export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, onCancel }) {
   const editing = Boolean(slot);
+  // An offering for several majors shares its lectures; each tutorial and lab section is for one of them
+  const majors = [...new Set(offering.eligibleGroups.map((group) => group.major))];
+  const severalMajors = majors.length > 1;
   const [values, setValues] = useState(() =>
     editing
       ? {
@@ -26,6 +29,7 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
           room: slot.room,
           instructorId: slot.instructor?._id ?? '',
           maxCapacity: String(slot.maxCapacity),
+          major: slot.major ?? '',
         }
       : {
           type: preset.type ?? 'Lecture',
@@ -36,6 +40,7 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
           // every slot needs an instructor: the offering's only one is taken as given
           instructorId: offering.instructors.length === 1 ? offering.instructors[0]._id : '',
           maxCapacity: '25',
+          major: majors.includes(preset.major) ? preset.major : majors[0] ?? '',
         }
   );
   const [options, setOptions] = useState(null); // safe times, or null while loading
@@ -95,12 +100,14 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
         if (values.instructorId !== (slot.instructor?._id ?? '')) changes.instructorId = values.instructorId;
         if (Number(values.maxCapacity) !== slot.maxCapacity) changes.maxCapacity = Number(values.maxCapacity);
         if (!isLecture && Number(values.lectureGroup) !== slot.lectureGroup) changes.lectureGroup = Number(values.lectureGroup);
+        if (!isLecture && severalMajors && values.major !== (slot.major ?? '')) changes.major = values.major;
         onDone(await api.patch(`/course-offerings/${offering._id}/slots/${slot._id}`, changes), 'changed');
       } else {
         const body = {
           type: values.type,
           groupNumber: Number(values.groupNumber),
           ...(isLecture ? {} : { lectureGroup: Number(values.lectureGroup) }),
+          ...(!isLecture && severalMajors ? { major: values.major } : {}),
           day,
           startTime,
           endTime,
@@ -124,8 +131,11 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
     values.room.trim().toUpperCase() === slot.room &&
     values.instructorId === (slot.instructor?._id ?? '') &&
     Number(values.maxCapacity) === slot.maxCapacity &&
-    (isLecture || Number(values.lectureGroup) === slot.lectureGroup);
-  const incomplete = !values.time || values.room.trim() === '' || values.maxCapacity === '' || !values.instructorId || (!isLecture && !values.lectureGroup);
+    (isLecture || Number(values.lectureGroup) === slot.lectureGroup) &&
+    (isLecture || !severalMajors || values.major === (slot.major ?? ''));
+  const incomplete =
+    !values.time || values.room.trim() === '' || values.maxCapacity === '' || !values.instructorId || (!isLecture && !values.lectureGroup) ||
+    (!isLecture && severalMajors && !values.major);
 
   return (
     <ConfirmDialog
@@ -161,6 +171,17 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
               value={values.lectureGroup}
               onChange={set('lectureGroup')}
               testId="slot-dialog-lectureGroup"
+            />
+          )}
+          {!isLecture && severalMajors && (
+            <Field
+              as="select"
+              label="For"
+              hint={`${majors.join(' and ')} share this course's lectures; a tutorial or lab section is for one of them.`}
+              options={[...(values.major ? [] : [{ value: '', label: 'Choose…' }]), ...majors.map((major) => ({ value: major, label: major }))]}
+              value={values.major}
+              onChange={set('major')}
+              testId="slot-dialog-major"
             />
           )}
 

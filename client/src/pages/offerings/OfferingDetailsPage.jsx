@@ -12,10 +12,12 @@ import { SlotDialog } from './SlotDialog.jsx';
 import { SLOT_TYPES, STATUSES, bySchedule, dayLabel, groupsText, missingText, slotName, termName, timeText } from './offeringFields.js';
 import './offerings.css';
 
-const slotColumns = (type, onEdit, onDelete) => [
+// severalMajors: the offering is open to more than one major, so each section says which it is for
+const slotColumns = (type, onEdit, onDelete, severalMajors) => [
   { key: 'groupNumber', header: 'Group', render: (slot) => `${type} ${slot.groupNumber}` },
   // tutorials and labs belong to a lecture group
   ...(type === 'Lecture' ? [] : [{ key: 'lectureGroup', header: 'Lecture group', render: (slot) => slot.lectureGroup ?? '—' }]),
+  ...(type === 'Lecture' || !severalMajors ? [] : [{ key: 'major', header: 'For', render: (slot) => slot.major ?? 'Either major' }]),
   { key: 'day', header: 'Day', render: (slot) => dayLabel(slot.day) },
   { key: 'time', header: 'Time', render: (slot) => <span className="tabular">{timeText(slot)}</span> },
   { key: 'room', header: 'Room' },
@@ -258,7 +260,7 @@ export function OfferingDetailsPage() {
             <h3>
               {type} slots <span className="muted">({slots.length})</span>
             </h3>
-            <DataTable columns={slotColumns(type, onEdit, onDelete)} rows={slots} rowKey="_id" caption={`${type} slots`} testId={`offering-${type.toLowerCase()}`} />
+            <DataTable columns={slotColumns(type, onEdit, onDelete, new Set(offering.eligibleGroups.map((group) => group.major)).size > 1)} rows={slots} rowKey="_id" caption={`${type} slots`} testId={`offering-${type.toLowerCase()}`} />
           </section>
         );
       })}

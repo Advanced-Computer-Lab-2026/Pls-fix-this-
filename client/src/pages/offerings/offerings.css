@@ -143,30 +143,35 @@
   overflow-wrap: anywhere;
 }
 
-/* "Lecture group N has M tutorial groups": two numbers, a button, and what it does */
+/* "Lecture group N has M tutorial groups": the lecture group, (the major,) the count, a button,
+   and under them what it does. The fields wrap on a narrow screen. */
 .offering-generate {
-  display: grid;
-  grid-template-columns: 9rem 12rem auto;
-  justify-content: start;
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: var(--space-3);
   padding: var(--space-4);
   border-radius: var(--radius-md);
   background: var(--color-surface-sunken);
 }
 
+.offering-generate > .field {
+  flex: 0 1 11rem;
+  min-width: 7rem;
+}
+
 .offering-generate .field-hint {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   margin: 0;
 }
 
 @media (max-width: 480px) {
-  .offering-generate {
-    grid-template-columns: 1fr 1fr;
+  .offering-generate > .field {
+    flex: 1 1 8rem;
   }
 
   .offering-generate .btn {
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
   }
 }
 
@@ -192,6 +197,14 @@
   grid-template-columns: 7.5rem 5rem 6.5rem 8rem 9rem minmax(6rem, 1fr) minmax(8rem, 1fr) 6rem auto;
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--color-border);
+}
+
+/* With a "For" column, when the offering is open to several majors (wide screens only: narrower
+   ones lay every slot out as a small card, see below) */
+@media (min-width: 1151px) {
+  .offering-row-slot.has-major {
+    grid-template-columns: 7.5rem 5rem 6.5rem 6rem 8rem 9rem minmax(6rem, 1fr) minmax(8rem, 1fr) 6rem auto;
+  }
 }
 
 .offering-row .btn {

@@ -775,4 +775,89 @@ describe('req 28: standard schedule templates', SLOW, () => {
       assert.equal(await TutorialGroup.countDocuments({ lectureGroupId }), 0);
     });
   });
+
+  // A course open to CSEN and DMET: both majors attend its lecture, but each tutorial section
+  // belongs to one of them.
+  describe('CSEN and DMET share lectures, not tutorial sections', () => {
+    const patchTutorial = (id, body) => as(coordinator, 'patch', `/api/tutorial-groups/${id}`).send(body);
+    let csenLecture;
+    let dmetLecture;
+    let dmetGroupId;
+
+    before(async () => {
+      const admin = await createUser('administrator');
+      const course = await addCourse('SHRD 101', { lectureHours: 2, tutorialHours: 2 });
+      const offering = await CourseOffering.create({
+        course: course._id,
+        term: term._id,
+        eligibleGroups: [{ major: 'CSEN', semester: 1 }, { major: 'DMET', semester: 1 }],
+        status: 'published',
+        createdBy: admin._id,
+      });
+      offerings[course.code] = { offering, course };
+      await addSlots(course.code, [
+        ['SHRD L1', 'Lecture', 1, 'Thu', '15:45', '17:15'],
+        ['SHRD T1', 'Tutorial', 1, 'Wed', '15:45', '17:15', 1],
+        ['SHRD T2', 'Tutorial', 2, 'Tue', '15:45', '17:15', 1],
+      ]);
+    });
+
+    it('lets a lecture group of each major use the same lecture', async () => {
+      const csen = await postLectureGroup(lectureGroupBody(60, ['SHRD L1']));
+      assert.equal(csen.status, 201, csen.text);
+      csenLecture = csen.body.lectureGroup.lectureGroupId;
+      const dmet = await postLectureGroup(lectureGroupBody(1, ['SHRD L1'], { major: 'DMET' }));
+      assert.equal(dmet.status, 201, dmet.text);
+      dmetLecture = dmet.body.lectureGroup.lectureGroupId;
+    });
+
+    it("refuses a DMET tutorial group a section a CSEN group has, and accepts a free one", async () => {
+      const csen = await postTutorialGroup({ lectureGroupId: csenLecture, tutorialNum: 1, slotIds: [slot['SHRD T1']] });
+      assert.equal(csen.status, 201, csen.text);
+
+      const taken = await postTutorialGroup({ lectureGroupId: dmetLecture, tutorialNum: 1, slotIds: [slot['SHRD T1']] });
+      assertError(taken, 409, /SHRD 101 Tutorial 1 .* is a CSEN section \(in L60\/T1 \(CSEN semester 1\)\)\. CSEN and DMET share lectures, not tutorial or lab sections/);
+      assert.equal(await TutorialGroup.countDocuments({ lectureGroupId: dmetLecture }), 0, 'nothing was saved');
+
+      const free = await postTutorialGroup({ lectureGroupId: dmetLecture, tutorialNum: 1, slotIds: [slot['SHRD T2']] });
+      assert.equal(free.status, 201, free.text);
+      dmetGroupId = free.body.tutorialGroup.tutorialGroupId;
+    });
+
+    it('refuses it on an update too, and leaves the group as it was', async () => {
+      assertError(await patchTutorial(dmetGroupId, { slotIds: [slot['SHRD T1']] }), 409, /is a CSEN section/);
+      assert.deepEqual((await TutorialGroupSlot.distinct('slotId', { tutorialGroupId: dmetGroupId })).map(String), [slot['SHRD T2']]);
+      // and the other way round: CSEN cannot take the section DMET has
+      const csenGroup = await TutorialGroup.findOne({ lectureGroupId: csenLecture });
+      assertError(await patchTutorial(csenGroup._id, { slotIds: [slot['SHRD T2']] }), 409, /is a DMET section/);
+    });
+
+    it('keeps a section the administrator set aside for one major away from the other', async () => {
+      const { offering, course } = offerings['SHRD 101'];
+      const dmetOnly = await Slot.create({
+        offering: offering._id, term: term._id, course: course._id, type: 'Tutorial', groupNumber: 3, lectureGroup: 1, major: 'DMET',
+        day: 'Mon', startTime: '15:45', endTime: '17:15', room: 'SHRD3', maxCapacity: 25,
+      });
+      const available = async (major) =>
+        (await as(coordinator, 'get', `/api/slots/available?termId=${term._id}&major=${major}&semester=1&type=Tutorial`)).body.slots.map((s) => s.slotId);
+
+      // not offered to CSEN, offered to DMET
+      assert.ok(!(await available('CSEN')).includes(String(dmetOnly._id)), 'a DMET section is offered to CSEN');
+      assert.ok((await available('DMET')).includes(String(dmetOnly._id)), 'a DMET section is not offered to DMET');
+
+      // and refused for a CSEN group even though no template has it yet
+      const csen = await postTutorialGroup({ lectureGroupId: csenLecture, tutorialNum: 7, slotIds: [String(dmetOnly._id)] });
+      assertError(csen, 400, /SHRD 101 Tutorial 3 .*: it is a DMET section/);
+      const dmet = await postTutorialGroup({ lectureGroupId: dmetLecture, tutorialNum: 7, slotIds: [String(dmetOnly._id)] });
+      assert.equal(dmet.status, 201, dmet.text);
+    });
+
+    it('says which template uses each section when the available slots are listed', async () => {
+      const res = await as(coordinator, 'get', `/api/slots/available?termId=${term._id}&major=DMET&semester=1&type=Tutorial`);
+      assert.equal(res.status, 200, res.text);
+      const usedBy = Object.fromEntries(res.body.slots.map((s) => [s.slotId, s.usedBy]));
+      assert.match(usedBy[slot['SHRD T1']], /^L60\/T1 \(CSEN semester 1\)$/);
+      assert.match(usedBy[slot['SHRD T2']], /^L1\/T1 \(DMET semester 1\)$/);
+    });
+  });
 });

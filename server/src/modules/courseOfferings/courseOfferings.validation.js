@@ -26,6 +26,11 @@ const slot = Joi.object({
     .integer()
     .min(1)
     .when('type', { is: 'Lecture', then: Joi.forbidden(), otherwise: Joi.required() }),
+  // Tutorials and labs: which major the section is for. Needed when the offering is open to several
+  // majors (checked in the rules, which know the offering's majors); never on a lecture, which is shared.
+  major: Joi.string()
+    .valid(...MAJORS)
+    .when('type', { is: 'Lecture', then: Joi.forbidden().messages({ 'any.unknown': 'A lecture is shared by the majors and has no major of its own' }) }),
   day: Joi.string().valid(...DAYS).required(),
   startTime: time.required(),
   endTime: time.required(),
@@ -113,6 +118,7 @@ export const updateSlotSchema = Joi.object({
   instructorId: objectId.messages({ 'string.base': 'A slot needs an instructor: choose another one instead of removing it' }),
   maxCapacity: Joi.number().integer().min(0),
   lectureGroup: Joi.number().integer().min(1),
+  major: Joi.string().valid(...MAJORS), // tutorials and labs: the major the section is for
   type: cannotChange('A slot\'s type (delete it and add a new slot instead)'),
   groupNumber: cannotChange('A slot\'s group number (delete it and add a new slot instead)'),
   assignedCount: cannotChange('assignedCount (only assigning students changes it)'),

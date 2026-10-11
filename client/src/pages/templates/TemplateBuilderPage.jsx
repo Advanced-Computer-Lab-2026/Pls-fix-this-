@@ -61,10 +61,17 @@ export function TemplateBuilderPage({ kind }) {
         const current = (isLecture ? lectureGroup?.slots : tutorialGroup?.slots) ?? [];
         // What can be chosen: the server's list, plus the group's own slots in case one is no
         // longer offered (its offering was unpublished), so it stays visible until replaced
-        // A slot belongs to one group only: slots another group's template already has are not offered
+        // A slot belongs to one group only: slots another group's template already has are not offered.
+        //   - a tutorial or lab section seats one group, whatever its major: taken once any template has it;
+        //   - a lecture is shared by majors (CSEN 301 Lecture 2 can be in the CSEN and the DMET lecture
+        //     group), so it is only taken when another lecture group of THIS major and semester has it.
         const own = new Set(current.map((slot) => slot.slotId));
         const ofKind = slots.filter((slot) => TYPES[kind].includes(slot.type));
-        const offered = ofKind.filter((slot) => !slot.usedBy || own.has(slot.slotId));
+        const lecturesHere = new Set(
+          groups.filter((group) => group.lectureGroupId !== lectureGroup?.lectureGroupId).flatMap((group) => group.slots.map((slot) => slot.slotId))
+        );
+        const taken = (slot) => (isLecture ? lecturesHere.has(slot.slotId) : Boolean(slot.usedBy));
+        const offered = ofKind.filter((slot) => !taken(slot) || own.has(slot.slotId));
         const known = new Set(offered.map((slot) => slot.slotId));
         const available = [...offered, ...current.filter((slot) => !known.has(slot.slotId))];
         const takenCount = ofKind.length - offered.length;

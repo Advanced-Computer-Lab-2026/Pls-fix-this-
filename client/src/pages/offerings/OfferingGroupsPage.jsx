@@ -131,7 +131,7 @@ export function OfferingGroupsPage() {
       {adding && (
         <SlotDialog
           offering={adding.offering}
-          preset={{ type: adding.group.type, groupNumber: adding.group.groupNumber, lectureGroup: adding.group.lectureGroup }}
+          preset={{ type: adding.group.type, groupNumber: adding.group.groupNumber, lectureGroup: adding.group.lectureGroup, major: adding.group.major }}
           onDone={handleAdded}
           onCancel={() => setAdding(null)}
         />

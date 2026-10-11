@@ -1381,7 +1381,7 @@
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
                   "const [other] = pm.response.json().offerings;",
-                  "pm.test('B lacks tutorial 4 (and no lab: it has no lab hours)', () => { pm.expect(other.course.code).to.eql(pm.collectionVariables.get('codeB')); pm.expect(other.missing).to.eql([{ type: 'Tutorial', groupNumber: 4, lectureGroup: 1 }]); });"
+                  "pm.test('B lacks tutorial 4 (and no lab: it has no lab hours)', () => { pm.expect(other.course.code).to.eql(pm.collectionVariables.get('codeB')); pm.expect(other.missing).to.eql([{ type: 'Tutorial', groupNumber: 4, lectureGroup: 1, major: pm.collectionVariables.get('major') }]); });"
                 ]
               }
             }

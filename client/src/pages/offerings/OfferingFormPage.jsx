@@ -10,7 +10,7 @@ import { Button, Field, Icon, Spinner, useToast } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, meetingsText, newGroupRow, newSlotRow, offeringBody, previewSlots, rowsLike, suggestedGroups,
+  DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow, newSlotRow, offeringBody, previewSlots, rowsLike, suggestedGroups,
 } from './offeringFields.js';
 import './offerings.css';
 
@@ -34,11 +34,16 @@ export function OfferingFormPage() {
   const [instructorIds, setInstructorIds] = useState([]);
   const [groups, setGroups] = useState([newGroupRow()]);
   const [slots, setSlots] = useState([newSlotRow()]);
-  const [generate, setGenerate] = useState({ lectureGroup: '1', count: '2' });
+  const [generate, setGenerate] = useState({ lectureGroup: '1', count: '2', major: '' });
+  // An offering for several majors shares its lectures; each tutorial and lab section is for one of them
+  const majors = majorsOf(groups);
+  const severalMajors = majors.length > 1;
+  const generateMajor = severalMajors ? (majors.includes(generate.major) ? generate.major : majors[0]) : '';
   const [matched, setMatched] = useState(null); // the offering whose groups the rows were copied from
   const [matching, setMatching] = useState(false);
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
+  const matchRun = useRef(0); // only the newest lookup may fill the rows
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -69,14 +74,23 @@ export function OfferingFormPage() {
     const chosen = courses.find((entry) => entry.code === code);
     const suggested = suggestedGroups(chosen);
     if (suggested.length) setGroups(suggested);
-    matchStudyGroup(chosen, suggested.length ? suggested : groups);
   }
 
-  // Once a study group has an offering in the term, the next course starts with the same lecture
-  // groups and tutorial groups (the administrator can still change them). Only while the slots
-  // are untouched, so nothing typed is ever replaced.
+  // Once a study group (a major and semester) has an offering in the term, the next course for
+  // that SAME study group starts with the same lecture groups and tutorial groups; the
+  // administrator can still change them. A course for another semester has nothing to copy and
+  // starts empty. Only while the slots are untouched, so nothing typed is ever replaced.
+  // Runs again whenever the course, the eligible groups or the term change (see the effect below).
   async function matchStudyGroup(chosen, forGroups) {
+    const run = ++matchRun.current;
     setMatched(null);
+    // Rows copied for the previous choice (none has a room yet) do not belong to this one
+    const untouched = slotsRef.current.every((row) => row.room.trim() === '');
+    if (untouched && slotsRef.current.length > 1) {
+      const fresh = [newSlotRow()];
+      slotsRef.current = fresh;
+      setSlots(fresh);
+    }
     if (!chosen || !termId) return;
     setMatching(true);
     try {
@@ -86,20 +100,29 @@ export function OfferingFormPage() {
         .filter((offering) => offering.course.code !== chosen.code)
         .filter((offering) => offering.eligibleGroups.some((group) => forGroups.some((row) => row.major === group.major && Number(row.semester) === group.semester)))
         .sort((a, b) => groupCount(b) - groupCount(a))[0];
-      if (!reference) return;
+      if (!reference || run !== matchRun.current) return;
       const { offering } = await api.get(`/course-offerings/${reference._id}`);
       const like = rowsLike(offering.slots, chosen);
-      if (like.rows.length === 0) return;
+      if (like.rows.length === 0 || run !== matchRun.current) return; // a newer choice took over
       if (!slotsRef.current.every((row) => row.room.trim() === '')) return; // something was typed meanwhile
       setSlots(like.rows);
-      setGenerate((now) => ({ ...now, count: String(groupsUnder(like.rows, now.lectureGroup)) }));
+      setGenerate((now) => ({ ...now, count: String(groupsUnder(like.rows, now.lectureGroup, now.major, majorsOf(forGroups))) }));
       setMatched({ code: offering.course.code, lectureGroups: like.lectureGroups, groups: like.groups });
     } catch {
       // only a convenience: without it the rows are created by hand as before
     } finally {
-      setMatching(false);
+      if (run === matchRun.current) setMatching(false);
     }
   }
+
+  // The study group is the course's eligible groups: copy again when they, the course or the term change
+  const groupsKey = groups.map((row) => `${row.major}-${row.semester}`).join(',');
+  useEffect(() => {
+    if (!courses) return;
+    matchStudyGroup(courses.find((entry) => entry.code === courseCode), groups);
+    // groupsKey stands for groups; matchStudyGroup reads the newest state through refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseCode, groupsKey, termId, courses]);
 
   function toggleInstructor(id) {
     setInstructorIds((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
@@ -258,20 +281,38 @@ export function OfferingFormPage() {
           )}
           {/* "Lecture group 1 has 10 tutorial groups": sets the rows for that one lecture group; times and rooms are filled in below */}
           <div className="offering-generate" data-testid="slot-gen">
-            <Field type="number" min="1" step="1" label="Lecture group" value={generate.lectureGroup} onChange={(event) => setGenerate({ lectureGroup: event.target.value, count: String(groupsUnder(slots, event.target.value) || 2) })} testId="slot-gen-lecture" />
+            <Field
+              type="number"
+              min="1"
+              step="1"
+              label="Lecture group"
+              value={generate.lectureGroup}
+              onChange={(event) => setGenerate((now) => ({ ...now, lectureGroup: event.target.value, count: String(groupsUnder(slots, event.target.value, generateMajor, majors) || 2) }))}
+              testId="slot-gen-lecture"
+            />
+            {severalMajors && (
+              <Field
+                as="select"
+                label="For"
+                options={majors.map((major) => ({ value: major, label: major }))}
+                value={generateMajor}
+                onChange={(event) => setGenerate((now) => ({ ...now, major: event.target.value, count: String(groupsUnder(slots, now.lectureGroup, event.target.value, majors)) }))}
+                testId="slot-gen-major"
+              />
+            )}
             <Field
               type="number"
               min="0"
               max="40"
               step="1"
-              label="Tutorial groups it has"
+              label={severalMajors ? `${generateMajor} tutorial groups it has` : 'Tutorial groups it has'}
               value={generate.count}
               onChange={(event) => setGenerate((now) => ({ ...now, count: event.target.value }))}
               testId="slot-gen-count"
             />
             <Button
               variant="secondary"
-              onClick={() => setSlots((current) => generateSlotRows(current, course, Number(generate.lectureGroup), Number(generate.count)))}
+              onClick={() => setSlots((current) => generateSlotRows(current, course, Number(generate.lectureGroup), Number(generate.count), generateMajor, majors))}
               disabled={!(Number(generate.lectureGroup) >= 1) || !(Number(generate.count) >= 0) || Number(generate.count) > 40}
               testId="slot-gen-create"
             >
@@ -281,11 +322,12 @@ export function OfferingFormPage() {
               Sets how many tutorial{course?.labHours > 0 ? ' and lab' : ''} groups this lecture group has: missing groups are added (numbered after the
               highest group so far), surplus ones are removed from the end. Other lecture groups and the rows you filled in stay as they
               are. Which students attend which group is decided later, in the schedule templates.
+              {severalMajors && ` ${majors.join(' and ')} share the lectures, but each tutorial and lab section is for one of them: set the count once per major.`}
             </p>
           </div>
           <div className="offering-rows">
             {slots.map((row, index) => (
-              <div className="offering-row offering-row-slot" key={row.key} data-testid="offering-slot-row">
+              <div className={`offering-row offering-row-slot ${severalMajors ? 'has-major' : ''}`} key={row.key} data-testid="offering-slot-row">
                 <Field as="select" label="Type" options={TYPE_OPTIONS} value={row.type} onChange={(event) => setSlot(row.key, { type: event.target.value })} testId={`slot-type-${index}`} />
                 <Field type="number" min="1" step="1" label="Group" value={row.groupNumber} onChange={(event) => setSlot(row.key, { groupNumber: event.target.value })} required testId={`slot-group-${index}`} />
                 <Field
@@ -299,6 +341,17 @@ export function OfferingFormPage() {
                   required={row.type !== 'Lecture'}
                   testId={`slot-lectureGroup-${index}`}
                 />
+                {severalMajors && (
+                  <Field
+                    as="select"
+                    label="For"
+                    options={row.type === 'Lecture' ? [{ value: '', label: 'Both' }] : majors.map((major) => ({ value: major, label: major }))}
+                    value={majorOf(row, majors)}
+                    onChange={(event) => setSlot(row.key, { major: event.target.value })}
+                    disabled={row.type === 'Lecture'}
+                    testId={`slot-major-${index}`}
+                  />
+                )}
                 <Field as="select" label="Day" options={DAY_OPTIONS} value={row.day} onChange={(event) => setSlot(row.key, { day: event.target.value })} testId={`slot-day-${index}`} />
                 <Field as="select" label="Period" options={PERIOD_OPTIONS} value={row.period} onChange={(event) => setSlot(row.key, { period: event.target.value })} testId={`slot-period-${index}`} />
                 <Field label="Room" value={row.room} onChange={(event) => setSlot(row.key, { room: event.target.value })} required testId={`slot-room-${index}`} />

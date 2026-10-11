@@ -72,9 +72,17 @@ export const newSlotRow = (overrides = {}) => ({
   room: '',
   instructorId: '',
   maxCapacity: '25',
+  major: '', // tutorials and labs of an offering for several majors: the major the section is for
   ...overrides,
 });
 export const newGroupRow = (overrides = {}) => ({ key: `group-${(nextKey += 1)}`, major: 'CSEN', semester: '1', ...overrides });
+
+// An offering open to CSEN and DMET shares its lectures, but each tutorial and lab section is for
+// one of the majors. majors: the offering's majors, in the order of its eligible groups.
+export const majorsOf = (groups) => [...new Set(groups.map((group) => group.major))];
+// The major a row's section is for: its own choice while that is one of the offering's majors,
+// otherwise the first of them (so a new row is never left without one)
+export const majorOf = (row, majors) => (row.type === 'Lecture' ? '' : majors.includes(row.major) ? row.major : majors[0] ?? '');
 
 // "Lecture group 1 has 10 tutorial groups": makes the rows say exactly that, and leaves every other
 // lecture group and every row already there as it is.
@@ -83,7 +91,9 @@ export const newGroupRow = (overrides = {}) => ({ key: `group-${(nextKey += 1)}`
 //     number of the whole offering, one row per weekly tutorial and lab (2 hours = 1 meeting);
 //   - it has more: its highest-numbered groups are removed.
 // Only the single empty row a new form starts with is dropped.
-export function generateSlotRows(rows, course, lectureGroup, count) {
+// major (with the offering's majors): count and add only that major's groups under the lecture
+// group, e.g. "lecture group 1 has 3 DMET tutorial groups"; left out, every group counts.
+export function generateSlotRows(rows, course, lectureGroup, count, major = '', majors = []) {
   const meetings = (key, fallback) => (course ? Math.ceil((course[key] ?? 0) / 2) : fallback);
   const repeat = (n, make) => Array.from({ length: n }, make);
   let next = rows.length === 1 && rows[0].room.trim() === '' ? [] : [...rows];
@@ -92,7 +102,7 @@ export function generateSlotRows(rows, course, lectureGroup, count) {
     next.push(...repeat(meetings('lectureHours', 1), () => newSlotRow({ type: 'Lecture', groupNumber: String(lectureGroup), maxCapacity: '200' })));
   }
 
-  const under = (row) => row.type !== 'Lecture' && Number(row.lectureGroup) === lectureGroup;
+  const under = (row) => row.type !== 'Lecture' && Number(row.lectureGroup) === lectureGroup && (!major || majorOf(row, majors) === major);
   const mine = [...new Set(next.filter(under).map((row) => Number(row.groupNumber)))].sort((a, b) => a - b);
   if (mine.length > count) {
     const surplus = mine.slice(count);
@@ -101,7 +111,7 @@ export function generateSlotRows(rows, course, lectureGroup, count) {
     const first = Math.max(0, ...next.filter((row) => row.type !== 'Lecture').map((row) => Number(row.groupNumber) || 0)) + 1;
     for (let group = first; group < first + count - mine.length; group += 1) {
       for (const [type, key, fallback] of [['Tutorial', 'tutorialHours', 1], ['Lab', 'labHours', 0]]) {
-        next.push(...repeat(meetings(key, fallback), () => newSlotRow({ type, groupNumber: String(group), lectureGroup: String(lectureGroup) })));
+        next.push(...repeat(meetings(key, fallback), () => newSlotRow({ type, groupNumber: String(group), lectureGroup: String(lectureGroup), major })));
       }
     }
   }
@@ -118,8 +128,12 @@ export function generateSlotRows(rows, course, lectureGroup, count) {
 }
 
 // How many tutorial/lab groups a lecture group has in the rows so far
-export const groupsUnder = (rows, lectureGroup) =>
-  new Set(rows.filter((row) => row.type !== 'Lecture' && Number(row.lectureGroup) === Number(lectureGroup)).map((row) => Number(row.groupNumber))).size;
+export const groupsUnder = (rows, lectureGroup, major = '', majors = []) =>
+  new Set(
+    rows
+      .filter((row) => row.type !== 'Lecture' && Number(row.lectureGroup) === Number(lectureGroup) && (!major || majorOf(row, majors) === major))
+      .map((row) => Number(row.groupNumber))
+  ).size;
 
 // Rows for a new offering with the same lecture groups and tutorial/lab groups as an offering the
 // study group already has (referenceSlots): the same group numbers under the same lecture groups,
@@ -129,12 +143,17 @@ export function rowsLike(referenceSlots, course) {
   const repeat = (n, make) => Array.from({ length: n }, make);
   const lectureGroups = [...new Set(referenceSlots.filter((slot) => slot.type === 'Lecture').map((slot) => slot.groupNumber))].sort((a, b) => a - b);
   const groups = new Map();
-  for (const slot of referenceSlots) if (slot.type !== 'Lecture' && !groups.has(slot.groupNumber)) groups.set(slot.groupNumber, slot.lectureGroup);
+  const majorOfGroup = new Map();
+  for (const slot of referenceSlots) {
+    if (slot.type === 'Lecture') continue;
+    if (!groups.has(slot.groupNumber)) groups.set(slot.groupNumber, slot.lectureGroup);
+    if (slot.major) majorOfGroup.set(slot.groupNumber, slot.major);
+  }
 
   const rows = lectureGroups.flatMap((number) => repeat(meetings('lectureHours'), () => newSlotRow({ type: 'Lecture', groupNumber: String(number), maxCapacity: '200' })));
   for (const [number, lectureGroup] of [...groups].sort((a, b) => a[0] - b[0])) {
     for (const [type, key] of [['Tutorial', 'tutorialHours'], ['Lab', 'labHours']]) {
-      rows.push(...repeat(meetings(key), () => newSlotRow({ type, groupNumber: String(number), lectureGroup: String(lectureGroup) })));
+      rows.push(...repeat(meetings(key), () => newSlotRow({ type, groupNumber: String(number), lectureGroup: String(lectureGroup), major: majorOfGroup.get(number) ?? '' })));
     }
   }
   return { rows, lectureGroups: lectureGroups.length, groups: groups.size };
@@ -155,7 +174,9 @@ export function suggestedGroups(course) {
 }
 
 // One row of the slots editor as the API's slot
-export function slotBody(row) {
+// majors: the offering's majors. The major of a section is only sent when there is a choice;
+// with one major the server fills it in.
+export function slotBody(row, majors = []) {
   const period = PERIODS.find((entry) => String(entry.number) === String(row.period));
   return {
     type: row.type,
@@ -168,6 +189,7 @@ export function slotBody(row) {
     room: row.room.trim(),
     ...(row.instructorId ? { instructorId: row.instructorId } : {}),
     maxCapacity: Number(row.maxCapacity),
+    ...(row.type !== 'Lecture' && majors.length > 1 ? { major: majorOf(row, majors) } : {}),
   };
 }
 
@@ -177,7 +199,7 @@ export function offeringBody({ courseCode, termId, instructorIds, groups, slots 
     termId,
     instructorIds,
     eligibleGroups: groups.map(({ major, semester }) => ({ major, semester: Number(semester) })),
-    slots: slots.map(slotBody),
+    slots: slots.map((row) => slotBody(row, majorsOf(groups))),
   };
 }
 

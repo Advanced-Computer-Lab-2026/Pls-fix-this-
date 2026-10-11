@@ -135,7 +135,10 @@ export const templateBlocker = (slot, { termId, major, semester }) => {
   if (String(offering.term) !== String(termId)) return 'it belongs to another term';
   const eligible = (offering.eligibleGroups ?? [])
     .some((group) => group.major === major && group.semester === semester);
-  return eligible ? null : `its offering is not open to ${major} semester ${semester}`;
+  if (!eligible) return `its offering is not open to ${major} semester ${semester}`;
+  // A tutorial or lab section the administrator set aside for another major (lectures are shared)
+  if (slot.type !== 'Lecture' && slot.major && slot.major !== major) return `it is a ${slot.major} section`;
+  return null;
 };
 
 // One group = every weekly meeting that shares an offering, type and group number

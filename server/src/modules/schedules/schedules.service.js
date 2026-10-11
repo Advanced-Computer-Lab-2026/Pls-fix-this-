@@ -251,6 +251,7 @@ function toTemplateSlots(slots) {
   const shown = slots.map((slot) => ({
     ...toStudentSlots([slot])[0],
     lectureGroup: slot.lectureGroup ?? null, // tutorials and labs: the lecture group they belong to
+    major: slot.major ?? null,               // tutorials and labs: the major the section is for (null: any)
     maxCapacity: slot.maxCapacity,
     remainingCapacity: slot.remainingCapacity,
   }));
@@ -264,7 +265,9 @@ export async function listAvailableSlots({ termId, major, semester, type }) {
   const offerings = await findOfferings({ termId, status: 'published', major, semester });
   const offeringIds = new Set(offerings.map((offering) => String(offering._id)));
   const slots = await findSlots({ termId, type }, { publishedOnly: true });
-  const usable = toTemplateSlots(slots.filter((slot) => offeringIds.has(String(slot.offering?._id))));
+  // Lectures are shared; a tutorial or lab section set aside for another major is not this major's to use
+  const forThisMajor = (slot) => slot.type === 'Lecture' || !slot.major || slot.major === major;
+  const usable = toTemplateSlots(slots.filter((slot) => offeringIds.has(String(slot.offering?._id)) && forThisMajor(slot)));
 
   // usedBy: the template that already contains the slot (null when it is free), so a builder can
   // offer only the free ones. Informational: the server itself does not refuse a slot that is in use
@@ -290,7 +293,7 @@ async function findTemplateUsage(slotIds) {
   return [
     ...lectureLinks.map((link) => {
       const lectureGroup = lectureGroupById.get(String(link.lectureGroupId));
-      return { slotId: link.slotId, groupId: link.lectureGroupId, label: `L${lectureGroup.lectureGroupNum} ${scope(lectureGroup)}` };
+      return { slotId: link.slotId, groupId: link.lectureGroupId, kind: 'lecture', major: lectureGroup.major, label: `L${lectureGroup.lectureGroupNum} ${scope(lectureGroup)}` };
     }),
     ...tutorialLinks.map((link) => {
       const tutorialGroup = tutorialGroupById.get(String(link.tutorialGroupId));
@@ -298,10 +301,27 @@ async function findTemplateUsage(slotIds) {
       return {
         slotId: link.slotId,
         groupId: link.tutorialGroupId,
+        kind: 'tutorial',
+        major: lectureGroup.major,
         label: `${groupLabel(lectureGroup.lectureGroupNum, tutorialGroup.tutorialNum)} ${scope(lectureGroup)}`,
       };
     }),
   ];
+}
+
+// Helper (reqs 28, 29): the majors keep their tutorial and lab sections apart. An offering open to
+// CSEN and DMET has lectures both attend, but each tutorial or lab section belongs to the major
+// whose tutorial group took it first: 409 when one of these slots is already in a tutorial group
+// of another major. (Lectures are not checked: they are shared.)
+async function assertSectionsOfMajor(slots, major) {
+  const others = (await findTemplateUsage(slots.map((slot) => slot._id))).filter((use) => use.kind === 'tutorial' && use.major !== major);
+  if (!others.length) return;
+  const slotById = new Map(slots.map((slot) => [String(slot._id), slot]));
+  const taken = [...new Map(others.map((use) => [String(use.slotId), use])).values()];
+  throw new ConflictError(
+    `${taken.map((use) => `${slotLabel(slotById.get(String(use.slotId)))} is a ${use.major} section (in ${use.label})`).join(', ')}. ` +
+      `CSEN and DMET share lectures, not tutorial or lab sections: choose a section no ${taken[0].major} group uses`
+  );
 }
 
 // Helper (req 28): loads the chosen slots from Team 3 and checks each may be used in a template
@@ -424,6 +444,7 @@ export async function createTutorialGroup(data, userId) {
 
   // 3. the slots must be usable tutorials and labs for the parent's term, major and semester (400)
   const slots = await loadTemplateSlots(slotIds, lectureGroup, TUTORIAL_GROUP_TYPES);
+  await assertSectionsOfMajor(slots, lectureGroup.major); // not a section of the other major (409)
 
   // 4. they must fit the parent's lectures: the course's lecture is in the parent group, and it
   //    is the lecture group Team 3 attached the tutorial or lab to (400)
@@ -905,6 +926,7 @@ export async function updateTutorialGroup(id, changes, userId) {
     // 3. the new slots must be usable tutorials and labs (400) that fit the parent's lectures
     //    (400) and do not overlap them or each other (409)
     slots = await loadTemplateSlots(slotIds, lectureGroup, TUTORIAL_GROUP_TYPES);
+    await assertSectionsOfMajor(slots, lectureGroup.major); // not a section of the other major (409)
     const problems = lectureProblems(slots, lectureSlots);
     if (problems.length) throw new AppError(400, problems.join(', '));
     assertNoClashes([...lectureSlots, ...slots]);

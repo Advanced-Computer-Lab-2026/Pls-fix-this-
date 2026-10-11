@@ -24,7 +24,7 @@ import { checkSlotRemoval, isExtraMeeting } from './courseOfferings.rules.js';
 import { findMeetingChanges, pickMeetingsToRemove, allGucTimes, newSlotProblems } from './courseOfferings.rules.js';
 // Study groups: one offering per course and study group, and which sections the study group's
 // other offerings still lack
-import { groupKey, sharedEligibleGroups, checkEligibleGroups, findMissingGroups } from './courseOfferings.rules.js';
+import { groupKey, sharedEligibleGroups, checkEligibleGroups, findMissingGroups, assignSlotMajors } from './courseOfferings.rules.js';
 // Team 4: which student schedules and group timetables use a slot (delete must not break them).
 // The schedules service also imports this one; that's fine because both only call each other
 // inside functions, never at the top of the file.
@@ -44,12 +44,18 @@ export async function createOffering(data, createdBy) {
   const term = await getTermById(data.termId);
 
   // The API calls it instructorId; the Slot model calls it instructor
-  const slots = data.slots.map(({ instructorId, ...slot }) => ({ ...slot, instructor: instructorId }));
+  // Each tutorial and lab section is for one of the offering's majors (filled in when there is only one)
+  const withMajors = assignSlotMajors(
+    data.slots.map(({ instructorId, ...slot }) => ({ ...slot, instructor: instructorId })),
+    data.eligibleGroups
+  );
+  const slots = withMajors.slots;
 
   // 2. University rules (pure checks, no database) (400)
   const problems = [
     ...checkEligibleGroups(data.eligibleGroups),
     ...checkNewOffering({ course, instructorIds: data.instructorIds, slots }),
+    ...withMajors.problems,
   ];
   if (problems.length) throw new AppError(400, problems.join(', '));
 
@@ -483,10 +489,24 @@ export async function addSlot(offeringId, data, hours) {
   const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId, hours);
   assertCourseHasType(course, data.type);
   const { instructorId, ...fields } = data;
-  const newSlot = { ...fields, instructor: instructorId };
+  // Which major the section is for: another meeting of the same group decides it; otherwise the
+  // request does, or the offering's only major
+  const sameGroup = slots.find((s) => s.type === fields.type && s.groupNumber === fields.groupNumber && s.major);
+  const majors = assignSlotMajors(
+    [{ ...fields, instructor: instructorId, major: fields.major ?? sameGroup?.major, course: { code: course.code } }],
+    offering.eligibleGroups
+  );
+  const { course: _named, ...newSlot } = majors.slots[0];
+  if (newSlot.major === undefined) delete newSlot.major;
+  if (sameGroup && newSlot.major && newSlot.major !== sameGroup.major) {
+    majors.problems.push(`${fields.type} ${fields.groupNumber} is a ${sameGroup.major} section: all its meetings are for one major`);
+  }
 
   // 1. The offering with the new meeting still passes the create rules (400)
-  const problems = newSlotProblems({ course, instructorIds, slots, newSlot: { ...newSlot, course: { code: course.code } } });
+  const problems = [
+    ...newSlotProblems({ course, instructorIds, slots, newSlot: { ...newSlot, course: { code: course.code } } }),
+    ...majors.problems,
+  ];
   if (problems.length) throw new AppError(400, problems.join(', '));
 
   // 2. Room / instructor free in the term (409)
@@ -532,6 +552,15 @@ export async function updateSlot(offeringId, slotId, changes) {
   const others = slots.filter((s) => s !== current);
   const named = (slot) => ({ ...slot, course: { code: course.code } });
 
+  // The major a section is for: tutorials and labs only, and one of the offering's majors (400)
+  if (changes.major !== undefined) {
+    const majors = [...new Set(offering.eligibleGroups.map((group) => group.major))];
+    if (current.type === 'Lecture') throw new AppError(400, 'A lecture is shared by the majors and has no major of its own');
+    if (!majors.includes(changes.major)) {
+      throw new AppError(400, `${changes.major} is not one of the offering's majors (${majors.join(', ')})`);
+    }
+  }
+
   // 1. Capacity can't drop below the students already assigned (the requirement) (400)
   if (updated.maxCapacity < current.assignedCount) {
     throw new AppError(
@@ -559,6 +588,12 @@ export async function updateSlot(offeringId, slotId, changes) {
       `${describeSlot(named(updated))} would clash in the timetable of ${move.clashes.map((c) => c.group).join(', ')}`
     );
   }
+  if (updated.major !== current.major && move.usedBy.length) {
+    throw new ConflictError(
+      `${describeSlot(named(current))}: its major can't change while it is in the timetable of ` +
+        `${move.usedBy.join(', ')}. Remove it from the group first`
+    );
+  }
   if (updated.lectureGroup !== current.lectureGroup && move.usedBy.length) {
     throw new ConflictError(
       `${describeSlot(named(current))}: its lecture group can't change while it is in the timetable of ` +
@@ -569,7 +604,7 @@ export async function updateSlot(offeringId, slotId, changes) {
   // 5. Save, only if capacity is still enough (a student could have been assigned meanwhile) (409)
   const set = {};
   const unset = {};
-  for (const key of ['day', 'startTime', 'endTime', 'room', 'maxCapacity', 'lectureGroup']) {
+  for (const key of ['day', 'startTime', 'endTime', 'room', 'maxCapacity', 'lectureGroup', 'major']) {
     if (fields[key] !== undefined) set[key] = fields[key];
   }
   if (instructorId === null) unset.instructor = '';
@@ -580,6 +615,10 @@ export async function updateSlot(offeringId, slotId, changes) {
   );
   if (!matchedCount) {
     throw new ConflictError(`${describeSlot(named(current))}: students were assigned meanwhile; maxCapacity is now too low`);
+  }
+  // Every weekly meeting of the group is for the same major
+  if (fields.major !== undefined) {
+    await Slot.updateMany({ offering: offering._id, type: current.type, groupNumber: current.groupNumber }, { $set: { major: fields.major } });
   }
 
   // Allowed but worth knowing: assigned students' schedules follow the change
@@ -642,6 +681,15 @@ export async function updateOffering(offeringId, changes) {
       throw new ConflictError(`${course.code} already has an offering for ${shared.join(', ')} in ${offering.term.name ?? 'this term'}`);
     }
 
+    const keptMajors = new Set(changes.eligibleGroups.map((g) => g.major));
+    const orphaned = slots.filter((s) => s.major && !keptMajors.has(s.major));
+    if (orphaned.length) {
+      const lost = [...new Set(orphaned.map((s) => s.major))];
+      throw new AppError(
+        400,
+        `${orphaned.length} tutorial or lab slot(s) are for ${lost.join(', ')}: give them to another major or delete them before removing ${lost.join(', ')}`
+      );
+    }
     const removed = offering.eligibleGroups.filter((g) => !groupKeys.includes(groupKey(g)));
     if (removed.length && slots.length) {
       const usage = await findSlotUsage(slots);

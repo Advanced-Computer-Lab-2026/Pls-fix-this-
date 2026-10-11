@@ -6,6 +6,7 @@
 import mongoose from 'mongoose';
 import { SLOT_TYPES, DAYS } from './courseOfferings.rules.js';
 import { TIME_PATTERN } from '../../core/utils/time.js';
+import { MAJORS } from '../courses/courses.rules.js';
 
 const slotSchema = new mongoose.Schema(
   {
@@ -19,6 +20,10 @@ const slotSchema = new mongoose.Schema(
     // Tutorials and labs only: the groupNumber of the lecture group they belong to
     // (Tutorial 7 with lectureGroup 1 belongs to Lecture 1). Empty for lectures.
     lectureGroup: { type: Number, min: 1 },
+    // Tutorials and labs only: the major whose students attend this section, when the offering is
+    // open to several majors (CSEN and DMET share its lectures, not its sections). Lectures never
+    // have one. Slots saved before this field existed have none: any of the offering's majors.
+    major: { type: String, enum: MAJORS },
 
     day: { type: String, enum: DAYS, required: true },
     startTime: { type: String, match: TIME_PATTERN, required: true }, // "08:30"
