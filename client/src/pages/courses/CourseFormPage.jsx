@@ -50,8 +50,15 @@ export function CourseFormPage() {
   const set = (key) => (event) => setValues((current) => ({ ...current, [key]: event.target.value }));
   const setRecommended = (major, change) =>
     setValues((current) => ({ ...current, recommended: { ...current.recommended, [major]: { ...current.recommended[major], ...change } } }));
+  // A course runs in Winter or in Spring, not both; only humanities courses run in both. So for
+  // any other type, ticking one of the two unticks the other. Summer (retakes) goes with either.
   const toggleSeason = (season) =>
-    setValues((current) => ({ ...current, seasons: { ...current.seasons, [season]: !current.seasons[season] } }));
+    setValues((current) => {
+      const seasons = { ...current.seasons, [season]: !current.seasons[season] };
+      const other = { Winter: 'Spring', Spring: 'Winter' }[season];
+      if (current.courseType !== 'huma' && other && seasons[season]) seasons[other] = false;
+      return { ...current, seasons };
+    });
   const addPrerequisite = (code) =>
     code && setValues((current) => ({ ...current, prerequisites: [...current.prerequisites, code] }));
   const removePrerequisite = (code) =>
@@ -220,7 +227,10 @@ export function CourseFormPage() {
 
         <fieldset className="course-group">
           <legend>Offered in</legend>
-          <p className="field-hint">Odd semesters run in Winter, even semesters in Spring.</p>
+          <p className="field-hint">
+            Odd semesters run in Winter, even semesters in Spring. A course is offered in one of the two; only humanities courses can be
+            offered in both. Summer is for retakes and goes with either.
+          </p>
           <div className="row">
             {SEASONS.map((season) => (
               <label className="course-check" key={season}>

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Course offerings (req 22 + 23 + 26)",
-    "description": "Create (GUC slots, study-group structure, cross-course clashes), view and delete course offerings.\n\nBefore running: start the server, run `node seed/createInstructors.js` from server/, and paste one lecturer id into `lecturerId` and one TA id into `taId` (collection Variables tab). Then Run collection; keep the order.",
+    "description": "Create (GUC slots, study-group structure, cross-course clashes), view, update and delete course offerings.\n\nBefore running: start the server with `node server.js` and type the password of `admin@guc.edu.eg` into `adminPassword` (collection Variables tab). `lecturerId` and `taId` are Test Lecturer 1 and Test TA 1 in the current database. Then Run collection; keep the order.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -21,11 +21,11 @@
     },
     {
       "key": "adminEmail",
-      "value": "test.admin@guc.edu.eg"
+      "value": "admin@guc.edu.eg"
     },
     {
       "key": "adminPassword",
-      "value": "Password123!"
+      "value": ""
     },
     {
       "key": "studentEmail",
@@ -45,11 +45,11 @@
     },
     {
       "key": "lecturerId",
-      "value": ""
+      "value": "6ac94a8bac5f65d6f15d50c6"
     },
     {
       "key": "taId",
-      "value": ""
+      "value": "6ac94a8bac5f65d6f15d50c8"
     },
     {
       "key": "token",
@@ -4120,7 +4120,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"TST 412\",\n  \"name\": \"Test Extra Meeting\",\n  \"lectureHours\": 2,\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 9\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\",\n    \"Spring\"\n  ]\n}",
+              "raw": "{\n  \"code\": \"TST 412\",\n  \"name\": \"Test Extra Meeting\",\n  \"lectureHours\": 2,\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 10\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4500,7 +4500,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"TST 414\",\n  \"name\": \"Test Too Few Meetings\",\n  \"lectureHours\": 2,\n  \"labHours\": 4,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\",\n    \"Spring\"\n  ]\n}",
+              "raw": "{\n  \"code\": \"TST 414\",\n  \"name\": \"Test Too Few Meetings\",\n  \"lectureHours\": 2,\n  \"labHours\": 4,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6510,6 +6510,181 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"instructorIds\": [\n    \"{{lecturerId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Course offering seasons (odd or even, Summer for retakes)",
+      "item": [
+        {
+          "name": "K1 Winter + Summer (retakes) -> 201 (or 409 from an earlier run)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted (201 now, or 409 from an earlier run)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 415\",\n  \"name\": \"Test Winter With Summer Retakes\",\n  \"lectureHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 5\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\",\n    \"Summer\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "K2 Winter + Spring -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: A course is offered in Winter (odd semesters) or Spring (even semesters), not both', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('A course is offered in Winter (odd semesters) or Spring (even semesters), not both');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 416\",\n  \"name\": \"Test Both Seasons\",\n  \"lectureHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 5\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\",\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "K3 Recommended semesters mixing odd and even (CSEN 4, DMET 5) -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message mentions: The recommended semesters (CSEN 4, DMET 5) mix odd and even semesters', () => {",
+                  "  pm.expect(pm.response.json().message).to.include('The recommended semesters (CSEN 4, DMET 5) mix odd and even semesters');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 417\",\n  \"name\": \"Test Mixed Semesters\",\n  \"lectureHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 4\n    },\n    {\n      \"major\": \"DMET\",\n      \"semester\": 5\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "K4 Both odd (DMET 5, CSEN 7) in Winter -> 201 (or 409 from an earlier run)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('accepted (201 now, or 409 from an earlier run)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 418\",\n  \"name\": \"Test Both Odd\",\n  \"lectureHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"DMET\",\n      \"semester\": 5\n    },\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 7\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"

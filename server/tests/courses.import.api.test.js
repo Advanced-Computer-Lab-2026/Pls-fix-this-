@@ -158,7 +158,7 @@ describe('POST /api/courses/import (req 128)', SLOW, () => {
         // TST 343 needs TST 342, which comes later in the file: order doesn't matter
         'TST 343,"Second, Part II",2,2,0,core,MET,CSEN:2,Spring,TST 342',
         'TST 342,"First, Part I",2,2,2,core,MET,CSEN:1;DMET:1,Winter,',
-        'tst340,Renamed,4,0,0,elective,MET,CSEN,Winter;Spring,TST 342',
+        'tst340,Renamed,4,0,0,elective,MET,CSEN,Winter,TST 342',
         'TST 341,Brought Back,2,0,0,elective,MET,CSEN,Winter,'
       )
     );
