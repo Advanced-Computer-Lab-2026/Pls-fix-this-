@@ -224,7 +224,7 @@ Validation (shape of input) has already run before the controller.
 | `courseType` | `core` / `elective` / `huma` | ✔ | |
 | `faculty` | string | ✔ | Stored uppercase, e.g. `MET` |
 | `recommendedFor` | array of `{ major, semester }` | ✔ | At least one entry; each major only once. `semester` (1–10) is optional for electives and language courses, required for core. |
-| `offeringSeasons` | array of `Winter` / `Spring` / `Summer` | ✔ | At least one, no repeats |
+| `offeringSeasons` | array of `Winter` / `Spring` / `Summer` | ✔ | At least one, no repeats. **Winter or Spring, not both**; Summer (retakes) can be added to either, e.g. `["Winter", "Summer"]` |
 | `prerequisites` | array of course codes | | Default `[]`. Each must already exist. |
 
 `creditHours` is **not** an input. If sent, it's dropped.
@@ -297,6 +297,7 @@ Validation (shape of input) has already run before the controller.
 - **`recommendedFor: [{ major, semester }]` instead of a single major and semester.** The sheet has courses taken by both majors (CSEN 102), and courses in a different semester per major (DMET 502: DMET semester 5, CSEN semester 7). A single `major` / `recommendedSemester` pair can't represent either.
 - **Electives and language courses have no fixed semester.** `semester` is optional, but required when `courseType` is `core`.
 - **Season must match semester.** A core course recommended in an even semester must be offered in Spring, an odd one in Winter.
+- **Odd or even, never both (confirmed by the TA).** A course is offered in Winter (odd semesters) **or** Spring (even semesters); `["Winter", "Spring"]` → `400`. Summer is for retakes and can be added to either (`["Winter", "Summer"]` is fine). So a course's recommended semesters must all be odd or all even: DMET 502 (DMET 5, CSEN 7) is fine, a course at CSEN 4 + DMET 5 is `400`. This is in `checkNewCourse`, so create, update and CSV import all apply it.
 - **Prerequisites must already exist.** Create courses (and seed data) in semester order. A new course can't create a prerequisite loop, because nothing can reference it yet.
 - **`xxxx` electives on the sheet are placeholders, not courses.** Real electives are created with their real code and `courseType: 'elective'`.
 - **The Bachelor Project is not a course,** so there's no exception for courses with 0 contact hours.

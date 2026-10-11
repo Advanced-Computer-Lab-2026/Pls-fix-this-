@@ -72,6 +72,27 @@ export function checkNewCourse(course) {
     }
   }
 
+  // A course runs in odd semesters (Winter) or even semesters (Spring), never both (TA).
+  // Summer is for retakes and can be added to either, e.g. ["Winter", "Summer"]
+  if (course.offeringSeasons.includes('Winter') && course.offeringSeasons.includes('Spring')) {
+    problems.push(
+      'A course is offered in Winter (odd semesters) or Spring (even semesters), not both; ' +
+        'Summer can be added to either for retakes'
+    );
+  }
+
+  // So its recommended semesters (one per major) must all be odd or all be even
+  // (DMET 502: DMET 5 and CSEN 7 is fine; CSEN 4 and DMET 5 is not)
+  const semesters = course.recommendedFor.filter((r) => r.semester != null);
+  const parities = new Set(semesters.map((r) => r.semester % 2));
+  if (parities.size > 1) {
+    const list = semesters.map((r) => `${r.major} ${r.semester}`).join(', ');
+    problems.push(
+      `The recommended semesters (${list}) mix odd and even semesters; a course runs in Winter (odd) ` +
+        'or Spring (even) only'
+    );
+  }
+
   return problems;
 }
 
