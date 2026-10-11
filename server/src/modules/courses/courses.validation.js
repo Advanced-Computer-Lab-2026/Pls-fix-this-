@@ -104,6 +104,9 @@ export const listCoursesQuerySchema = Joi.object({
 });
 
 // :id must be a MongoDB ObjectId
+// GET /:id/offerings-to-adjust: the hours the course is about to get (any of them)
+export const proposedHoursQuerySchema = Joi.object({ lectureHours: hours, tutorialHours: hours, labHours: hours });
+
 export const idParamSchema = Joi.object({
   id: Joi.string().hex().length(24).required().messages({
     'string.hex': 'id must be a valid ObjectId',

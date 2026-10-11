@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { integer } from '../../core/utils/schemaHelpers.js';
 
-const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
+export const ROLES = ['student', 'advisor', 'coordinator', 'administrator'];
 export const ADVISING_REASONS = [
   'probation',
   'failed_courses',
@@ -25,6 +25,8 @@ const STUDENT_FIELDS = [
 ];
 const STUDENT_EMAIL = /^[^\s@]+@student\.guc\.edu\.eg$/;
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
+// The university ID, e.g. 58-1001 or 64-12345: the format Team 5's routes accept
+const STUDENT_ID = /^\d{2}-\d{4,5}$/;
 const BCRYPT_COST = 10;
 // bcrypt ignores everything after the 72nd byte of a password
 const BCRYPT_MAX_BYTES = 72;
@@ -40,7 +42,20 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ROLES, required: true },
     // Student-only fields: required for students, absent for staff
     
-    studentId: { type: String, unique: true, sparse: true, trim: true, required: isStudent },
+    studentId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+      required: isStudent,
+      // Students only: staff are refused any studentId by pre('validate') below
+      validate: {
+        validator(value) {
+          return this.role !== 'student' || STUDENT_ID.test(value);
+        },
+        message: 'studentId must use the XX-XXXX format, for example 58-1001',
+      },
+    },
     studentType: { type: String, enum: ['normal', 'advising'], required: isStudent },
     faculty: { type: String, trim: true, required: isStudent },
     major: { type: String, trim: true, required: isStudent },

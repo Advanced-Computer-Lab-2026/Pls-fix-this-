@@ -1,0 +1,172 @@
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* The grid keeps a readable width and scrolls inside its own box on narrow screens */
+.week-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.week-scroll:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.week-table {
+  width: 100%;
+  min-width: 46rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.week-table th,
+.week-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  border-left: 1px solid var(--color-border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.week-table tr > :first-child {
+  border-left: 0;
+}
+
+.week-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.week-table thead th {
+  background: var(--color-surface-sunken);
+  font-weight: var(--weight-medium);
+}
+
+.week-corner,
+.week-table tbody th {
+  width: 7rem;
+}
+
+.week-table tbody th {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  vertical-align: middle;
+}
+
+/* The day stays in view while the periods scroll sideways */
+.week-corner,
+.week-table tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.week-table tbody th {
+  background: var(--color-surface);
+  box-shadow: 1px 0 0 var(--color-border);
+}
+
+.week-table tbody td {
+  height: 4.75rem;
+}
+
+.week-period-name {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.week-period-time {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.week-table .week-day-off {
+  height: auto;
+  vertical-align: middle;
+  font-size: var(--text-sm);
+  color: var(--color-text-subtle);
+  background: var(--color-surface-sunken);
+}
+
+/* One class. The left edge tells lectures, tutorials and labs apart; the label says it in words */
+.week-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border-left: 3px solid var(--tone-neutral-fg);
+  border-radius: var(--radius-sm);
+  background: var(--tone-neutral-bg);
+  min-width: 0;
+}
+
+.week-slot + .week-slot {
+  margin-top: var(--space-1);
+}
+
+.week-slot-lecture {
+  border-left-color: var(--tone-info-fg);
+  background: var(--tone-info-bg);
+}
+
+.week-slot-tutorial {
+  border-left-color: var(--tone-progress-fg);
+  background: var(--tone-progress-bg);
+}
+
+.week-slot-lab {
+  border-left-color: var(--tone-warning-fg);
+  background: var(--tone-warning-bg);
+}
+
+.week-slot-code {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.week-slot-name {
+  font-size: var(--text-xs);
+  color: var(--color-text);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.week-slot-meta {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.week-other h3 {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  margin-bottom: var(--space-1);
+}
+
+.week-other ul {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+@media print {
+  .week-scroll {
+    overflow: visible;
+    border-radius: 0;
+  }
+
+  .week-table {
+    min-width: 0;
+  }
+}

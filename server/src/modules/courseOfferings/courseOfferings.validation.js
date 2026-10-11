@@ -30,7 +30,8 @@ const slot = Joi.object({
   startTime: time.required(),
   endTime: time.required(),
   room: Joi.string().trim().uppercase().min(1).max(20).required(),
-  instructorId: objectId, // optional; must be one of the offering's instructorIds
+  // Every slot is taught by someone: one of the offering's instructorIds (checked in the rules)
+  instructorId: objectId.required().messages({ 'any.required': 'Every slot needs an instructor ({{#label}} is missing)' }),
   maxCapacity: Joi.number().integer().min(0).required(),
   // Rejected with a clear message, not silently dropped (the same as in update slot)
   assignedCount: Joi.any().forbidden().messages({
@@ -79,6 +80,12 @@ export const slotParamsSchema = Joi.object({ id: objectId.required(), slotId: ob
 // POST /:id/slots: one new weekly meeting, same shape as a slot in create offering
 export const addSlotSchema = slot;
 
+// ?lectureHours=&tutorialHours=&labHours= on the adjust endpoints: hours the course is about to get.
+// The offering is checked against them in place of the course's stored hours (all optional)
+const proposedHour = Joi.number().integer().min(0).max(12);
+const proposedHoursFields = { lectureHours: proposedHour, tutorialHours: proposedHour, labHours: proposedHour };
+export const proposedHoursQuerySchema = Joi.object(proposedHoursFields);
+
 // GET /:id/slot-options: where can a new meeting of this group go?
 // room / instructorId (optional) are also checked when given; lectureGroup is needed for a new
 // tutorial/lab group (for an existing group it's taken from the group's other meetings)
@@ -88,6 +95,7 @@ export const slotOptionsQuerySchema = Joi.object({
   lectureGroup: Joi.number().integer().min(1),
   room: Joi.string().trim().uppercase().min(1).max(20),
   instructorId: objectId,
+  ...proposedHoursFields,
 });
 
 // --- Req 25: update ---
@@ -96,13 +104,13 @@ export const slotOptionsQuerySchema = Joi.object({
 const cannotChange = (what) => Joi.any().forbidden().messages({ 'any.unknown': `${what} can't be changed` });
 
 // PATCH /:id/slots/:slotId: any of these, at least one. startTime and endTime go together (a GUC slot).
-// instructorId: null removes the slot's instructor.
+// instructorId replaces the slot's instructor; a slot cannot be left without one.
 export const updateSlotSchema = Joi.object({
   day: Joi.string().valid(...DAYS),
   startTime: time,
   endTime: time,
   room: Joi.string().trim().uppercase().min(1).max(20),
-  instructorId: objectId.allow(null),
+  instructorId: objectId.messages({ 'string.base': 'A slot needs an instructor: choose another one instead of removing it' }),
   maxCapacity: Joi.number().integer().min(0),
   lectureGroup: Joi.number().integer().min(1),
   type: cannotChange('A slot\'s type (delete it and add a new slot instead)'),

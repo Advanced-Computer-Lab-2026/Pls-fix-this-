@@ -201,27 +201,38 @@ describe('PATCH /api/courses/:id (req 20)', SLOW, () => {
     assertError(await patchCourse(course._id, { name: 'Back?' }), 404, 'Course not found');
   });
 
-  it('lists upcoming offerings whose slots no longer match new hours, but not past ones', async () => {
+  it('refuses new hours until the upcoming offerings match them; past offerings do not count', async () => {
     const course = await addCourse('TST 230', { tutorialHours: 0, labHours: 0, creditHours: 2 });
     await addOffering(course, terms.past);
     const upcoming = await addOffering(course, terms.upcoming);
+    const lecture = await Slot.findOne({ offering: upcoming._id }).lean();
 
-    // 4 lecture hours = 2 lectures a week, but the offerings have 1
-    const res = await patchCourse(course._id, { lectureHours: 4 });
-    assert.equal(res.status, 200, res.text);
-    assert.equal(res.body.course.creditHours, 4);
-
-    assert.equal(res.body.offeringsToAdjust.length, 1);
-    const [entry] = res.body.offeringsToAdjust;
+    // 4 lecture hours = 2 lectures a week, but the upcoming offering has 1: asked before saving
+    const check = await api()
+      .get(`/api/courses/${course._id}/offerings-to-adjust?lectureHours=4`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(check.status, 200, check.text);
+    assert.equal(check.body.offeringsToAdjust.length, 1);
+    const [entry] = check.body.offeringsToAdjust;
     assert.equal(entry.offeringId, String(upcoming._id));
     assert.equal(entry.term, 'Spring 2030/2031');
     assert.equal(entry.timing, 'upcoming');
-    assert.ok(
-      entry.changesNeeded.some((c) => c.type === 'Lecture' && c.change === 'add'),
-      `expected a lecture to add: ${JSON.stringify(entry.changesNeeded)}`
-    );
+    assert.ok(entry.changesNeeded.some((c) => c.type === 'Lecture' && c.change === 'add'), JSON.stringify(entry.changesNeeded));
 
-    // The update itself never changes offerings
+    // the update is refused and nothing is saved
+    assertError(await patchCourse(course._id, { lectureHours: 4 }), 409, /don't match its offering in Spring 2030\/2031/);
+    assert.equal((await Course.findById(course._id)).lectureHours, 2);
     assert.equal(await Slot.countDocuments({ offering: upcoming._id }), 1);
+
+    // other fields are still free to change
+    assert.equal((await patchCourse(course._id, { name: 'Renamed' })).status, 200);
+
+    // once the offering has its second lecture, the same update goes through
+    const { _id, ...second } = lecture;
+    await Slot.create({ ...second, day: lecture.day === 'Mon' ? 'Tue' : 'Mon', room: 'TSTROOM2' });
+    const res = await patchCourse(course._id, { lectureHours: 4 });
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.course.creditHours, 4);
+    assert.deepEqual(res.body.offeringsToAdjust, []);
   });
 });

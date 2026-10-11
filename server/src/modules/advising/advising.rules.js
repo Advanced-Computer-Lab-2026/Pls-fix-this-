@@ -28,6 +28,8 @@ export function listMandatoryCandidates({ failed, attemptedCodes, currentCodes, 
     .filter(
       (course) =>
         course.courseType !== 'elective' &&
+        // Courses with no recommended semester (e.g. language courses) are never "earlier"
+        course.recommendedSemester != null &&
         course.recommendedSemester < currentSemester &&
         !attempted.has(course.code) &&
         !current.has(course.code)

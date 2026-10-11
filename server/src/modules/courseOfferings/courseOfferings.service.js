@@ -19,24 +19,12 @@ import {
 // Req 23 (view offerings of a term)
 import { countGroupsByType } from './courseOfferings.rules.js';
 // Req 26 (delete)
-import { checkSlotRemoval, checkGroupRemoval, isExtraMeeting } from './courseOfferings.rules.js';
+import { checkSlotRemoval, isExtraMeeting } from './courseOfferings.rules.js';
 // Adjusting an offering to its course's hours
 import { findMeetingChanges, pickMeetingsToRemove, allGucTimes, newSlotProblems } from './courseOfferings.rules.js';
-// Study groups: structure, cross-course clashes, one offering per study group
-import {
-  groupKey,
-  sharedEligibleGroups,
-  checkEligibleGroups,
-  isElective,
-  checkStudyGroupStructure,
-  lectureCoverage,
-  knownGroupsFor,
-  hasUnknownLectureStudents,
-  findStudentClashes,
-  describeStudentClash,
-  describeElectiveClash,
-  electiveStructureWarning,
-} from './courseOfferings.rules.js';
+// Study groups: one offering per course and study group, and which sections the study group's
+// other offerings still lack
+import { groupKey, sharedEligibleGroups, checkEligibleGroups, findMissingGroups } from './courseOfferings.rules.js';
 // Team 4: which student schedules and group timetables use a slot (delete must not break them).
 // The schedules service also imports this one; that's fine because both only call each other
 // inside functions, never at the top of the file.
@@ -82,11 +70,11 @@ export async function createOffering(data, createdBy) {
   // 5. No room or instructor clash with slots already in this term (409)
   await assertNoTermClashes(slots, term._id);
 
-  // 6. Study group checks: same structure as the study group's other offerings (400) and no
-  //    clash for the same students across courses (409). Electives only get warnings.
-  const studyGroupWarnings = await checkStudyGroups({ course, slots, term, eligibleGroups: data.eligibleGroups });
+  // Which students attend which sections is decided in the schedule templates (Team 4), where a
+  // clash between two classes of the same students is refused. Here a group number only names a
+  // section of this course, so offerings are not compared with each other.
 
-  // 7. Save the offering, its instructor links and its slots together:
+  // 6. Save the offering, its instructor links and its slots together:
   //    if any write fails, none of them are kept
   let offeringId;
   await mongoose.connection.transaction(async (session) => {
@@ -106,15 +94,14 @@ export async function createOffering(data, createdBy) {
     );
   });
 
-  // 8. Warn (not block) about unusual but allowed things:
-  //    the course is not normally given in this term's season, a group's meetings per week
-  //    don't match the course's hours, or the study group checks found elective differences
+  // 7. Warn (not block) about unusual but allowed things:
+  //    the course is not normally given in this term's season, or a group's meetings per week
+  //    don't match the course's hours
   const warnings = [
     ...(isOfferedInSeason(course, term.season)
       ? []
       : [`${course.code} is normally offered in ${course.offeringSeasons.join(', ')}, not ${term.season}`]),
     ...checkMeetingCounts(course, slots),
-    ...studyGroupWarnings,
   ];
 
   return { offering: await getOfferingDetails(offeringId), warnings };
@@ -132,80 +119,10 @@ async function assertNoTermClashes(slots, termId, excludeIds = []) {
   if (clashes.length) throw new ConflictError(clashes.map(describeClash).join(', '));
 }
 
-// The study-group picture for an offering: "mine" (the course with these slots) and the term's other
-// offerings in the same semester (group numbers are unique per term + semester across majors, so only
-// those can share students), oldest first (the first one sets a study group's structure).
-// excludeOfferingId: leave this offering out of "existing" (when changing an offering that already exists)
-async function loadStudyGroupContext({ course, slots, termId, eligibleGroups, excludeOfferingId }) {
-  const semester = eligibleGroups[0].semester;
-  const toSummary = (offering, offeringSlots) => ({
-    code: offering.course.code,
-    courseType: offering.course.courseType,
-    majors: [...new Set(offering.eligibleGroups.map((g) => g.major))].sort(),
-    semester,
-    slots: offeringSlots,
-  });
-
-  const filter = { term: termId, 'eligibleGroups.semester': semester };
-  if (excludeOfferingId) filter._id = { $ne: excludeOfferingId };
-  const offerings = await CourseOffering.find(filter).populate('course', 'code courseType').sort({ createdAt: 1 });
-  const offeringSlots = await Slot.find({ offering: { $in: offerings.map((o) => o._id) } }).populate('course', 'code');
-  const existing = offerings.map((o) =>
-    toSummary(o, offeringSlots.filter((s) => String(s.offering) === String(o._id)))
-  );
-  const mine = toSummary(
-    { course, eligibleGroups },
-    slots.map((slot) => ({ ...slot, course: { code: course.code } })) // so messages show the course code
-  );
-  return { mine, existing };
-}
-
-// Clashes of the same students across courses, as { blocking, warnings }: blocking for core courses,
-// warnings when an elective is involved
-function studentClashesFor(mine, existing, course) {
-  const covers = new Map(
-    [mine, ...existing].map((o) => [o, lectureCoverage(o, knownGroupsFor(o, existing.filter((e) => e !== o)))])
-  );
-  const clashes = findStudentClashes(mine, existing, covers);
-  const elective = isElective(course);
-  return {
-    blocking: clashes.filter((c) => !elective && !isElective(c.otherOffering)),
-    warnings: clashes.filter((c) => elective || isElective(c.otherOffering)),
-  };
-}
-
-// Study group checks for a new offering, against the term's other offerings in the same semester.
-// Throws 400 for structure problems and 409 for student clashes of core courses;
-// returns warnings for electives (and for lectures whose students can't be told apart).
-async function checkStudyGroups({ course, slots, term, eligibleGroups, excludeOfferingId }) {
-  const { mine, existing } = await loadStudyGroupContext({
-    course,
-    slots,
-    termId: term._id,
-    eligibleGroups,
-    excludeOfferingId,
-  });
-
-  const warnings = [];
-  const elective = isElective(course);
-
-  // 1. Structure (400; warnings for electives)
-  const structureProblems = checkStudyGroupStructure(mine, existing);
-  if (elective) warnings.push(...structureProblems.map((p) => electiveStructureWarning(p, course.code)));
-  else if (structureProblems.length) throw new AppError(400, structureProblems.join(', '));
-
-  // 2. The same students in two places at once (409; warnings when an elective is involved)
-  const clashes = studentClashesFor(mine, existing, course);
-  if (clashes.blocking.length) throw new ConflictError(clashes.blocking.map((c) => describeStudentClash(c, mine)).join(', '));
-  warnings.push(...clashes.warnings.map((c) => describeElectiveClash(c, mine)));
-
-  if (hasUnknownLectureStudents(mine)) {
-    warnings.push(
-      `${course.code} has several lecture groups but no tutorials or labs, so the system can't tell which ` +
-        'students each lecture has: its lectures were not checked against other courses'
-    );
-  }
-  return warnings;
+// Reqs 22 and 25: every instructor, A-Z, in the same { _id, name, email } shape an offering's
+// instructors have, so a picker can preselect an offering's current instructors
+export async function listInstructors() {
+  return Instructor.find().select('name email').sort({ name: 1 }).lean();
 }
 
 // Req 23: the offerings of one term, as a summary list to pick from (details: getOfferingDetails)
@@ -300,27 +217,6 @@ async function assertSlotsNotInUse(slots) {
   }
 }
 
-// Another core offering of the same study group (term + semester) that has this tutorial/lab group,
-// for the "every core offering keeps the same groups" check. Returns { code, studyGroup } or null.
-async function findOtherOfferingWithGroup(offering, groupNumber) {
-  const semester = offering.eligibleGroups[0]?.semester;
-  const others = await CourseOffering.find({
-    term: offering.term,
-    _id: { $ne: offering._id },
-    'eligibleGroups.semester': semester,
-  }).populate('course', 'code courseType');
-  const core = others.filter((o) => !isElective(o.course));
-  const slot = await Slot.findOne({
-    offering: { $in: core.map((o) => o._id) },
-    type: { $ne: 'Lecture' },
-    groupNumber,
-  });
-  if (!slot) return null;
-  const other = core.find((o) => String(o._id) === String(slot.offering));
-  const majors = [...new Set(offering.eligibleGroups.map((g) => g.major))].sort();
-  return { code: other.course.code, studyGroup: `${majors.join(' + ')} semester ${semester}` };
-}
-
 // Delete a whole offering: its slots, its instructor links and the offering, together
 export async function deleteOffering(offeringId) {
   const offering = await CourseOffering.findById(offeringId).populate('course', 'code');
@@ -367,17 +263,6 @@ export async function deleteSlot(offeringId, slotId) {
   // 3. The offering must still make sense without it (409)
   const problems = checkSlotRemoval(offering.course, slot, remaining);
   const warnings = [];
-  const other = slot.type === 'Lecture' ? null : await findOtherOfferingWithGroup(offering, slot.groupNumber);
-  const groupProblem = checkGroupRemoval({
-    course: offering.course,
-    slot,
-    remainingSlots: remaining,
-    otherCode: other?.code,
-    studyGroup: other?.studyGroup,
-  });
-  // Electives may have fewer groups (not every student takes them): only a warning
-  if (groupProblem && isElective(offering.course)) warnings.push(electiveStructureWarning(groupProblem, offering.course.code));
-  else if (groupProblem) problems.push(groupProblem);
   if (problems.length) throw new ConflictError(problems.join(', '));
 
   // 4. Delete the slot and remove it from every schedule and group timetable (Team 4), together.
@@ -408,14 +293,28 @@ export async function deleteSlot(offeringId, slotId) {
 // (reduce-meetings), and add meetings by picking one of the safe times (slot-options -> add a slot).
 
 // An offering with its course (incl. hours), term and slots as plain objects (404 if missing)
-async function loadOfferingForChanges(offeringId) {
+// hours (optional): proposed { lectureHours, tutorialHours, labHours } to use in place of the course's
+// stored ones. A course's hours may only change once its offerings match the new hours, so the
+// offerings are adjusted against the proposed hours first (see courses.service updateCourse).
+async function loadOfferingForChanges(offeringId, hours) {
   const offering = await CourseOffering.findById(offeringId)
     .populate('course', 'code name courseType lectureHours tutorialHours labHours')
     .populate('term', 'academicYear season');
   if (!offering) throw new NotFoundError('Course offering not found');
   const slots = (await Slot.find({ offering: offeringId }).populate('course', 'code')).map((s) => s.toObject());
   const instructorIds = (await OfferingInstructor.find({ offering: offeringId }).distinct('instructor')).map(String);
-  return { offering, course: offering.course, slots, instructorIds };
+  const course = hours ? { ...offering.course.toObject(), ...hours } : offering.course;
+  return { offering, course, slots, instructorIds };
+}
+
+// The proposed hours in a request's query (?lectureHours=&tutorialHours=&labHours=), or undefined
+// when none is given. Query values arrive as text, so they are converted here.
+export function proposedHours(query = {}) {
+  const hours = {};
+  for (const key of ['lectureHours', 'tutorialHours', 'labHours']) {
+    if (query[key] !== undefined && query[key] !== '') hours[key] = Number(query[key]);
+  }
+  return Object.keys(hours).length ? hours : undefined;
 }
 
 // A slot of the offering that Team 4's group timetables would show next to a new meeting of this
@@ -425,9 +324,32 @@ function timetableReference(slots, { type, groupNumber }) {
   return slots.find((s) => s.type === type && sameGroup(s)) ?? slots.find(sameGroup) ?? null;
 }
 
-// GET /:id/changes-needed: what each group needs to match the course's hours
-export async function getChangesNeeded(offeringId) {
+// GET /:id/missing-groups: the tutorial and lab sections this offering has that the other offerings
+// of the same study group(s) in the term still lack. Offerings are free to differ; this only lists
+// where, so the administrator can add the same group to every course (POST /:otherId/slots).
+export async function getMissingGroups(offeringId) {
   const { offering, course, slots } = await loadOfferingForChanges(offeringId);
+  const others = await CourseOffering.find({
+    term: offering.term._id,
+    _id: { $ne: offering._id },
+    groupKeys: { $in: offering.groupKeys },
+  }).populate('course', 'code name lectureHours tutorialHours labHours');
+  const otherSlots = await Slot.find({ offering: { $in: others.map((o) => o._id) } }).select('offering type groupNumber').lean();
+
+  const offerings = others
+    .map((other) => ({
+      offeringId: other._id,
+      course: { code: other.course.code, name: other.course.name },
+      missing: findMissingGroups(slots, other.course, otherSlots.filter((s) => String(s.offering) === String(other._id))),
+    }))
+    .filter((other) => other.missing.length)
+    .sort((a, b) => a.course.code.localeCompare(b.course.code));
+  return { offeringId: offering._id, course: { code: course.code, name: course.name }, offerings };
+}
+
+// GET /:id/changes-needed: what each group needs to match the course's hours
+export async function getChangesNeeded(offeringId, hours) {
+  const { offering, course, slots } = await loadOfferingForChanges(offeringId, hours);
   const changes = findMeetingChanges(course, slots);
   const notes = [];
   const hasGroups = slots.some((s) => s.type !== 'Lecture');
@@ -454,8 +376,8 @@ export async function getChangesNeeded(offeringId) {
 // (or only groupNumber) that meets more often than the hours call for, the earliest meetings of the
 // week are kept and the latest removed, also from schedules and group timetables (students keep
 // the group's remaining meetings).
-export async function reduceMeetings(offeringId, { type, groupNumber }) {
-  const { course, slots } = await loadOfferingForChanges(offeringId);
+export async function reduceMeetings(offeringId, { type, groupNumber }, hours) {
+  const { course, slots } = await loadOfferingForChanges(offeringId, hours);
   const picked = pickMeetingsToRemove(course, slots, type, groupNumber);
   if (!picked.length) {
     const which = groupNumber ? `${type} ${groupNumber}` : `${type} group`;
@@ -504,9 +426,8 @@ function assertCourseHasType(course, type) {
 }
 
 // GET /:id/slot-options: every GUC time where a new meeting of this group could go without breaking
-// any create rule: the group's own meetings, its lecture group's lectures, the same students in other
-// courses (study group), group timetables using the group (Team 4), and the room / instructor if given.
-// Each option may carry elective warnings (allowed, but worth knowing).
+// any create rule: the group's own meetings, its lecture group's lectures, group timetables using
+// the group (Team 4), and the room / instructor if given.
 export async function getSlotOptions(offeringId, rawQuery) {
   // Query values arrive as text ("1"); validation checked they're numbers, but Express 5 doesn't keep
   // its converted copy on req.query, so convert the number fields here
@@ -515,23 +436,9 @@ export async function getSlotOptions(offeringId, rawQuery) {
     groupNumber: Number(rawQuery.groupNumber),
     ...(rawQuery.lectureGroup != null ? { lectureGroup: Number(rawQuery.lectureGroup) } : {}),
   };
-  const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId);
+  const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId, proposedHours(rawQuery));
   assertCourseHasType(course, query.type);
   const draft = newMeetingDraft({ course, slots, ...query });
-
-  // Time-independent first: a new group number may change the study group's structure (400)
-  const { mine, existing } = await loadStudyGroupContext({
-    course,
-    slots,
-    termId: offering.term._id,
-    eligibleGroups: offering.eligibleGroups,
-    excludeOfferingId: offering._id,
-  });
-  const probe = { ...draft, ...allGucTimes()[0] };
-  const structure = checkStudyGroupStructure({ ...mine, slots: [...mine.slots, probe] }, existing);
-  const structureWarnings = [];
-  if (structure.length && !isElective(course)) throw new AppError(400, structure.join(', '));
-  structureWarnings.push(...structure.map((p) => electiveStructureWarning(p, course.code)));
 
   // The term's other slots, for room and instructor clashes
   const termSlots = await Slot.find({ term: offering.term._id, offering: { $ne: offering._id } }).populate('course', 'code');
@@ -541,10 +448,7 @@ export async function getSlotOptions(offeringId, rawQuery) {
     const candidate = { ...draft, ...time };
     if (newSlotProblems({ course, instructorIds, slots, newSlot: candidate }).length) continue;
     if (findSlotClashes([candidate], termSlots).length) continue;
-    const clashes = studentClashesFor({ ...mine, slots: [...mine.slots, candidate] }, existing, course);
-    if (clashes.blocking.some((c) => c.slot === candidate)) continue;
-    const warnings = clashes.warnings.filter((c) => c.slot === candidate).map((c) => describeElectiveClash(c, mine));
-    options.push({ ...time, warnings });
+    options.push({ ...time, warnings: [] });
   }
 
   // Group timetables (Team 4) that already contain this group: only times free there too.
@@ -566,17 +470,17 @@ export async function getSlotOptions(offeringId, rawQuery) {
     checkedRoom: query.room ?? null,
     checkedInstructorId: query.instructorId ?? null,
     options: safe,
-    warnings: structureWarnings,
+    warnings: [],
     notes: usedBy.length
       ? [`Also checked against the timetable(s) of ${usedBy.join(', ')}`]
-      : ['No group timetable uses this group yet, so only the offering and study-group rules were checked'],
+      : ['No group timetable uses this group yet, so only the offering, the room and the instructor were checked'],
   };
 }
 
 // POST /:id/slots: add one weekly meeting (e.g. picked from slot-options). Every create rule is
 // checked again for this meeting, in case something changed since the options were listed.
-export async function addSlot(offeringId, data) {
-  const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId);
+export async function addSlot(offeringId, data, hours) {
+  const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId, hours);
   assertCourseHasType(course, data.type);
   const { instructorId, ...fields } = data;
   const newSlot = { ...fields, instructor: instructorId };
@@ -588,16 +492,9 @@ export async function addSlot(offeringId, data) {
   // 2. Room / instructor free in the term (409)
   await assertNoTermClashes([newSlot], offering.term._id, slots.map((s) => s._id));
 
-  // 3. Study groups: structure (400) and the same students across courses (409); electives warn
-  const warnings = await checkStudyGroups({
-    course,
-    slots: [...slots, newSlot],
-    term: offering.term,
-    eligibleGroups: offering.eligibleGroups,
-    excludeOfferingId: offering._id,
-  });
+  const warnings = [];
 
-  // 4. Group timetables (Team 4) that already contain this group (409)
+  // 3. Group timetables (Team 4) that already contain this group (409)
   const reference = timetableReference(slots, newSlot);
   if (reference) {
     const move = await checkSlotMove(reference._id, { day: newSlot.day, startTime: newSlot.startTime, endTime: newSlot.endTime });
@@ -609,7 +506,7 @@ export async function addSlot(offeringId, data) {
     }
   }
 
-  // 5. Save
+  // 4. Save
   await Slot.create({ ...newSlot, offering: offering._id, term: offering.term._id, course: course._id });
   warnings.push(...checkMeetingCounts(course, [...slots, newSlot]));
   return { offering: await getOfferingDetails(offering._id), warnings };
@@ -650,16 +547,9 @@ export async function updateSlot(offeringId, slotId, changes) {
   // 3. Room / instructor free in the term (409)
   await assertNoTermClashes([updated], offering.term._id, slots.map((s) => s._id));
 
-  // 4. Study groups: structure (400) and the same students across courses (409); electives warn
-  const warnings = await checkStudyGroups({
-    course,
-    slots: [...others, updated],
-    term: offering.term,
-    eligibleGroups: offering.eligibleGroups,
-    excludeOfferingId: offering._id,
-  });
+  const warnings = [];
 
-  // 5. Group timetables that use the slot (Team 4): the new time must not clash there (the requirement's
+  // 4. Group timetables that use the slot (Team 4): the new time must not clash there (the requirement's
   //    "timetable conflict"), and its lecture group can't change under them (409)
   const timeChanged = ['day', 'startTime', 'endTime'].some((key) => updated[key] !== current[key]);
   const newTime = { day: updated.day, startTime: updated.startTime, endTime: updated.endTime };
@@ -676,7 +566,7 @@ export async function updateSlot(offeringId, slotId, changes) {
     );
   }
 
-  // 6. Save, only if capacity is still enough (a student could have been assigned meanwhile) (409)
+  // 5. Save, only if capacity is still enough (a student could have been assigned meanwhile) (409)
   const set = {};
   const unset = {};
   for (const key of ['day', 'startTime', 'endTime', 'room', 'maxCapacity', 'lectureGroup']) {
@@ -766,17 +656,6 @@ export async function updateOffering(offeringId, changes) {
         );
       }
     }
-
-    // The same study-group rules as create, for the new set of groups (400 / 409; electives warn)
-    warnings.push(
-      ...(await checkStudyGroups({
-        course,
-        slots,
-        term: offering.term,
-        eligibleGroups: changes.eligibleGroups,
-        excludeOfferingId: offering._id,
-      }))
-    );
   }
 
   // Save both together

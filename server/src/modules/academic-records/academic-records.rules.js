@@ -8,7 +8,10 @@ export const ROLES = {
 };
 export const ADVISING_STUDENT_TYPE = 'advising';
 
-export const SEASONS = ['Winter', 'Spring', 'Summer'];
+// Team 3's term seasons (Winter, Spring, Summer Round 1, Summer Round 2), in calendar order
+import { SEASONS } from '../academicTerms/academicTerms.rules.js';
+
+export { SEASONS };
 export const ATTEMPTS = ['Regular', 'First Makeup', 'Second Makeup'];
 
 // GUC (German) grading scale: 0.7 is the best grade, 4.0 the lowest pass, 5.0 a fail.
@@ -41,9 +44,9 @@ export function canViewAcademicRecord(user, student) {
 
 // --- Academic years ---------------------------------------------------------
 
-const ACADEMIC_YEAR = /^(\d{4})-(\d{4})$/;
+const ACADEMIC_YEAR = /^(\d{4})\/(\d{4})$/;
 
-// "2023-2024": two consecutive years, the second one year after the first
+// "2023/2024" (Team 3's term format): two consecutive years, the second one year after the first
 export function isAcademicYear(value) {
   const match = ACADEMIC_YEAR.exec(value ?? '');
   return match != null && Number(match[2]) === Number(match[1]) + 1;
@@ -51,12 +54,12 @@ export function isAcademicYear(value) {
 
 // --- Ordering ---------------------------------------------------------------
 
-// "2023-2024" -> 2023
+// "2023/2024" -> 2023
 function yearStart(academicYear) {
-  return Number(academicYear.split('-')[0]);
+  return Number(academicYear.split('/')[0]);
 }
 
-// Chronological order: year, then Winter -> Spring -> Summer, then regular -> makeups
+// Chronological order: year, then Winter -> Spring -> Summer rounds, then regular -> makeups
 export function compareAttempts(a, b) {
   return (
     yearStart(a.academicYear) - yearStart(b.academicYear) ||
@@ -111,7 +114,7 @@ export function computeRemainingCourses(curriculum, passedCodes, currentCodes) {
 
 // --- Transcript -------------------------------------------------------------
 
-// Transcript of one academic year: Winter, Spring and Summer regular results,
+// Transcript of one academic year: Winter, Spring and both Summer rounds' regular results,
 // then first- and second-makeup results. Empty sections are left out.
 export function buildYearTranscript(entries, academicYear) {
   const yearEntries = entries.filter((e) => e.academicYear === academicYear);

@@ -1,0 +1,50 @@
+.advisors-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.advisors-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.advisors-add-row .field {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
+.advisors-lookup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.5rem;
+  font-size: var(--text-sm);
+}
+
+.advisors-lookup-success {
+  color: var(--color-success);
+  font-weight: var(--weight-medium);
+}
+
+.advisors-lookup-danger {
+  color: var(--color-danger);
+}
+
+.advisors-lookup-info {
+  color: var(--tone-info-fg);
+}
+
+.my-advisor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.my-advisor-name {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}

@@ -1,0 +1,100 @@
+.schedule-code {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.schedule-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  align-self: flex-start;
+}
+
+.schedule-tools {
+  max-width: 20rem;
+}
+
+/* The total under the courses table */
+.schedule-total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-weight: var(--weight-medium);
+}
+
+/* Swap groups: the eligible groups as a row of toggles, then the two weeks side by side */
+.swap-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.swap-group {
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.swap-group[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--white);
+}
+
+.swap-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
+  gap: var(--space-5);
+}
+
+.swap-compare > * {
+  min-width: 0;
+}
+
+/* Printing My schedule: only the schedule, on white, with the whole grid visible */
+@media print {
+  .shell-sidebar,
+  .shell-topbar,
+  .shell-skip,
+  .shell-backdrop,
+  .toasts,
+  .no-print {
+    display: none !important;
+  }
+
+  .shell,
+  .shell-main,
+  .shell-content {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  .schedule-print {
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .schedule-page .week-scroll {
+    overflow: visible;
+  }
+
+  .schedule-page .week-slot {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

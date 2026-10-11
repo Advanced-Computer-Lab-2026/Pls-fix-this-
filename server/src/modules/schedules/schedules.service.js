@@ -203,13 +203,11 @@ export async function getMySwapGroups(user) {
   return { termId: schedule.termId, currentGroup, groups };
 }
 
-// req 32 — my registered courses + total credit hours
-export async function getMyCourses(user, termId) {
-  const schedule = await findVisibleSchedule(user.id, termId, user);
-
-  // schedule → slots (with their course, from Team 3) → distinct courses.
-  // A course's lecture, tutorial and lab are separate slots, so the Map keeps each course once.
-  const slotIds = await ScheduleSlot.distinct('slotId', { scheduleId: schedule._id });
+// Helper (req 32 and other modules): the distinct courses in a schedule, sorted by code.
+// schedule → slots (with their course, from Team 3) → distinct courses.
+// A course's lecture, tutorial and lab are separate slots, so the Map keeps each course once.
+async function loadScheduleCourses(scheduleId) {
+  const slotIds = await ScheduleSlot.distinct('slotId', { scheduleId });
   const slots = await findSlotsByIds(slotIds);
   const byId = new Map();
   for (const { course } of slots) {
@@ -222,7 +220,20 @@ export async function getMyCourses(user, termId) {
       });
     }
   }
-  const courses = [...byId.values()].sort((a, b) => a.code.localeCompare(b.code));
+  return [...byId.values()].sort((a, b) => a.code.localeCompare(b.code));
+}
+
+// Used by other modules (Team 5's academic records): the courses of a student's processed
+// schedule in one term, or [] when there is none. No viewer check: the caller checks access.
+export async function getProcessedCourses(studentId, termId) {
+  const schedule = await Schedule.findOne({ student: studentId, termId, status: 'Processed' }).lean();
+  return schedule ? loadScheduleCourses(schedule._id) : [];
+}
+
+// req 32 — my registered courses + total credit hours
+export async function getMyCourses(user, termId) {
+  const schedule = await findVisibleSchedule(user.id, termId, user);
+  const courses = await loadScheduleCourses(schedule._id);
 
   return {
     termId: schedule.termId,
@@ -253,7 +264,44 @@ export async function listAvailableSlots({ termId, major, semester, type }) {
   const offerings = await findOfferings({ termId, status: 'published', major, semester });
   const offeringIds = new Set(offerings.map((offering) => String(offering._id)));
   const slots = await findSlots({ termId, type }, { publishedOnly: true });
-  return toTemplateSlots(slots.filter((slot) => offeringIds.has(String(slot.offering?._id))));
+  const usable = toTemplateSlots(slots.filter((slot) => offeringIds.has(String(slot.offering?._id))));
+
+  // usedBy: the template that already contains the slot (null when it is free), so a builder can
+  // offer only the free ones. Informational: the server itself does not refuse a slot that is in use
+  const usedBy = new Map((await findTemplateUsage(usable.map((slot) => slot.slotId))).map((use) => [String(use.slotId), use.label]));
+  return usable.map((slot) => ({ ...slot, usedBy: usedBy.get(String(slot.slotId)) ?? null }));
+}
+
+// Helper (reqs 28, 29): which lecture group or tutorial group each of these slots is already in,
+// as [{ slotId, groupId, label }] (label e.g. "L1/T3 (CSEN semester 5)"). Free slots are left out.
+async function findTemplateUsage(slotIds) {
+  const [lectureLinks, tutorialLinks] = await Promise.all([
+    LectureGroupSlot.find({ slotId: { $in: slotIds } }).lean(),
+    TutorialGroupSlot.find({ slotId: { $in: slotIds } }).lean(),
+  ]);
+  const tutorialGroups = await TutorialGroup.find({ _id: { $in: tutorialLinks.map((link) => link.tutorialGroupId) } }).lean();
+  const lectureGroups = await LectureGroup.find({
+    _id: { $in: [...lectureLinks.map((link) => link.lectureGroupId), ...tutorialGroups.map((group) => group.lectureGroupId)] },
+  }).lean();
+  const lectureGroupById = new Map(lectureGroups.map((group) => [String(group._id), group]));
+  const tutorialGroupById = new Map(tutorialGroups.map((group) => [String(group._id), group]));
+  const scope = (lectureGroup) => `(${lectureGroup.major} semester ${lectureGroup.semester})`;
+
+  return [
+    ...lectureLinks.map((link) => {
+      const lectureGroup = lectureGroupById.get(String(link.lectureGroupId));
+      return { slotId: link.slotId, groupId: link.lectureGroupId, label: `L${lectureGroup.lectureGroupNum} ${scope(lectureGroup)}` };
+    }),
+    ...tutorialLinks.map((link) => {
+      const tutorialGroup = tutorialGroupById.get(String(link.tutorialGroupId));
+      const lectureGroup = lectureGroupById.get(String(tutorialGroup.lectureGroupId));
+      return {
+        slotId: link.slotId,
+        groupId: link.tutorialGroupId,
+        label: `${groupLabel(lectureGroup.lectureGroupNum, tutorialGroup.tutorialNum)} ${scope(lectureGroup)}`,
+      };
+    }),
+  ];
 }
 
 // Helper (req 28): loads the chosen slots from Team 3 and checks each may be used in a template
@@ -905,6 +953,54 @@ export async function updateTutorialGroup(id, changes, userId) {
     status: tutorialGroup.status,
     slots: toTemplateSlots(slots),
     studentsUpdated: change.added.length || change.removed.length ? scheduleIds.length : 0,
+  };
+}
+
+// reqs 28, 29 — remove a tutorial group from the templates. Refused while any student is assigned
+// to it (409): their schedules were copied from it and still point to it. Team 3's slots are not
+// touched; they only become free for another group again.
+export async function deleteTutorialGroup(id) {
+  const tutorialGroup = await TutorialGroup.findById(id).lean();
+  if (!tutorialGroup) throw new NotFoundError('Tutorial group not found');
+  const lectureGroup = await LectureGroup.findById(tutorialGroup.lectureGroupId).lean();
+  const label = groupLabel(lectureGroup.lectureGroupNum, tutorialGroup.tutorialNum);
+
+  const students = await Schedule.countDocuments({ tutorialGroupId: id });
+  if (students) {
+    throw new ConflictError(`${students} student(s) are assigned to ${label}; move them to another group first`);
+  }
+
+  await mongoose.connection.transaction(async (session) => {
+    await TutorialGroupSlot.deleteMany({ tutorialGroupId: id }, { session });
+    await TutorialGroup.deleteOne({ _id: id }, { session });
+  });
+  return { message: `Tutorial group ${label} removed` };
+}
+
+// reqs 28, 29 — remove a lecture group together with the tutorial groups under it. Refused while
+// any student is assigned to one of those tutorial groups (409)
+export async function deleteLectureGroup(id) {
+  const lectureGroup = await LectureGroup.findById(id).lean();
+  if (!lectureGroup) throw new NotFoundError('Lecture group not found');
+  const tutorialGroups = await TutorialGroup.find({ lectureGroupId: id }).lean();
+  const tutorialGroupIds = tutorialGroups.map((group) => group._id);
+
+  const students = await Schedule.countDocuments({ tutorialGroupId: { $in: tutorialGroupIds } });
+  if (students) {
+    throw new ConflictError(
+      `${students} student(s) are assigned to tutorial groups of lecture group ${lectureGroup.lectureGroupNum}; move them first`
+    );
+  }
+
+  await mongoose.connection.transaction(async (session) => {
+    await TutorialGroupSlot.deleteMany({ tutorialGroupId: { $in: tutorialGroupIds } }, { session });
+    await TutorialGroup.deleteMany({ _id: { $in: tutorialGroupIds } }, { session });
+    await LectureGroupSlot.deleteMany({ lectureGroupId: id }, { session });
+    await LectureGroup.deleteOne({ _id: id }, { session });
+  });
+  return {
+    message: `Lecture group ${lectureGroup.lectureGroupNum} removed`,
+    removedTutorialGroups: tutorialGroups.length,
   };
 }
 

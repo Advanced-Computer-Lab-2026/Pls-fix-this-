@@ -1,0 +1,36 @@
+.wallet-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.wallet-balance-label {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.wallet-balance-amount {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.wallet-credit {
+  color: var(--color-success);
+  font-weight: var(--weight-medium);
+}
+
+.wallet-debit {
+  color: var(--color-text);
+}
+
+.wallet-reference {
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.wallet-credit,
+.wallet-debit {
+  white-space: nowrap;
+}

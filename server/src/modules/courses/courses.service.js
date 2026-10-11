@@ -126,20 +126,44 @@ export async function updateCourse(id, changes) {
     update.prerequisites = prereqs.map((p) => p._id);
   }
 
-  // 4. Save; creditHours is always recalculated from the hours, never taken from the client
+  // 4. New hours: the course's ongoing and upcoming offerings must already have the weekly meetings
+  //    the new hours call for (409). They are adjusted first, against the proposed hours (the
+  //    offerings module's changes-needed / reduce-meetings / add slot with ?lectureHours=...), and
+  //    then the course is saved; or the administrator gives the update up. Nothing is saved here.
   const hoursChanged = HOUR_FIELDS.some((field) => field in changes && changes[field] !== course[field]);
+  if (hoursChanged) {
+    const waiting = (await findOfferingsToAdjust(course._id, hoursOf(merged))).filter((o) => o.changesNeeded.length);
+    if (waiting.length) {
+      throw new ConflictError(
+        `The new hours of ${merged.code} don't match its offering${waiting.length === 1 ? '' : 's'} in ` +
+          `${waiting.map((o) => o.term).join(', ')}. Adjust ${waiting.length === 1 ? 'it' : 'them'} to the new hours first, then save again`
+      );
+    }
+  }
+
+  // 5. Save; creditHours is always recalculated from the hours, never taken from the client
   course.set(update);
   await course.save();
   await course.populate('prerequisites', 'code name');
 
-  // 5. New hours: list the ongoing and upcoming offerings whose slots no longer match them, so the
-  //    administrator can adjust them (the offerings module's changes-needed / reduce-meetings / add slot).
-  //    Offerings already show the new code, name and hours on their own: they only store the course id
+  // Offerings already show the new code, name and hours on their own: they only store the course id.
+  // offeringsToAdjust is kept in the answer for its notes (e.g. "has tutorial hours but no groups yet")
   const offeringsToAdjust = hoursChanged ? await findOfferingsToAdjust(course._id) : [];
   return { course, offeringsToAdjust };
 }
 
 const HOUR_FIELDS = ['lectureHours', 'tutorialHours', 'labHours'];
+const hoursOf = (source) => Object.fromEntries(HOUR_FIELDS.map((field) => [field, source[field]]));
+
+// GET /:id/offerings-to-adjust?lectureHours=&tutorialHours=&labHours= : the offerings that would not
+// match these hours (the stored ones for a field left out). Asked before an update that changes hours
+export async function getOfferingsToAdjust(id, proposed = {}) {
+  const course = await Course.findOne({ _id: id, ...ACTIVE });
+  if (!course) throw new NotFoundError('Course not found');
+  const hours = { ...hoursOf(course), ...proposed };
+  const offeringsToAdjust = (await findOfferingsToAdjust(course._id, hours)).filter((o) => o.changesNeeded.length);
+  return { course: { _id: course._id, code: course.code, name: course.name }, hours, offeringsToAdjust };
+}
 
 // Ongoing and upcoming offerings of the course that need meetings added or removed.
 // Past offerings are history and stay as they were
@@ -158,7 +182,8 @@ const HOUR_FIELDS = ['lectureHours', 'tutorialHours', 'labHours'];
 //                                       (the change's type and groupNumber; pick one of the safe times)
 //                                       then POST /api/course-offerings/:offeringId/slots
 // The course update itself never changes offerings or slots.
-async function findOfferingsToAdjust(courseId) {
+// hours (optional): check against these in place of the stored hours
+async function findOfferingsToAdjust(courseId, hours) {
   const offerings = await findOfferings({ courseId });
   const toAdjust = [];
   for (const offering of offerings) {
@@ -166,7 +191,7 @@ async function findOfferingsToAdjust(courseId) {
     const timing = termTiming(term);
     if (timing === 'past') continue;
 
-    const { changes, notes } = await getChangesNeeded(offering._id);
+    const { changes, notes } = await getChangesNeeded(offering._id, hours);
     if (changes.length || notes.length) {
       toAdjust.push({ offeringId: offering._id, term: term.name, timing, changesNeeded: changes, notes });
     }
@@ -276,13 +301,16 @@ export async function importCourses(csv, { dryRun = false } = {}) {
     const read = readImportRow(columns, cells, header.length);
     const { course, problems } = checkCourseRow(read.course);
     const all = [...read.problems, ...problems];
-    if (!problems.length) {
-      const total = calcCreditHours(course);
-      if (read.creditHours !== null && read.creditHours !== total) {
+    // creditHours against the hours: whenever the three hours themselves are usable, also when
+    // the row has other problems, so every problem of a row is listed at once
+    const rowHours = HOUR_FIELDS.map((field) => course?.[field] ?? 0);
+    if (read.creditHours !== null && rowHours.every((value) => Number.isInteger(value) && value >= 0)) {
+      const total = rowHours.reduce((sum, value) => sum + value, 0);
+      if (read.creditHours !== total) {
         all.push(`creditHours ${read.creditHours} doesn't match lecture + tutorial + lab hours (${total})`);
       }
-      all.push(...checkNewCourse(course));
     }
+    if (!problems.length) all.push(...checkNewCourse(course));
     return { row: line, code: course.code ?? read.course.code, course, problems: all };
   });
 
@@ -319,7 +347,23 @@ export async function importCourses(csv, { dryRun = false } = {}) {
   const existing = new Map((await Course.find({ code: { $in: [...fileCodes] } })).map((c) => [c.code, c]));
   const outcome = (code) => (!existing.has(code) ? 'created' : existing.get(code).deletedAt ? 'restored' : 'updated');
   const codesBy = (kind) => entries.filter((e) => outcome(e.code) === kind).map((e) => e.code);
-  const summary = { created: codesBy('created'), updated: codesBy('updated'), restored: codesBy('restored') };
+  // Every row as it will be saved, with what happens to it: shown as a preview before importing
+  const preview = entries.map(({ row, code, course }) => ({
+    row,
+    action: outcome(code),
+    code,
+    name: course.name,
+    courseType: course.courseType,
+    faculty: course.faculty,
+    lectureHours: course.lectureHours,
+    tutorialHours: course.tutorialHours,
+    labHours: course.labHours,
+    creditHours: calcCreditHours(course),
+    recommendedFor: course.recommendedFor,
+    offeringSeasons: course.offeringSeasons,
+    prerequisites: course.prerequisites ?? [],
+  }));
+  const summary = { created: codesBy('created'), updated: codesBy('updated'), restored: codesBy('restored'), preview };
   if (dryRun) return { valid: true, dryRun: true, ...summary };
 
   // 7. Save everything in one transaction: first the courses, then their prerequisites

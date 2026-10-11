@@ -10,6 +10,8 @@ import {
   updateLectureGroup,
   createTutorialGroup,
   updateTutorialGroup,
+  deleteLectureGroup,
+  deleteTutorialGroup,
   assignStudents,
   getMySchedule,
   getStudentSchedule,
@@ -49,6 +51,9 @@ router.post('/lecture-groups', coordinator, validate(createLectureGroupSchema), 
 router.patch('/lecture-groups/:id', coordinator, validate(idParamSchema, 'params'), validate(updateLectureGroupSchema), updateLectureGroup);
 router.post('/tutorial-groups', coordinator, validate(createTutorialGroupSchema), createTutorialGroup);
 router.patch('/tutorial-groups/:id', coordinator, validate(idParamSchema, 'params'), validate(updateTutorialGroupSchema), updateTutorialGroup);
+// Removing a group: only while no student is assigned to it (no body -> no validate)
+router.delete('/lecture-groups/:id', coordinator, validate(idParamSchema, 'params'), deleteLectureGroup);
+router.delete('/tutorial-groups/:id', coordinator, validate(idParamSchema, 'params'), deleteTutorialGroup);
 
 // Free time of every template, and where a slot could move without clashing in the templates
 // that use it (helps reqs 25 and 29)

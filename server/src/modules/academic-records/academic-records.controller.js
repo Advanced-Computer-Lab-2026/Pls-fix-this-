@@ -24,6 +24,8 @@ export const downloadTranscriptPdf = asyncHandler(async (req, res) => {
   // Load first so permission/404 errors become JSON before any PDF bytes are sent
   const transcript = await service.getTranscript(req.user, studentId, year);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="transcript-${studentId}-${year}.pdf"`);
+  // A file name cannot hold "/", so 2023/2024 becomes 2023-2024
+  const fileYear = year.replace('/', '-');
+  res.setHeader('Content-Disposition', `attachment; filename="transcript-${studentId}-${fileYear}.pdf"`);
   service.writeTranscriptPdf(transcript, res);
 });

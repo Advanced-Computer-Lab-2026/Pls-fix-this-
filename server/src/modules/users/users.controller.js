@@ -6,6 +6,10 @@ export const getMyProfile = asyncHandler(async (req, res) => {
   res.json({ profile });
 });
 
+export const listAccounts = asyncHandler(async (req, res) => {
+  res.json(await service.listAccounts(req.query));
+});
+
 export const updateAccountStatus = asyncHandler(async (req, res) => {
   const user = await service.updateAccountStatus(req.params.id, req.body.isActive);
   res.json({ user });

@@ -21,9 +21,18 @@ export async function getCourse(req, res) {
   res.json({ course });
 }
 
+// GET /api/courses/:id/offerings-to-adjust?lectureHours=&tutorialHours=&labHours=
+export async function getOfferingsToAdjust(req, res) {
+  const proposed = {};
+  for (const key of ['lectureHours', 'tutorialHours', 'labHours']) {
+    if (req.query[key] !== undefined) proposed[key] = Number(req.query[key]);
+  }
+  res.json(await service.getOfferingsToAdjust(req.params.id, proposed));
+}
+
 // PATCH /api/courses/:id
 export async function updateCourse(req, res) {
-  // { course, offeringsToAdjust }: offerings whose slots no longer match the course's new hours
+  // 409 while an offering does not match new hours; { course, offeringsToAdjust } once saved
   res.json(await service.updateCourse(req.params.id, req.body));
 }
 

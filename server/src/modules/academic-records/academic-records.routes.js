@@ -15,7 +15,7 @@ router.use('/:studentId', validateStudentId);
 // Req 54: academic history (completed, current and remaining courses)
 router.get('/:studentId/history', controller.getAcademicHistory);
 
-// Req 55: attended years, then the transcript of the selected year (?year=2023-2024)
+// Req 55: attended years, then the transcript of the selected year (?year=2023/2024, sent encoded as 2023%2F2024)
 router.get('/:studentId/transcript/years', controller.listAttendedYears);
 router.get('/:studentId/transcript', validateAcademicYear, controller.getTranscript);
 

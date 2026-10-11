@@ -19,3 +19,6 @@ Thumbs.db
 # The collections we share are the single *.postman_collection.json files.
 server/tests/postman/postman/
 server/tests/postman/.postman/
+
+# Client build output
+client/dist/

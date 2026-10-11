@@ -1,6 +1,9 @@
 // Service: all business logic; the only file that uses the model
-import AcademicRecord, { getCourseModel } from './academic-records.model.js';
+import AcademicRecord from './academic-records.model.js';
 import { findStudents } from '../users/users.service.js';
+import { listCourses } from '../courses/courses.service.js';
+import { getCurrentTerm } from '../academicTerms/academicTerms.service.js';
+import { getProcessedCourses } from '../schedules/schedules.service.js';
 import { AppError } from '../../core/errors/AppError.js';
 import {
   canViewAcademicRecord,
@@ -12,32 +15,47 @@ import {
 } from './academic-records.rules.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 
-const EMPTY_RECORD = { entries: [], currentCourses: [] };
+const EMPTY_RECORD = { entries: [] };
 
-// Students are read only through users.service (comes with the advisor populated)
+// Students are read only through users.service (comes with the advisor populated).
+// A deactivated student is not found, the same as in the advising list and details (reqs 50-53).
 async function findStudent(studentId) {
-  const [student] = await findStudents({ studentId });
+  const [student] = await findStudents({ studentId, isActive: true });
   if (!student) throw new AppError(404, `Student ${studentId} not found`);
   return student;
 }
 
 // --- Course catalogue (Team 3) ----------------------------------------------
-// Uses Team 3's Course model, or a stand-in until it is merged. Once it is, this should
-// call their courses service instead. Field names follow the Shared Contracts sheet; if
-// their schema differs, only this function changes.
-// Expected Course fields: code, name, creditHours, season, majors[], prerequisites[] -> Course
+
+// The active catalogue courses of a major (deleted courses are left out by Team 3), each with
+// the semester it is recommended in for that major (none for electives and language courses)
 export async function findCurriculum(major) {
-  const courses = await getCourseModel().find({ majors: major })
-    .populate('prerequisites', 'code name')
-    .lean();
+  const courses = await listCourses({ major });
   return courses.map((c) => ({
     code: c.code,
     name: c.name,
     creditHours: c.creditHours,
-    recommendedSemester: c.recommendedSemester,
     courseType: c.courseType,
-    season: c.season,
-    prerequisites: (c.prerequisites || []).map((p) => ({ code: p.code, name: p.name })),
+    recommendedSemester: c.recommendedFor.find((entry) => entry.major === major)?.semester ?? null,
+    offeringSeasons: c.offeringSeasons,
+    prerequisites: c.prerequisites.map((p) => ({ code: p.code, name: p.name })),
+  }));
+}
+
+// --- Current courses (Teams 3 and 4) ----------------------------------------
+
+// The courses of the student's processed schedule in the term running today; [] when no term
+// is running or the student has no processed schedule in it
+async function findCurrentCourses(studentObjectId) {
+  const term = await getCurrentTerm();
+  if (!term) return [];
+  const courses = await getProcessedCourses(studentObjectId, term._id);
+  return courses.map((course) => ({
+    courseCode: course.code,
+    courseName: course.name,
+    creditHours: course.creditHours,
+    academicYear: term.academicYear,
+    season: term.season,
   }));
 }
 
@@ -74,11 +92,14 @@ async function findRecord(studentObjectId) {
 
 // Latest failed attempt of each course, every course code with any attempt, and this term's registrations
 export async function getCourseOutcomes(studentObjectId) {
-  const record = await findRecord(studentObjectId);
+  const [record, currentCourses] = await Promise.all([
+    findRecord(studentObjectId),
+    findCurrentCourses(studentObjectId),
+  ]);
   return {
     failed: summarizeOutcomes(record.entries).failed,
     attemptedCodes: [...new Set(record.entries.map((e) => e.courseCode))],
-    currentCodes: record.currentCourses.map((c) => c.courseCode),
+    currentCodes: currentCourses.map((c) => c.courseCode),
   };
 }
 
@@ -93,20 +114,31 @@ export async function getAcademicHistory(user, studentId) {
   const { student, record } = await loadAuthorized(user, studentId);
   const { completed, gpa, completedHours } = summarizeOutcomes(record.entries);
 
-  const curriculum = await findCurriculum(student.major);
+  const [curriculum, currentCourses] = await Promise.all([
+    findCurriculum(student.major),
+    findCurrentCourses(student._id),
+  ]);
   const remaining = computeRemainingCourses(
     curriculum,
     new Set(completed.map((e) => e.courseCode)),
-    new Set(record.currentCourses.map((c) => c.courseCode))
+    new Set(currentCourses.map((c) => c.courseCode))
   );
 
   return {
     student: { ...toProfile(student), gpa, completedHours },
     completedCourses: completed.map(toTranscriptRow),
-    currentCourses: record.currentCourses.map(({ courseCode, courseName, creditHours, academicYear, season }) => ({
-      courseCode, courseName, creditHours, academicYear, season,
-    })),
-    remainingCourses: remaining,
+    currentCourses,
+    remainingCourses: remaining.map(toRemainingCourse),
+  };
+}
+
+// Same course keys as completedCourses and currentCourses (courseCode, courseName)
+function toRemainingCourse({ code, name, prerequisites, ...details }) {
+  return {
+    courseCode: code,
+    courseName: name,
+    ...details, // creditHours, courseType, recommendedSemester, offeringSeasons
+    prerequisites: prerequisites.map((p) => ({ courseCode: p.code, courseName: p.name })),
   };
 }
 

@@ -1,0 +1,67 @@
+.search {
+  position: relative;
+  width: 100%;
+  max-width: 28rem;
+  min-width: 0;
+}
+
+/* Beside other controls in a .row, it takes the free space */
+.row > .search {
+  flex: 1 1 18rem;
+  width: auto;
+}
+
+.search-icon {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-subtle);
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-10);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 0;
+  border-color: var(--color-focus);
+}
+
+.search-clear {
+  position: absolute;
+  right: var(--space-1);
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.search-clear:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+}
+
+@media (max-width: 767px) {
+  .search {
+    max-width: none;
+  }
+}

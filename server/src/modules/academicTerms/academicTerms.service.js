@@ -67,6 +67,11 @@ export async function getTermById(id) {
   return term;
 }
 
+// The term running on a date (today by default), or null. Terms never overlap, so there is at most one.
+export async function getCurrentTerm(now = new Date()) {
+  return AcademicTerm.findOne({ startDate: { $lte: now }, endDate: { $gte: now } });
+}
+
 // Blocks an action after its deadline; type is 'registration' | 'advising' | 'swap'
 export async function assertBeforeDeadline(termId, type) {
   const term = await getTermById(termId);

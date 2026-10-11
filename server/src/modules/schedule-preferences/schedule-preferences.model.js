@@ -6,23 +6,7 @@ import { DAYS, SLOTS, SECTIONS, SECTION_KEYS, MAX_NOTE_LENGTH } from './schedule
 const { ObjectId } = mongoose.Schema.Types;
 
 // Owned by Team 3 (academicTerms module)
-export const ACADEMIC_TERM_MODEL = 'AcademicTerm';
-
-// Team 3's AcademicTerm model when it is loaded; until their module is merged, a minimal
-// stand-in on the same collection so terms can be seeded and preferences tested.
-// Call it at request time (after every module has loaded), never at import time.
-export function getAcademicTermModel() {
-  if (mongoose.models[ACADEMIC_TERM_MODEL]) return mongoose.models[ACADEMIC_TERM_MODEL];
-  const standIn = new mongoose.Schema(
-    {
-      academicYear: { type: String, required: true }, // e.g. "2026/2027"
-      season: { type: String, required: true },
-      advisingDeadline: { type: Date, required: true },
-    },
-    { timestamps: true, strict: false } // keeps Team 3's other date fields as-is
-  );
-  return mongoose.model(ACADEMIC_TERM_MODEL, standIn);
-}
+const ACADEMIC_TERM_MODEL = 'AcademicTerm';
 
 // Priority inside its own section: 1 is the most important
 const priority = integer({ min: 1, required: true });
