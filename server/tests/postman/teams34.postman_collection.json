@@ -1,0 +1,3202 @@
+{
+  "info": {
+    "name": "Teams 3 and 4: terms, courses, offerings, templates, schedules",
+    "description": "One run through Teams 3 and 4 (reqs 16-34, 49, 128) with the rules as they are now:\nofferings only say which sections exist, templates decide which students attend which, every slot has an instructor,\nand a course's hours only change once its offerings match them.\n\n**No user is created.** The run logs in with accounts that already exist, all with the password in `password`\n(collection Variables tab, `Trial1234!`). The emails are variables too: `adminEmail`, `coordinatorEmail`, `studentEmail`\n(any active normal student of CSEN or DMET) and `advisingEmail` (any advising student). The run looks the student up and builds\neverything for that student's own major and semester, in a Winter term for an odd semester and a Spring term for an even one.\n\n**What a run adds to the database** (it cannot remove it again, because the student gets assigned): one far-future term,\ntwo courses `PMA nnn` and `PMB nnn` (nnn is random per run), their two offerings, one lecture group with two tutorial groups,\nand a processed schedule for the student in that term.\n\nStart the server (`node server.js`), then Run collection and keep the order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "password",
+      "value": "Trial1234!"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@guc.edu.eg"
+    },
+    {
+      "key": "coordinatorEmail",
+      "value": "coordinator@guc.edu.eg"
+    },
+    {
+      "key": "studentEmail",
+      "value": "test.normal@student.guc.edu.eg"
+    },
+    {
+      "key": "advisingEmail",
+      "value": "test.advising@student.guc.edu.eg"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "coordinatorToken",
+      "value": ""
+    },
+    {
+      "key": "studentToken",
+      "value": ""
+    },
+    {
+      "key": "advisingToken",
+      "value": ""
+    },
+    {
+      "key": "major",
+      "value": ""
+    },
+    {
+      "key": "semester",
+      "value": ""
+    },
+    {
+      "key": "season",
+      "value": ""
+    },
+    {
+      "key": "newSwap",
+      "value": ""
+    },
+    {
+      "key": "run",
+      "value": ""
+    },
+    {
+      "key": "year",
+      "value": ""
+    },
+    {
+      "key": "codeA",
+      "value": ""
+    },
+    {
+      "key": "codeB",
+      "value": ""
+    },
+    {
+      "key": "codeC",
+      "value": ""
+    },
+    {
+      "key": "codeAUrl",
+      "value": ""
+    },
+    {
+      "key": "instructor1",
+      "value": ""
+    },
+    {
+      "key": "instructor2",
+      "value": ""
+    },
+    {
+      "key": "studentId",
+      "value": ""
+    },
+    {
+      "key": "termId",
+      "value": ""
+    },
+    {
+      "key": "courseAId",
+      "value": ""
+    },
+    {
+      "key": "courseBId",
+      "value": ""
+    },
+    {
+      "key": "offeringAId",
+      "value": ""
+    },
+    {
+      "key": "offeringBId",
+      "value": ""
+    },
+    {
+      "key": "aLecture",
+      "value": ""
+    },
+    {
+      "key": "aTutorial1",
+      "value": ""
+    },
+    {
+      "key": "aLab1",
+      "value": ""
+    },
+    {
+      "key": "aTutorial2",
+      "value": ""
+    },
+    {
+      "key": "aLab2",
+      "value": ""
+    },
+    {
+      "key": "aTutorial4",
+      "value": ""
+    },
+    {
+      "key": "bLecture",
+      "value": ""
+    },
+    {
+      "key": "bTutorial1",
+      "value": ""
+    },
+    {
+      "key": "bTutorial2",
+      "value": ""
+    },
+    {
+      "key": "bTutorial3",
+      "value": ""
+    },
+    {
+      "key": "lectureGroupId",
+      "value": ""
+    },
+    {
+      "key": "tutorialGroup1Id",
+      "value": ""
+    },
+    {
+      "key": "tutorialGroup2Id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0 Setup: existing accounts and data",
+      "description": "Logs in with the existing accounts and looks up what the run needs. Nothing is created here.",
+      "item": [
+        {
+          "name": "S1 Log in as administrator",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// One random number per run keeps course codes, rooms and the term apart from earlier runs",
+                  "const run = 100 + Math.floor(Math.random() * 800);",
+                  "const year = 2100 + Math.floor(Math.random() * 700);",
+                  "pm.collectionVariables.set('run', String(run));",
+                  "pm.collectionVariables.set('year', String(year));",
+                  "pm.collectionVariables.set('codeA', `PMA ${run}`);",
+                  "pm.collectionVariables.set('codeB', `PMB ${run}`);",
+                  "pm.collectionVariables.set('codeC', `PMC ${run}`);",
+                  "pm.collectionVariables.set('codeAUrl', encodeURIComponent(`PMA ${run}`));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('the administrator logs in with the shared password', () => pm.response.to.have.status(200));",
+                  "pm.test('role is administrator', () => pm.expect(pm.response.json().user.role).to.eql('administrator'));",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('the coordinator logs in with the shared password', () => pm.response.to.have.status(200));",
+                  "pm.test('role is coordinator', () => pm.expect(pm.response.json().user.role).to.eql('coordinator'));",
+                  "pm.collectionVariables.set('coordinatorToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as normal student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('the normal student logs in with the shared password', () => pm.response.to.have.status(200));",
+                  "pm.test('role is student', () => pm.expect(pm.response.json().user.role).to.eql('student'));",
+                  "pm.collectionVariables.set('studentToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as advising student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('the advising student logs in with the shared password', () => pm.response.to.have.status(200));",
+                  "pm.test('role is student', () => pm.expect(pm.response.json().user.role).to.eql('student'));",
+                  "pm.collectionVariables.set('advisingToken', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisingEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "S6 Existing instructors (two are needed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { instructors } = pm.response.json();",
+                  "pm.test('at least two instructors exist (node seed/createInstructors.js adds them)', () => pm.expect(instructors.length).to.be.at.least(2));",
+                  "pm.collectionVariables.set('instructor1', instructors[0]._id);",
+                  "pm.collectionVariables.set('instructor2', instructors[1]._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/instructors",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "S7 Find the normal student: their major and semester decide what the run builds",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const student = pm.response.json().data.find((row) => row.gucEmail === pm.variables.get('studentEmail'));",
+                  "pm.test('the student is an active normal student with a major and a semester', () => { pm.expect(student, pm.variables.get('studentEmail')).to.be.an('object'); pm.expect(student.major).to.be.oneOf(['CSEN', 'DMET']); pm.expect(student.currentSemester).to.be.within(1, 10); });",
+                  "pm.collectionVariables.set('studentId', student.id);",
+                  "pm.collectionVariables.set('major', student.major);",
+                  "pm.collectionVariables.set('semester', String(student.currentSemester));",
+                  "// odd semesters are taught in Winter, even ones in Spring: the term and the courses follow",
+                  "pm.collectionVariables.set('season', student.currentSemester % 2 === 1 ? 'Winter' : 'Spring');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/students?studentType=normal&limit=100",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Academic terms (reqs 16, 17)",
+      "description": "",
+      "item": [
+        {
+          "name": "T1 Create a term with every date in order",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const y = Number(pm.collectionVariables.get('year'));",
+                  "const season = pm.collectionVariables.get('season');",
+                  "const body = season === 'Winter'",
+                  "  ? { startDate: `${y}-09-10`, endDate: `${y + 1}-01-31`, teachingStartDate: `${y}-09-20`, teachingEndDate: `${y + 1}-01-10`, registrationStartDate: `${y}-08-20`, registrationEndDate: `${y}-09-05`, advisingDeadline: `${y}-09-25`, swapDeadline: `${y}-09-30` }",
+                  "  : { startDate: `${y + 1}-02-05`, endDate: `${y + 1}-06-20`, teachingStartDate: `${y + 1}-02-12`, teachingEndDate: `${y + 1}-06-01`, registrationStartDate: `${y + 1}-01-10`, registrationEndDate: `${y + 1}-02-01`, advisingDeadline: `${y + 1}-02-20`, swapDeadline: `${y + 1}-02-25` };",
+                  "pm.collectionVariables.set('newSwap', season === 'Winter' ? `${y}-10-05` : `${y + 1}-03-01`);",
+                  "pm.variables.set('termBody', JSON.stringify({ academicYear: `${y}/${y + 1}`, season, ...body }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const { term } = pm.response.json();",
+                  "pm.test('the term has its name', () => pm.expect(term.name).to.match(/^(Winter|Spring) \\d{4}\\/\\d{4}$/));",
+                  "pm.collectionVariables.set('termId', term._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/academic-terms",
+            "body": {
+              "mode": "raw",
+              "raw": "{{termBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T2 Advising deadline after teaching end -> 400, nothing saved",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const y = Number(pm.collectionVariables.get('year')) + 1;",
+                  "const season = pm.collectionVariables.get('season');",
+                  "const body = season === 'Winter'",
+                  "  ? { startDate: `${y}-09-10`, endDate: `${y + 1}-01-31`, teachingStartDate: `${y}-09-20`, teachingEndDate: `${y + 1}-01-10`, registrationStartDate: `${y}-08-20`, registrationEndDate: `${y}-09-05`, advisingDeadline: `${y}-09-25`, swapDeadline: `${y}-09-30` }",
+                  "  : { startDate: `${y + 1}-02-05`, endDate: `${y + 1}-06-20`, teachingStartDate: `${y + 1}-02-12`, teachingEndDate: `${y + 1}-06-01`, registrationStartDate: `${y + 1}-01-10`, registrationEndDate: `${y + 1}-02-01`, advisingDeadline: `${y + 1}-02-20`, swapDeadline: `${y + 1}-02-25` };",
+                  "body.advisingDeadline = season === 'Winter' ? `${y + 1}-01-20` : `${y + 1}-06-10`; // after teaching ends",
+                  "pm.variables.set('termBody', JSON.stringify({ academicYear: `${y}/${y + 1}`, season, ...body }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/advisingDeadline must not be after teachingEndDate/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/academic-terms",
+            "body": {
+              "mode": "raw",
+              "raw": "{{termBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T3 A coordinator cannot create a term -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/academic-terms",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"academicYear\": \"2999/3000\",\n  \"season\": \"Winter\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T4 Change the swap deadline: only that field is sent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the new date is stored', () => pm.expect(pm.response.json().term.swapDeadline).to.include(pm.collectionVariables.get('newSwap')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/academic-terms/{{termId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"swapDeadline\": \"{{newSwap}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "T5 The term list contains the new term with its phase",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const term = pm.response.json().terms.find((t) => t._id === pm.collectionVariables.get('termId'));",
+                  "pm.test('listed, with a computed phase', () => pm.expect(term.phase).to.eql('upcoming'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/academic-terms",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Course catalogue and CSV import (reqs 18-21, 128)",
+      "description": "",
+      "item": [
+        {
+          "name": "C1 Create course A (2 lecture, 2 tutorial, 2 lab hours)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const { course } = pm.response.json();",
+                  "pm.test('credit hours are calculated (6)', () => pm.expect(course.creditHours).to.eql(6));",
+                  "pm.collectionVariables.set('courseAId', course._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{codeA}}\",\n  \"name\": \"Postman course A\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"offeringSeasons\": [\n    \"{{season}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C2 Create course B (2 + 2 hours) with A as a prerequisite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const { course } = pm.response.json();",
+                  "pm.test('credit hours 4 and the prerequisite is linked', () => { pm.expect(course.creditHours).to.eql(4); pm.expect(course.prerequisites.map((p) => p.code)).to.eql([pm.collectionVariables.get('codeA')]); });",
+                  "pm.collectionVariables.set('courseBId', course._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{codeB}}\",\n  \"name\": \"Postman course B\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"labHours\": 0,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"offeringSeasons\": [\n    \"{{season}}\"\n  ],\n  \"prerequisites\": [\n    \"{{codeA}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C3 The same code again -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/already exists/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{codeA}}\",\n  \"name\": \"Duplicate\",\n  \"lectureHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"offeringSeasons\": [\n    \"{{season}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C4 creditHours cannot be set by the client -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/creditHours is calculated/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{codeC}}\",\n  \"name\": \"Sets credit hours\",\n  \"lectureHours\": 2,\n  \"creditHours\": 9,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"offeringSeasons\": [\n    \"{{season}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C5 A student cannot create a course -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{codeC}}\",\n  \"name\": \"No\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C6 Search the catalogue by code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('exactly course A', () => pm.expect(pm.response.json().courses.map((c) => c.code)).to.eql([pm.collectionVariables.get('codeA')]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses?search={{codeAUrl}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C7 Course details show the prerequisite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('prerequisite A with its name', () => pm.expect(pm.response.json().course.prerequisites[0].name).to.eql('Postman course A'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/{{courseBId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C8 Rename course B: only the name is sent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('saved, hours untouched', () => { const c = pm.response.json().course; pm.expect(c.name).to.match(/renamed/); pm.expect(c.creditHours).to.eql(4); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/{{courseBId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman course B (renamed)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C9 Import check: a row with creditHours -1 and an unknown prerequisite -> 400 with every problem",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('valid is false and the row is named', () => { pm.expect(body.valid).to.eql(false); pm.expect(body.errors[0].row).to.eql(2); });",
+                  "const problems = body.errors[0].problems.join(' | ');",
+                  "pm.test('negative credit hours are reported', () => pm.expect(problems).to.match(/creditHours -1 can't be negative/));",
+                  "pm.test('the other problems of the row are reported too', () => { pm.expect(problems).to.match(/Unknown prerequisite/); pm.expect(problems).to.match(/recommended semester/); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/import?dryRun=true",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"csv\": \"code,name,courseType,faculty,recommendedFor,offeringSeasons,lectureHours,tutorialHours,labHours,creditHours,prerequisites\\n{{codeC}},Bad row,core,MET,{{major}},{{season}},2,2,0,-1,NOPE 999\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C10 Import check: a valid file is previewed and nothing is saved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('one created, one updated', () => { pm.expect(body.created).to.eql([pm.collectionVariables.get('codeC')]); pm.expect(body.updated).to.eql([pm.collectionVariables.get('codeB')]); });",
+                  "pm.test('the preview has each row as it would be saved', () => { pm.expect(body.preview.map((r) => r.action)).to.eql(['created', 'updated']); pm.expect(body.preview[0].creditHours).to.eql(2); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/import?dryRun=true",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"csv\": \"code,name,courseType,faculty,recommendedFor,offeringSeasons,lectureHours,tutorialHours,labHours,creditHours,prerequisites\\n{{codeC}},Imported course,elective,MET,CSEN;DMET,{{season}},2,0,0,2,\\n{{codeB}},Postman course B again,core,MET,{{major}}:{{semester}},{{season}},2,2,0,4,{{codeA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C11 ...and course C still does not exist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the dry run saved nothing', () => pm.expect(pm.response.json().courses).to.have.length(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses?search={{codeC}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Course offerings and slots (reqs 22, 23, 25, 26)",
+      "description": "Offerings say which sections exist. Only rooms and instructors are checked for clashes here.",
+      "item": [
+        {
+          "name": "O1 Offering of A: 1 lecture, tutorials and labs 1 and 2, every slot with an instructor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('created as a draft with 5 slots', () => { const o = pm.response.json().offering; pm.expect(o.status).to.eql('draft'); pm.expect(o.slots).to.have.length(5); });",
+                  "pm.collectionVariables.set('offeringAId', pm.response.json().offering._id);",
+                  "const slots = pm.response.json().offering.slots;",
+                  "const keep = (name, type, group) => pm.collectionVariables.set(name, slots.find((s) => s.type === type && s.groupNumber === group)._id);",
+                  "keep('aLecture', 'Lecture', 1);",
+                  "keep('aTutorial1', 'Tutorial', 1); keep('aLab1', 'Lab', 1); keep('aTutorial2', 'Tutorial', 2); keep('aLab2', 'Lab', 2);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"{{codeA}}\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{instructor1}}\",\n    \"{{instructor2}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}H1\",\n      \"instructorId\": \"{{instructor1}}\",\n      \"maxCapacity\": 100\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}R1\",\n      \"instructorId\": \"{{instructor2}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"P{{run}}R2\",\n      \"instructorId\": \"{{instructor2}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}R1\",\n      \"instructorId\": \"{{instructor2}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"P{{run}}R2\",\n      \"instructorId\": \"{{instructor2}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O2 A slot without an instructor -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/needs an instructor/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"{{codeB}}\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{instructor1}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}H2\",\n      \"maxCapacity\": 100\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O3 Offering of B with THREE tutorials although A has two: allowed (no shared group numbers)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('offeringBId', pm.response.json().offering._id);",
+                  "const slots = pm.response.json().offering.slots;",
+                  "const keep = (name, type, group) => pm.collectionVariables.set(name, slots.find((s) => s.type === type && s.groupNumber === group)._id);",
+                  "keep('bLecture', 'Lecture', 1);",
+                  "keep('bTutorial1', 'Tutorial', 1); keep('bTutorial2', 'Tutorial', 2); keep('bTutorial3', 'Tutorial', 3);",
+                  "pm.test('B tutorial 2 sits at the same time as A tutorial 2: not an offering clash (another room, another instructor)', () => pm.expect(slots).to.have.length(4));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"{{codeB}}\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{instructor1}}\",\n    \"{{instructor2}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}H2\",\n      \"instructorId\": \"{{instructor1}}\",\n      \"maxCapacity\": 100\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"P{{run}}R3\",\n      \"instructorId\": \"{{instructor2}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 2,\n      \"lectureGroup\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}R3\",\n      \"instructorId\": \"{{instructor1}}\",\n      \"maxCapacity\": 25\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 3,\n      \"lectureGroup\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}R3\",\n      \"instructorId\": \"{{instructor2}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O4 The same course, term and study group again -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/already has an offering/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"{{codeB}}\",\n  \"termId\": \"{{termId}}\",\n  \"instructorIds\": [\n    \"{{instructor1}}\",\n    \"{{instructor2}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"{{major}}\",\n      \"semester\": {{semester}}\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"P{{run}}H9\",\n      \"instructorId\": \"{{instructor1}}\",\n      \"maxCapacity\": 100\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"P{{run}}R9\",\n      \"instructorId\": \"{{instructor2}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O5 Add a slot in a room that is taken at that time -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/same room/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringBId}}/slots",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"Tutorial\",\n  \"groupNumber\": 5,\n  \"lectureGroup\": 1,\n  \"day\": \"Sat\",\n  \"startTime\": \"08:15\",\n  \"endTime\": \"09:45\",\n  \"room\": \"P{{run}}H1\",\n  \"instructorId\": \"{{instructor2}}\",\n  \"maxCapacity\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O6 Add a slot for an instructor who teaches elsewhere at that time -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/same instructor/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringBId}}/slots",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"Tutorial\",\n  \"groupNumber\": 5,\n  \"lectureGroup\": 1,\n  \"day\": \"Sat\",\n  \"startTime\": \"08:15\",\n  \"endTime\": \"09:45\",\n  \"room\": \"P{{run}}R8\",\n  \"instructorId\": \"{{instructor1}}\",\n  \"maxCapacity\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O7 Add tutorial 4 to A only: no deadlock, other courses do not have to follow",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const added = pm.response.json().offering.slots.find((s) => s.type === 'Tutorial' && s.groupNumber === 4);",
+                  "pm.test('tutorial 4 exists', () => pm.expect(added).to.be.an('object'));",
+                  "pm.collectionVariables.set('aTutorial4', added._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}/slots",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"Tutorial\",\n  \"groupNumber\": 4,\n  \"lectureGroup\": 1,\n  \"day\": \"Wed\",\n  \"startTime\": \"10:00\",\n  \"endTime\": \"11:30\",\n  \"room\": \"P{{run}}R4\",\n  \"instructorId\": \"{{instructor2}}\",\n  \"maxCapacity\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O8 Which other courses of the study group lack a group A has",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const [other] = pm.response.json().offerings;",
+                  "pm.test('B lacks tutorial 4 (and no lab: it has no lab hours)', () => { pm.expect(other.course.code).to.eql(pm.collectionVariables.get('codeB')); pm.expect(other.missing).to.eql([{ type: 'Tutorial', groupNumber: 4, lectureGroup: 1 }]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}/missing-groups",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O9 Safe times for a new tutorial of B (group, room and instructor checked)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { options } = pm.response.json();",
+                  "pm.test('some times are offered', () => pm.expect(options.length).to.be.above(0));",
+                  "pm.test('never a time the instructor already teaches (Sunday 08:15)', () => pm.expect(options.some((o) => o.day === 'Sun' && o.startTime === '08:15')).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringBId}}/slot-options?type=Tutorial&groupNumber=4&lectureGroup=1&instructorId={{instructor2}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O10 The offerings of the term",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { offerings } = pm.response.json();",
+                  "pm.test('two draft offerings with their group counts', () => { pm.expect(offerings).to.have.length(2); pm.expect(offerings.every((o) => o.status === 'draft')).to.eql(true); });",
+                  "const a = offerings.find((o) => o._id === pm.collectionVariables.get('offeringAId'));",
+                  "pm.test('A: 1 lecture, 3 tutorial and 2 lab groups', () => pm.expect(a.groupCounts).to.eql({ Lecture: 1, Tutorial: 3, Lab: 2 }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O11 One offering with every slot, its capacity and assigned count",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { offering } = pm.response.json();",
+                  "pm.test('6 slots, each with an instructor and its seats', () => { pm.expect(offering.slots).to.have.length(6); offering.slots.forEach((s) => { pm.expect(s.instructor.name).to.be.a('string'); pm.expect(s.remainingCapacity).to.eql(s.maxCapacity - s.assignedCount); }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O12 Change a slot's room and capacity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().offering.slots.find((x) => x._id === pm.collectionVariables.get('aTutorial4'));",
+                  "pm.test('saved', () => { pm.expect(s.room).to.match(/R5$/); pm.expect(s.maxCapacity).to.eql(30); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}/slots/{{aTutorial4}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room\": \"P{{run}}R5\",\n  \"maxCapacity\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O13 A slot's instructor cannot be removed -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}/slots/{{aTutorial4}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instructorId\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O14 Delete tutorial 4 again: allowed while B never had it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the server says what it removed', () => pm.expect(pm.response.json().message).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}/slots/{{aTutorial4}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "O15 A coordinator cannot create an offering -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"{{codeA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 A course's hours and its offerings (reqs 20, 25)",
+      "description": "New hours are refused until the course's offerings have the weekly meetings they call for.",
+      "item": [
+        {
+          "name": "H1 Which offerings would 4 lecture hours break?",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { offeringsToAdjust } = pm.response.json();",
+                  "pm.test('the upcoming offering of B needs one more lecture', () => { pm.expect(offeringsToAdjust).to.have.length(1); pm.expect(offeringsToAdjust[0].offeringId).to.eql(pm.collectionVariables.get('offeringBId')); pm.expect(offeringsToAdjust[0].changesNeeded.some((c) => c.type === 'Lecture' && c.change === 'add')).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/{{courseBId}}/offerings-to-adjust?lectureHours=4",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H2 Saving the new hours now -> 409, nothing saved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/don't match its offering/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/{{courseBId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lectureHours\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H3 The offering checked against the PROPOSED hours",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('hours shown are the proposed ones; a lecture is missing', () => { const b = pm.response.json(); pm.expect(b.hours.lecture).to.eql(4); pm.expect(b.changes[0]).to.include({ type: 'Lecture', change: 'add', count: 1 }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringBId}}/changes-needed?lectureHours=4",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "H4 The course still has 2 lecture hours",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('unchanged', () => pm.expect(pm.response.json().course.lectureHours).to.eql(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/courses/{{courseBId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Publishing (req 27)",
+      "description": "",
+      "item": [
+        {
+          "name": "P1 A coordinator cannot publish -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/offerings/{{offeringAId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "P2 Publish offering A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('published', () => pm.expect(pm.response.json().offering.status).to.eql('published'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/offerings/{{offeringAId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "P3 Publish offering B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/offerings/{{offeringBId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "P4 Unpublish B while nothing uses it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('draft again', () => pm.expect(pm.response.json().offering.status).to.eql('draft'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/offerings/{{offeringBId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "P5 Publish B again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/offerings/{{offeringBId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "P6 An unknown status -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/offerings/{{offeringBId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"open\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 Schedule templates (reqs 28, 29)",
+      "description": "Templates decide which sections one group of students attends. The student clash check lives here.",
+      "item": [
+        {
+          "name": "G1 Slots a template for the student's major and semester may use: published offerings only, all free",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { slots } = pm.response.json();",
+                  "pm.test('9 slots (5 of A, 4 of B), none in a template yet', () => { pm.expect(slots).to.have.length(9); pm.expect(slots.every((s) => s.usedBy === null)).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/slots/available?termId={{termId}}&major={{major}}&semester={{semester}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G2 Lecture group 1: the two lectures",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('lectureGroupId', pm.response.json().lectureGroup.lectureGroupId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/lecture-groups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"major\": \"{{major}}\",\n  \"semester\": {{semester}},\n  \"lectureGroupNum\": 1,\n  \"slotIds\": [\"{{aLecture}}\", \"{{bLecture}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G3 Tutorial group 1: a tutorial and lab of A, a tutorial of B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const g = pm.response.json().tutorialGroup;",
+                  "pm.test('L1/T1, created as a draft', () => { pm.expect(g.group).to.eql('L1/T1'); pm.expect(g.status).to.eql('Draft'); });",
+                  "pm.collectionVariables.set('tutorialGroup1Id', g.tutorialGroupId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lectureGroupId\": \"{{lectureGroupId}}\",\n  \"tutorialNum\": 1,\n  \"slotIds\": [\"{{aTutorial1}}\", \"{{aLab1}}\", \"{{bTutorial1}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G4 Two tutorials at the same time in one group -> 409 (the clash is caught HERE, not in the offering)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/clashes with/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lectureGroupId\": \"{{lectureGroupId}}\",\n  \"tutorialNum\": 2,\n  \"slotIds\": [\"{{aTutorial2}}\", \"{{aLab2}}\", \"{{bTutorial2}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G5 Tutorial group 2 with sections that do not overlap (mixing numbers is fine: A tutorial 2 with B tutorial 3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('tutorialGroup2Id', pm.response.json().tutorialGroup.tutorialGroupId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lectureGroupId\": \"{{lectureGroupId}}\",\n  \"tutorialNum\": 2,\n  \"slotIds\": [\"{{aTutorial2}}\", \"{{aLab2}}\", \"{{bTutorial3}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G6 Remove tutorial group 2: allowed, nobody is assigned",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the server names the group', () => pm.expect(pm.response.json().message).to.match(/L1\\/T2 removed/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups/{{tutorialGroup2Id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G7 ...and build it again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('tutorialGroup2Id', pm.response.json().tutorialGroup.tutorialGroupId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lectureGroupId\": \"{{lectureGroupId}}\",\n  \"tutorialNum\": 2,\n  \"slotIds\": [\"{{aTutorial2}}\", \"{{aLab2}}\", \"{{bTutorial3}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G8 Available slots now say which template uses them",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { slots } = pm.response.json();",
+                  "const by = (variable) => slots.find((s) => s.slotId === pm.collectionVariables.get(variable));",
+                  "pm.test('A tutorial 1 is in L1/T1; B tutorial 2 is still free', () => { pm.expect(by('aTutorial1').usedBy).to.match(/^L1\\/T1 \\((CSEN|DMET) semester \\d+\\)$/); pm.expect(by('bTutorial2').usedBy).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/slots/available?termId={{termId}}&major={{major}}&semester={{semester}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G9 The templates of the term (also what an administrator reads)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const [l1] = pm.response.json().lectureGroups;",
+                  "pm.test('lecture group 1 with 2 lectures and 2 tutorial groups, no students', () => { pm.expect(l1.slots).to.have.length(2); pm.expect(l1.tutorialGroups.map((g) => [g.group, g.studentCount])).to.eql([['L1/T1', 0], ['L1/T2', 0]]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/lecture-groups?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G10 Publish tutorial group 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Published', () => pm.expect(pm.response.json().tutorialGroup.status).to.eql('Published'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups/{{tutorialGroup1Id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G11 Free periods of every group",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('L1/T1 has 5 classes, so 25 of 30 periods free', () => pm.expect(pm.response.json().lectureGroups[0].tutorialGroups[0].freePeriods).to.have.length(25));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/template-groups/free-periods?termId={{termId}}&major={{major}}&semester={{semester}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G12 An administrator cannot build a template -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/lecture-groups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "G13 A student cannot read the templates -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/lecture-groups?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 Assign students (req 30)",
+      "description": "All or nothing: when the server refuses one student or one slot, nobody is assigned.",
+      "item": [
+        {
+          "name": "A1 Assign to the draft group 2 -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/still a draft; publish it before assigning students/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"tutorialGroupId\": \"{{tutorialGroup2Id}}\",\n  \"studentIds\": [\"{{studentId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A2 Assign the student to the published group 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('assigned to L1/T1', () => { const b = pm.response.json(); pm.expect(b.group).to.eql('L1/T1'); pm.expect(b.students.map((s) => s.outcome)).to.eql(['assigned']); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"tutorialGroupId\": \"{{tutorialGroup1Id}}\",\n  \"studentIds\": [\"{{studentId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A3 The same call again changes nothing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('unchanged', () => pm.expect(pm.response.json().students.map((s) => s.outcome)).to.eql(['unchanged']));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"tutorialGroupId\": \"{{tutorialGroup1Id}}\",\n  \"studentIds\": [\"{{studentId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A4 The student count rose and seats were taken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().offering.slots.find((x) => x._id === pm.collectionVariables.get('aTutorial1'));",
+                  "pm.test('A tutorial 1: 1 assigned, 24 left', () => { pm.expect(s.assignedCount).to.eql(1); pm.expect(s.remainingCapacity).to.eql(24); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A5 Removing a tutorial group with students -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/1 student\\(s\\) are assigned to L1\\/T1/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups/{{tutorialGroup1Id}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A6 Removing its lecture group -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/assigned to tutorial groups of lecture group 1/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/lecture-groups/{{lectureGroupId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A7 Unpublishing an offering that processed schedules use -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/Cannot unpublish: 1 schedule\\(s\\) use this offering/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/offerings/{{offeringAId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A8 Deleting a slot students are assigned to -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('the server says why', () => pm.expect(pm.response.json().message).to.match(/still have assigned students/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/course-offerings/{{offeringAId}}/slots/{{aLecture}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A9 Publish tutorial group 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/tutorial-groups/{{tutorialGroup2Id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A10 Move the student to group 2: the same call reassigns",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('reassigned to L1/T2', () => { const b = pm.response.json(); pm.expect(b.group).to.eql('L1/T2'); pm.expect(b.students[0].outcome).to.eql('reassigned'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"tutorialGroupId\": \"{{tutorialGroup2Id}}\",\n  \"studentIds\": [\"{{studentId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A11 A student cannot assign -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/assign",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{termId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 Student schedule views (reqs 31-34, 49)",
+      "description": "",
+      "item": [
+        {
+          "name": "V1 My schedule: the weekly grid, group, status and days off",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const { schedule } = pm.response.json();",
+                  "pm.test('Processed, in L1/T2, 5 classes', () => { pm.expect(schedule.status).to.eql('Processed'); pm.expect(schedule.group).to.eql('L1/T2'); pm.expect(schedule.slots).to.have.length(5); });",
+                  "pm.test('each class has code, name, type, time and room', () => schedule.slots.forEach((s) => pm.expect(s).to.include.keys('courseCode', 'courseName', 'type', 'groupNumber', 'day', 'startTime', 'endTime', 'room')));",
+                  "pm.test('days off: Sunday and Thursday', () => pm.expect(schedule.daysOff).to.eql(['Sun', 'Thu']));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V2 My courses with credit hours and the total",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('A (6) and B (4): 10 in total', () => { const b = pm.response.json(); pm.expect(b.courses.map((c) => c.creditHours)).to.eql([6, 4]); pm.expect(b.totalCreditHours).to.eql(10); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me/courses?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V3 One course: its lecture, tutorial and lab",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('three parts, each with an instructor', () => { const { slots } = pm.response.json(); pm.expect(slots.map((s) => s.type).sort()).to.eql(['Lab', 'Lecture', 'Tutorial']); slots.forEach((s) => pm.expect(s.instructor).to.be.a('string')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me/courses/{{codeAUrl}}?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V4 A course that is not in my schedule -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me/courses/NOPE%20999?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V5 Swap groups: other groups with exactly my courses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('I am in L1/T2; L1/T1 is offered with its full week', () => { const b = pm.response.json(); pm.expect(b.currentGroup).to.eql('L1/T2'); pm.expect(b.groups.map((g) => g.group)).to.eql(['L1/T1']); pm.expect(b.groups[0].slots).to.have.length(5); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me/swap-groups",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V6 Download my processed schedule as a PDF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('a PDF file', () => { pm.expect(pm.response.headers.get('Content-Type')).to.match(/^application\\/pdf/); pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/attachment; filename=\"schedule-.+\\.pdf\"/); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me/pdf?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V7 The coordinator sees the same schedule on the student's page",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('the same group and classes', () => { const { schedule } = pm.response.json(); pm.expect(schedule.group).to.eql('L1/T2'); pm.expect(schedule.slots).to.have.length(5); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{coordinatorToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/students/{{studentId}}/schedule?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V9 A student cannot read another student's schedule -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advisingToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/students/{{studentId}}/schedule?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V10 The advising student has no schedule in this term -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advisingToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me?termId={{termId}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V11 Only normal students swap groups -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{advisingToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/schedules/me/swap-groups",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "V12 Not logged in -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/schedules/me",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

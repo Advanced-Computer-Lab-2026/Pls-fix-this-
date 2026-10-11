@@ -201,6 +201,27 @@ describe('PATCH /api/courses/:id (req 20)', SLOW, () => {
     assertError(await patchCourse(course._id, { name: 'Back?' }), 404, 'Course not found');
   });
 
+  it('lets only a humanities course run in both Winter and Spring', async () => {
+    const elective = await addCourse('TST 240', { courseType: 'elective', recommendedFor: [{ major: 'CSEN' }], offeringSeasons: ['Winter'] });
+    assertError(await patchCourse(elective._id, { offeringSeasons: ['Winter', 'Spring'] }), 400, /not both.*Only humanities courses run in both/);
+    // Summer (retakes) still goes with either season
+    assert.equal((await patchCourse(elective._id, { offeringSeasons: ['Winter', 'Summer'] })).status, 200);
+
+    const core = await addCourse('TST 241'); // core, CSEN semester 2, Spring
+    assertError(await patchCourse(core._id, { offeringSeasons: ['Winter', 'Spring'] }), 400, /not both/);
+
+    const huma = await addCourse('TST 242', { courseType: 'huma', recommendedFor: [{ major: 'CSEN' }, { major: 'DMET' }], offeringSeasons: ['Winter'] });
+    const res = await patchCourse(huma._id, { offeringSeasons: ['Winter', 'Spring'] });
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(res.body.course.offeringSeasons, ['Winter', 'Spring']);
+    // and its semesters may mix odd and even
+    const mixed = await patchCourse(huma._id, { recommendedFor: [{ major: 'CSEN', semester: 4 }, { major: 'DMET', semester: 5 }] });
+    assert.equal(mixed.status, 200, mixed.text);
+
+    // a humanities course that runs in both cannot become an elective as it is
+    assertError(await patchCourse(huma._id, { courseType: 'elective' }), 400, /not both/);
+  });
+
   it('refuses new hours until the upcoming offerings match them; past offerings do not count', async () => {
     const course = await addCourse('TST 230', { tutorialHours: 0, labHours: 0, creditHours: 2 });
     await addOffering(course, terms.past);
