@@ -268,8 +268,10 @@ const seedUsers = async () => {
     // Seed Wallets
     // --------------------------------------------------
     const adminUser = await User.findOne({ role: 'administrator' });
-    await ensureWallet(advisingStudent, adminUser);
-    await ensureWallet(lilian, adminUser);
+    const allAdvisingStudents = await User.find({ role: 'student', studentType: 'advising' });
+    for (const s of allAdvisingStudents) {
+      await ensureWallet(s, adminUser);
+    }
 
     // --------------------------------------------------
     // Print results
