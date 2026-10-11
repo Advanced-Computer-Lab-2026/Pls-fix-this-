@@ -65,7 +65,6 @@ async function send(advisor, email, type) {
 
   try {
     const id = await sendEmail({
-    from: process.env.EMAIL_FROM_NOTIFY,
       to: advisor.gucEmail,
       subject: email.subject,
       html: email.html,
