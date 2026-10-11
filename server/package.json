@@ -9,6 +9,8 @@
     "start": "node server.js",
     "seed:advising": "node seed/advising.seed.js",
     "seed:teams12": "node seed/teams12.seed.js",
+    "seed:wallet": "node seed/wallet.seed.js",
+    "seed:schedule": "node seed/schedule.seed.js",
     "seed:team5": "node seed/advising.seed.js && node seed/terms.seed.js && node seed/academic-records.seed.js",
     "seed:evaluation": "node seed/curriculum.seed.js && node seed/terms.seed.js && node seed/createInstructors.js && node seed/evaluation.seed.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/**/*.test.js\"",

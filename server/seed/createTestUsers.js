@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import User from '../src/modules/users/user.model.js';
 import { Notification } from '../src/modules/notifications/notifications.model.js';
+import Wallet from '../src/modules/wallet/wallet.model.js';
+import LedgerEntry from '../src/modules/wallet/ledgerEntry.model.js';
 
 dotenv.config();
 
@@ -26,6 +28,54 @@ const seedUsers = async () => {
         });
         console.log(`Seeded welcome notification for ${user.fullName}`);
       }
+    };
+
+    const ensureWallet = async (studentUser, adminUser) => {
+      if (!studentUser || studentUser.role !== 'student' || studentUser.studentType !== 'advising') return;
+      const exists = await Wallet.findOne({ student: studentUser._id });
+      if (exists) return;
+
+      const wallet = await Wallet.create({
+        student: studentUser._id,
+        balance: 107450,
+        currency: 'EGP',
+        status: 'active',
+      });
+
+      const day = 24 * 60 * 60 * 1000;
+      const studentRef = studentUser.studentId ? studentUser.studentId.replace(/[^a-zA-Z0-9]/g, '') : studentUser._id.toString().slice(-6);
+
+      await LedgerEntry.create({
+        reference: `WAL-${studentRef}-OPN`,
+        wallet: wallet._id,
+        student: studentUser._id,
+        type: 'credit',
+        amount: 150000,
+        balanceAfter: 150000,
+        source: 'opening_balance',
+        description: 'Opening balance',
+        createdAt: new Date(Date.now() - 3 * day),
+      });
+
+      await LedgerEntry.create({
+        reference: `WAL-${studentRef}-ADJ`,
+        wallet: wallet._id,
+        student: studentUser._id,
+        type: 'debit',
+        amount: 42550,
+        balanceAfter: 107450,
+        source: 'admin_adjustment',
+        description: 'Semester extra-hours charge',
+        createdBy: {
+          userId: adminUser?._id,
+          name: adminUser?.fullName || 'System Administrator',
+          email: adminUser?.gucEmail || 'admin@guc.edu.eg',
+          role: adminUser?.role || 'administrator',
+        },
+        createdAt: new Date(Date.now() - day),
+      });
+
+      console.log(`Seeded wallet for ${studentUser.fullName}`);
     };
 
     // --------------------------------------------------
@@ -213,6 +263,13 @@ const seedUsers = async () => {
     await seedWelcomeNotification(advisingStudent);
     await seedWelcomeNotification(normalStudent);
     await seedWelcomeNotification(lilian);
+
+    // --------------------------------------------------
+    // Seed Wallets
+    // --------------------------------------------------
+    const adminUser = await User.findOne({ role: 'administrator' });
+    await ensureWallet(advisingStudent, adminUser);
+    await ensureWallet(lilian, adminUser);
 
     // --------------------------------------------------
     // Print results
