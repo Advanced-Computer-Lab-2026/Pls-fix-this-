@@ -11,6 +11,8 @@ import {
   checkImportHeader,
   readImportRow,
   findRepeatedCodes,
+  isCurriculumSheet,
+  readCurriculumSheet,
 } from './courses.rules.js';
 // Req 128: each CSV row is checked exactly like a create body
 import { checkCourseRow } from './courses.validation.js';
@@ -290,8 +292,11 @@ export async function deleteCourse(id) {
 // dryRun: only check, and say what would be created / updated / restored.
 // Returns { valid: false, message, errors } or { valid: true, created, updated, restored, ... }
 export async function importCourses(csv, { dryRun = false } = {}) {
-  // 1. Read the file; the header must have the required columns and no unknown ones (400)
-  const { header, rows } = parseCsv(csv);
+  // 1. Read the file; the header must have the required columns and no unknown ones (400).
+  //    The university's curriculum sheet is turned into the same columns first.
+  const parsed = parseCsv(csv);
+  const lines = [{ line: 1, cells: parsed.header }, ...parsed.rows];
+  const { header, rows } = isCurriculumSheet(lines) ? readCurriculumSheet(lines) : parsed;
   const { columns, problems: headerProblems } = checkImportHeader(header);
   if (headerProblems.length) throw new AppError(400, headerProblems.join(', '));
   if (!rows.length) throw new AppError(400, 'The file has no course rows');

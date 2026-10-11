@@ -207,3 +207,115 @@ export function findRepeatedCodes(rows) {
   }
   return new Map([...byCode].filter(([, lines]) => lines.length > 1));
 }
+
+// --- Req 128: the university's curriculum sheet ("MET and DMET Curriculum" tab saved as CSV) ---
+// Layout: a note line, then per semester a banner ("1st Semester"), a header row ("Course Code",
+// "", "Course Title", "Lecture Hours", "Tutorial Hours", "Lab Hours", "Total Hours",
+// "Prerequisite 1-3"), and course rows. "For CSEN Major:" / "For DMET Major" start a major-only part;
+// English and German sections list humanities courses as "2 Hours". "x" means no prerequisite.
+// Placeholder rows ("Elective I", "Seminar" with number "xxxx") are not real courses and are skipped.
+// The sheet is turned into the same rows as the standard import file, so every check still applies.
+
+const SEMESTER_BANNER = /^(\d+)(st|nd|rd|th)\s+semester/i;
+const HUMANITIES_BANNER = /^(english|german)\s+courses/i;
+const MAJOR_PART = /^for\s+(CSEN|DMET)\s+major/i;
+const HUMANITIES_DEPARTMENTS = new Set(['HUMA', 'MNGT', 'DE']);
+
+const firstText = (cells) => cells.map((cell) => (cell ?? '').trim()).find(Boolean) ?? '';
+
+// True when the file is the curriculum sheet rather than the standard import file
+export function isCurriculumSheet(lines) {
+  const texts = lines.map(({ cells }) => firstText(cells));
+  return texts.some((text) => /^course code$/i.test(text)) && texts.some((text) => SEMESTER_BANNER.test(text));
+}
+
+// "DMET603" or "dmet 603" -> "DMET 603"; null for "x", an empty cell or anything else
+function prerequisiteCode(cell) {
+  const match = (cell ?? '').trim().match(/^([A-Za-z]{2,5})\s*(\d{3,4})$/);
+  return match ? `${match[1]} ${match[2]}` : null;
+}
+
+// lines: [{ line, cells }] of the whole file. Returns { header, rows } shaped like parseCsv's result,
+// with the standard import columns. A course listed in several places (DMET 502: DMET semester 5,
+// CSEN semester 7) becomes one row with every major and semester. faculty is the same for every row.
+export function readCurriculumSheet(lines, { faculty = 'MET' } = {}) {
+  const courses = new Map();
+  let semester = null;
+  let humanities = false;
+  let majors = [...MAJORS];
+
+  for (const { line, cells } of lines) {
+    const text = firstText(cells);
+    const banner = text.match(SEMESTER_BANNER);
+    if (banner) {
+      semester = Number(banner[1]);
+      humanities = false;
+      majors = [...MAJORS];
+      continue;
+    }
+    if (HUMANITIES_BANNER.test(text)) {
+      semester = null;
+      humanities = true;
+      majors = [...MAJORS];
+      continue;
+    }
+    const part = text.match(MAJOR_PART);
+    if (part) {
+      majors = [part[1].toUpperCase()];
+      continue;
+    }
+
+    const department = (cells[0] ?? '').trim();
+    const number = (cells[1] ?? '').trim();
+    // Only "LETTERS + number" rows are courses: header rows, notes and placeholders are skipped
+    if (!/^[A-Za-z]{2,5}$/.test(department) || !/^\d{3,4}$/.test(number)) continue;
+
+    const code = `${department} ${number}`;
+    const hours = (index) => (cells[index] ?? '').trim();
+    const course = courses.get(code) ?? {
+      line,
+      code,
+      name: (cells[2] ?? '').trim(),
+      courseType: humanities || HUMANITIES_DEPARTMENTS.has(department.toUpperCase()) ? 'huma' : 'core',
+      // Language courses give one total ("2 Hours"): counted as lecture hours
+      lectureHours: humanities ? String(parseInt(hours(3), 10) || '') : hours(3),
+      tutorialHours: humanities ? '0' : hours(4),
+      labHours: humanities ? '0' : hours(5),
+      recommendedFor: [],
+      prerequisites: [...new Set([cells[7], cells[8], cells[9]].map(prerequisiteCode).filter(Boolean))],
+    };
+    for (const major of majors) {
+      if (!course.recommendedFor.some((entry) => entry.major === major && entry.semester === semester)) {
+        course.recommendedFor.push({ major, semester });
+      }
+    }
+    courses.set(code, course);
+  }
+
+  const header = [...IMPORT_COLUMNS];
+  const rows = [...courses.values()].map((course) => {
+    const semesters = course.recommendedFor.map((entry) => entry.semester).filter((value) => value != null);
+    // Offered in the season of each recommended semester; humanities every term
+    const seasons = course.courseType === 'huma' && !semesters.length
+      ? ['Winter', 'Spring']
+      : [...new Set(semesters.map(seasonForSemester))];
+    const values = {
+      code: course.code,
+      name: course.name,
+      courseType: course.courseType,
+      faculty,
+      recommendedFor: course.recommendedFor
+        .map(({ major, semester: value }) => (value == null ? major : `${major}:${value}`))
+        .join(';'),
+      offeringSeasons: seasons.join(';'),
+      lectureHours: course.lectureHours,
+      tutorialHours: course.tutorialHours,
+      labHours: course.labHours,
+      // Left empty: the sheet's "Total Hours" has mistakes (DMET 502 says 0); the system adds the hours up
+      creditHours: '',
+      prerequisites: course.prerequisites.join(';'),
+    };
+    return { line: course.line, cells: header.map((column) => values[column]) };
+  });
+  return { header, rows };
+}
