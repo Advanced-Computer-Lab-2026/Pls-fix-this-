@@ -198,3 +198,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Removing an item is the one destructive control in the row */
+.prefs-remove.btn-ghost:not(:disabled):hover {
+  background: var(--tone-danger-bg);
+  color: var(--color-danger);
+}

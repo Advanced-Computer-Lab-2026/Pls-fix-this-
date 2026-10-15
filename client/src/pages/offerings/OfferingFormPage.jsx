@@ -13,6 +13,7 @@ import {
   DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow, newSlotRow, offeringBody, previewSlots, rowsLike, suggestedGroups,
 } from './offeringFields.js';
 import './offerings.css';
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
 
 const MAJOR_OPTIONS = MAJORS.map((major) => ({ value: major, label: major }));
 const SEMESTER_OPTIONS = SEMESTERS.map((n) => ({ value: String(n), label: `Semester ${n}` }));
@@ -46,6 +47,8 @@ export function OfferingFormPage() {
   const matchRun = useRef(0); // only the newest lookup may fill the rows
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // A new offering counts as started once a course or an instructor is chosen
+  const leaveDialog = useUnsavedChanges(!saving && (courseCode !== '' || instructorIds.length > 0));
 
   useEffect(() => {
     let cancelled = false;
@@ -404,6 +407,7 @@ export function OfferingFormPage() {
           )}
         </div>
       </form>
+      {leaveDialog}
     </div>
   );
 }

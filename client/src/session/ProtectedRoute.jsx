@@ -3,12 +3,14 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from './SessionContext.jsx';
 import { homeFor } from './menu.js';
 import { Spinner } from '../components/ui/Spinner.jsx';
+import { ShellSkeleton } from '../components/layout/ShellSkeleton.jsx';
+import '../components/ui/DataTable.css';
 
 export function ProtectedRoute({ roles, advisingOnly = false, children }) {
   const { status, user, studentType, isAdvisingStudent } = useSession();
   const location = useLocation();
 
-  if (status === 'loading') return <Spinner fullPage label="Loading your session" />;
+  if (status === 'loading') return <ShellSkeleton />;
   if (status === 'guest') return <Navigate to="/login" replace state={{ from: location }} />;
 
   const roleAllowed = !roles || roles.includes(user.role);

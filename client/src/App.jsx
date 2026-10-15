@@ -38,6 +38,7 @@ import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx'
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
 import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
+import { HomePage } from './pages/home/HomePage.jsx';
 
 // Component gallery for checking the design system; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -66,6 +67,7 @@ export default function App() {
           }
         >
           <Route path="/" element={<Home />} />
+          <Route path="/home" element={<HomePage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
 

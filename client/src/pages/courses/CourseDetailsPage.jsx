@@ -1,11 +1,13 @@
 // Reqs 19 and 21: every field of one course, with its prerequisites as links, and the delete action.
 // Deleting keeps the course's past offerings as history; the server says what else it removed.
+// The delete is held for a few seconds behind an Undo toast before it is sent.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, Icon, Spinner } from '../../components/ui';
+import { Button, ConfirmDialog, Icon, Spinner, useToast } from '../../components/ui';
 import { recommendedText, typeLabel } from './courseFields.js';
 import './courses.css';
+import { usePageTitle } from '../../components/layout/PageTitle.jsx';
 
 function factsOf(course) {
   return [
@@ -26,6 +28,7 @@ export function CourseDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
   // Offerings a just-saved change of hours left out of step (from the edit form)
   const offeringsToAdjust = location.state?.offeringsToAdjust ?? [];
   // Where Back goes: the catalogue as it was left (fromList), or, after following prerequisite
@@ -37,10 +40,11 @@ export function CourseDetailsPage() {
   const backState = previous ? { fromList, trail: trail.slice(0, -1) } : undefined;
 
   const [course, setCourse] = useState(null);
+  usePageTitle(course?.code);
   const [dependents, setDependents] = useState([]); // courses that list this one as a prerequisite
   const [error, setError] = useState(null);
   const [confirming, setConfirming] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(false); // waiting on the Undo countdown, then sent
   const [deleteError, setDeleteError] = useState('');
   const [deleted, setDeleted] = useState(null); // the server's summary after a delete
 
@@ -61,18 +65,25 @@ export function CourseDetailsPage() {
     };
   }, [id]);
 
-  async function handleDelete() {
-    setDeleting(true);
+  function handleDelete() {
+    setConfirming(false);
     setDeleteError('');
-    try {
-      setDeleted(await api.del(`/courses/${id}`));
-      setConfirming(false);
-    } catch (err) {
-      // e.g. 409: the course has an ongoing offering. The dialog stays open with the server's reason.
-      setDeleteError(err.message);
-    } finally {
-      setDeleting(false);
-    }
+    setDeleting(true);
+    toast.undoable({
+      message: `Deleting ${course.code} ${course.name}`,
+      undoneMessage: `${course.code} was not deleted`,
+      commit: () => api.del(`/courses/${id}`),
+      onUndo: () => setDeleting(false),
+      onDone: (result) => {
+        setDeleting(false);
+        setDeleted(result);
+      },
+      // e.g. 409: the course has an ongoing offering; the server's reason is shown on the page
+      onError: (err) => {
+        setDeleting(false);
+        setDeleteError(err.message);
+      },
+    });
   }
 
   const back = (
@@ -125,14 +136,26 @@ export function CourseDetailsPage() {
           </h1>
         </div>
         <div className="row">
-          <Button variant="secondary" onClick={() => navigate(`/admin/courses/${id}/edit`)} testId="course-edit">
+          <Button variant="secondary" onClick={() => navigate(`/admin/courses/${id}/edit`)} disabled={deleting} testId="course-edit">
             Edit
           </Button>
-          <Button variant="danger" onClick={() => setConfirming(true)} testId="course-delete">
-            Delete
+          <Button variant="danger" onClick={() => setConfirming(true)} disabled={deleting} testId="course-delete">
+            <Icon name="trash" size={16} />
+            {deleting ? 'Deleting…' : 'Delete'}
           </Button>
         </div>
       </header>
+
+      {deleting && (
+        <p className="notice notice-danger" role="status" data-testid="course-delete-pending">
+          {course.code} will be deleted in a few seconds. Press Undo in the corner to keep it.
+        </p>
+      )}
+      {deleteError && (
+        <p role="alert" className="notice notice-danger" data-testid="course-delete-error">
+          Could not delete {course.code}: {deleteError}
+        </p>
+      )}
 
       {offeringsToAdjust.length > 0 && (
         <div className="notice course-adjust" data-testid="course-adjust">
@@ -183,12 +206,9 @@ export function CourseDetailsPage() {
         title={`Delete ${course.code}?`}
         tone="danger"
         confirmLabel="Delete course"
-        loading={deleting}
+        undoable
         onConfirm={handleDelete}
-        onCancel={() => {
-          setConfirming(false);
-          setDeleteError('');
-        }}
+        onCancel={() => setConfirming(false)}
         testId="course-delete-dialog"
         message={
           <div className="stack">
@@ -199,11 +219,6 @@ export function CourseDetailsPage() {
               <p data-testid="course-delete-dependents">
                 It is a prerequisite of {dependents.map((other) => other.code).join(', ')} and will be removed from{' '}
                 {dependents.length === 1 ? 'it' : 'them'}.
-              </p>
-            )}
-            {deleteError && (
-              <p role="alert" className="notice notice-danger" data-testid="course-delete-error">
-                {deleteError}
               </p>
             )}
           </div>

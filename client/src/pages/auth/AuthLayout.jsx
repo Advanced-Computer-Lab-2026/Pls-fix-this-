@@ -9,7 +9,10 @@ export function AuthLayout({ title, subtitle, testId, children }) {
           <span className="auth-brand-mark" aria-hidden="true">
             A
           </span>
-          <span className="auth-brand-name">Advisely</span>
+          <span className="auth-brand-text">
+            <span className="auth-brand-name">Advisely</span>
+            <span className="auth-brand-tag">German University in Cairo</span>
+          </span>
         </div>
         <section className="auth-card">
           <header className="auth-header">
@@ -18,6 +21,7 @@ export function AuthLayout({ title, subtitle, testId, children }) {
           </header>
           {children}
         </section>
+        <p className="auth-footnote">Can't sign in? Contact the Academic Advising Office.</p>
       </div>
     </main>
   );

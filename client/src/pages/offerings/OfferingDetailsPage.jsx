@@ -1,8 +1,9 @@
 // Reqs 23, 25, 26: one course offering with every field and all of its slots, grouped by lecture,
 // tutorial and lab, and the actions on them: change the instructors and eligible groups, add,
 // change or delete a slot, delete the offering. The server decides what is allowed; a refusal
-// (students still assigned, a clash) is shown where the action was started.
-import { useCallback, useEffect, useState } from 'react';
+// (students still assigned, a clash) is shown where the action was started. Deletes wait a few
+// seconds behind an Undo toast before they are sent.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Button, ConfirmDialog, DataTable, Icon, Spinner, StatusBadge, useToast } from '../../components/ui';
@@ -11,6 +12,7 @@ import { OfferingEditDialog } from './OfferingEditDialog.jsx';
 import { SlotDialog } from './SlotDialog.jsx';
 import { SLOT_TYPES, STATUSES, bySchedule, dayLabel, groupsText, missingText, slotName, termName, timeText } from './offeringFields.js';
 import './offerings.css';
+import { usePageTitle } from '../../components/layout/PageTitle.jsx';
 
 // severalMajors: the offering is open to more than one major, so each section says which it is for
 const slotColumns = (type, onEdit, onDelete, severalMajors) => [
@@ -33,7 +35,7 @@ const slotColumns = (type, onEdit, onDelete, severalMajors) => [
         <Button variant="secondary" size="sm" onClick={() => onEdit(slot)} aria-label={`Change ${slotName(slot)}`} testId="slot-edit">
           Change
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => onDelete(slot)} aria-label={`Delete ${slotName(slot)}`} testId="slot-delete">
+        <Button variant="danger-outline" size="sm" onClick={() => onDelete(slot)} aria-label={`Delete ${slotName(slot)}`} testId="slot-delete">
           Delete
         </Button>
       </span>
@@ -47,14 +49,24 @@ export function OfferingDetailsPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [offering, setOffering] = useState(null);
+  usePageTitle(offering?.course.code);
   const [error, setError] = useState(null);
   const [warnings, setWarnings] = useState(location.state?.warnings ?? []);
   // Which action is open: { kind: 'edit' | 'slot' | 'delete-slot' | 'delete', slot? }
   const [dialog, setDialog] = useState(null);
-  const [working, setWorking] = useState(false);
-  const [dialogError, setDialogError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [statusError, setStatusError] = useState('');
+  // Slots whose delete is waiting on its Undo countdown, hidden meanwhile
+  const [hiddenSlots, setHiddenSlots] = useState(() => new Set());
+  const [deletingOffering, setDeletingOffering] = useState(false);
+  // A delete that finishes after the user left the page must not pull them back to the list
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const load = useCallback(
     () =>
@@ -85,10 +97,7 @@ export function OfferingDetailsPage() {
     };
   }, [offering]);
 
-  const close = () => {
-    setDialog(null);
-    setDialogError('');
-  };
+  const close = () => setDialog(null);
 
   // Add / change a slot, or change the offering: the server answers the whole offering again
   function handleSaved(result, what) {
@@ -115,33 +124,46 @@ export function OfferingDetailsPage() {
     }
   }
 
-  async function handleDeleteSlot() {
-    setWorking(true);
-    setDialogError('');
-    try {
-      const result = await api.del(`/course-offerings/${id}/slots/${dialog.slot._id}`);
-      toast.success(result.message);
-      setWarnings(result.warnings ?? []);
-      close();
-      await load();
-    } catch (err) {
-      setDialogError(err.message); // e.g. 409: students are still assigned
-    } finally {
-      setWorking(false);
-    }
+  function handleDeleteSlot() {
+    const { slot } = dialog;
+    close();
+    setHiddenSlots((set) => new Set(set).add(slot._id));
+    const unhide = () =>
+      setHiddenSlots((set) => {
+        const next = new Set(set);
+        next.delete(slot._id);
+        return next;
+      });
+    toast.undoable({
+      message: `Deleting ${slotName(slot)}`,
+      undoneMessage: `${slotName(slot)} was kept`,
+      commit: () => api.del(`/course-offerings/${id}/slots/${slot._id}`),
+      onUndo: unhide,
+      onError: unhide, // e.g. 409: students are still assigned; the toast says so
+      onDone: async (result) => {
+        toast.success(result.message);
+        setWarnings(result.warnings ?? []);
+        await load();
+        unhide();
+      },
+    });
   }
 
-  async function handleDeleteOffering() {
-    setWorking(true);
-    setDialogError('');
-    try {
-      const result = await api.del(`/course-offerings/${id}`);
-      toast.success(result.message);
-      navigate(`/admin/offerings?termId=${offering.term._id}`);
-    } catch (err) {
-      setDialogError(err.message);
-      setWorking(false);
-    }
+  function handleDeleteOffering() {
+    const termId = offering.term._id;
+    close();
+    setDeletingOffering(true);
+    toast.undoable({
+      message: `Deleting the ${offering.course.code} offering`,
+      undoneMessage: `The ${offering.course.code} offering was kept`,
+      commit: () => api.del(`/course-offerings/${id}`),
+      onUndo: () => setDeletingOffering(false),
+      onError: () => setDeletingOffering(false),
+      onDone: (result) => {
+        toast.success(result.message);
+        if (mounted.current) navigate(`/admin/offerings?termId=${termId}`);
+      },
+    });
   }
 
   // Back to the list of the offering's own term (or exactly where the user came from)
@@ -173,7 +195,8 @@ export function OfferingDetailsPage() {
     { key: 'eligibleGroups', label: 'Eligible groups', value: groupsText(offering.eligibleGroups) },
     { key: 'instructors', label: 'Instructors', value: offering.instructors.map((instructor) => instructor.name).join(', ') || '—' },
   ];
-  const gridSlots = offering.slots.map((slot) => ({ ...slot, slotId: slot._id, courseCode: course.code, courseName: '' }));
+  const visibleSlots = offering.slots.filter((slot) => !hiddenSlots.has(slot._id));
+  const gridSlots = visibleSlots.map((slot) => ({ ...slot, slotId: slot._id, courseCode: course.code, courseName: '' }));
   const onEdit = (slot) => setDialog({ kind: 'slot', slot });
   const onDelete = (slot) => setDialog({ kind: 'delete-slot', slot });
 
@@ -199,11 +222,18 @@ export function OfferingDetailsPage() {
           <Button variant="secondary" onClick={() => setDialog({ kind: 'edit' })} testId="offering-edit-open">
             Edit
           </Button>
-          <Button variant="danger" onClick={() => setDialog({ kind: 'delete' })} testId="offering-delete">
-            Delete
+          <Button variant="danger" onClick={() => setDialog({ kind: 'delete' })} disabled={deletingOffering} testId="offering-delete">
+            <Icon name="trash" size={16} />
+            {deletingOffering ? 'Deleting…' : 'Delete'}
           </Button>
         </div>
       </header>
+
+      {deletingOffering && (
+        <p className="notice notice-danger" role="status" data-testid="offering-delete-pending">
+          This offering will be deleted in a few seconds. Press Undo in the corner to keep it.
+        </p>
+      )}
 
       {statusError && (
         <p role="alert" className="notice notice-danger" data-testid="offering-publish-error">
@@ -253,7 +283,7 @@ export function OfferingDetailsPage() {
       </div>
 
       {SLOT_TYPES.map((type) => {
-        const slots = offering.slots.filter((slot) => slot.type === type).sort(bySchedule);
+        const slots = visibleSlots.filter((slot) => slot.type === type).sort(bySchedule);
         if (slots.length === 0) return null;
         return (
           <section className="stack" key={type} data-testid={`offering-slots-${type}`}>
@@ -278,7 +308,7 @@ export function OfferingDetailsPage() {
         title={dialog?.slot ? `Delete ${slotName(dialog.slot)}?` : ''}
         tone="danger"
         confirmLabel="Delete slot"
-        loading={working}
+        undoable
         onConfirm={handleDeleteSlot}
         onCancel={close}
         testId="slot-delete-dialog"
@@ -287,11 +317,6 @@ export function OfferingDetailsPage() {
             {dialog?.slot && (
               <p>
                 {dayLabel(dialog.slot.day)} {timeText(dialog.slot)}, room {dialog.slot.room}. This weekly meeting is removed from the offering.
-              </p>
-            )}
-            {dialogError && (
-              <p role="alert" className="notice notice-danger" data-testid="slot-delete-error">
-                {dialogError}
               </p>
             )}
           </div>
@@ -303,7 +328,7 @@ export function OfferingDetailsPage() {
         title={`Delete the ${course.code} offering?`}
         tone="danger"
         confirmLabel="Delete offering"
-        loading={working}
+        undoable
         onConfirm={handleDeleteOffering}
         onCancel={close}
         testId="offering-delete-dialog"
@@ -313,11 +338,6 @@ export function OfferingDetailsPage() {
               The offering of {course.name} in {termName(offering.term)} is removed with its {offering.slots.length} slot
               {offering.slots.length === 1 ? '' : 's'} and instructor links. The course stays in the catalogue.
             </p>
-            {dialogError && (
-              <p role="alert" className="notice notice-danger" data-testid="offering-delete-error">
-                {dialogError}
-              </p>
-            )}
           </div>
         }
       />

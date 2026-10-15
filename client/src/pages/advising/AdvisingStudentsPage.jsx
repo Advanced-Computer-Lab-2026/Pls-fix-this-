@@ -21,25 +21,25 @@ import './advising.css';
 const PAGE_SIZE = 20;
 
 const COLUMNS = [
-  { key: 'studentId', header: 'Student ID' },
-  { key: 'fullName', header: 'Full name' },
-  { key: 'gucEmail', header: 'GUC email' },
+  { key: 'studentId', header: 'Student ID', nowrap: true },
+  { key: 'fullName', header: 'Full name', nowrap: true },
+  { key: 'gucEmail', header: 'GUC email', nowrap: true },
   { key: 'major', header: 'Major' },
   { key: 'currentSemester', header: 'Semester', numeric: true },
-  { key: 'academicStanding', header: 'Standing', render: (row) => standingLabel(row.academicStanding) },
+  { key: 'academicStanding', header: 'Standing', nowrap: true, render: (row) => standingLabel(row.academicStanding) },
   {
     key: 'advisingReasons',
     header: 'Advising reasons',
     render: (row) => <span className="advising-small">{listLabel(row.advisingReasons, reasonLabel)}</span>,
   },
-  { key: 'assignedAdvisor', header: 'Advisor', render: (row) => row.assignedAdvisor?.fullName ?? '—' },
+  { key: 'assignedAdvisor', header: 'Advisor', nowrap: true, render: (row) => row.assignedAdvisor?.fullName ?? '—' },
   {
     key: 'workflowStatus',
     header: 'Status',
     render: (row) => <StatusBadge status={row.workflowStatus} testId="advising-status" />,
   },
   { key: 'blockingStep', header: 'Blocking step', render: (row) => <span className="advising-small">{row.blockingStep}</span> },
-  { key: 'lastUpdate', header: 'Last update', render: (row) => formatDateTime(row.lastUpdate) },
+  { key: 'lastUpdate', header: 'Last update', nowrap: true, render: (row) => formatDateTime(row.lastUpdate) },
   {
     key: 'pendingRequestTypes',
     header: 'Pending requests',

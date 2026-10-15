@@ -23,7 +23,10 @@
   position: sticky;
   top: 0;
   height: 100vh;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
+  overflow-x: hidden;
   background: var(--color-nav-bg);
   color: var(--color-nav-text);
   padding: var(--space-4) var(--space-3);
@@ -33,12 +36,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: var(--space-10);
+  min-height: var(--space-10);
   padding: 0 var(--space-2);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-4);
 }
 
 .shell-brand-mark {
+  flex: none;
   display: grid;
   place-items: center;
   width: 2rem;
@@ -49,11 +53,40 @@
   font-weight: var(--weight-bold);
 }
 
+.shell-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
 .shell-brand-name {
   color: var(--white);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
+}
+
+.shell-brand-tag {
+  color: var(--color-nav-text);
+  font-size: var(--text-xs);
+  opacity: 0.75;
+}
+
+.shell-nav-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.shell-nav-heading {
+  padding: 0 var(--space-3);
+  margin-bottom: var(--space-1);
+  color: rgba(195, 207, 224, 0.6);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
 }
 
 .shell-nav {
@@ -76,6 +109,7 @@
   color: var(--color-nav-text);
   font-weight: var(--weight-medium);
   text-decoration: none;
+  white-space: nowrap;
   transition: background-color var(--duration-fast), color var(--duration-fast);
 }
 
@@ -84,7 +118,7 @@
   color: var(--color-nav-text-active);
 }
 
-/* The current page: marigold bar on the left edge */
+/* The current page: gold bar on the left edge */
 .shell-nav-link.active {
   background: var(--color-nav-bg-hover);
   color: var(--color-nav-text-active);
@@ -109,59 +143,144 @@
   flex: none;
 }
 
-/* Desktop: a rail of icons. Hovering it, or tabbing into it, opens the full menu over the page;
-   it closes when the cursor leaves. A mouse click leaves no :focus-visible, so the menu does not
-   stay open after choosing a page. */
+.shell-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  background: var(--ink-100);
+  color: var(--ink-800);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+}
+
+/* Collapsed menu (the toggle at the foot of the menu, remembered per browser): a rail of icons.
+   Hovering it, or tabbing into it, opens the full menu over the page; it closes when the cursor
+   leaves. A mouse click leaves no :focus-visible, so the menu does not stay open after choosing a
+   page. */
 @media (min-width: 768px) {
-  .shell {
+  .shell.is-collapsed {
     grid-template-columns: var(--rail-width) minmax(0, 1fr);
   }
 
-  .shell-sidebar {
+  .shell.is-collapsed .shell-sidebar {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: var(--z-drawer);
     width: var(--rail-width);
-    overflow-x: hidden;
-    white-space: nowrap;
     /* Closing waits a moment, so brushing past the edge does not flicker it */
     transition: width var(--duration-base) var(--ease-out) 150ms, box-shadow var(--duration-base) 150ms;
   }
 
-  .shell-sidebar:hover,
-  .shell-sidebar:has(:focus-visible) {
+  .shell.is-collapsed .shell-sidebar:hover,
+  .shell.is-collapsed .shell-sidebar:has(:focus-visible) {
     width: var(--sidebar-width);
     box-shadow: var(--shadow-overlay);
     transition-delay: 0ms;
   }
 
   /* The fixed sidebar leaves the grid, so the main column is placed explicitly */
-  .shell-main {
+  .shell.is-collapsed .shell-main {
     grid-column: 2;
   }
 
-  .shell-brand {
+  .shell.is-collapsed .shell-brand {
     padding: 0 calc((var(--rail-width) - 2 * var(--space-3) - 2rem) / 2);
   }
 
-  .shell-brand-mark {
-    flex: none;
-  }
-
-  .shell-nav-link {
+  .shell.is-collapsed .shell-nav-link {
     padding: 0 calc((var(--rail-width) - 2 * var(--space-3) - 20px) / 2);
   }
 
-  .shell-nav-label,
-  .shell-brand-name {
+  .shell.is-collapsed .shell-nav-label,
+  .shell.is-collapsed .shell-brand-text,
+  .shell.is-collapsed .shell-nav-heading {
     opacity: 0;
     transition: opacity var(--duration-fast) 150ms;
   }
 
-  .shell-sidebar:hover :is(.shell-nav-label, .shell-brand-name),
-  .shell-sidebar:has(:focus-visible) :is(.shell-nav-label, .shell-brand-name) {
+  /* Closed rail: section headings become thin dividers */
+  .shell.is-collapsed .shell-nav-heading {
+    height: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  .shell.is-collapsed .shell-nav-section + .shell-nav-section {
+    padding-top: var(--space-3);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .shell.is-collapsed .shell-nav-wrap {
+    gap: var(--space-3);
+  }
+
+  .shell.is-collapsed .shell-sidebar:hover :is(.shell-nav-label, .shell-brand-text, .shell-nav-heading),
+  .shell.is-collapsed .shell-sidebar:has(:focus-visible) :is(.shell-nav-label, .shell-brand-text, .shell-nav-heading) {
     opacity: 1;
     transition-delay: 60ms;
+  }
+
+  .shell.is-collapsed .shell-sidebar:hover .shell-nav-heading,
+  .shell.is-collapsed .shell-sidebar:has(:focus-visible) .shell-nav-heading {
+    height: auto;
+    margin-bottom: var(--space-1);
+  }
+
+  .shell.is-collapsed .shell-sidebar:hover .shell-nav-section + .shell-nav-section,
+  .shell.is-collapsed .shell-sidebar:has(:focus-visible) .shell-nav-section + .shell-nav-section {
+    border-top-color: transparent;
+  }
+}
+
+/* Collapse / expand toggle at the foot of the menu (desktop only; phones use the drawer) */
+.shell-collapse {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: var(--space-6);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-nav-text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--duration-fast);
+}
+
+.shell-collapse:hover {
+  color: var(--white);
+}
+
+.shell-collapse:focus-visible {
+  outline-color: var(--color-highlight);
+}
+
+.shell-collapse svg {
+  flex: none;
+}
+
+@media (min-width: 768px) {
+  .shell.is-collapsed .shell-collapse {
+    padding: 0 calc((var(--rail-width) - 2 * var(--space-3) - 20px) / 2);
+  }
+
+  .shell.is-collapsed .shell-collapse-label {
+    opacity: 0;
+    transition: opacity var(--duration-fast) 150ms;
+  }
+
+  .shell.is-collapsed .shell-sidebar:hover .shell-collapse-label,
+  .shell.is-collapsed .shell-sidebar:has(:focus-visible) .shell-collapse-label {
+    opacity: 1;
   }
 }
 
@@ -172,6 +291,7 @@
   min-width: 0;
 }
 
+/* Top bar */
 .shell-topbar {
   position: sticky;
   top: 0;
@@ -183,6 +303,48 @@
   padding: 0 var(--gutter);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
+}
+
+.shell-crumbs {
+  min-width: 0;
+}
+
+.shell-crumbs ol {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.shell-crumbs li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-text-muted);
+}
+
+.shell-crumbs a {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.shell-crumbs a:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.shell-crumbs [aria-current='page'] {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.shell-crumb-sep {
+  color: var(--color-text-subtle);
 }
 
 .shell-topbar-spacer {
@@ -223,20 +385,35 @@
   padding: 0 4px;
   border-radius: var(--radius-pill);
   background: var(--color-highlight);
-  color: var(--jade-950);
+  color: var(--ink-950);
   font-size: 0.6875rem;
   font-weight: var(--weight-bold);
   line-height: 1.125rem;
   text-align: center;
+  box-shadow: 0 0 0 2px var(--white);
 }
 
 .shell-user {
   display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border-radius: var(--radius-pill);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--duration-fast);
+}
+
+.shell-user:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+}
+
+.shell-user-text {
+  display: flex;
   flex-direction: column;
-  align-items: flex-end;
   line-height: var(--leading-tight);
-  padding: 0 var(--space-2);
-  border-left: 1px solid var(--color-border);
   min-width: 0;
 }
 
@@ -255,6 +432,7 @@
 }
 
 .shell-content {
+  flex: 1;
   width: 100%;
   max-width: var(--content-max);
   padding: var(--space-8) var(--gutter) var(--space-12);
@@ -262,6 +440,13 @@
 
 .shell-content:focus {
   outline: none;
+}
+
+/* Tablets: the user's name gives way to the breadcrumb */
+@media (max-width: 1023px) {
+  .shell-user-text {
+    display: none;
+  }
 }
 
 /* Phones and small tablets: the sidebar becomes a drawer */
@@ -302,7 +487,7 @@
     position: fixed;
     inset: 0;
     z-index: calc(var(--z-drawer) - 1);
-    background: rgba(16, 36, 31, 0.45);
+    background: rgba(15, 27, 45, 0.45);
   }
 
   .shell-menu-button {
@@ -310,7 +495,12 @@
     margin-left: calc(-1 * var(--space-2));
   }
 
-  .shell-user {
+  .shell-collapse {
+    display: none;
+  }
+
+  /* Only the page itself, not the whole trail */
+  .shell-crumbs li:not(:last-child) {
     display: none;
   }
 
@@ -321,4 +511,25 @@
   .shell-content {
     padding-top: var(--space-6);
   }
+}
+
+/* The frame drawn while the session loads (ShellSkeleton) */
+.shell-skeleton .shell-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.shell-skeleton-title {
+  --skeleton-width: 14rem;
+  height: 1.5rem;
+}
+
+.shell-skeleton-line {
+  --skeleton-width: 22rem;
+}
+
+.shell-skeleton-panel {
+  height: 16rem;
+  margin-top: var(--space-4);
 }

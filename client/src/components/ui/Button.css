@@ -71,3 +71,32 @@
   border-color: currentColor;
   border-top-color: transparent;
 }
+
+.btn-danger-outline {
+  background: var(--color-surface);
+  border-color: var(--tone-danger-border);
+  color: var(--color-danger);
+}
+
+.btn-danger-outline:not(:disabled):hover {
+  background: var(--tone-danger-bg);
+  border-color: var(--color-danger);
+  color: var(--color-danger-hover);
+}
+
+.btn-danger:focus-visible,
+.btn-danger-outline:focus-visible {
+  outline-color: var(--color-danger);
+}
+
+.btn-primary {
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 1px 1px rgba(15, 27, 45, 0.12);
+}
+
+.btn-danger {
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.2), 0 1px 1px rgba(120, 20, 15, 0.15);
+}
+
+.btn:not(:disabled):active {
+  transform: translateY(1px);
+}

@@ -62,8 +62,8 @@ export function AccountsPage() {
   const replaceRow = (updated) => setRows((list) => list.map((row) => (row.id === updated.id ? updated : row)));
 
   const columns = [
-    { key: 'fullName', header: 'Full name' },
-    { key: 'gucEmail', header: 'GUC email' },
+    { key: 'fullName', header: 'Full name', nowrap: true },
+    { key: 'gucEmail', header: 'GUC email', nowrap: true },
     { key: 'role', header: 'Role', render: (row) => ROLE_LABELS[row.role] ?? row.role },
     {
       key: 'isActive',

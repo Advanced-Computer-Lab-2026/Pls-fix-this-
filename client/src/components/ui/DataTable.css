@@ -11,6 +11,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   overflow-x: auto;
+  box-shadow: var(--shadow-panel);
 }
 
 .datatable-table {
@@ -23,12 +24,16 @@
   position: sticky;
   top: 0;
   padding: var(--space-3) var(--space-4);
-  background: var(--color-surface-sunken);
+  background: var(--gray-50);
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-muted);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   text-align: left;
   white-space: nowrap;
+}
+
+.datatable-table tbody tr {
+  transition: background-color var(--duration-fast);
 }
 
 .datatable-table td {
@@ -65,13 +70,41 @@
   color: var(--color-text-muted);
 }
 
-.datatable-loading {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 255, 255, 0.6);
-  min-height: 6rem;
+/* Later loads (another page, a new filter): the old rows stay, dimmed, until the new ones arrive */
+.datatable-table.is-refreshing tbody {
+  opacity: 0.5;
+  transition: opacity var(--duration-base);
+}
+
+.datatable-skeleton {
+  display: block;
+  width: var(--skeleton-width, 60%);
+  height: 0.75rem;
+  margin: 0.25rem 0;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--gray-100) 0%, var(--gray-50) 50%, var(--gray-100) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.is-numeric .datatable-skeleton {
+  margin-left: auto;
+  width: 2.5rem;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .datatable-skeleton {
+    animation: none;
+  }
 }
 
 .datatable-pagination {
@@ -156,4 +189,8 @@
   .datatable-pagination {
     justify-content: space-between;
   }
+}
+
+.datatable-table .is-nowrap {
+  white-space: nowrap;
 }

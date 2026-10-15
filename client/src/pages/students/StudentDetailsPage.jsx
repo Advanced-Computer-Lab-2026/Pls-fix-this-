@@ -15,6 +15,7 @@ import { StudentPreferences } from '../preferences/StudentPreferences.jsx';
 import { MandatoryCandidates } from '../advising/MandatoryCandidates.jsx';
 import { accountLabel, formatDateTime, standingLabel, studentTypeLabel } from './studentFormat.js';
 import './students.css';
+import { usePageTitle } from '../../components/layout/PageTitle.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -71,6 +72,7 @@ export function StudentDetailsPage() {
   const { user } = useSession();
   const location = useLocation();
   const [student, setStudent] = useState(null);
+  usePageTitle(student?.fullName);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('overview');
 

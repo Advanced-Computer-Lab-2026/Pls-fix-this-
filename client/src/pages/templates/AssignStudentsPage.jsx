@@ -20,8 +20,8 @@ const OUTCOMES = {
 };
 
 const OUTCOME_COLUMNS = [
-  { key: 'fullName', header: 'Student' },
-  { key: 'studentId', header: 'Student ID', render: (row) => <span className="tabular">{row.studentId}</span> },
+  { key: 'fullName', header: 'Student', nowrap: true },
+  { key: 'studentId', header: 'Student ID', nowrap: true, render: (row) => <span className="tabular">{row.studentId}</span> },
   {
     key: 'outcome',
     header: 'Result',
@@ -160,9 +160,9 @@ export function AssignStudentsPage() {
         />
       ),
     },
-    { key: 'fullName', header: 'Full name' },
-    { key: 'studentId', header: 'Student ID', render: (student) => <span className="tabular">{student.studentId}</span> },
-    { key: 'gucEmail', header: 'GUC email' },
+    { key: 'fullName', header: 'Full name', nowrap: true },
+    { key: 'studentId', header: 'Student ID', nowrap: true, render: (student) => <span className="tabular">{student.studentId}</span> },
+    { key: 'gucEmail', header: 'GUC email', nowrap: true },
   ];
 
   const status = group ? GROUP_STATUSES[group.status] : null;
@@ -200,6 +200,12 @@ export function AssignStudentsPage() {
       {groups?.length === 0 && !error && (
         <p className="panel empty-state" data-testid="assign-no-groups">
           This term has no tutorial groups yet. <Link to={`/templates?termId=${termId}`}>Build a template</Link> first.
+        </p>
+      )}
+
+      {groups?.length > 0 && !group && (
+        <p className="panel empty-state" data-testid="assign-choose">
+          Choose a tutorial group above to see the students you can assign to it.
         </p>
       )}
 

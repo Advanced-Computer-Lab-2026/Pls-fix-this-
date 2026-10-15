@@ -83,6 +83,7 @@ export default function DevUi() {
           <Button>Save changes</Button>
           <Button variant="secondary">Cancel</Button>
           <Button variant="danger">Remove advisor</Button>
+          <Button variant="danger-outline">Deactivate</Button>
           <Button variant="ghost">Clear all</Button>
           <Button loading>Saving</Button>
           <Button size="sm">Small</Button>
@@ -145,6 +146,24 @@ export default function DevUi() {
           <Button variant="secondary" onClick={() => toast.error('Advisor added, email could not be sent')}>
             Error toast
           </Button>
+          <Button
+            variant="danger-outline"
+            onClick={() =>
+              toast.undoable({
+                message: 'Deleting CSEN 301 Data Structures',
+                commit: () => new Promise((resolve) => setTimeout(() => resolve({ message: 'Course deleted' }), 400)),
+                onDone: (result) => toast.success(result.message),
+              })
+            }
+          >
+            Undoable delete
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => toast.success('Salma Ibrahim is now inactive', { action: { label: 'Undo', onClick: () => toast.info('Salma Ibrahim is active again') } })}
+          >
+            Toast with Undo
+          </Button>
         </div>
       </section>
 
@@ -154,6 +173,7 @@ export default function DevUi() {
         message="12 students become unassigned. Their advising history is kept."
         confirmLabel="Remove advisor"
         tone="danger"
+        undoable
         loading={busy}
         onConfirm={confirm}
         onCancel={() => setConfirmOpen(false)}

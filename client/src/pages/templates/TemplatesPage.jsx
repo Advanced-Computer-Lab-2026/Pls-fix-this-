@@ -49,7 +49,7 @@ const tutorialColumns = (canEdit, search, onRemove) => [
                 Edit
               </Link>
               <Button
-                variant="ghost"
+                variant="danger-outline"
                 size="sm"
                 onClick={() => onRemove(group)}
                 disabled={group.studentCount > 0}
@@ -78,8 +78,8 @@ export function TemplatesPage() {
   const toast = useToast();
   // The group being removed: { kind: 'lecture' | 'tutorial', group }
   const [removing, setRemoving] = useState(null);
-  const [working, setWorking] = useState(false);
-  const [removeError, setRemoveError] = useState('');
+  // Ids of lecture and tutorial groups whose removal is waiting on its Undo countdown
+  const [hidden, setHidden] = useState(() => new Set());
 
   const { termId, major, semester, lectureGroup: lectureFilter, tutorialGroup: tutorialFilter } = query;
   const load = useCallback(
@@ -103,33 +103,43 @@ export function TemplatesPage() {
     load();
   }, [load]);
 
-  const closeRemove = () => {
-    setRemoving(null);
-    setRemoveError('');
-  };
+  const closeRemove = () => setRemoving(null);
 
-  // The server refuses a group students are assigned to (409); its message is shown in the dialog
-  async function handleRemove() {
+  // Nothing is sent until the Undo countdown ends; the group is hidden meanwhile. The server
+  // refuses a group students are assigned to (409), and the toast then shows its message.
+  function handleRemove() {
     const { kind, group } = removing;
-    setWorking(true);
-    setRemoveError('');
-    try {
-      const result = await api.del(kind === 'lecture' ? `/lecture-groups/${group.lectureGroupId}` : `/tutorial-groups/${group.tutorialGroupId}`);
-      toast.success(result.message);
-      closeRemove();
-      await load({ quiet: true });
-    } catch (err) {
-      setRemoveError(err.message);
-    } finally {
-      setWorking(false);
-    }
+    const groupId = kind === 'lecture' ? group.lectureGroupId : group.tutorialGroupId;
+    const name = kind === 'lecture' ? `lecture group ${group.lectureGroupNum}` : `tutorial group ${group.group}`;
+    closeRemove();
+    setHidden((set) => new Set(set).add(groupId));
+    const unhide = () =>
+      setHidden((set) => {
+        const next = new Set(set);
+        next.delete(groupId);
+        return next;
+      });
+    toast.undoable({
+      message: `Removing ${name}`,
+      undoneMessage: `${name[0].toUpperCase()}${name.slice(1)} was kept`,
+      commit: () => api.del(kind === 'lecture' ? `/lecture-groups/${groupId}` : `/tutorial-groups/${groupId}`),
+      onUndo: unhide,
+      onError: unhide,
+      onDone: async (result) => {
+        toast.success(result.message);
+        await load({ quiet: true });
+        unhide();
+      },
+    });
   }
 
   const search = termId && major && semester ? scopeSearch({ termId, major, semester }) : '';
 
   // Lecture group and tutorial group filters work on what was loaded (the server filters by term,
   // major and semester). Their options are the groups that exist under the filters before them.
-  const all = lectureGroups ?? [];
+  const all = (lectureGroups ?? [])
+    .filter((group) => !hidden.has(group.lectureGroupId))
+    .map((group) => ({ ...group, tutorialGroups: group.tutorialGroups.filter((tutorial) => !hidden.has(tutorial.tutorialGroupId)) }));
   const lectureNumbers = [...new Set(all.map((group) => group.lectureGroupNum))].sort((a, b) => a - b);
   const byLecture = lectureFilter ? all.filter((group) => String(group.lectureGroupNum) === lectureFilter) : all;
   const tutorialLabels = [...new Set(byLecture.flatMap((group) => group.tutorialGroups.map((tutorial) => tutorial.group)))].sort((a, b) =>
@@ -241,7 +251,7 @@ export function TemplatesPage() {
                   New tutorial group
                 </Button>
                 <Button
-                  variant="ghost"
+                  variant="danger-outline"
                   size="sm"
                   onClick={() => setRemoving({ kind: 'lecture', group: lectureGroup })}
                   disabled={lectureGroup.tutorialGroups.some((group) => group.studentCount > 0)}
@@ -278,7 +288,7 @@ export function TemplatesPage() {
         title={removing ? (removing.kind === 'lecture' ? `Remove lecture group ${removing.group.lectureGroupNum}?` : `Remove tutorial group ${removing.group.group}?`) : ''}
         tone="danger"
         confirmLabel="Remove group"
-        loading={working}
+        undoable
         onConfirm={handleRemove}
         onCancel={closeRemove}
         testId="templates-remove-dialog"
@@ -292,11 +302,6 @@ export function TemplatesPage() {
             )}
             {removing?.kind === 'tutorial' && <p>The group is removed from the templates{removing.group.status === 'Published' ? ', although it is published' : ''}.</p>}
             <p className="muted">The offerings keep their slots; they become free for another group.</p>
-            {removeError && (
-              <p role="alert" className="notice notice-danger" data-testid="templates-remove-error">
-                {removeError}
-              </p>
-            )}
           </div>
         }
       />

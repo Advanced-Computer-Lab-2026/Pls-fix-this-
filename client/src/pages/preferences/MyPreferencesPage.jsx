@@ -23,6 +23,7 @@ import {
   toDraft,
 } from './preferencesFormat.js';
 import './preferences.css';
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
 
 const NO_ERRORS = { items: {}, general: [] };
 
@@ -144,7 +145,8 @@ function OfferedGroups({ groups }) {
   );
 }
 
-function SectionEditor({ section, items, errors, onChange, title = section.title, header, aside }) {
+// onRemove(index): take an item out (the page offers Undo, which puts it back in its place)
+function SectionEditor({ section, items, errors, onChange, onRemove, title = section.title, header, aside }) {
   const testId = `prefs-${section.key}`;
   const update = (index, changes) => onChange(items.map((item, i) => (i === index ? { ...item, ...changes } : item)));
 
@@ -196,8 +198,9 @@ function SectionEditor({ section, items, errors, onChange, title = section.title
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="prefs-remove"
                     aria-label="Remove"
-                    onClick={() => onChange(items.filter((_, i) => i !== index))}
+                    onClick={() => onRemove(index)}
                     testId={`${testId}-${index}-remove`}
                   >
                     <Icon name="close" size={16} />
@@ -235,6 +238,7 @@ export function MyPreferencesPage() {
   const [loadError, setLoadError] = useState('');
   const [errors, setErrors] = useState(NO_ERRORS);
   const [saving, setSaving] = useState(false);
+  const leaveDialog = useUnsavedChanges(!saving && Boolean(result && draft) && JSON.stringify(draft) !== JSON.stringify(toDraft(result.preferences)));
 
   useEffect(() => {
     if (!termId) return undefined;
@@ -334,6 +338,21 @@ export function MyPreferencesPage() {
                 items={draft[section.key]}
                 errors={errors.items}
                 onChange={(items) => setDraft((d) => ({ ...d, [section.key]: items }))}
+                onRemove={(index) => {
+                  const item = draft[section.key][index];
+                  setDraft((d) => ({ ...d, [section.key]: d[section.key].filter((_, i) => i !== index) }));
+                  toast.info(`Removed priority ${index + 1} from ${section.title.toLowerCase()}`, {
+                    action: {
+                      label: 'Undo',
+                      onClick: () =>
+                        setDraft((d) => {
+                          const list = [...d[section.key]];
+                          list.splice(Math.min(index, list.length), 0, item);
+                          return { ...d, [section.key]: list };
+                        }),
+                    },
+                  });
+                }}
               />
             );
           })}
@@ -396,6 +415,7 @@ export function MyPreferencesPage() {
         )}
         {body}
       </section>
+      {leaveDialog}
     </div>
   );
 }

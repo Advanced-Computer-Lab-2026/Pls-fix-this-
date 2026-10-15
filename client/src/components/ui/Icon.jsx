@@ -30,6 +30,12 @@ const PATHS = {
   history: 'M3.5 10a6.5 6.5 0 106.5-6.5 6.6 6.6 0 00-5 2.3 M4 3.5v3h3 M10 6.5V10l2.5 1.5',
   transcript: 'M5 3h7l3 3v11H5z M12 3v3h3 M7.5 9.5h5 M7.5 12.5h5',
   preferences: 'M4 6h7 M15 6h1 M4 14h1 M9 14h7 M13 4v4 M7 12v4',
+  undo: 'M7 5L3.5 8.5 7 12 M3.5 8.5H12a4.5 4.5 0 010 9H9',
+  trash: 'M3.5 5.5h13 M8 5.5V3.5h4v2 M5 5.5l.8 11h8.4l.8-11 M8.5 9v5 M11.5 9v5',
+  power: 'M10 3v6 M6 5.5a6 6 0 108 0',
+  home: 'M3 9l7-6 7 6 M5 7.5V17h10V7.5 M8.5 17v-4.5h3V17',
+  calendar: 'M4 5h12v11H4z M4 8.5h12 M7 3v3 M13 3v3 M7 11.5h2 M11 11.5h2 M7 14h2',
+  advising: 'M3 4.5h9v6.5H7l-3 2.5v-2.5H3z M14 8h3v6h-1v2l-2.5-2H9.5v-1.5',
 };
 
 export function Icon({ name, size = 20, className, title }) {

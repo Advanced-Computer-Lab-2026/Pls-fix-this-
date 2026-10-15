@@ -1,4 +1,5 @@
-// Req 10: an administrator activates or deactivates an account, after confirming.
+// Req 10: an administrator activates or deactivates an account, after confirming. The change can
+// be undone from the toast for a few seconds: Undo sends the opposite change.
 // Used on the Accounts list and on Student details. onChange gets the updated account
 // ({ id, fullName, gucEmail, role, isActive }), the same shape as an Accounts row.
 import { useState } from 'react';
@@ -15,12 +16,26 @@ export function AccountStatusToggle({ account, onChange, testId = 'account-toggl
   // An administrator cannot lock themselves out
   const isSelf = user?.id === String(account.id);
 
+  const setStatus = (isActive) => api.patch(`/users/${account.id}/status`, { isActive }).then(({ user: updated }) => updated);
+
+  async function undo(updated) {
+    try {
+      const restored = await setStatus(!updated.isActive);
+      onChange(restored);
+      toast.info(`${restored.fullName} is ${restored.isActive ? 'active' : 'inactive'} again`);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
   async function handleConfirm() {
     setBusy(true);
     try {
-      const { user: updated } = await api.patch(`/users/${account.id}/status`, { isActive: !account.isActive });
+      const updated = await setStatus(!account.isActive);
       onChange(updated);
-      toast.success(`${updated.fullName} is now ${updated.isActive ? 'active' : 'inactive'}`);
+      toast.success(`${updated.fullName} is now ${updated.isActive ? 'active' : 'inactive'}`, {
+        action: { label: 'Undo', onClick: () => undo(updated) },
+      });
       setOpen(false);
     } catch (err) {
       toast.error(err.message);
@@ -29,18 +44,19 @@ export function AccountStatusToggle({ account, onChange, testId = 'account-toggl
     }
   }
 
+  // An administrator cannot lock themselves out, so their own row offers no button at all
+  if (isSelf) return <span className="muted">This is you</span>;
+
   return (
     <>
       <Button
-        variant={deactivating ? 'secondary' : 'primary'}
+        variant={deactivating ? 'danger-outline' : 'secondary'}
         size="sm"
         onClick={(event) => {
           // Inside a clickable row: the button must not also open the row
           event.stopPropagation();
           setOpen(true);
         }}
-        disabled={isSelf}
-        title={isSelf ? 'You cannot deactivate your own account' : undefined}
         testId={testId}
       >
         {deactivating ? 'Deactivate' : 'Activate'}

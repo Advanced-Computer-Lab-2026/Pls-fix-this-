@@ -12,6 +12,7 @@ import { StudentSchedule } from '../schedule/ScheduleView.jsx';
 import { MandatoryCandidates } from './MandatoryCandidates.jsx';
 import '../students/students.css';
 import './advising.css';
+import { usePageTitle } from '../../components/layout/PageTitle.jsx';
 
 // render: the tab's content for a student. Sprint 2 tabs (draft schedule, requests) join here.
 const TABS = [
@@ -27,6 +28,7 @@ export function AdvisingDetailsPage() {
   const { studentId } = useParams();
   const location = useLocation();
   const [student, setStudent] = useState(null);
+  usePageTitle(student?.fullName);
   const [completedHours, setCompletedHours] = useState(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState(TABS[0].id);

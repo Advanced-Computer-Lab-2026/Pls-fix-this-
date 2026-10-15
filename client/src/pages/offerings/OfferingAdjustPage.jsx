@@ -178,7 +178,7 @@ export function OfferingAdjustPage() {
                     <span>{changeText(change)}</span>
                     {change.change === 'remove' ? (
                       <span className="row">
-                        <Button size="sm" onClick={() => reduce(change)} loading={busy === key} disabled={Boolean(busy)} testId="adjust-reduce">
+                        <Button variant="danger" size="sm" onClick={() => reduce(change)} loading={busy === key} disabled={Boolean(busy)} testId="adjust-reduce">
                           Remove the latest {change.count === 1 ? 'meeting' : `${change.count} meetings`}
                         </Button>
                         <Link to={`/admin/offerings/${id}`} className="field-hint">

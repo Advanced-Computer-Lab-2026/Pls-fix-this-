@@ -1,0 +1,399 @@
+/* Home: a row of counts, then a wide main column and a narrow side column */
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-4);
+}
+
+.home-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
+}
+
+a.home-stat:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.home-stat-value {
+  font-size: 1.75rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.home-stat-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.home-stat-hint {
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
+/* Something is waiting: a gold edge, the same "look here" colour as the active menu entry */
+.home-stat-attention {
+  box-shadow: inset 3px 0 0 var(--color-highlight), var(--shadow-panel);
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.home-main,
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.home-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.home-card-head h2 {
+  font-size: var(--text-md);
+}
+
+.home-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.home-card-link:hover {
+  text-decoration: underline;
+}
+
+.home-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.home-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Today's classes: time on the left, a coloured bar for the kind of class, then what and where */
+.home-classes,
+.home-notices,
+.home-dates,
+.home-queue,
+.home-steps,
+.home-shortcuts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-classes li {
+  display: grid;
+  grid-template-columns: 3.5rem 3px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.home-classes li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.home-class-time {
+  display: flex;
+  flex-direction: column;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+}
+
+.home-class-time .muted {
+  font-weight: var(--weight-regular);
+}
+
+.home-class-bar {
+  border-radius: 2px;
+  background: var(--tone-info-fg);
+}
+
+.home-class-tutorial {
+  background: var(--tone-progress-fg);
+}
+
+.home-class-lab {
+  background: var(--tone-warning-fg);
+}
+
+.home-class-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.home-class-title {
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+}
+
+/* Notices: unread ones get a dot and full-strength text */
+.home-notices li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  position: relative;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.home-notices li.is-unread {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.home-notices li.is-unread::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: calc(var(--space-2) + 0.45em);
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+.home-notice-time {
+  flex: none;
+  font-weight: var(--weight-regular);
+  font-size: var(--text-xs);
+}
+
+/* Key dates: a small calendar leaf, then what happens and how far away it is */
+.home-dates {
+  gap: var(--space-3);
+}
+
+.home-dates li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.home-date-day {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  line-height: 1.1;
+}
+
+.home-date-day span:first-child {
+  font-weight: var(--weight-semibold);
+}
+
+.home-date-day span:last-child {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.home-dates li.is-soon .home-date-day {
+  border-color: var(--color-highlight);
+  background: var(--amber-100);
+}
+
+.home-date-text {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+}
+
+.home-date-text span:first-child {
+  font-weight: var(--weight-medium);
+}
+
+.home-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4) var(--space-3);
+  margin: 0;
+}
+
+.home-facts dt {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.home-facts dd {
+  margin: 2px 0 0;
+  font-weight: var(--weight-medium);
+}
+
+.home-warning {
+  color: var(--tone-warning-fg);
+}
+
+.home-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.home-person > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.home-person-name {
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+}
+
+.home-person a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-money {
+  font-size: 1.5rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+/* Work queues: who, then the step they are stuck on */
+.home-queue li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.home-queue li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.home-queue a {
+  display: flex;
+  flex-direction: column;
+  text-decoration: none;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.home-queue a:hover .home-queue-name {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.home-queue-name {
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+}
+
+.home-queue-step {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  max-width: 24rem;
+}
+
+.home-steps a,
+.home-shortcuts a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: background-color var(--duration-fast);
+}
+
+.home-steps a:hover,
+.home-shortcuts a:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+
+.home-step-count {
+  flex: none;
+  min-width: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.home-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  column-gap: var(--space-6);
+}
+
+.home-shortcuts a {
+  justify-content: flex-start;
+  margin: 0;
+  padding-left: var(--space-2);
+}
+
+.home-shortcuts svg {
+  color: var(--color-accent);
+}
+
+@media (max-width: 1023px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A step nobody is waiting on stays listed, quietly */
+.home-steps li.is-zero a {
+  color: var(--color-text-muted);
+}

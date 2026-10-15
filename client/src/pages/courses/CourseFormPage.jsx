@@ -8,6 +8,7 @@ import {
   COURSE_TYPES, EMPTY_COURSE, MAJORS, SEASONS, SEMESTERS, changedBody, creditHoursOf, fieldsNamedIn, toBody, toFormValues,
 } from './courseFields.js';
 import './courses.css';
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
 
 const SEMESTER_OPTIONS = [{ value: '', label: 'No fixed semester' }, ...SEMESTERS.map((n) => ({ value: String(n), label: `Semester ${n}` }))];
 
@@ -44,6 +45,8 @@ export function CourseFormPage() {
 
   const changes = original ? changedBody(values, original) : toBody(values);
   const nothingChanged = editing && Object.keys(changes).length === 0;
+  // Editing: anything differs from the stored course. New: anything was filled in.
+  const leaveDialog = useUnsavedChanges(!saving && (editing ? Boolean(original) && !nothingChanged : JSON.stringify(values) !== JSON.stringify(EMPTY_COURSE)));
   const marked = fieldsNamedIn(error);
   const errorFor = (key) => (marked.includes(key) ? 'See the message above' : undefined);
 
@@ -287,6 +290,7 @@ export function CourseFormPage() {
           </Button>
         </div>
       </form>
+      {leaveDialog}
     </div>
   );
 }

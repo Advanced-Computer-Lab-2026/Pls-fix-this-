@@ -8,6 +8,7 @@ import {
   DATE_GROUPS, EMPTY_TERM, PHASES, SEASONS, changedFields, splitServerErrors, toFormValues,
 } from './termFields.js';
 import './terms.css';
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
 
 const SEASON_OPTIONS = SEASONS.map((season) => ({ value: season, label: season }));
 
@@ -22,6 +23,9 @@ export function TermFormPage() {
   const [loadError, setLoadError] = useState(null);
   const [errors, setErrors] = useState({ byField: {}, general: [] });
   const [saving, setSaving] = useState(false);
+  const leaveDialog = useUnsavedChanges(
+    !saving && (term ? JSON.stringify(values) !== JSON.stringify(toFormValues(term)) : !editing && JSON.stringify(values) !== JSON.stringify(EMPTY_TERM))
+  );
 
   useEffect(() => {
     if (!editing) return undefined;
@@ -160,6 +164,7 @@ export function TermFormPage() {
           </Button>
         </div>
       </form>
+      {leaveDialog}
     </div>
   );
 }

@@ -3,15 +3,13 @@ import { Icon } from './Icon.jsx';
 import { Button } from './Button.jsx';
 import './FilterPanel.css';
 
-const isWide = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
-
 // A set of select filters driven by a definition array:
 //   definitions = [{ key: 'major', label: 'Major', options: [{ value: 'CS', label: 'CS' }] }]
 //   values = { major: 'CS' }, onChange(key, value), onClearAll()
 // Active filters show as removable chips. An empty value means "any".
 export function FilterPanel({ definitions, values, onChange, onClearAll, testId = 'filters' }) {
-  // Open by default on desktop; collapsed on phones so the list stays in view
-  const [open, setOpen] = useState(isWide);
+  // Closed by default so the list is the first thing in view; filters in use still show as chips
+  const [open, setOpen] = useState(false);
   const panelId = useId();
 
   const active = definitions

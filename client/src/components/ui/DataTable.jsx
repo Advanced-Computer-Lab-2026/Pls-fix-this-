@@ -1,9 +1,12 @@
-import { Spinner } from './Spinner.jsx';
 import { Icon } from './Icon.jsx';
 import './DataTable.css';
 
+// numeric: right-aligned tabular figures. nowrap: keep a short value (name, email, id, date) on one
+// line; the table scrolls sideways before such a value breaks.
+const cellClass = (col) => [col.numeric && 'is-numeric', (col.nowrap || col.numeric) && 'is-nowrap'].filter(Boolean).join(' ') || undefined;
+
 // A list table: columns, clickable rows, empty and loading states, pagination.
-//   columns = [{ key, header, render?: (row) => node, numeric?: bool }]
+//   columns = [{ key, header, render?: (row) => node, numeric?: bool, nowrap?: bool }]
 //   rowKey = 'id' or (row) => key
 //   pagination = { page, totalPages, total? }, onPageChange(page)
 // testId prefixes every handle: <testId>-table, -row, -empty, -prev, -next, -page.
@@ -33,18 +36,33 @@ export function DataTable({
   return (
     <div className="datatable">
       <div className="datatable-frame" aria-busy={loading || undefined}>
-        <table className={`datatable-table ${clickable ? 'is-clickable' : ''}`} data-testid={`${testId}-table`}>
+        <table
+          className={`datatable-table ${clickable ? 'is-clickable' : ''} ${loading && rows.length > 0 ? 'is-refreshing' : ''}`}
+          data-testid={`${testId}-table`}
+        >
           {caption && <caption className="visually-hidden">{caption}</caption>}
           <thead>
             <tr>
               {columns.map((col) => (
-                <th key={col.key} scope="col" className={col.numeric ? 'is-numeric' : undefined}>
+                <th key={col.key} scope="col" className={cellClass(col)}>
                   {col.header}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
+            {/* First load: grey bars in the shape of the rows to come, so the page does not jump */}
+            {loading &&
+              rows.length === 0 &&
+              Array.from({ length: 5 }, (_, index) => (
+                <tr key={`skeleton-${index}`} className="datatable-skeleton-row" aria-hidden="true">
+                  {columns.map((col) => (
+                    <td key={col.key} className={cellClass(col)}>
+                      <span className="datatable-skeleton" style={{ '--skeleton-width': `${45 + ((index * 17 + col.key.length * 7) % 45)}%` }} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
             {rows.map((row) => (
               <tr
                 key={keyOf(row)}
@@ -55,7 +73,7 @@ export function DataTable({
                 tabIndex={clickable ? 0 : undefined}
               >
                 {columns.map((col) => (
-                  <td key={col.key} data-label={col.header} className={col.numeric ? 'is-numeric' : undefined}>
+                  <td key={col.key} data-label={col.header} className={cellClass(col)}>
                     {col.render ? col.render(row) : (row[col.key] ?? '—')}
                   </td>
                 ))}
@@ -71,9 +89,9 @@ export function DataTable({
         )}
 
         {loading && (
-          <div className="datatable-loading">
-            <Spinner label="Loading rows" />
-          </div>
+          <p className="visually-hidden" role="status">
+            Loading rows
+          </p>
         )}
       </div>
 

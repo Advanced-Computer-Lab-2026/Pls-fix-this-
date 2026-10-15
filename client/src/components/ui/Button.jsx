@@ -1,7 +1,9 @@
 import { Spinner } from './Spinner.jsx';
 import './Button.css';
 
-// variant: primary | secondary | danger | ghost. size: md | sm
+// variant: primary | secondary | danger | danger-outline | ghost. size: md | sm
+// Anything that deletes, removes or deactivates is red: danger for the main action of a page or
+// dialog, danger-outline inside rows and toolbars where a solid red block would shout.
 export function Button({
   variant = 'primary',
   size = 'md',

@@ -150,8 +150,9 @@ export function AdvisorsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState(null);
-  const [busy, setBusy] = useState(false);
   const [removed, setRemoved] = useState(0);
+  // Emails of advisors whose removal is waiting on its Undo countdown
+  const [hidden, setHidden] = useState(() => new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -170,24 +171,36 @@ export function AdvisorsPage() {
     load();
   }, [load]);
 
-  async function handleRemove() {
-    setBusy(true);
-    try {
-      const { data } = await api.del('/advisors', { email: removing.gucEmail });
-      toast.success(`Advisor removed, ${emailNote(data.emailSent)}`);
-      setRemoving(null);
-      setRemoved((n) => n + 1);
-      await load();
-    } catch (err) {
-      toast.error(err.message);
-    } finally {
-      setBusy(false);
-    }
+  // Removing unassigns the advisor's students and emails them, which cannot be taken back, so
+  // nothing is sent until the Undo countdown ends. The row is hidden meanwhile.
+  function handleRemove() {
+    const advisor = removing;
+    setRemoving(null);
+    setRemoved((n) => n + 1);
+    setHidden((set) => new Set(set).add(advisor.gucEmail));
+    const unhide = () =>
+      setHidden((set) => {
+        const next = new Set(set);
+        next.delete(advisor.gucEmail);
+        return next;
+      });
+    toast.undoable({
+      message: `Removing ${advisor.fullName} from the advising system`,
+      undoneMessage: `${advisor.fullName} was not removed`,
+      commit: () => api.del('/advisors', { email: advisor.gucEmail }),
+      onUndo: unhide,
+      onError: unhide,
+      onDone: async ({ data }) => {
+        toast.success(`Advisor removed, ${emailNote(data.emailSent)}`);
+        await load();
+        unhide();
+      },
+    });
   }
 
   const columns = [
-    { key: 'fullName', header: 'Full name' },
-    { key: 'gucEmail', header: 'GUC email' },
+    { key: 'fullName', header: 'Full name', nowrap: true },
+    { key: 'gucEmail', header: 'GUC email', nowrap: true },
     {
       key: 'accountStatus',
       header: 'Account',
@@ -221,7 +234,7 @@ export function AdvisorsPage() {
 
       <DataTable
         columns={columns}
-        rows={advisors}
+        rows={advisors.filter((advisor) => !hidden.has(advisor.gucEmail))}
         loading={loading}
         emptyMessage="No advisors in the advising system yet"
         caption="Advisors in the advising system"
@@ -238,7 +251,7 @@ export function AdvisorsPage() {
             : 'They have no assigned students. Their advising history is kept.'
         }
         confirmLabel="Remove advisor"
-        loading={busy}
+        undoable
         onConfirm={handleRemove}
         onCancel={() => setRemoving(null)}
         testId="advisors-remove-dialog"

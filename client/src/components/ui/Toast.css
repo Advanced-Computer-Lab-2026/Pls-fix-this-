@@ -6,17 +6,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: min(24rem, calc(100vw - 2 * var(--space-4)));
+  width: min(26rem, calc(100vw - 2 * var(--space-4)));
   pointer-events: none;
 }
 
 .toast {
+  position: relative;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: start;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  background: var(--jade-950);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  background: var(--ink-950);
   color: var(--white);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-toast);
@@ -33,21 +35,49 @@
   border-left-color: #f0786e;
 }
 
-.toast-icon {
-  margin-top: 1px;
+/* A delete waiting to happen: red edge, so it reads as "this is going away" */
+.toast-undo {
+  border-left-color: #f0786e;
 }
 
 .toast-success .toast-icon {
   color: #5cc48a;
 }
 
-.toast-error .toast-icon {
+.toast-error .toast-icon,
+.toast-undo .toast-icon {
   color: #f0786e;
+}
+
+.toast-info .toast-icon {
+  color: var(--color-highlight);
 }
 
 .toast-message {
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
+}
+
+/* Undo: the one thing to press */
+.toast-action {
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--white);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.toast-action:focus-visible {
+  outline-color: var(--color-highlight);
 }
 
 .toast-close {
@@ -63,13 +93,48 @@
 }
 
 .toast-close:hover {
-  background: var(--jade-800);
+  background: var(--ink-800);
   color: var(--white);
+}
+
+/* Time left before the toast goes (and, for an undoable delete, before it is sent) */
+.toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  transform-origin: left;
+  animation: toast-countdown var(--toast-duration, 5000ms) linear forwards;
+}
+
+.toast-undo .toast-progress {
+  background: #f0786e;
+}
+
+.toast.is-paused .toast-progress {
+  animation-play-state: paused;
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-progress {
+    display: none;
   }
 }

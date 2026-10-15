@@ -96,7 +96,7 @@ export function OfferingEditDialog({ offering, onDone, onCancel }) {
                 <Field as="select" label="Major" options={MAJOR_OPTIONS} value={row.major} onChange={(event) => setGroup(row.key, { major: event.target.value })} testId={`offering-edit-major-${index}`} />
                 <Field as="select" label="Semester" options={SEMESTER_OPTIONS} value={row.semester} onChange={(event) => setGroup(row.key, { semester: event.target.value })} testId={`offering-edit-semester-${index}`} />
                 <Button
-                  variant="ghost"
+                  variant="danger-outline"
                   size="sm"
                   onClick={() => setGroups((current) => current.filter((other) => other.key !== row.key))}
                   disabled={groups.length === 1}

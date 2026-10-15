@@ -18,7 +18,7 @@ const FILTERS = [
 ];
 
 const COLUMNS = [
-  { key: 'code', header: 'Code', render: (course) => <span className="tabular course-code">{course.code}</span> },
+  { key: 'code', header: 'Code', nowrap: true, render: (course) => <span className="tabular course-code">{course.code}</span> },
   { key: 'name', header: 'Name' },
   { key: 'creditHours', header: 'Credit hours', numeric: true },
   { key: 'courseType', header: 'Type', render: (course) => typeLabel(course.courseType) },

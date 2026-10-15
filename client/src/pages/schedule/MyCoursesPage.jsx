@@ -8,6 +8,7 @@ import { DataTable, Icon, Spinner } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { DAYS } from '../../components/schedule/WeeklySchedule.jsx';
 import './schedule.css';
+import { usePageTitle } from '../../components/layout/PageTitle.jsx';
 
 const COURSE_COLUMNS = [
   { key: 'code', header: 'Code', render: (course) => <span className="tabular schedule-code">{course.code}</span> },
@@ -101,6 +102,7 @@ const SLOT_COLUMNS = [
 
 export function MyCourseDetailsPage() {
   const { courseCode } = useParams();
+  usePageTitle(courseCode);
   const [query] = useQueryState();
   const { termId } = query;
   const [result, setResult] = useState(null);

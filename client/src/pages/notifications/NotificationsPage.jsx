@@ -1,6 +1,6 @@
 // Req 5: the user's notifications, newest first. Clicking an unread one marks it read.
-import { useEffect } from 'react';
-import { Spinner, useToast } from '../../components/ui';
+import { useEffect, useState } from 'react';
+import { Button, Spinner, useToast } from '../../components/ui';
 import { formatDateTime, timeAgo } from '../../lib/format.js';
 import { useNotifications } from './NotificationsContext.jsx';
 import './notifications.css';
@@ -8,6 +8,7 @@ import './notifications.css';
 export function NotificationsPage() {
   const { notifications, unreadCount, status, error, reload, markRead } = useNotifications();
   const toast = useToast();
+  const [markingAll, setMarkingAll] = useState(false);
 
   // Opening the page fetches again, so nothing that arrived since login is missed
   useEffect(() => {
@@ -23,6 +24,15 @@ export function NotificationsPage() {
     }
   }
 
+  // No bulk endpoint: each unread one is marked on its own, all at once
+  async function handleMarkAll() {
+    setMarkingAll(true);
+    const results = await Promise.allSettled(notifications.filter((n) => !n.read).map((n) => markRead(n.id)));
+    setMarkingAll(false);
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    if (failed) toast.error(`${failed} could not be marked as read. Try again.`);
+  }
+
   return (
     <div className="page" data-testid="notifications-page">
       <header className="page-header">
@@ -32,6 +42,11 @@ export function NotificationsPage() {
             {unreadCount > 0 ? `${unreadCount} unread` : 'You are all caught up.'}
           </p>
         </div>
+        {unreadCount > 0 && (
+          <Button variant="secondary" onClick={handleMarkAll} loading={markingAll} testId="notifications-mark-all">
+            Mark all as read
+          </Button>
+        )}
       </header>
 
       {status === 'loading' && <Spinner label="Loading notifications" />}

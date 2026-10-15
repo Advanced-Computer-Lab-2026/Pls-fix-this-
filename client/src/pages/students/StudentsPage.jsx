@@ -19,20 +19,20 @@ const PAGE_SIZE = 20;
 
 // The workflow status is a read-only badge: it is derived by the server and never edited here
 const COLUMNS = [
-  { key: 'fullName', header: 'Full name' },
-  { key: 'gucEmail', header: 'GUC email' },
-  { key: 'studentId', header: 'Student ID' },
+  { key: 'fullName', header: 'Full name', nowrap: true },
+  { key: 'gucEmail', header: 'GUC email', nowrap: true },
+  { key: 'studentId', header: 'Student ID', nowrap: true },
   { key: 'studentType', header: 'Type', render: (row) => studentTypeLabel(row.studentType) },
   { key: 'major', header: 'Major' },
   { key: 'currentSemester', header: 'Semester', numeric: true },
-  { key: 'assignedAdvisor', header: 'Advisor', render: (row) => row.assignedAdvisor?.fullName ?? '—' },
+  { key: 'assignedAdvisor', header: 'Advisor', nowrap: true, render: (row) => row.assignedAdvisor?.fullName ?? '—' },
   {
     key: 'workflowStatus',
     header: 'Workflow status',
     render: (row) => <StatusBadge status={row.workflowStatus} testId="students-status" />,
   },
   { key: 'blockingStep', header: 'Blocking step', render: (row) => <span className="students-blocking">{row.blockingStep}</span> },
-  { key: 'lastUpdate', header: 'Last update', render: (row) => formatDateTime(row.lastUpdate) },
+  { key: 'lastUpdate', header: 'Last update', nowrap: true, render: (row) => formatDateTime(row.lastUpdate) },
 ];
 
 export function StudentsPage() {

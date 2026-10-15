@@ -3,16 +3,16 @@
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  place-items: start center;
-  padding: var(--space-12) var(--gutter);
+  place-items: center;
+  padding: var(--space-10) var(--gutter) var(--space-12);
 }
 
 .auth-inner {
   width: 100%;
-  max-width: 26rem;
+  max-width: 25rem;
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 
 .auth-brand {
@@ -32,9 +32,20 @@
   font-weight: var(--weight-bold);
 }
 
+.auth-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: var(--leading-tight);
+}
+
 .auth-brand-name {
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: var(--weight-semibold);
+}
+
+.auth-brand-tag {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 
 .auth-card {
@@ -45,6 +56,13 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-8) var(--space-6);
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.05), 0 8px 24px -12px rgba(15, 27, 45, 0.12);
+}
+
+.auth-footnote {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 
 .auth-header p {
@@ -144,7 +162,7 @@
 }
 
 .auth-steps li.is-done {
-  border-top-color: var(--jade-100);
+  border-top-color: var(--ink-100);
 }
 
 .password-rules {
@@ -184,6 +202,7 @@
 
 @media (max-width: 480px) {
   .auth {
+    place-items: start center;
     padding-top: var(--space-8);
   }
 
