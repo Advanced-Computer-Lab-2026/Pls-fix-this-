@@ -2,6 +2,8 @@
 // rules (rooms, instructors, the course's hours); its message is shown in full. An offering only
 // says which sections exist: which students attend which is decided in the schedule templates. A new
 // offering is always a draft; whatever the server only warns about is shown on the details page.
+// The form is numbered in the order things depend on each other (term, course, people, groups,
+// slots), and a bar along the bottom keeps Create in reach with a checklist of what is missing.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
@@ -10,7 +12,7 @@ import { Button, Field, Icon, Spinner, useToast } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow, newSlotRow, offeringBody, previewSlots, rowsLike, suggestedGroups,
+  DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, courseOptionGroups, generateSlotRows, groupProblems, slotClashes, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow, newSlotRow, offeringBody, previewSlots, rowsLike, suggestedGroups,
 } from './offeringFields.js';
 import './offerings.css';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
@@ -20,6 +22,61 @@ const SEMESTER_OPTIONS = SEMESTERS.map((n) => ({ value: String(n), label: `Semes
 const TYPE_OPTIONS = SLOT_TYPES.map((type) => ({ value: type, label: type }));
 const DAY_OPTIONS = DAYS.map((day) => ({ value: day.key, label: day.label }));
 const PERIOD_OPTIONS = PERIODS.map((period) => ({ value: String(period.number), label: `${period.startTime}–${period.endTime}` }));
+
+// Instructors: the chosen ones as removable chips, and a searchable list to tick more from
+function InstructorPicker({ instructors, chosenIds, onToggle }) {
+  const [search, setSearch] = useState('');
+  const term = search.trim().toLowerCase();
+  const shown = term ? instructors.filter((instructor) => `${instructor.name} ${instructor.email}`.toLowerCase().includes(term)) : instructors;
+  const chosen = instructors.filter((instructor) => chosenIds.includes(instructor._id));
+
+  return (
+    <div className="instructor-picker">
+      {chosen.length > 0 && (
+        <ul className="filters-chips" aria-label="Chosen instructors" data-testid="offering-instructor-chips">
+          {chosen.map((instructor) => (
+            <li key={instructor._id}>
+              <button type="button" className="chip" onClick={() => onToggle(instructor._id)} aria-label={`Remove ${instructor.name}`}>
+                {instructor.name}
+                <Icon name="close" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="search instructor-search">
+        <Icon name="search" size={16} />
+        <input
+          type="search"
+          className="field-control"
+          placeholder="Search instructors by name or email"
+          aria-label="Search instructors"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          data-testid="offering-instructor-search"
+        />
+      </div>
+      <div className="offering-checks instructor-list" data-testid="offering-instructors">
+        {shown.length === 0 && <p className="muted">No instructor matches that search.</p>}
+        {shown.map((instructor) => (
+          <label className="offering-check" key={instructor._id}>
+            <input
+              type="checkbox"
+              checked={chosenIds.includes(instructor._id)}
+              onChange={() => onToggle(instructor._id)}
+              data-testid="offering-instructor"
+              data-name={instructor.name}
+            />
+            <span className="instructor-text">
+              <span>{instructor.name}</span>
+              <span className="muted">{instructor.email}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function OfferingFormPage() {
   const navigate = useNavigate();
@@ -177,8 +234,29 @@ export function OfferingFormPage() {
   }
   if (!courses || !instructors) return <Spinner fullPage />;
 
-  const missingInstructor = slots.some((row) => !instructorOf(row));
-  const canSave = Boolean(courseCode && termId && instructorIds.length > 0) && !missingInstructor;
+  const missingInstructor = slots.filter((row) => !instructorOf(row)).length;
+  const missingRoom = slots.filter((row) => !row.room.trim()).length;
+  const clashes = slotClashes(slots, instructorOf);
+  const groupProblem = groupProblems(groups);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  // What Create waits for, in form order; clashes are only warned about (the server decides)
+  const checklist = [
+    { key: 'term', done: Boolean(termId), text: 'Term' },
+    { key: 'course', done: Boolean(courseCode), text: course ? course.code : 'Course' },
+    { key: 'instructors', done: instructorIds.length > 0, text: instructorIds.length ? plural(instructorIds.length, 'instructor') : 'Instructors' },
+    { key: 'groups', done: !groupProblem, text: 'Eligible groups' },
+    {
+      key: 'slots',
+      done: missingRoom === 0 && missingInstructor === 0,
+      text:
+        missingRoom || missingInstructor
+          ? [missingRoom && `${plural(missingRoom, 'slot')} without a room`, missingInstructor && `${plural(missingInstructor, 'slot')} without an instructor`]
+              .filter(Boolean)
+              .join(', ')
+          : plural(slots.length, 'slot'),
+    },
+  ];
+  const canSave = checklist.every((item) => item.done);
 
   return (
     <div className="page" data-testid="offering-form-page">
@@ -190,7 +268,7 @@ export function OfferingFormPage() {
         </div>
       </header>
 
-      <form className="panel stack offering-form" onSubmit={handleSubmit} data-testid="offering-form">
+      <form className="panel stack offering-form" onSubmit={handleSubmit} noValidate data-testid="offering-form">
         {error && (
           <p role="alert" className="notice notice-danger" data-testid="offering-form-error">
             {error}
@@ -198,52 +276,65 @@ export function OfferingFormPage() {
         )}
 
         <fieldset className="offering-group">
-          <legend>Course and term</legend>
+          <legend>
+            <span className="form-step">1</span> Term and course
+          </legend>
           <div className="offering-grid">
+            <TermPicker testId="offering-term" />
             <Field
               as="select"
               label="Course"
-              hint={meetingsText(course) || 'From the course catalogue.'}
-              options={[{ value: '', label: 'Choose a course…' }, ...courses.map((entry) => ({ value: entry.code, label: `${entry.code} ${entry.name}` }))]}
+              hint={course ? undefined : 'From the course catalogue, grouped by department.'}
+              options={[{ value: '', label: 'Choose a course…' }, ...courseOptionGroups(courses)]}
               value={courseCode}
               onChange={(event) => chooseCourse(event.target.value)}
-              required
               testId="offering-course"
             />
-            <TermPicker testId="offering-term" />
           </div>
+          {course && (
+            <dl className="offering-course-facts" data-testid="offering-course-facts">
+              <div>
+                <dt>Credit hours</dt>
+                <dd className="tabular">{course.creditHours}</dd>
+              </div>
+              <div>
+                <dt>Lecture / tutorial / lab hours</dt>
+                <dd className="tabular">
+                  {course.lectureHours} / {course.tutorialHours} / {course.labHours}
+                </dd>
+              </div>
+              <div className="offering-course-meetings">
+                <dt>Per group</dt>
+                <dd>{meetingsText(course) || '—'}</dd>
+              </div>
+            </dl>
+          )}
         </fieldset>
 
         <fieldset className="offering-group">
-          <legend>Instructors</legend>
+          <legend>
+            <span className="form-step">2</span> Instructors
+          </legend>
+          <p className="field-hint">Choose at least one. Every slot is taught by one of them, and nobody can teach two slots at the same time.</p>
           {instructors.length === 0 ? (
             <p className="notice" data-testid="offering-no-instructors">
               No instructors exist yet. They are added with the instructor seed.
             </p>
           ) : (
-            <div className="offering-checks" data-testid="offering-instructors">
-              {instructors.map((instructor) => (
-                <label className="offering-check" key={instructor._id}>
-                  <input
-                    type="checkbox"
-                    checked={instructorIds.includes(instructor._id)}
-                    onChange={() => toggleInstructor(instructor._id)}
-                    data-testid="offering-instructor"
-                    data-name={instructor.name}
-                  />
-                  <span>
-                    {instructor.name} <span className="muted">{instructor.email}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
+            <InstructorPicker instructors={instructors} chosenIds={instructorIds} onToggle={toggleInstructor} />
           )}
-          <p className="field-hint">Choose at least one. Every slot is taught by one of them, and nobody can teach two slots at the same time.</p>
         </fieldset>
 
         <fieldset className="offering-group">
-          <legend>Eligible groups</legend>
-          <p className="field-hint">Who may take this offering. All groups of one offering are in the same semester.</p>
+          <legend>
+            <span className="form-step">3</span> Who may take it
+          </legend>
+          <p className="field-hint">The majors and semester this offering is for. All groups of one offering are in the same semester.</p>
+          {groupProblem && (
+            <p className="field-error" role="alert" data-testid="offering-group-problem">
+              {groupProblem}
+            </p>
+          )}
           <div className="offering-rows">
             {groups.map((row, index) => (
               <div className="offering-row offering-row-group" key={row.key} data-testid="offering-group-row">
@@ -252,6 +343,7 @@ export function OfferingFormPage() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="btn-remove"
                   onClick={() => setGroups((current) => current.filter((other) => other.key !== row.key))}
                   disabled={groups.length === 1}
                   aria-label={`Remove ${row.major} semester ${row.semester}`}
@@ -270,7 +362,9 @@ export function OfferingFormPage() {
         </fieldset>
 
         <fieldset className="offering-group" data-matching={matching || undefined}>
-          <legend>Slots</legend>
+          <legend>
+            <span className="form-step">4</span> Weekly slots
+          </legend>
           <p className="field-hint">
             One row per weekly meeting. A group that meets twice a week has two rows with the same group number. Tutorials and labs
             name the lecture group their students attend.
@@ -330,54 +424,63 @@ export function OfferingFormPage() {
           </div>
           <div className="offering-rows">
             {slots.map((row, index) => (
-              <div className={`offering-row offering-row-slot ${severalMajors ? 'has-major' : ''}`} key={row.key} data-testid="offering-slot-row">
-                <Field as="select" label="Type" options={TYPE_OPTIONS} value={row.type} onChange={(event) => setSlot(row.key, { type: event.target.value })} testId={`slot-type-${index}`} />
-                <Field type="number" min="1" step="1" label="Group" value={row.groupNumber} onChange={(event) => setSlot(row.key, { groupNumber: event.target.value })} required testId={`slot-group-${index}`} />
-                <Field
-                  type="number"
-                  min="1"
-                  step="1"
-                  label="Lecture group"
-                  value={row.type === 'Lecture' ? '' : row.lectureGroup}
-                  onChange={(event) => setSlot(row.key, { lectureGroup: event.target.value })}
-                  disabled={row.type === 'Lecture'}
-                  required={row.type !== 'Lecture'}
-                  testId={`slot-lectureGroup-${index}`}
-                />
-                {severalMajors && (
+              <div className="offering-slot" key={row.key}>
+                <div className={`offering-row offering-row-slot ${severalMajors ? 'has-major' : ''} ${clashes.has(row.key) ? 'has-clash' : ''}`} data-testid="offering-slot-row">
+                  <Field as="select" label="Type" options={TYPE_OPTIONS} value={row.type} onChange={(event) => setSlot(row.key, { type: event.target.value })} testId={`slot-type-${index}`} />
+                  <Field type="number" min="1" step="1" label="Group" value={row.groupNumber} onChange={(event) => setSlot(row.key, { groupNumber: event.target.value })} required testId={`slot-group-${index}`} />
+                  <Field
+                    type="number"
+                    min="1"
+                    step="1"
+                    label="Lecture group"
+                    value={row.type === 'Lecture' ? '' : row.lectureGroup}
+                    onChange={(event) => setSlot(row.key, { lectureGroup: event.target.value })}
+                    disabled={row.type === 'Lecture'}
+                    required={row.type !== 'Lecture'}
+                    testId={`slot-lectureGroup-${index}`}
+                  />
+                  {severalMajors && (
+                    <Field
+                      as="select"
+                      label="For"
+                      options={row.type === 'Lecture' ? [{ value: '', label: 'Both' }] : majors.map((major) => ({ value: major, label: major }))}
+                      value={majorOf(row, majors)}
+                      onChange={(event) => setSlot(row.key, { major: event.target.value })}
+                      disabled={row.type === 'Lecture'}
+                      testId={`slot-major-${index}`}
+                    />
+                  )}
+                  <Field as="select" label="Day" options={DAY_OPTIONS} value={row.day} onChange={(event) => setSlot(row.key, { day: event.target.value })} testId={`slot-day-${index}`} />
+                  <Field as="select" label="Period" options={PERIOD_OPTIONS} value={row.period} onChange={(event) => setSlot(row.key, { period: event.target.value })} testId={`slot-period-${index}`} />
+                  <Field label="Room" value={row.room} onChange={(event) => setSlot(row.key, { room: event.target.value })} required testId={`slot-room-${index}`} />
                   <Field
                     as="select"
-                    label="For"
-                    options={row.type === 'Lecture' ? [{ value: '', label: 'Both' }] : majors.map((major) => ({ value: major, label: major }))}
-                    value={majorOf(row, majors)}
-                    onChange={(event) => setSlot(row.key, { major: event.target.value })}
-                    disabled={row.type === 'Lecture'}
-                    testId={`slot-major-${index}`}
+                    label="Instructor"
+                    options={[{ value: '', label: 'Choose…' }, ...chosenInstructors.map((instructor) => ({ value: instructor._id, label: instructor.name }))]}
+                    value={instructorOf(row)}
+                    required
+                    onChange={(event) => setSlot(row.key, { instructorId: event.target.value })}
+                    testId={`slot-instructor-${index}`}
                   />
+                  <Field type="number" min="0" step="1" label="Capacity" value={row.maxCapacity} onChange={(event) => setSlot(row.key, { maxCapacity: event.target.value })} required testId={`slot-capacity-${index}`} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="btn-remove"
+                    onClick={() => setSlots((current) => current.filter((other) => other.key !== row.key))}
+                    disabled={slots.length === 1}
+                    aria-label={`Remove ${row.type} ${row.groupNumber}`}
+                    title="Remove this slot"
+                    testId={`slot-remove-${index}`}
+                  >
+                    <Icon name="trash" size={16} />
+                  </Button>
+                </div>
+                {clashes.has(row.key) && (
+                  <p className="offering-clash" data-testid={`slot-clash-${index}`}>
+                    <Icon name="alert" size={14} /> {clashes.get(row.key)}
+                  </p>
                 )}
-                <Field as="select" label="Day" options={DAY_OPTIONS} value={row.day} onChange={(event) => setSlot(row.key, { day: event.target.value })} testId={`slot-day-${index}`} />
-                <Field as="select" label="Period" options={PERIOD_OPTIONS} value={row.period} onChange={(event) => setSlot(row.key, { period: event.target.value })} testId={`slot-period-${index}`} />
-                <Field label="Room" value={row.room} onChange={(event) => setSlot(row.key, { room: event.target.value })} required testId={`slot-room-${index}`} />
-                <Field
-                  as="select"
-                  label="Instructor"
-                  options={[{ value: '', label: 'Choose…' }, ...chosenInstructors.map((instructor) => ({ value: instructor._id, label: instructor.name }))]}
-                  value={instructorOf(row)}
-                  required
-                  onChange={(event) => setSlot(row.key, { instructorId: event.target.value })}
-                  testId={`slot-instructor-${index}`}
-                />
-                <Field type="number" min="0" step="1" label="Capacity" value={row.maxCapacity} onChange={(event) => setSlot(row.key, { maxCapacity: event.target.value })} required testId={`slot-capacity-${index}`} />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setSlots((current) => current.filter((other) => other.key !== row.key))}
-                  disabled={slots.length === 1}
-                  aria-label={`Remove ${row.type} ${row.groupNumber}`}
-                  testId={`slot-remove-${index}`}
-                >
-                  Remove
-                </Button>
               </div>
             ))}
           </div>
@@ -389,22 +492,36 @@ export function OfferingFormPage() {
         </fieldset>
 
         <fieldset className="offering-group">
-          <legend>Week so far</legend>
+          <legend>
+            <span className="form-step">5</span> The week so far
+          </legend>
           <WeeklySchedule slots={previewSlots(slots, course)} testId="offering-preview" />
         </fieldset>
 
-        <div className="row">
-          <Button type="submit" loading={saving} disabled={!canSave} testId="offering-save">
-            Create offering
-          </Button>
-          <Button variant="ghost" onClick={() => navigate(backTo)} testId="offering-cancel">
-            Cancel
-          </Button>
-          {!canSave && (
-            <span className="field-hint" data-testid="offering-save-hint">
-              {courseCode && termId && instructorIds.length > 0 && missingInstructor ? 'Give every slot an instructor.' : 'Choose a course, a term and at least one instructor.'}
-            </span>
-          )}
+        {/* Always in reach at the bottom of the screen: what is still missing, and Create */}
+        <div className="savebar" data-testid="offering-savebar">
+          <ul className="savebar-checklist" aria-label="Before creating">
+            {checklist.map((item) => (
+              <li key={item.key} className={item.done ? 'is-done' : 'is-missing'} data-testid={`offering-check-${item.key}`}>
+                <Icon name={item.done ? 'check' : 'alert'} size={14} />
+                {item.text}
+              </li>
+            ))}
+            {clashes.size > 0 && (
+              <li className="is-warning" data-testid="offering-check-clashes">
+                <Icon name="alert" size={14} />
+                {plural(clashes.size, 'slot')} clash
+              </li>
+            )}
+          </ul>
+          <div className="row">
+            <Button variant="ghost" onClick={() => navigate(backTo)} testId="offering-cancel">
+              Cancel
+            </Button>
+            <Button type="submit" loading={saving} disabled={!canSave} testId="offering-save">
+              {course ? `Create ${course.code} offering` : 'Create offering'}
+            </Button>
+          </div>
         </div>
       </form>
       {leaveDialog}

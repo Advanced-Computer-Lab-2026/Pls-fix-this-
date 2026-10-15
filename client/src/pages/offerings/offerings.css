@@ -223,3 +223,130 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Numbered sections: the order the form is meant to be filled in. Floated, the legend lays out
+   like any heading instead of sitting in the fieldset's border, so the divider runs above it. */
+.offering-group legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.offering-form > .offering-group + .offering-group {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+/* The chosen course at a glance, under its select */
+.offering-course-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  max-width: 48rem;
+}
+
+.offering-course-facts dt {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.offering-course-facts dd {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+.offering-course-meetings {
+  flex: 1 1 14rem;
+}
+
+/* Instructors: chips, a search box, then a scrolling list of names with their emails underneath */
+.instructor-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.instructor-search {
+  position: relative;
+  max-width: 28rem;
+}
+
+.instructor-search svg {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.instructor-search .field-control {
+  padding-left: 2.25rem;
+}
+
+.instructor-list {
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.instructor-text {
+  display: flex;
+  flex-direction: column;
+  line-height: var(--leading-tight);
+}
+
+.instructor-text .muted {
+  font-size: var(--text-xs);
+}
+
+/* Taking a row out of the form: quiet until hovered, then red like every other removal */
+.btn-ghost.btn-remove:not(:disabled):hover {
+  background: var(--tone-danger-bg);
+  color: var(--color-danger);
+}
+
+/* Two slots in the same room, or with the same instructor, at the same time */
+.offering-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.offering-row-slot.has-clash .field-control {
+  border-color: var(--tone-warning-fg);
+}
+
+.offering-clash {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: calc(-1 * var(--space-2));
+  font-size: var(--text-sm);
+  color: var(--tone-warning-fg);
+}
+
+/* The slot rows follow the width of the form, not of the window: once all their fields no longer fit
+   on one line (the side menu open, a "For" column added), each slot becomes a small card of fields */
+.offering-rows {
+  container-type: inline-size;
+}
+
+@container (max-width: 74rem) {
+  .offering-row-slot,
+  .offering-row-slot.has-major {
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  }
+}

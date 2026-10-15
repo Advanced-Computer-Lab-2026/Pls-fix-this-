@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import './Field.css';
 
 // A labelled input or select with an optional hint and error. Extra props go to the control.
+// A select's options may hold groups: [{ group: 'CSEN', options: [{ value, label }] }].
 export function Field({ label, hint, error, as = 'input', type, options, testId, className = '', ...rest }) {
   const id = useId();
   const [showPassword, setShowPassword] = useState(false);
@@ -29,11 +30,22 @@ export function Field({ label, hint, error, as = 'input', type, options, testId,
       </label>
       {as === 'select' ? (
         <select {...controlProps}>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
+          {options.map((option) =>
+            // { group: 'CSEN', options: [...] } becomes an <optgroup>, so long lists can be scanned by heading
+            option.options ? (
+              <optgroup key={option.group} label={option.group}>
+                {option.options.map((inner) => (
+                  <option key={inner.value} value={inner.value}>
+                    {inner.label}
+                  </option>
+                ))}
+              </optgroup>
+            ) : (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            )
+          )}
         </select>
       ) : isPassword ? (
         <div style={{ position: 'relative' }}>

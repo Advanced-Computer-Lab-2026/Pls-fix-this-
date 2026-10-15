@@ -3,19 +3,72 @@
 //   kind "tutorial": a tutorial group under a lecture group, its number and the tutorial and lab
 //                    group of each course; when editing it can also be published
 // Only slots of published offerings open to the major and semester are offered (the server's
-// list). The week is previewed while choosing. The server checks everything on save; what it
-// refuses (a clash, a missing meeting, too few seats) is shown next to the choices.
+// list). Each course's groups are shown as cards to pick from, with their meetings, seats and any
+// clash with what is already chosen; "Fill the rest" picks clash-free groups for the courses left.
+// The week is previewed while choosing. The server checks everything on save; what it refuses
+// (a clash, a missing meeting, too few seats) is shown above the choices.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
+import { usePageTitle } from '../../components/layout/PageTitle.jsx';
 import { Button, Field, Icon, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { GROUP_STATUSES, coursesOf, groupText, pickKey, pickedSlots, picksOf, sameIds, scopeSearch } from './templateFields.js';
+import { GROUP_STATUSES, autoPick, clashOf, coursesOf, groupName, meetingText, pickKey, pickedSlots, picksOf, sameIds, scopeSearch, slotLabel } from './templateFields.js';
 import './templates.css';
 
 const TYPES = { lecture: ['Lecture'], tutorial: ['Tutorial', 'Lab'] };
 const testKey = (courseCode, type) => `builder-pick-${courseCode.replace(/\s+/g, '')}-${type}`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// One course and type: a card per group to choose from, and "Not in this group"
+function GroupChoices({ course, type, value, onChange, others }) {
+  const name = pickKey({ courseCode: course.courseCode, type });
+  return (
+    <fieldset className="pick-type" data-testid={testKey(course.courseCode, type)}>
+      <legend className="pick-type-name">{type}</legend>
+      <div className="pick-options">
+        {course.types[type].map((group) => {
+          const checked = value === String(group.groupNumber);
+          const clash = clashOf(group, others);
+          const full = group.seats === 0;
+          return (
+            <label key={group.groupNumber} className={`pick-option ${checked ? 'is-checked' : ''} ${clash ? 'has-clash' : ''}`}>
+              <input type="radio" name={name} value={String(group.groupNumber)} checked={checked} onChange={() => onChange(String(group.groupNumber))} />
+              <span className="pick-option-body">
+                <span className="pick-option-head">
+                  <span className="pick-option-title">
+                    {type} {group.groupNumber}
+                  </span>
+                  {group.seats != null && (
+                    <span className={`pick-seats tabular ${full ? 'is-full' : ''}`}>{full ? 'Full' : `${group.seats} seats left`}</span>
+                  )}
+                </span>
+                {group.slots.map((slot) => (
+                  <span key={slot.slotId} className="pick-meeting tabular">
+                    {meetingText(slot)}
+                  </span>
+                ))}
+                {clash && (
+                  <span className="pick-clash">
+                    <Icon name="alert" size={14} /> Same time as {slotLabel(clash)}
+                  </span>
+                )}
+              </span>
+            </label>
+          );
+        })}
+        <label className={`pick-option pick-none ${!value ? 'is-checked' : ''}`}>
+          <input type="radio" name={name} value="" checked={!value} onChange={() => onChange('')} />
+          <span className="pick-option-body">
+            <span className="pick-option-title">Not in this group</span>
+          </span>
+        </label>
+      </div>
+    </fieldset>
+  );
+}
 
 export function TemplateBuilderPage({ kind }) {
   const { lectureGroupId, tutorialGroupId } = useParams();
@@ -27,10 +80,11 @@ export function TemplateBuilderPage({ kind }) {
   const editing = isLecture ? Boolean(lectureGroupId) : Boolean(tutorialGroupId);
   const listUrl = `/templates${termId && major && semester ? scopeSearch({ termId, major, semester }) : ''}`;
 
-  const [loaded, setLoaded] = useState(null); // { lectureGroup, tutorialGroup, available, freeCount }
+  const [loaded, setLoaded] = useState(null); // { lectureGroup, tutorialGroup, available, current, taken, siblings, freeCount }
   const [loadError, setLoadError] = useState('');
   const [number, setNumber] = useState('');
   const [picks, setPicks] = useState({});
+  const [unplaced, setUnplaced] = useState([]); // what "Fill the rest" could not place
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -67,24 +121,24 @@ export function TemplateBuilderPage({ kind }) {
         //     group), so it is only taken when another lecture group of THIS major and semester has it.
         const own = new Set(current.map((slot) => slot.slotId));
         const ofKind = slots.filter((slot) => TYPES[kind].includes(slot.type));
-        const lecturesHere = new Set(
-          groups.filter((group) => group.lectureGroupId !== lectureGroup?.lectureGroupId).flatMap((group) => group.slots.map((slot) => slot.slotId))
-        );
-        const taken = (slot) => (isLecture ? lecturesHere.has(slot.slotId) : Boolean(slot.usedBy));
-        const offered = ofKind.filter((slot) => !taken(slot) || own.has(slot.slotId));
+        const otherLectureGroups = groups.filter((group) => group.lectureGroupId !== lectureGroup?.lectureGroupId);
+        const lectureHolder = new Map(otherLectureGroups.flatMap((group) => group.slots.map((slot) => [slot.slotId, `Lecture group ${group.lectureGroupNum}`])));
+        const holderOf = (slot) => (isLecture ? lectureHolder.get(slot.slotId) : slot.usedBy) ?? null;
+        const offered = ofKind.filter((slot) => !holderOf(slot) || own.has(slot.slotId));
         const known = new Set(offered.map((slot) => slot.slotId));
         const available = [...offered, ...current.filter((slot) => !known.has(slot.slotId))];
-        const takenCount = ofKind.length - offered.length;
+        // Shown under "Why are some slots missing?": every slot left out, and the group that has it
+        const taken = ofKind.filter((slot) => holderOf(slot) && !own.has(slot.slotId)).map((slot) => ({ slot, holder: holderOf(slot) }));
 
         // The number suggested for a new group. Tutorial groups are counted across the lecture groups
         // of the major and semester: lecture group 1 has T1-T10, so lecture group 2 starts at T11
         const siblings = isLecture
-          ? groups.map((group) => group.lectureGroupNum)
-          : groups.flatMap((group) => group.tutorialGroups.map((tutorial) => tutorial.tutorialNum));
+          ? otherLectureGroups.map((group) => group.lectureGroupNum)
+          : groups.flatMap((group) => group.tutorialGroups.filter((tutorial) => tutorial.tutorialGroupId !== tutorialGroupId).map((tutorial) => tutorial.tutorialNum));
         const freeGroup = free?.lectureGroups.find((group) => group.lectureGroupId === lectureGroup?.lectureGroupId);
         const freePeriods = isLecture ? freeGroup?.freePeriods : freeGroup?.tutorialGroups.find((group) => group.tutorialGroupId === tutorialGroupId)?.freePeriods;
 
-        setLoaded({ lectureGroup, tutorialGroup, available, current, takenCount, freeCount: freePeriods?.length ?? null });
+        setLoaded({ lectureGroup, tutorialGroup, available, current, taken, siblings, freeCount: freePeriods?.length ?? null });
         setNumber(String(editing ? (isLecture ? lectureGroup.lectureGroupNum : tutorialGroup.tutorialNum) : Math.max(0, ...siblings) + 1));
         setPicks(picksOf(current));
       })
@@ -102,6 +156,16 @@ export function TemplateBuilderPage({ kind }) {
     const fits = (slot) => isLecture || !lectureOf.has(slot.courseCode) || slot.lectureGroup == null || slot.lectureGroup === lectureOf.get(slot.courseCode);
     return coursesOf(loaded.available.filter(fits));
   }, [loaded, isLecture]);
+
+  // Derived from what is loaded; computed before any early return so the guard below always runs
+  const chosen = loaded ? pickedSlots(loaded.available, picks) : [];
+  const chosenIds = chosen.map((slot) => slot.slotId);
+  const currentNumber = loaded && editing ? (isLecture ? loaded.lectureGroup.lectureGroupNum : loaded.tutorialGroup.tutorialNum) : null;
+  const numberChanged = Number(number) !== currentNumber;
+  const slotsChanged = loaded ? !sameIds(chosenIds, loaded.current.map((slot) => slot.slotId)) : false;
+  // The breadcrumb names the group being edited ("L1/T1", "Lecture group 2") instead of "Details"
+  usePageTitle(loaded && editing ? (isLecture ? `Lecture group ${loaded.lectureGroup.lectureGroupNum}` : loaded.tutorialGroup.group) : null);
+  const leaveDialog = useUnsavedChanges(Boolean(loaded) && !saving && (editing ? numberChanged || slotsChanged : chosenIds.length > 0));
 
   const back = (
     <Link to={listUrl} className="template-back" data-testid="builder-back">
@@ -121,17 +185,14 @@ export function TemplateBuilderPage({ kind }) {
   }
   if (!loaded) return <Spinner fullPage />;
 
-  const { lectureGroup, tutorialGroup, available, current } = loaded;
-  const chosen = pickedSlots(available, picks);
-  const chosenIds = chosen.map((slot) => slot.slotId);
-  const currentNumber = editing ? (isLecture ? lectureGroup.lectureGroupNum : tutorialGroup.tutorialNum) : null;
-  const numberChanged = Number(number) !== currentNumber;
-  const slotsChanged = !sameIds(chosenIds, current.map((slot) => slot.slotId));
+  const { lectureGroup, tutorialGroup, taken } = loaded;
   const students = isLecture
     ? (lectureGroup?.tutorialGroups ?? []).reduce((sum, group) => sum + group.studentCount, 0)
     : tutorialGroup?.studentCount ?? 0;
-  // The week the group's students get: a tutorial group also attends its lecture group's lectures
-  const preview = isLecture ? chosen : [...lectureGroup.slots, ...chosen];
+  // The meetings every student of the group has anyway: a tutorial group also attends its lectures
+  const fixed = isLecture ? [] : lectureGroup.slots;
+  // The week the group's students get
+  const preview = [...fixed, ...chosen];
   const label = isLecture ? 'lecture group' : 'tutorial group';
   const title = editing
     ? isLecture
@@ -141,9 +202,31 @@ export function TemplateBuilderPage({ kind }) {
       ? 'New lecture group'
       : `New tutorial group under lecture group ${lectureGroup.lectureGroupNum}`;
   const status = tutorialGroup ? GROUP_STATUSES[tutorialGroup.status] : null;
-  const canSave = Number(number) >= 1 && chosenIds.length > 0 && (!editing || numberChanged || slotsChanged);
 
-  const setPick = (key) => (event) => setPicks((now) => ({ ...now, [key]: event.target.value }));
+  const numberValid = Number.isInteger(Number(number)) && Number(number) >= 1;
+  const numberTaken = numberValid && loaded.siblings.includes(Number(number));
+  const resultName = numberValid ? groupName(isLecture, lectureGroup?.lectureGroupNum, number) : '';
+  // Courses with at least one type chosen, and meetings that collide with another chosen one
+  const coursesIn = courses.filter((course) => TYPES[kind].some((type) => picks[pickKey({ courseCode: course.courseCode, type })])).length;
+  const clashCount = preview.filter((slot, index) => preview.some((other, j) => j !== index && other.day === slot.day && other.startTime === slot.startTime)).length;
+  const fillable = courses.some((course) => TYPES[kind].some((type) => course.types[type] && !picks[pickKey({ courseCode: course.courseCode, type })]));
+  const canSave = numberValid && !numberTaken && chosenIds.length > 0 && (!editing || numberChanged || slotsChanged);
+
+  const checklist = [
+    { key: 'number', done: numberValid && !numberTaken, text: numberTaken ? `${resultName} already exists` : resultName || 'Group number' },
+    { key: 'courses', done: chosenIds.length > 0, text: courses.length ? `${coursesIn} of ${plural(courses.length, 'course')}` : 'Nothing to choose' },
+  ];
+
+  const setPick = (key) => (value) => {
+    setPicks((now) => ({ ...now, [key]: value }));
+    setUnplaced([]);
+  };
+
+  function fillTheRest() {
+    const result = autoPick(courses, TYPES[kind], picks, fixed);
+    setPicks(result.picks);
+    setUnplaced(result.unplaced);
+  }
 
   async function handleSave(event) {
     event.preventDefault();
@@ -166,6 +249,7 @@ export function TemplateBuilderPage({ kind }) {
       navigate(listUrl);
     } catch (err) {
       setError(err.message);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
     }
@@ -187,6 +271,21 @@ export function TemplateBuilderPage({ kind }) {
     }
   }
 
+  const takenList = taken.length > 0 && (
+    <details className="builder-taken" data-testid="builder-taken">
+      <summary>
+        {plural(taken.length, 'slot')} {taken.length === 1 ? 'is' : 'are'} already in another group's timetable, so {taken.length === 1 ? 'it is' : 'they are'} not offered here
+      </summary>
+      <ul>
+        {taken.map(({ slot, holder }) => (
+          <li key={slot.slotId}>
+            <span className="tabular">{slotLabel(slot)}</span> <span className="muted">· {meetingText(slot)} · in {holder}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+
   return (
     <div className="page" data-testid="builder-page">
       {back}
@@ -194,7 +293,8 @@ export function TemplateBuilderPage({ kind }) {
         <div>
           <h1>{title}</h1>
           <p>
-            {major} semester {semester}{' '}
+            {major} semester {semester}
+            {!isLecture && ` · lecture group ${lectureGroup.lectureGroupNum}`}{' '}
             {status && <StatusBadge status={status.label} tone={status.tone} testId="builder-status" />}
           </p>
         </div>
@@ -213,93 +313,145 @@ export function TemplateBuilderPage({ kind }) {
       </header>
 
       {editing && students > 0 && (
-        <p className="notice" data-testid="builder-students-warning">
+        <p className="notice notice-warning" data-testid="builder-students-warning">
           {students} student{students === 1 ? ' is' : 's are'} assigned to {isLecture ? 'the tutorial groups under this lecture group' : 'this group'}. A change of
           slots reaches every one of their schedules as soon as you save.
         </p>
       )}
 
-      <form className="panel stack template-form" onSubmit={handleSave} data-testid="builder-form">
-        <div className="template-number">
-          <Field
-            type="number"
-            min="1"
-            step="1"
-            label={isLecture ? 'Lecture group number' : 'Tutorial group number'}
-            value={number}
-            onChange={(event) => setNumber(event.target.value)}
-            required
-            testId="builder-number"
-          />
-        </div>
+      <form className="panel stack template-form" onSubmit={handleSave} noValidate data-testid="builder-form">
+        {error && (
+          <p role="alert" className="notice notice-danger" data-testid="builder-error">
+            {error}
+          </p>
+        )}
 
         <fieldset className="template-group">
-          <legend>{isLecture ? 'Lectures' : 'Tutorials and labs'}</legend>
-          {error && (
-            <p role="alert" className="notice notice-danger" data-testid="builder-error">
-              {error}
-            </p>
-          )}
-          {loaded.takenCount > 0 && (
-            <p className="field-hint" data-testid="builder-taken">
-              {loaded.takenCount} slot{loaded.takenCount === 1 ? ' is' : 's are'} already in another group's timetable and {loaded.takenCount === 1 ? 'is' : 'are'} not
-              offered here.
-            </p>
-          )}
+          <legend>
+            <span className="form-step">1</span> Group number
+          </legend>
+          <div className="template-number">
+            <Field
+              type="number"
+              min="1"
+              step="1"
+              label={isLecture ? 'Lecture group number' : 'Tutorial group number'}
+              hint={
+                numberTaken
+                  ? undefined
+                  : isLecture
+                    ? 'Suggested: the next free number.'
+                    : `Students see it as ${resultName || 'L1/T1'}. Tutorial numbers run on across lecture groups.`
+              }
+              error={numberTaken ? `${resultName} already exists. Choose another number.` : undefined}
+              value={number}
+              onChange={(event) => setNumber(event.target.value)}
+              testId="builder-number"
+            />
+          </div>
+        </fieldset>
+
+        <fieldset className="template-group">
+          <legend>
+            <span className="form-step">2</span> {isLecture ? 'Lectures' : 'Tutorials and labs'}
+          </legend>
           {courses.length === 0 ? (
-            <p className="notice" data-testid="builder-none">
-              {loaded.takenCount > 0
-                ? `Every ${isLecture ? 'lecture' : 'tutorial and lab'} slot open to ${major} semester ${semester} is already in a group. An administrator adds more groups to the offerings.`
-                : `No ${isLecture ? 'lecture' : 'tutorial or lab'} slots can be used yet: only published offerings open to ${major} semester ${semester} are offered.`}
-            </p>
-          ) : (
-            <div className="template-picks">
-              {courses.map((course) => (
-                <div className="template-pick" key={course.courseCode} data-testid="builder-course" data-code={course.courseCode}>
-                  <p className="template-pick-course">
-                    <span className="tabular template-code">{course.courseCode}</span> {course.courseName}
-                  </p>
-                  {TYPES[kind]
-                    .filter((type) => course.types[type])
-                    .map((type) => (
-                      <Field
-                        key={type}
-                        as="select"
-                        label={`${type} group`}
-                        options={[{ value: '', label: 'Not in this group' }, ...course.types[type].map((group) => ({ value: String(group.groupNumber), label: groupText(group) }))]}
-                        value={picks[pickKey({ courseCode: course.courseCode, type })] ?? ''}
-                        onChange={setPick(pickKey({ courseCode: course.courseCode, type }))}
-                        testId={testKey(course.courseCode, type)}
-                      />
-                    ))}
-                </div>
-              ))}
+            <div className="builder-empty" data-testid="builder-none">
+              <p className="builder-empty-title">Nothing left to choose for {isLecture ? 'this lecture group' : 'this tutorial group'}</p>
+              <p className="muted">
+                {taken.length > 0
+                  ? `Every ${isLecture ? 'lecture' : 'tutorial and lab'} slot open to ${major} semester ${semester}${isLecture ? '' : ` under lecture group ${lectureGroup.lectureGroupNum}`} is already in a group. To build another one, ask an administrator to add ${isLecture ? 'lecture' : 'tutorial or lab'} groups to the offerings.`
+                  : `Only slots of published offerings open to ${major} semester ${semester} can be used, and there are none yet. An administrator creates and publishes the offerings first.`}
+              </p>
+              {takenList}
+              <div>
+                <Button variant="secondary" onClick={() => navigate(listUrl)} testId="builder-empty-back">
+                  Back to the templates
+                </Button>
+              </div>
             </div>
+          ) : (
+            <>
+              <div className="builder-tools">
+                <p className="field-hint">
+                  Choose one {isLecture ? 'lecture group' : 'tutorial and lab group'} per course. Groups that would meet at the same time as something already chosen are
+                  marked.
+                </p>
+                {fillable && (
+                  <Button variant="secondary" size="sm" onClick={fillTheRest} testId="builder-fill">
+                    Fill the rest without clashes
+                  </Button>
+                )}
+              </div>
+              {unplaced.length > 0 && (
+                <p className="notice notice-warning" data-testid="builder-unplaced">
+                  No clash-free group with free seats for {unplaced.join(', ')}. Choose one by hand, or leave {unplaced.length === 1 ? 'it' : 'them'} out.
+                </p>
+              )}
+              <div className="template-picks">
+                {courses.map((course) => (
+                  <div className="template-pick" key={course.courseCode} data-testid="builder-course" data-code={course.courseCode}>
+                    <p className="template-pick-course">
+                      <span className="tabular template-code">{course.courseCode}</span> {course.courseName}
+                    </p>
+                    <div className="template-pick-types">
+                      {TYPES[kind]
+                        .filter((type) => course.types[type])
+                        .map((type) => {
+                          const key = pickKey({ courseCode: course.courseCode, type });
+                          // Everything else in the week: what this course and type is checked against
+                          const others = [...fixed, ...chosen.filter((slot) => pickKey(slot) !== key)];
+                          return <GroupChoices key={type} course={course} type={type} value={picks[key] ?? ''} onChange={setPick(key)} others={others} />;
+                        })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {takenList}
+            </>
           )}
         </fieldset>
 
-        <div className="stack">
-          <h2>
-            Week preview <span className="muted">({preview.length} meeting{preview.length === 1 ? '' : 's'})</span>
-          </h2>
-          {!isLecture && <p className="field-hint">With the lectures of lecture group {lectureGroup.lectureGroupNum}, which every student of this group attends.</p>}
-          {editing && loaded.freeCount != null && !slotsChanged && (
-            <p className="field-hint" data-testid="builder-free">
-              {loaded.freeCount} of 30 periods of the week are free in this group.
-            </p>
-          )}
+        <fieldset className="template-group">
+          <legend>
+            <span className="form-step">3</span> The week {isLecture ? 'of this lecture group' : `students of ${resultName || 'this group'} get`}
+          </legend>
+          <p className="field-hint">
+            {preview.length === 0 ? 'Choose groups above to see them here.' : plural(preview.length, 'meeting')}
+            {!isLecture && ` · with the lectures of lecture group ${lectureGroup.lectureGroupNum}, which every student of this group attends`}
+            {editing && loaded.freeCount != null && !slotsChanged && (
+              <span data-testid="builder-free"> · {loaded.freeCount} of 30 periods of the week are free in this group</span>
+            )}
+          </p>
           <WeeklySchedule slots={preview} testId="builder-week" />
-        </div>
+        </fieldset>
 
-        <div className="row">
-          <Button type="submit" loading={saving} disabled={!canSave} testId="builder-save">
-            {editing ? 'Save changes' : `Create ${label}`}
-          </Button>
-          <Button variant="ghost" onClick={() => navigate(listUrl)} testId="builder-cancel">
-            Cancel
-          </Button>
+        <div className="savebar" data-testid="builder-savebar">
+          <ul className="savebar-checklist" aria-label="Before saving">
+            {checklist.map((item) => (
+              <li key={item.key} className={item.done ? 'is-done' : 'is-missing'}>
+                <Icon name={item.done ? 'check' : 'alert'} size={14} />
+                {item.text}
+              </li>
+            ))}
+            {clashCount > 0 && (
+              <li className="is-warning" data-testid="builder-clashes">
+                <Icon name="alert" size={14} />
+                {plural(clashCount, 'meeting')} at the same time
+              </li>
+            )}
+          </ul>
+          <div className="row">
+            <Button variant="ghost" onClick={() => navigate(listUrl)} testId="builder-cancel">
+              Cancel
+            </Button>
+            <Button type="submit" loading={saving} disabled={!canSave} testId="builder-save">
+              {editing ? 'Save changes' : resultName ? `Create ${resultName}` : `Create ${label}`}
+            </Button>
+          </div>
         </div>
       </form>
+      {leaveDialog}
     </div>
   );
 }

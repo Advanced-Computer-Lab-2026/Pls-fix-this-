@@ -212,3 +212,46 @@ export function previewSlots(rows, course) {
       return { ...slot, slotId: row.key, courseCode: course?.code ?? 'Course', courseName: course?.name ?? '' };
     });
 }
+
+// The catalogue as select groups by department (the code's prefix: "CSEN 301" → CSEN), A–Z
+export function courseOptionGroups(courses = []) {
+  const byPrefix = new Map();
+  for (const course of [...courses].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))) {
+    const prefix = course.code.split(' ')[0];
+    if (!byPrefix.has(prefix)) byPrefix.set(prefix, []);
+    byPrefix.get(prefix).push({ value: course.code, label: `${course.code} ${course.name}` });
+  }
+  return [...byPrefix].map(([group, options]) => ({ group, options }));
+}
+
+// Rows that meet at the same day and period in the same room, or with the same instructor:
+// Map of row key → "Same room as Tutorial 2". Only a warning; the server decides.
+export function slotClashes(rows, instructorOf) {
+  const clashes = new Map();
+  rows.forEach((row, index) => {
+    for (const other of rows.slice(index + 1)) {
+      if (row.day !== other.day || row.period !== other.period) continue;
+      const sameRoom = row.room.trim() && row.room.trim().toLowerCase() === other.room.trim().toLowerCase();
+      const sameInstructor = instructorOf(row) && instructorOf(row) === instructorOf(other);
+      if (!sameRoom && !sameInstructor) continue;
+      const what = sameRoom ? 'room' : 'instructor';
+      if (!clashes.has(row.key)) clashes.set(row.key, `Same ${what} and time as ${slotName(other)}`);
+      if (!clashes.has(other.key)) clashes.set(other.key, `Same ${what} and time as ${slotName(row)}`);
+    }
+  });
+  return clashes;
+}
+
+// Eligible groups listed twice, or in different semesters (one offering is one semester)
+export function groupProblems(groups) {
+  const seen = new Set();
+  const duplicate = groups.some((row) => {
+    const key = `${row.major}-${row.semester}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+  if (duplicate) return 'The same major and semester is listed twice.';
+  if (new Set(groups.map((row) => row.semester)).size > 1) return 'All eligible groups of one offering are in the same semester.';
+  return '';
+}

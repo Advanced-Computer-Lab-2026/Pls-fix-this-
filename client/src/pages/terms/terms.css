@@ -29,3 +29,140 @@
   margin: 0;
   padding-left: var(--space-8);
 }
+
+.term-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  align-self: flex-start;
+}
+
+/* The form, and beside it the term's dates in calendar order (below it on narrow screens) */
+.term-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+/* "Start from an earlier term": set apart at the top, it fills everything below */
+.term-copy {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  max-width: 44rem;
+}
+
+.term-actions {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.term-calendar {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-5));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.term-calendar h2 {
+  font-size: var(--text-md);
+}
+
+/* A vertical line with a dot per date; a date that breaks a rule turns red */
+.term-events {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 0 0 var(--space-5);
+  list-style: none;
+}
+
+.term-events::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--color-border);
+}
+
+.term-events li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-sm);
+}
+
+.term-events li::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--space-5));
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 2px solid var(--color-accent);
+}
+
+.term-event-label {
+  font-weight: var(--weight-medium);
+}
+
+.term-event-date {
+  color: var(--color-text-muted);
+}
+
+.term-events li.has-problem::before {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+}
+
+.term-events li.has-problem .term-event-label,
+.term-events li.has-problem .term-event-date {
+  color: var(--color-danger);
+}
+
+.term-lengths {
+  display: flex;
+  gap: var(--space-6);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.term-lengths dt {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.term-lengths dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 1100px) {
+  .term-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .term-calendar {
+    position: static;
+  }
+}
+
+.term-shift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 44rem;
+}

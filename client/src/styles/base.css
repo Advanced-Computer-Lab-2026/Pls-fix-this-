@@ -222,3 +222,64 @@ svg {
 .list-tools .search {
   max-width: 32rem;
 }
+
+/* A long form's save button, always in reach: sticks to the bottom of the screen while the form
+   scrolls under it, with a checklist of what is done and what is missing. Goes last inside a
+   .panel form (it bleeds to the panel's edges). */
+.savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
+  padding: var(--space-4) var(--space-6);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: 0 -6px 16px -10px rgba(15, 27, 45, 0.25);
+}
+
+.savebar-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.savebar-checklist li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.savebar-checklist .is-done {
+  color: var(--color-success);
+}
+
+.savebar-checklist .is-missing {
+  color: var(--color-text-muted);
+}
+
+.savebar-checklist .is-warning {
+  color: var(--tone-warning-fg);
+}
+
+/* The number of a step in a long form's section heading: 1, 2, 3 */
+.form-step {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}

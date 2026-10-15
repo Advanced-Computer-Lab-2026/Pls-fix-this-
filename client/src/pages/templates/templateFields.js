@@ -62,3 +62,53 @@ export const picksOf = (slots) => Object.fromEntries(slots.map((slot) => [pickKe
 export const pickedSlots = (slots, picks) => slots.filter((slot) => picks[pickKey(slot)] === String(slot.groupNumber));
 
 export const sameIds = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+
+// ---------- helping the coordinator choose ----------
+
+// Two meetings clash when they share a day and a start time (every GUC period starts at a fixed time)
+const sameTime = (a, b) => a.day === b.day && a.startTime === b.startTime;
+
+// The first of `others` a group's meetings would collide with, or null
+export const clashOf = (group, others) => {
+  for (const slot of group.slots) {
+    const hit = others.find((other) => other.slotId !== slot.slotId && sameTime(slot, other));
+    if (hit) return hit;
+  }
+  return null;
+};
+
+// "CSEN 301 Lecture 1": how a clashing meeting is named on a card
+export const slotLabel = (slot) => `${slot.courseCode} ${slot.type} ${slot.groupNumber}`;
+
+// Fills every course and type nobody has chosen yet with its first group that has seats left and
+// clashes with nothing chosen so far (fixed: meetings the group always has, e.g. a tutorial group's
+// lectures). Choices already made are kept. Returns { picks, unplaced: ['CSEN 501 Lab', ...] }.
+export function autoPick(courses, types, picks, fixed = []) {
+  const next = { ...picks };
+  const chosen = [...fixed];
+  const unplaced = [];
+  // What is already chosen counts first, so new choices work around it
+  for (const course of courses) {
+    for (const type of types) {
+      const group = course.types[type]?.find((entry) => String(entry.groupNumber) === next[pickKey({ courseCode: course.courseCode, type })]);
+      if (group) chosen.push(...group.slots);
+    }
+  }
+  for (const course of courses) {
+    for (const type of types) {
+      const key = pickKey({ courseCode: course.courseCode, type });
+      if (!course.types[type] || next[key]) continue;
+      const group = course.types[type].find((entry) => entry.seats !== 0 && !clashOf(entry, chosen));
+      if (group) {
+        next[key] = String(group.groupNumber);
+        chosen.push(...group.slots);
+      } else {
+        unplaced.push(`${course.courseCode} ${type}`);
+      }
+    }
+  }
+  return { picks: next, unplaced };
+}
+
+// What the group is called: "Lecture group 2", or "L2/T5" for a tutorial group under it
+export const groupName = (isLecture, lectureGroupNum, number) => (isLecture ? `Lecture group ${number}` : `L${lectureGroupNum}/T${number}`);
