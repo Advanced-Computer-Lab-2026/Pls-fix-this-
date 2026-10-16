@@ -302,3 +302,59 @@
     padding: var(--space-6) var(--space-4);
   }
 }
+
+/* ---------- Black and gold on the sign-in screens ----------
+   The rest of the site uses blue for actions; here, on the brand screens, actions are gold and
+   ink. Re-pointing the role tokens inside .auth recolours the button, links, the password eye and
+   the reset steps without touching the shared components. */
+.auth {
+  --color-accent: var(--ink-950);
+  --color-accent-hover: var(--ink-800);
+  --color-focus: var(--amber-600);
+}
+
+/* The main action: a gold pill with ink text (gold text on white would be too faint to read) */
+.auth .btn-primary {
+  background: var(--amber-500);
+  color: var(--ink-950);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 1px 1px rgba(0, 0, 0, 0.12);
+}
+
+.auth .btn-primary:not(:disabled):hover {
+  background: var(--amber-600);
+  color: var(--ink-950);
+}
+
+.auth .btn-primary:focus-visible {
+  outline-color: var(--ink-950);
+}
+
+/* Links in ink with a gold underline */
+.auth-card a,
+.auth-card .auth-link-button {
+  color: var(--ink-950);
+  text-decoration-color: var(--amber-500);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.auth-card a:hover,
+.auth-card .auth-link-button:hover:not(:disabled) {
+  color: var(--ink-800);
+  text-decoration-color: var(--amber-600);
+}
+
+/* Focused fields get a gold halo instead of the blue one */
+.auth .field-control:focus-visible {
+  border-color: var(--amber-600);
+  box-shadow: 0 0 0 3px rgba(201, 150, 26, 0.3);
+}
+
+/* Reset password: the current step is marked in gold */
+.auth .auth-steps li[aria-current='step'] {
+  border-top-color: var(--amber-500);
+}
+
+.auth .auth-steps li.is-done {
+  border-top-color: var(--amber-100);
+}
