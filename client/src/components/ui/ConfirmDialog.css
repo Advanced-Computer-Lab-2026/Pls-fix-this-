@@ -12,6 +12,44 @@
   background: rgba(15, 27, 45, 0.45);
 }
 
+/* Open: scales up from just below full size at the centre of the screen (a modal belongs to no
+   trigger, so it grows from the middle), with the backdrop fading in. Close: the same in reverse,
+   faster. display and overlay are transitioned discretely so the closing state is still drawn. */
+.dialog,
+.dialog::backdrop {
+  transition:
+    opacity var(--duration-exit) ease,
+    transform var(--duration-exit) var(--ease-out),
+    overlay var(--duration-exit) allow-discrete,
+    display var(--duration-exit) allow-discrete;
+  opacity: 0;
+}
+
+.dialog {
+  transform: scale(var(--motion-scale));
+}
+
+.dialog[open],
+.dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--duration-base);
+}
+
+.dialog[open] {
+  transform: scale(1);
+}
+
+@starting-style {
+  .dialog[open],
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+
+  .dialog[open] {
+    transform: scale(var(--motion-scale));
+  }
+}
+
 /* A destructive question: a red warning mark beside the title */
 .dialog-head {
   display: flex;
@@ -39,9 +77,6 @@
   color: var(--color-text-muted);
 }
 
-.dialog[open] {
-  animation: dialog-in var(--duration-base) var(--ease-out);
-}
 
 .dialog-title {
   font-size: var(--text-md);
@@ -60,9 +95,3 @@
   margin-top: var(--space-6);
 }
 
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}

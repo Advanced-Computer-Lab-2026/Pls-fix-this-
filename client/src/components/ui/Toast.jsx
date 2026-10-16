@@ -7,6 +7,8 @@ const DURATION_MS = 5000;
 // Long enough to notice a mistake and reach the button; WCAG asks for a way to extend it,
 // so hovering or focusing the toast pauses the countdown
 const UNDO_MS = 8000;
+// Matches .toast.is-leaving in Toast.css: how long a toast takes to leave before it is removed
+const EXIT_MS = 200;
 const ICONS = { success: 'check', error: 'alert', info: 'info', undo: 'undo' };
 
 // Short confirmations in the corner: toast.success('Advisor added'), toast.error(err.message)
@@ -29,7 +31,9 @@ export function ToastProvider({ children }) {
     const entry = timers.current.get(id);
     if (entry) clearTimeout(entry.timer);
     timers.current.delete(id);
-    setToasts((list) => list.filter((t) => t.id !== id));
+    // Leave first (a short fade and slide, see Toast.css), then drop it from the list
+    setToasts((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), EXIT_MS);
   }, []);
 
   const startTimer = useCallback((id, ms, run) => {
@@ -134,7 +138,7 @@ export function ToastProvider({ children }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`toast toast-${toast.tone} ${toast.paused ? 'is-paused' : ''}`}
+            className={`toast toast-${toast.tone} ${toast.paused ? 'is-paused' : ''} ${toast.leaving ? 'is-leaving' : ''}`}
             role="status"
             data-testid="toast"
             data-tone={toast.tone}

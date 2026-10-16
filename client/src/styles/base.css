@@ -283,3 +283,63 @@ svg {
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
 }
+
+/* ---------- Motion shared by many screens ----------
+   Only opacity and transform are animated (they skip layout and paint). Every entrance uses the
+   strong ease-out from tokens.css; movement shrinks to nothing with reduced motion (see tokens). */
+
+/* Rising into place: the login card, the home dashboard's tiles and cards */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance));
+  }
+}
+
+/* Data replacing a loading state: a fade only, since lists are opened many times a day */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Anything that can be pressed but is not a .btn: chips and pickable cards */
+.chip {
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.chip:active {
+  transform: scale(0.96);
+}
+
+/* Panels that open in place (the filters, "Why are some slots missing?") fade and settle in */
+.filters-grid,
+details[open] > :not(summary) {
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-base) var(--ease-out);
+}
+
+@starting-style {
+  .filters-grid,
+  details[open] > :not(summary) {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-distance) * -0.5));
+  }
+}
+
+/* Slim scrollbars in the panels that scroll on their own (menu, instructor list, wide tables) */
+.shell-sidebar,
+.instructor-list,
+.datatable-frame,
+.week-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gray-300) transparent;
+}
+
+.shell-sidebar {
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}

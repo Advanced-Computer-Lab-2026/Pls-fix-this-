@@ -110,7 +110,10 @@
   font-weight: var(--weight-medium);
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color var(--duration-fast), color var(--duration-fast);
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
 }
 
 .shell-nav-link:hover {
@@ -170,14 +173,20 @@
     position: fixed;
     inset: 0 auto 0 0;
     z-index: var(--z-drawer);
-    width: var(--rail-width);
+    /* Always full width; clip-path shows only the rail. Revealing it with clip-path instead of
+       growing the width costs no layout, and the clipped part does not catch the mouse. */
+    width: var(--sidebar-width);
+    clip-path: inset(0 calc(var(--sidebar-width) - var(--rail-width)) 0 0);
     /* Closing waits a moment, so brushing past the edge does not flicker it */
-    transition: width var(--duration-base) var(--ease-out) 150ms, box-shadow var(--duration-base) 150ms;
+    transition:
+      clip-path var(--duration-base) var(--ease-out) 150ms,
+      box-shadow var(--duration-base) ease 150ms;
   }
 
+  /* Open: a negative right inset leaves room for the shadow, which would otherwise be clipped */
   .shell.is-collapsed .shell-sidebar:hover,
   .shell.is-collapsed .shell-sidebar:has(:focus-visible) {
-    width: var(--sidebar-width);
+    clip-path: inset(0 -2.5rem 0 0);
     box-shadow: var(--shadow-overlay);
     transition-delay: 0ms;
   }
@@ -362,6 +371,17 @@
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+/* Menu entries and icon buttons give way a little when pressed */
+.shell-icon-button:active,
+.shell-nav-link:active,
+.shell-user:active {
+  transform: scale(0.97);
 }
 
 .shell-icon-button:hover {
@@ -402,7 +422,9 @@
   border-radius: var(--radius-pill);
   color: var(--color-text);
   text-decoration: none;
-  transition: background-color var(--duration-fast);
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
 }
 
 .shell-user:hover {
@@ -462,7 +484,8 @@
     width: min(18rem, 85vw);
     transform: translateX(-100%);
     visibility: hidden;
-    transition: transform var(--duration-base) var(--ease-out), visibility var(--duration-base);
+    /* The drawer slides with an iOS-like sheet curve: fast out of the edge, settling gently */
+    transition: transform 320ms var(--ease-drawer), visibility 320ms;
   }
 
   .is-drawer-open .shell-sidebar {
@@ -532,4 +555,31 @@
 .shell-skeleton-panel {
   height: 16rem;
   margin-top: var(--space-4);
+}
+
+/* The backdrop behind the phone drawer fades rather than appearing at once */
+@media (max-width: 767px) {
+  .is-drawer-open .shell-backdrop {
+    animation: shell-fade var(--duration-base) ease;
+  }
+}
+
+@keyframes shell-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: the drawer and the rail appear in place instead of sliding or growing */
+@media (prefers-reduced-motion: reduce) {
+  .shell-sidebar,
+  .shell.is-collapsed .shell-sidebar {
+    transition-property: opacity, visibility, box-shadow;
+  }
+
+  .shell-icon-button:active,
+  .shell-nav-link:active,
+  .shell-user:active {
+    transform: none;
+  }
 }

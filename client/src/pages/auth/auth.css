@@ -8,6 +8,7 @@
 }
 
 .auth-inner {
+  animation: rise-in 360ms var(--ease-out);
   width: 100%;
   max-width: 25rem;
   display: flex;

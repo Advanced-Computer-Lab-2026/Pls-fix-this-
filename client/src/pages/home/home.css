@@ -16,7 +16,6 @@
   box-shadow: var(--shadow-panel);
   color: var(--color-text);
   text-decoration: none;
-  transition: border-color var(--duration-fast), box-shadow var(--duration-fast);
 }
 
 a.home-stat:hover {
@@ -396,4 +395,59 @@ a.home-stat:hover {
 /* A step nobody is waiting on stays listed, quietly */
 .home-steps li.is-zero a {
   color: var(--color-text-muted);
+}
+
+/* Arriving on Home: the tiles, then the cards, rise in one after another (50ms apart, short enough
+   that nothing waits on it; it never blocks a click). Only on Home, a few visits a day. */
+.home-stats > *,
+.home-main > *,
+.home-side > * {
+  animation: rise-in 300ms var(--ease-out) both;
+}
+
+.home-stats > :nth-child(2) {
+  animation-delay: 50ms;
+}
+
+.home-stats > :nth-child(3) {
+  animation-delay: 100ms;
+}
+
+.home-stats > :nth-child(4) {
+  animation-delay: 150ms;
+}
+
+.home-main > :nth-child(1),
+.home-side > :nth-child(1) {
+  animation-delay: 150ms;
+}
+
+.home-main > :nth-child(2),
+.home-side > :nth-child(2) {
+  animation-delay: 200ms;
+}
+
+.home-side > :nth-child(3) {
+  animation-delay: 250ms;
+}
+
+.home-side > :nth-child(4) {
+  animation-delay: 300ms;
+}
+
+/* A count or shortcut gives way when pressed, like a button */
+.home-stat,
+.home-steps a,
+.home-shortcuts a,
+.home-queue a {
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+a.home-stat:active,
+.home-steps a:active,
+.home-shortcuts a:active {
+  transform: scale(0.98);
 }
