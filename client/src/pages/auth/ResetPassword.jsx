@@ -6,6 +6,7 @@ import { api } from '../../lib/api.js';
 import { Button, Field, useToast } from '../../components/ui';
 import { GUC_EMAIL_MESSAGE, OTP_CODE, checkPassword, isGucEmail } from '../../lib/authRules.js';
 import { AuthLayout } from './AuthLayout.jsx';
+import { CodeInput } from './CodeInput.jsx';
 
 // The API allows one code per email per minute
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -125,16 +126,19 @@ export function ResetPassword() {
     }
   }
 
-  async function handleCodeSubmit(event) {
-    event.preventDefault();
+  // From the Continue button, or straight from the boxes when the last digit is typed (entered then
+  // holds the full code, since the state update has not arrived yet)
+  async function handleCodeSubmit(event, entered = code) {
+    event?.preventDefault();
+    if (busy) return;
     resetMessages();
-    if (!OTP_CODE.test(code.trim())) {
+    if (!OTP_CODE.test(entered.trim())) {
       setFieldError('Enter the 6-digit code from the email');
       return;
     }
     setBusy(true);
     try {
-      const data = await api.post('/auth/password-reset/verify', { email: email.trim(), code: code.trim() });
+      const data = await api.post('/auth/password-reset/verify', { email: email.trim(), code: entered.trim() });
       setResetToken(data.resetToken);
       setStep('password');
     } catch (err) {
@@ -222,16 +226,18 @@ export function ResetPassword() {
 
       {step === 'code' && (
         <form className="auth-form" onSubmit={handleCodeSubmit} noValidate>
-          <Field
-            ref={codeRef}
-            label="Verification code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            className="auth-code-field"
+          <CodeInput
+            inputRef={codeRef}
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            onChange={(next) => {
+              setCode(next);
+              // Correcting the code clears what was wrong with it
+              if (fieldError) setFieldError('');
+              if (error) setError('');
+            }}
+            onComplete={(full) => handleCodeSubmit(null, full)}
             error={fieldError}
+            invalid={Boolean(error)}
             testId="reset-code"
             autoFocus
           />
