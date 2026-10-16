@@ -236,7 +236,7 @@ a.home-stat:hover {
 
 .home-dates li.is-soon .home-date-day {
   border-color: var(--color-highlight);
-  background: var(--gold-100);
+  background: var(--amber-100);
 }
 
 .home-date-text {
@@ -500,7 +500,7 @@ a.home-stat:active,
   height: 6px;
   margin-top: var(--space-3);
   border-radius: var(--radius-pill);
-  background: rgba(17, 17, 17, 0.18);
+  background: rgba(11, 27, 63, 0.18);
   overflow: hidden;
 }
 
@@ -509,7 +509,7 @@ a.home-stat:active,
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--wine-800);
+  background: var(--brand-800);
   transform-origin: left;
   animation: hero-fill 700ms var(--ease-out) 200ms both;
 }

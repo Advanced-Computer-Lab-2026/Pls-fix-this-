@@ -35,14 +35,14 @@
 .auth-glow-one {
   top: -18vmax;
   right: -10vmax;
-  background: radial-gradient(circle, rgba(212, 166, 42, 0.45), rgba(212, 166, 42, 0) 70%);
+  background: radial-gradient(circle, rgba(242, 169, 59, 0.28), rgba(242, 169, 59, 0) 70%);
   animation: auth-drift-one 26s ease-in-out infinite alternate;
 }
 
 .auth-glow-two {
   bottom: -22vmax;
   left: -14vmax;
-  background: radial-gradient(circle, rgba(196, 52, 76, 0.6), rgba(196, 52, 76, 0) 70%);
+  background: radial-gradient(circle, rgba(59, 100, 220, 0.55), rgba(59, 100, 220, 0) 70%);
   animation: auth-drift-two 32s ease-in-out infinite alternate;
 }
 
@@ -72,11 +72,11 @@
   --dot: rgba(255, 255, 255, 0.14);
 }
 
-/* The same lattice in gold, shown only inside a soft circle around the pointer (--x, --y are set
+/* The same lattice in amber, shown only inside a soft circle around the pointer (--x, --y are set
    by AuthBackdrop). Fades in on the first move and out when the pointer leaves the window. */
 .auth-light {
-  --dot: var(--gold-500);
-  /* Gold dots a touch larger than the white ones, so the lit area reads clearly */
+  --dot: var(--amber-500);
+  /* Amber dots a touch larger than the white ones, so the lit area reads clearly */
   background-image: radial-gradient(circle at center, var(--dot) 1.9px, transparent 2.3px);
   --x: 50%;
   --y: 50%;
@@ -117,7 +117,7 @@
   letter-spacing: -0.02em;
 }
 
-/* A short gold rule under the wordmark, then the institution */
+/* Under the wordmark, the institution between two short amber rules */
 .auth-brand-tag {
   display: inline-flex;
   align-items: center;
@@ -126,7 +126,9 @@
   font-size: var(--text-sm);
 }
 
-.auth-brand-tag::before {
+/* A short amber rule on each side of the centred tagline, for symmetry */
+.auth-brand-tag::before,
+.auth-brand-tag::after {
   content: '';
   width: 1.5rem;
   height: 2px;
@@ -140,7 +142,7 @@
   background: var(--color-surface);
   border-radius: var(--radius-lg);
   padding: var(--space-8) var(--space-6);
-  box-shadow: 0 2px 4px rgba(63, 12, 22, 0.12), 0 24px 48px -16px rgba(63, 12, 22, 0.45);
+  box-shadow: 0 2px 4px rgba(8, 18, 43, 0.14), 0 24px 48px -16px rgba(8, 18, 43, 0.5);
 }
 
 .auth-footnote {
@@ -256,7 +258,7 @@
 }
 
 .auth-steps li.is-done {
-  border-top-color: var(--wine-100);
+  border-top-color: var(--brand-100);
 }
 
 .password-rules {

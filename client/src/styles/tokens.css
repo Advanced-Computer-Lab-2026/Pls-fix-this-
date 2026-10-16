@@ -1,40 +1,39 @@
 /* Design tokens. Components reference these only, never raw values.
-   Burgundy and gold, a heritage university palette close to GUC's own red: one burgundy-to-wine
-   gradient (--gradient-brand) is the brand surface everywhere it appears (header, Home banner,
-   login), wine is everything you can act on, gold marks "you are here". Red is kept apart from
-   the brand for destructive actions only (a brighter, orange-leaning red). Greys are one warm
-   stone family, so they sit with the gold and the paper. */
+   Midnight and cobalt: a deep midnight blue for the brand surfaces (header, Home banner, login),
+   cobalt for everything you can act on, amber only for "you are here" (the open page, unread
+   counts). The brand surface has the faintest gradient, just enough depth not to look flat. Red is
+   kept for destructive actions only. Greys are one cool slate family. */
 :root {
   /* Base palette */
-  --ink-950: #1a1414;
-  --ink-900: #221a1a;
-  --ink-800: #3a2c2c;
-  --ink-700: #4d3c3c;
+  --ink-950: #0f172a;
+  --ink-900: #162033;
+  --ink-800: #273449;
+  --ink-700: #3a4860;
 
-  --wine-900: #3f0c16;
-  --wine-800: #5b1220;
-  --wine-700: #6e1626;
-  --wine-600: #8c1d2f;
-  --wine-100: #f3dde1;
-  --wine-50: #faf0f2;
+  --brand-950: #08122b;
+  --brand-900: #0b1b3f;
+  --brand-800: #10265a;
+  --brand-700: #1a3591;
+  --brand-600: #1e40af;
+  --brand-100: #dbe4fb;
+  --brand-50: #eef2fd;
 
-  --gold-500: #d4a62a;
-  --gold-600: #b88a14;
-  --gold-100: #f8eccb;
+  --amber-500: #f2a93b;
+  --amber-600: #d98e1c;
+  --amber-100: #fdf0d8;
 
-  --gray-900: #1f1b1a;
-  --gray-700: #423c3a;
-  --gray-600: #625a57;
-  --gray-400: #a0978f;
-  --gray-300: #d2cac1;
-  --gray-200: #e6e0d8;
-  --gray-100: #f0ebe4;
-  --gray-50: #f7f4ef;
+  --gray-900: #1a2030;
+  --gray-700: #3b4354;
+  --gray-600: #5a6375;
+  --gray-400: #98a0b0;
+  --gray-300: #cbd2dd;
+  --gray-200: #e0e5ec;
+  --gray-100: #edf0f5;
+  --gray-50: #f5f7fb;
   --white: #ffffff;
 
-  /* The brand surface: deep burgundy into wine, lit slightly from the top right */
-  --gradient-brand: radial-gradient(120% 140% at 100% 0%, #9b2437 0%, rgba(155, 36, 55, 0) 55%),
-    linear-gradient(115deg, var(--wine-900) 0%, var(--wine-800) 45%, var(--wine-600) 100%);
+  /* The brand surface: midnight with the faintest lift toward the right, nearly flat */
+  --gradient-brand: linear-gradient(100deg, var(--brand-900) 0%, var(--brand-900) 40%, #12285e 100%);
 
   /* Roles */
   --color-page: var(--gray-50);
@@ -45,15 +44,15 @@
   --color-text-subtle: var(--gray-400);
   --color-border: var(--gray-200);
   --color-border-strong: var(--gray-300);
-  --color-accent: var(--wine-600);
-  --color-accent-hover: var(--wine-700);
-  --color-accent-soft: var(--wine-50);
-  --color-highlight: var(--gold-500);
-  --color-focus: var(--wine-600);
+  --color-accent: var(--brand-600);
+  --color-accent-hover: var(--brand-700);
+  --color-accent-soft: var(--brand-50);
+  --color-highlight: var(--amber-500);
+  --color-focus: var(--brand-600);
 
-  --color-nav-bg: var(--wine-800);
+  --color-nav-bg: var(--brand-900);
   --color-nav-bg-hover: rgba(255, 255, 255, 0.1);
-  --color-nav-text: #ecd6d9;
+  --color-nav-text: #c7d2ea;
   --color-nav-text-active: var(--white);
 
   /* Status tones: text on soft background, both pairs pass WCAG AA */
@@ -71,8 +70,8 @@
   --tone-danger-bg: #fbe4e1;
   --tone-danger-border: #e8a29c;
 
-  --color-danger: #c62f1d;
-  --color-danger-hover: #a3261a;
+  --color-danger: #b3261e;
+  --color-danger-hover: #92201a;
   --color-success: #1e7a45;
 
   /* Type: IBM Plex Sans, one family; tabular figures for ids, dates and money */
@@ -111,10 +110,10 @@
   --radius-pill: 999px;
 
   /* Shadows only on things that float above the page */
-  --shadow-overlay: 0 12px 32px rgba(17, 17, 17, 0.18), 0 2px 6px rgba(17, 17, 17, 0.08);
-  --shadow-toast: 0 8px 24px rgba(17, 17, 17, 0.2);
+  --shadow-overlay: 0 12px 32px rgba(11, 27, 63, 0.18), 0 2px 6px rgba(11, 27, 63, 0.08);
+  --shadow-toast: 0 8px 24px rgba(11, 27, 63, 0.2);
   /* Panels sit on the page, barely lifted; tinted with the navy ink, never plain black */
-  --shadow-panel: 0 1px 2px rgba(17, 17, 17, 0.05);
+  --shadow-panel: 0 1px 2px rgba(11, 27, 63, 0.05);
 
   /* Layout */
   --sidebar-width: 16rem;
