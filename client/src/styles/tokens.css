@@ -1,7 +1,8 @@
 /* Design tokens. Components reference these only, never raw values.
-   Black and gold: Imperial's clarity (white surfaces, one confident blue for everything you can act
-   on, slab-serif headlines) with SOAS's warmth (ink-black brand surfaces, ochre gold for "you are
-   here", pill-shaped buttons, warm paper). Red only for destructive actions. Greys are one warm
+   Black and gold, and nothing else: ink for the brand surfaces and for everything you can act on
+   (buttons, links), ochre gold for "you are here", focus and what is chosen, slab-serif headlines
+   and pill-shaped buttons on warm paper (after Imperial's clarity and SOAS's warmth). Red only for
+   destructive actions; green and amber only for status. Greys are one warm
    stone family, so they sit well with the ochre and the paper. */
 :root {
   /* Base palette */
@@ -15,12 +16,12 @@
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* The action blue */
-  --accent-800: #0c2a8f;
-  --accent-700: #1131b3;
-  --accent-600: #1a3fd6;
-  --accent-100: #dde4fb;
-  --accent-50: #eef1fd;
+  /* Actions are ink; what is chosen or highlighted is tinted gold. No third colour */
+  --accent-800: #000000;
+  --accent-700: #2b2b2b;
+  --accent-600: #111111;
+  --accent-100: #ead9a8;
+  --accent-50: #fbf4e2;
 
   --amber-500: #c9961a;
   --amber-600: #a87c10;
@@ -52,7 +53,7 @@
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
   --color-highlight: var(--amber-500);
-  --color-focus: var(--accent-600);
+  --color-focus: var(--amber-600);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
@@ -62,8 +63,9 @@
   /* Status tones: text on soft background, both pairs pass WCAG AA */
   --tone-neutral-fg: #46524f;
   --tone-neutral-bg: #e8ecea;
-  --tone-info-fg: #23529a;
-  --tone-info-bg: #e3ebf8;
+  /* Info is warm stone, not blue, so the palette stays black and gold */
+  --tone-info-fg: #4a4334;
+  --tone-info-bg: #ece6d8;
   --tone-progress-fg: #5b3f9a;
   --tone-progress-bg: #ece6f7;
   --tone-warning-fg: #7f5200;
