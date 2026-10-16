@@ -16,6 +16,7 @@ import {
 } from './offeringFields.js';
 import './offerings.css';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
+import { initialsOf } from '../../components/layout/AppShell.jsx';
 
 const MAJOR_OPTIONS = MAJORS.map((major) => ({ value: major, label: major }));
 const SEMESTER_OPTIONS = SEMESTERS.map((n) => ({ value: String(n), label: `Semester ${n}` }));
@@ -23,8 +24,15 @@ const TYPE_OPTIONS = SLOT_TYPES.map((type) => ({ value: type, label: type }));
 const DAY_OPTIONS = DAYS.map((day) => ({ value: day.key, label: day.label }));
 const PERIOD_OPTIONS = PERIODS.map((period) => ({ value: String(period.number), label: `${period.startTime}–${period.endTime}` }));
 
-// Instructors: the chosen ones as removable chips, and a searchable list to tick more from
-function InstructorPicker({ instructors, chosenIds, onToggle }) {
+// "Dr. Rania Ezzat" is a lecturer and "Eng. Ali Hesham" a teaching assistant, by GUC convention;
+// any other name gets no tag rather than a guess
+const roleOf = (name) => (/^dr\.?\s/i.test(name) ? 'Lecturer' : /^eng\.?\s/i.test(name) ? 'Teaching assistant' : null);
+// Initials without the title: "Dr. Rania Ezzat" -> "RE"
+const instructorInitials = (name) => initialsOf(name.replace(/^(dr|eng)\.?\s+/i, ''));
+
+// Instructors: a search box with a live count, the chosen ones as removable chips, and every
+// instructor as a card to tick (the whole card is the checkbox's label)
+function InstructorPicker({ instructors, chosenIds, onToggle, onClear }) {
   const [search, setSearch] = useState('');
   const term = search.trim().toLowerCase();
   const shown = term ? instructors.filter((instructor) => `${instructor.name} ${instructor.email}`.toLowerCase().includes(term)) : instructors;
@@ -32,11 +40,37 @@ function InstructorPicker({ instructors, chosenIds, onToggle }) {
 
   return (
     <div className="instructor-picker">
+      <div className="instructor-toolbar">
+        <div className="search instructor-search">
+          <Icon name="search" size={16} />
+          <input
+            type="search"
+            className="field-control"
+            placeholder="Search by name or email"
+            aria-label="Search instructors"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            data-testid="offering-instructor-search"
+          />
+        </div>
+        <p className="instructor-count" aria-live="polite" data-testid="offering-instructor-count">
+          <span className="tabular">{chosen.length}</span> of {instructors.length} chosen
+        </p>
+        {chosen.length > 0 && (
+          <button type="button" className="instructor-clear" onClick={onClear} data-testid="offering-instructor-clear">
+            Clear
+          </button>
+        )}
+      </div>
+
       {chosen.length > 0 && (
-        <ul className="filters-chips" aria-label="Chosen instructors" data-testid="offering-instructor-chips">
+        <ul className="instructor-chips" aria-label="Chosen instructors" data-testid="offering-instructor-chips">
           {chosen.map((instructor) => (
             <li key={instructor._id}>
-              <button type="button" className="chip" onClick={() => onToggle(instructor._id)} aria-label={`Remove ${instructor.name}`}>
+              <button type="button" className="instructor-chip" onClick={() => onToggle(instructor._id)} aria-label={`Remove ${instructor.name}`}>
+                <span className="instructor-chip-avatar" aria-hidden="true">
+                  {instructorInitials(instructor.name)}
+                </span>
                 {instructor.name}
                 <Icon name="close" size={14} />
               </button>
@@ -44,35 +78,43 @@ function InstructorPicker({ instructors, chosenIds, onToggle }) {
           ))}
         </ul>
       )}
-      <div className="search instructor-search">
-        <Icon name="search" size={16} />
-        <input
-          type="search"
-          className="field-control"
-          placeholder="Search instructors by name or email"
-          aria-label="Search instructors"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          data-testid="offering-instructor-search"
-        />
-      </div>
-      <div className="offering-checks instructor-list" data-testid="offering-instructors">
-        {shown.length === 0 && <p className="muted">No instructor matches that search.</p>}
-        {shown.map((instructor) => (
-          <label className="offering-check" key={instructor._id}>
-            <input
-              type="checkbox"
-              checked={chosenIds.includes(instructor._id)}
-              onChange={() => onToggle(instructor._id)}
-              data-testid="offering-instructor"
-              data-name={instructor.name}
-            />
-            <span className="instructor-text">
-              <span>{instructor.name}</span>
-              <span className="muted">{instructor.email}</span>
-            </span>
-          </label>
-        ))}
+
+      <div className="instructor-grid" role="group" aria-label="Instructors" data-testid="offering-instructors">
+        {shown.length === 0 && (
+          <p className="instructor-empty">
+            No instructor matches "{search.trim()}".{' '}
+            <button type="button" className="instructor-clear" onClick={() => setSearch('')}>
+              Show everyone
+            </button>
+          </p>
+        )}
+        {shown.map((instructor) => {
+          const checked = chosenIds.includes(instructor._id);
+          const role = roleOf(instructor.name);
+          return (
+            <label className={`instructor-card ${checked ? 'is-checked' : ''}`} key={instructor._id}>
+              <input
+                type="checkbox"
+                className="visually-hidden"
+                checked={checked}
+                onChange={() => onToggle(instructor._id)}
+                data-testid="offering-instructor"
+                data-name={instructor.name}
+              />
+              <span className="instructor-avatar" aria-hidden="true">
+                {instructorInitials(instructor.name)}
+              </span>
+              <span className="instructor-text">
+                <span className="instructor-name">{instructor.name}</span>
+                <span className="instructor-email">{instructor.email}</span>
+                {role && <span className="instructor-role">{role}</span>}
+              </span>
+              <span className="instructor-tick" aria-hidden="true">
+                <Icon name="check" size={14} />
+              </span>
+            </label>
+          );
+        })}
       </div>
     </div>
   );
@@ -329,7 +371,12 @@ export function OfferingFormPage() {
               No instructors exist yet. They are added with the instructor seed.
             </p>
           ) : (
-            <InstructorPicker instructors={instructors} chosenIds={instructorIds} onToggle={toggleInstructor} />
+            <InstructorPicker
+              instructors={instructors}
+              chosenIds={instructorIds}
+              onToggle={toggleInstructor}
+              onClear={() => instructorIds.forEach((instructorId) => toggleInstructor(instructorId))}
+            />
           )}
         </fieldset>
 
