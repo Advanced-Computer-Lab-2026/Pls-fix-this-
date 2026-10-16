@@ -35,14 +35,14 @@
 .auth-glow-one {
   top: -18vmax;
   right: -10vmax;
-  background: radial-gradient(circle, rgba(242, 169, 59, 0.28), rgba(242, 169, 59, 0) 70%);
+  background: radial-gradient(circle, rgba(201, 150, 26, 0.32), rgba(201, 150, 26, 0) 70%);
   animation: auth-drift-one 26s ease-in-out infinite alternate;
 }
 
 .auth-glow-two {
   bottom: -22vmax;
   left: -14vmax;
-  background: radial-gradient(circle, rgba(59, 100, 220, 0.55), rgba(59, 100, 220, 0) 70%);
+  background: radial-gradient(circle, rgba(120, 104, 80, 0.4), rgba(120, 104, 80, 0) 70%);
   animation: auth-drift-two 32s ease-in-out infinite alternate;
 }
 
@@ -142,7 +142,7 @@
   background: var(--color-surface);
   border-radius: var(--radius-lg);
   padding: var(--space-8) var(--space-6);
-  box-shadow: 0 2px 4px rgba(8, 18, 43, 0.14), 0 24px 48px -16px rgba(8, 18, 43, 0.5);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 24px 48px -16px rgba(0, 0, 0, 0.6);
 }
 
 .auth-footnote {
@@ -258,7 +258,7 @@
 }
 
 .auth-steps li.is-done {
-  border-top-color: var(--brand-100);
+  border-top-color: var(--accent-100);
 }
 
 .password-rules {

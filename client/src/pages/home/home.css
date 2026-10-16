@@ -500,7 +500,7 @@ a.home-stat:active,
   height: 6px;
   margin-top: var(--space-3);
   border-radius: var(--radius-pill);
-  background: rgba(11, 27, 63, 0.18);
+  background: rgba(17, 17, 17, 0.18);
   overflow: hidden;
 }
 
@@ -509,7 +509,7 @@ a.home-stat:active,
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--brand-800);
+  background: var(--ink-950);
   transform-origin: left;
   animation: hero-fill 700ms var(--ease-out) 200ms both;
 }

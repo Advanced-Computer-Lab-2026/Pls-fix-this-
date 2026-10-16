@@ -1,39 +1,43 @@
 /* Design tokens. Components reference these only, never raw values.
-   Midnight and cobalt: a deep midnight blue for the brand surfaces (header, Home banner, login),
-   cobalt for everything you can act on, amber only for "you are here" (the open page, unread
-   counts). The brand surface has the faintest gradient, just enough depth not to look flat. Red is
-   kept for destructive actions only. Greys are one cool slate family. */
+   Black and gold: Imperial's clarity (white surfaces, one confident blue for everything you can act
+   on, slab-serif headlines) with SOAS's warmth (ink-black brand surfaces, ochre gold for "you are
+   here", pill-shaped buttons, warm paper). Red only for destructive actions. Greys are one warm
+   stone family, so they sit well with the ochre and the paper. */
 :root {
   /* Base palette */
-  --ink-950: #0f172a;
-  --ink-900: #162033;
-  --ink-800: #273449;
-  --ink-700: #3a4860;
+  --ink-950: #111111;
+  --ink-900: #161616;
+  --ink-800: #2b2b2b;
+  --ink-700: #3d3d3d;
 
-  --brand-950: #08122b;
-  --brand-900: #0b1b3f;
-  --brand-800: #10265a;
-  --brand-700: #1a3591;
-  --brand-600: #1e40af;
-  --brand-100: #dbe4fb;
-  --brand-50: #eef2fd;
+  /* The brand surfaces (header, Home banner, login) are ink */
+  --brand-950: #0c0c0c;
+  --brand-900: var(--ink-900);
+  --brand-800: var(--ink-800);
 
-  --amber-500: #f2a93b;
-  --amber-600: #d98e1c;
-  --amber-100: #fdf0d8;
+  /* The action blue */
+  --accent-800: #0c2a8f;
+  --accent-700: #1131b3;
+  --accent-600: #1a3fd6;
+  --accent-100: #dde4fb;
+  --accent-50: #eef1fd;
 
-  --gray-900: #1a2030;
-  --gray-700: #3b4354;
-  --gray-600: #5a6375;
-  --gray-400: #98a0b0;
-  --gray-300: #cbd2dd;
-  --gray-200: #e0e5ec;
-  --gray-100: #edf0f5;
-  --gray-50: #f5f7fb;
+  --amber-500: #c9961a;
+  --amber-600: #a87c10;
+  --amber-100: #f7ecd0;
+
+  --gray-900: #1c1b19;
+  --gray-700: #3f3d39;
+  --gray-600: #5f5b54;
+  --gray-400: #9c978e;
+  --gray-300: #cfcac0;
+  --gray-200: #e3dfd7;
+  --gray-100: #efece6;
+  --gray-50: #f7f5f1;
   --white: #ffffff;
 
-  /* The brand surface: midnight with the faintest lift toward the right, nearly flat */
-  --gradient-brand: linear-gradient(100deg, var(--brand-900) 0%, var(--brand-900) 40%, #12285e 100%);
+  /* The brand surface: ink with the faintest warm lift toward the right, nearly flat */
+  --gradient-brand: linear-gradient(100deg, var(--ink-900) 0%, var(--ink-900) 40%, #24211d 100%);
 
   /* Roles */
   --color-page: var(--gray-50);
@@ -44,15 +48,15 @@
   --color-text-subtle: var(--gray-400);
   --color-border: var(--gray-200);
   --color-border-strong: var(--gray-300);
-  --color-accent: var(--brand-600);
-  --color-accent-hover: var(--brand-700);
-  --color-accent-soft: var(--brand-50);
+  --color-accent: var(--accent-600);
+  --color-accent-hover: var(--accent-700);
+  --color-accent-soft: var(--accent-50);
   --color-highlight: var(--amber-500);
-  --color-focus: var(--brand-600);
+  --color-focus: var(--accent-600);
 
-  --color-nav-bg: var(--brand-900);
-  --color-nav-bg-hover: rgba(255, 255, 255, 0.1);
-  --color-nav-text: #c7d2ea;
+  --color-nav-bg: var(--ink-900);
+  --color-nav-bg-hover: var(--ink-800);
+  --color-nav-text: #c8c4bc;
   --color-nav-text-active: var(--white);
 
   /* Status tones: text on soft background, both pairs pass WCAG AA */
@@ -110,10 +114,10 @@
   --radius-pill: 999px;
 
   /* Shadows only on things that float above the page */
-  --shadow-overlay: 0 12px 32px rgba(11, 27, 63, 0.18), 0 2px 6px rgba(11, 27, 63, 0.08);
-  --shadow-toast: 0 8px 24px rgba(11, 27, 63, 0.2);
+  --shadow-overlay: 0 12px 32px rgba(17, 17, 17, 0.18), 0 2px 6px rgba(17, 17, 17, 0.08);
+  --shadow-toast: 0 8px 24px rgba(17, 17, 17, 0.2);
   /* Panels sit on the page, barely lifted; tinted with the navy ink, never plain black */
-  --shadow-panel: 0 1px 2px rgba(11, 27, 63, 0.05);
+  --shadow-panel: 0 1px 2px rgba(17, 17, 17, 0.05);
 
   /* Layout */
   --sidebar-width: 16rem;
