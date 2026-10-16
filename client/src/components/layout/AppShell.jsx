@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from '../../session/SessionContext.jsx';
 import { crumbsFor, menuFor, ROLE_LABELS, sectionsOf } from '../../session/menu.js';
@@ -9,28 +9,17 @@ import { PageTitleContext } from './PageTitle.jsx';
 import './AppShell.css';
 
 // "Mariam Adel Hassan" → "MH"
-function initialsOf(name = '') {
+export function initialsOf(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts.at(-1)[0] : '')).toUpperCase();
 }
 
-const COLLAPSE_KEY = 'advisely.menu';
+// The account lives in the header (the name opens Profile), so Profile is not repeated in the menu
+const IN_HEADER = new Set(['profile']);
 
-// The saved choice, else open on wide screens and collapsed on laptops. Storage can be blocked
-// (private windows), so every read and write is guarded.
-export function initialCollapsed() {
-  try {
-    const saved = localStorage.getItem(COLLAPSE_KEY);
-    if (saved) return saved === 'collapsed';
-  } catch {
-    // fall through to the screen-size default
-  }
-  return typeof window !== 'undefined' && !window.matchMedia('(min-width: 1280px)').matches;
-}
-
-// The frame around every logged-in page: role menu on the left, top bar with breadcrumbs, the bell
-// and Logout. On desktop the menu can be collapsed to a rail of icons (the toggle at its foot); the
-// rail opens over the page on hover or keyboard focus. On phones it is a drawer from the top bar.
+// The frame around every logged-in page, like a university portal: an ink header with the brand,
+// the bell and the account; under it a menu bar of the role's pages (the current one underlined in
+// ochre); then breadcrumbs and the page. On phones the menu bar becomes a drawer from the left.
 // The bell shows the unread count from NotificationsProvider, which wraps the shell.
 export function AppShell() {
   const { user, studentType, logout } = useSession();
@@ -38,12 +27,11 @@ export function AppShell() {
   const toast = useToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [collapsed, setCollapsed] = useState(initialCollapsed);
   // The name a details page gave itself (usePageTitle), shown instead of "Details"
   const [recordLabel, setRecordLabel] = useState(null);
   const location = useLocation();
   const items = menuFor(user.role, studentType);
-  const sections = sectionsOf(items);
+  const sections = sectionsOf(items.filter((item) => !IN_HEADER.has(item.id))).filter((section) => section.items.length > 0);
   const crumbs = crumbsFor(location.pathname).map((crumb, index, all) =>
     index === all.length - 1 && crumb.label === 'Details' && recordLabel ? { label: recordLabel } : crumb,
   );
@@ -53,6 +41,7 @@ export function AppShell() {
       .slice(1)
       .map((crumb) => crumb.label)
       .join(' · ') || null;
+  const roleLabel = ROLE_LABELS[user.role] ?? user.role;
 
   // Close the drawer after moving to another page
   useEffect(() => {
@@ -71,17 +60,6 @@ export function AppShell() {
     return () => document.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
 
-  function toggleCollapsed() {
-    setCollapsed((was) => {
-      try {
-        localStorage.setItem(COLLAPSE_KEY, was ? 'expanded' : 'collapsed');
-      } catch {
-        // the choice just is not remembered
-      }
-      return !was;
-    });
-  }
-
   async function handleLogout() {
     setLoggingOut(true);
     // A delete still waiting on its Undo is sent while the session can still authorise it
@@ -89,72 +67,31 @@ export function AppShell() {
     await logout();
   }
 
+  const navLink = (item) => (
+    <NavLink
+      to={item.to}
+      // An entry under another one (/templates/assign under /templates) is the only one marked
+      end={items.some((other) => other.to.startsWith(`${item.to}/`) && location.pathname.startsWith(other.to))}
+      className="shell-nav-link"
+      data-testid={item.testId}
+    >
+      <Icon name={item.icon} size={18} />
+      <span>{item.label}</span>
+    </NavLink>
+  );
+
+  // Home has no trail to show; every other page gets one (and a way back without the browser's button)
+  const showCrumbs = crumbs.length > 0 && location.pathname !== '/home';
+
   return (
     <PageTitleContext.Provider value={setRecordLabel}>
-      <div className={`shell ${drawerOpen ? 'is-drawer-open' : ''} ${collapsed ? 'is-collapsed' : ''}`}>
+      <div className={`shell ${drawerOpen ? 'is-drawer-open' : ''}`}>
         <a href="#main" className="shell-skip">
           Skip to content
         </a>
 
-        <aside className="shell-sidebar" aria-label="Main menu" data-testid="shell-sidebar">
-          <div className="shell-brand">
-            <span className="shell-brand-mark" aria-hidden="true">
-              A
-            </span>
-            <span className="shell-brand-text">
-              <span className="shell-brand-name">Advisely</span>
-              <span className="shell-brand-tag">GUC advising</span>
-            </span>
-            <button type="button" className="shell-icon-button shell-drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Close menu">
-              <Icon name="close" />
-            </button>
-          </div>
-          <nav className="shell-nav-wrap">
-            {sections.map((section) => (
-              <div className="shell-nav-section" key={section.title ?? 'home'}>
-                {section.title && (
-                  <p className="shell-nav-heading" aria-hidden="true">
-                    {section.title}
-                  </p>
-                )}
-                <ul className="shell-nav" aria-label={section.title ?? 'Home'}>
-                  {section.items.map((item) => (
-                    <li key={item.id}>
-                      <NavLink
-                        to={item.to}
-                        // An entry under another one (/templates/assign under /templates) is the only one marked
-                        end={items.some((other) => other.to.startsWith(`${item.to}/`) && location.pathname.startsWith(other.to))}
-                        className="shell-nav-link"
-                        data-testid={item.testId}
-                        title={item.label}
-                      >
-                        <Icon name={item.icon} />
-                        <span className="shell-nav-label">{item.label}</span>
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-          <button
-            type="button"
-            className="shell-collapse"
-            onClick={toggleCollapsed}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
-            title={collapsed ? 'Expand menu' : 'Collapse menu'}
-            data-testid="shell-collapse"
-          >
-            <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} />
-            <span className="shell-collapse-label">{collapsed ? 'Expand menu' : 'Collapse menu'}</span>
-          </button>
-        </aside>
-
-        <div className="shell-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
-
-        <div className="shell-main">
-          <header className="shell-topbar">
+        <header className="shell-header">
+          <div className="shell-header-inner">
             <button
               type="button"
               className="shell-icon-button shell-menu-button"
@@ -166,23 +103,12 @@ export function AppShell() {
               <Icon name="menu" />
             </button>
 
-            {crumbs.length > 0 && (
-              <nav className="shell-crumbs" aria-label="Breadcrumb" data-testid="shell-crumbs">
-                <ol>
-                  {crumbs.map((crumb, index) => {
-                    const last = index === crumbs.length - 1;
-                    return (
-                      <li key={`${crumb.label}-${index}`}>
-                        {crumb.to && !last ? <Link to={crumb.to}>{crumb.label}</Link> : <span aria-current={last ? 'page' : undefined}>{crumb.label}</span>}
-                        {!last && <Icon name="chevronRight" size={14} className="shell-crumb-sep" />}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </nav>
-            )}
+            <Link to="/home" className="shell-brand" aria-label="Advisely home">
+              <span className="shell-brand-name">Advisely</span>
+              <span className="shell-brand-tag">German University in Cairo · Academic Advising</span>
+            </Link>
 
-            <div className="shell-topbar-spacer" />
+            <div className="shell-header-spacer" />
 
             <Link
               to="/notifications"
@@ -198,31 +124,83 @@ export function AppShell() {
               )}
             </Link>
 
-            <Link
-              to="/profile"
-              className="shell-user"
-              data-testid="shell-user"
-              aria-label={`${user.name}, ${ROLE_LABELS[user.role] ?? user.role}. Open profile`}
-            >
+            <Link to="/profile" className="shell-user" data-testid="shell-user" aria-label={`${user.name}, ${roleLabel}. Open your profile`}>
               <span className="shell-avatar" aria-hidden="true">
                 {initialsOf(user.name)}
               </span>
               <span className="shell-user-text">
                 <span className="shell-user-name">{user.name}</span>
-                <span className="shell-user-role">{ROLE_LABELS[user.role] ?? user.role}</span>
+                <span className="shell-user-role">{roleLabel}</span>
               </span>
             </Link>
 
-            <button type="button" className="btn btn-ghost btn-sm shell-logout" onClick={handleLogout} disabled={loggingOut} data-testid="shell-logout">
+            <button type="button" className="shell-logout" onClick={handleLogout} disabled={loggingOut} data-testid="shell-logout">
               <Icon name="logout" size={18} />
               <span className="shell-logout-label">Log out</span>
             </button>
-          </header>
+          </div>
+        </header>
 
-          <main id="main" className="shell-content" tabIndex={-1}>
-            <Outlet />
-          </main>
-        </div>
+        <div className="shell-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+
+        <nav className="shell-nav" aria-label="Main menu" data-testid="shell-sidebar">
+          <div className="shell-nav-drawer-head">
+            <span className="shell-brand-name">Advisely</span>
+            <button type="button" className="shell-icon-button shell-drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Close menu">
+              <Icon name="close" />
+            </button>
+          </div>
+          <ul className="shell-nav-list">
+            {sections.map((section, index) => (
+              <Fragment key={section.title ?? 'home'}>
+                {index > 0 && <li className="shell-nav-divider" aria-hidden="true" />}
+                {section.title && (
+                  <li className="shell-nav-heading" aria-hidden="true">
+                    {section.title}
+                  </li>
+                )}
+                {section.items.map((item) => (
+                  <li key={item.id}>{navLink(item)}</li>
+                ))}
+              </Fragment>
+            ))}
+            <li className="shell-nav-divider shell-nav-drawer-only" aria-hidden="true" />
+            <li className="shell-nav-heading shell-nav-drawer-only" aria-hidden="true">
+              My account
+            </li>
+            <li className="shell-nav-drawer-only">
+              <Link to="/profile" className="shell-nav-link">
+                <Icon name="profile" size={18} />
+                <span>Profile</span>
+              </Link>
+            </li>
+          </ul>
+        </nav>
+
+        <main id="main" className="shell-content" tabIndex={-1}>
+          {showCrumbs && (
+            <nav className="shell-crumbs" aria-label="Breadcrumb" data-testid="shell-crumbs">
+              <ol>
+                <li>
+                  <Link to="/home">Home</Link>
+                  <Icon name="chevronRight" size={14} className="shell-crumb-sep" />
+                </li>
+                {crumbs
+                  .filter((crumb) => crumb.label !== 'Advisely')
+                  .map((crumb, index, shown) => {
+                    const last = index === shown.length - 1;
+                    return (
+                      <li key={`${crumb.label}-${index}`}>
+                        {crumb.to && !last ? <Link to={crumb.to}>{crumb.label}</Link> : <span aria-current={last ? 'page' : undefined}>{crumb.label}</span>}
+                        {!last && <Icon name="chevronRight" size={14} className="shell-crumb-sep" />}
+                      </li>
+                    );
+                  })}
+              </ol>
+            </nav>
+          )}
+          <Outlet />
+        </main>
       </div>
     </PageTitleContext.Provider>
   );

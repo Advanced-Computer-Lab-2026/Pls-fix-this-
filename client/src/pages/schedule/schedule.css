@@ -65,8 +65,9 @@
 
 /* Printing My schedule: only the schedule, on white, with the whole grid visible */
 @media print {
-  .shell-sidebar,
-  .shell-topbar,
+  .shell-header,
+  .shell-nav,
+  .shell-crumbs,
   .shell-skip,
   .shell-backdrop,
   .toasts,

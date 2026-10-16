@@ -31,6 +31,12 @@ export function currentWeek(term, now = new Date()) {
   return Math.floor((now - start) / (7 * DAY_MS)) + 1;
 }
 
+// How many teaching weeks the term has (rounded up), or null when its dates are missing
+export function teachingWeeks(term) {
+  const span = new Date(term.teachingEndDate) - new Date(term.teachingStartDate);
+  return Number.isNaN(span) || span <= 0 ? null : Math.ceil(span / (7 * DAY_MS));
+}
+
 const KEY_DATES = [
   ['registrationStartDate', 'Registration opens'],
   ['registrationEndDate', 'Registration closes'],

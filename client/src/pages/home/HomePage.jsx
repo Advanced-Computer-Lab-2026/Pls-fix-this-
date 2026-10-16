@@ -10,7 +10,8 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { useNotifications } from '../notifications/NotificationsContext.jsx';
 import { Icon, StatusBadge } from '../../components/ui';
 import { standingLabel } from '../students/studentFormat.js';
-import { currentWeek, keyDatesOf, nextClass, todaysClasses } from './homeRules.js';
+import { currentWeek, keyDatesOf, nextClass, teachingWeeks, todaysClasses } from './homeRules.js';
+import { ROLE_LABELS } from '../../session/menu.js';
 import './home.css';
 
 // The ongoing term, else the next one to start; null when the list fails or is empty
@@ -33,18 +34,33 @@ function useCurrentTerm() {
   return term;
 }
 
+// The ink band at the top of Home: who you are, today's date, and how far into the term it is
 function HomeHeader({ name, term }) {
+  const { user } = useSession();
   const week = term ? currentWeek(term) : null;
+  const weeks = term ? teachingWeeks(term) : null;
   return (
-    <header className="page-header home-header">
-      <div>
-        <h1>Welcome back, {name.split(' ')[0]}</h1>
-        <p>
-          {term ? term.name : 'No term in progress'}
-          {week ? ` · Teaching week ${week}` : ''}
-          {' · '}
-          {new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}
+    <header className="home-hero" data-testid="home-hero">
+      <div className="home-hero-greeting">
+        <p className="home-hero-meta">
+          {ROLE_LABELS[user.role] ?? user.role} · {new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}
         </p>
+        <h1>Welcome back, {name.split(' ')[0]}</h1>
+      </div>
+      <div className="home-hero-term">
+        <p className="home-hero-term-name">{term ? term.name : 'No term in progress'}</p>
+        {week && weeks ? (
+          <>
+            <p className="home-hero-week tabular">
+              Teaching week {week} of {weeks}
+            </p>
+            <div className="home-hero-progress" role="progressbar" aria-label="Teaching weeks done" aria-valuemin={0} aria-valuemax={weeks} aria-valuenow={week}>
+              <span style={{ transform: `scaleX(${Math.min(week / weeks, 1)})` }} />
+            </div>
+          </>
+        ) : (
+          <p className="home-hero-week">{term ? 'Teaching has not started yet' : 'The next term appears here once it is created'}</p>
+        )}
       </div>
     </header>
   );

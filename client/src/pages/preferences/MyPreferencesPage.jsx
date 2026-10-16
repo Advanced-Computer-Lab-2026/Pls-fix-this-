@@ -178,6 +178,7 @@ function SectionEditor({ section, items, errors, onChange, onRemove, title = sec
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="btn-icon"
                     aria-label="Move up"
                     disabled={index === 0}
                     onClick={() => onChange(move(items, index, -1))}
@@ -188,6 +189,7 @@ function SectionEditor({ section, items, errors, onChange, onRemove, title = sec
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="btn-icon"
                     aria-label="Move down"
                     disabled={index === items.length - 1}
                     onClick={() => onChange(move(items, index, 1))}
@@ -198,7 +200,7 @@ function SectionEditor({ section, items, errors, onChange, onRemove, title = sec
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="prefs-remove"
+                    className="prefs-remove btn-icon"
                     aria-label="Remove"
                     onClick={() => onRemove(index)}
                     testId={`${testId}-${index}-remove`}

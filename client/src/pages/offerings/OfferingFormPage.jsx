@@ -466,10 +466,10 @@ export function OfferingFormPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="btn-remove"
                     onClick={() => setSlots((current) => current.filter((other) => other.key !== row.key))}
                     disabled={slots.length === 1}
                     aria-label={`Remove ${row.type} ${row.groupNumber}`}
+                    className="btn-remove btn-icon"
                     title="Remove this slot"
                     testId={`slot-remove-${index}`}
                   >

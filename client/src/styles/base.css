@@ -34,19 +34,24 @@ p {
   margin: 0;
 }
 
+/* Headlines in the slab serif; everything you read or act on stays in the sans */
 h1 {
-  font-size: 1.625rem;
-  line-height: var(--leading-tight);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 2.125rem;
+  line-height: 1.1;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.015em;
+  color: var(--ink-950);
   text-wrap: balance;
 }
 
 h2 {
-  font-size: 1.125rem;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
   line-height: var(--leading-tight);
   font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
+  color: var(--ink-950);
   text-wrap: balance;
 }
 
@@ -56,6 +61,7 @@ p {
 
 h3 {
   font-size: var(--text-md);
+  color: var(--ink-950);
   line-height: var(--leading-tight);
   font-weight: var(--weight-semibold);
 }
@@ -122,6 +128,8 @@ svg {
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .page-header p {
@@ -213,14 +221,54 @@ svg {
 }
 
 /* Search box and filters above a list */
+/* Search and the Filters button share one row; the opened filters and their chips span the row
+   below, so the list starts high on the page */
 .list-tools {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 28rem) auto;
+  justify-content: start;
+  align-items: center;
   gap: var(--space-3);
 }
 
-.list-tools .search {
-  max-width: 32rem;
+.list-tools > .filters {
+  display: contents;
+}
+
+.list-tools .filters-bar {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.list-tools .filters-grid {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 600px) {
+  .list-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list-tools .filters-bar {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* An icon-only button: a circle as tall as its siblings, so a row of them stays compact */
+.btn.btn-icon {
+  width: 2rem;
+  padding: 0;
+}
+
+.btn-md.btn-icon {
+  width: 2.5rem;
+}
+
+/* A details page with its own back link (which keeps the list's filters) does not need the
+   breadcrumb trail as well */
+.shell-content:has(.course-back, .offering-back, .schedule-back, .student-back, .template-back, .term-back) > .shell-crumbs {
+  display: none;
 }
 
 /* A long form's save button, always in reach: sticks to the bottom of the screen while the form
@@ -240,7 +288,7 @@ svg {
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-  box-shadow: 0 -6px 16px -10px rgba(15, 27, 45, 0.25);
+  box-shadow: 0 -6px 16px -10px rgba(17, 17, 17, 0.25);
 }
 
 .savebar-checklist {
@@ -331,15 +379,10 @@ details[open] > :not(summary) {
   }
 }
 
-/* Slim scrollbars in the panels that scroll on their own (menu, instructor list, wide tables) */
-.shell-sidebar,
+/* Slim scrollbars in the panels that scroll on their own (instructor list, wide tables, the grid) */
 .instructor-list,
 .datatable-frame,
 .week-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--gray-300) transparent;
-}
-
-.shell-sidebar {
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }

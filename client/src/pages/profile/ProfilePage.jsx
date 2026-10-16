@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { ROLE_LABELS } from '../../session/menu.js';
 import { Spinner, StatusBadge } from '../../components/ui';
+import { initialsOf } from '../../components/layout/AppShell.jsx';
+import './profile.css';
 import { standingLabel, studentTypeLabel } from '../students/studentFormat.js';
 
 function fieldsOf(profile) {
@@ -75,7 +77,20 @@ export function ProfilePage() {
       {!profile && !error && <Spinner label="Loading your profile" />}
 
       {profile && (
-        <section className="panel">
+        <section className="panel profile-card">
+          {/* Who this is, at a glance: like the name on a university ID card */}
+          <div className="profile-identity" data-testid="profile-identity">
+            <span className="profile-avatar" aria-hidden="true">
+              {initialsOf(profile.fullName)}
+            </span>
+            <div>
+              <p className="profile-name">{profile.fullName}</p>
+              <p className="profile-meta">
+                {ROLE_LABELS[profile.role] ?? profile.role}
+                {profile.studentId ? ` · ${profile.studentId}` : ''} · {profile.gucEmail}
+              </p>
+            </div>
+          </div>
           <dl className="facts">
             {fieldsOf(profile).map((field) => (
               <div key={field.key} className="fact" data-testid={`profile-field-${field.key}`}>

@@ -451,3 +451,100 @@ a.home-stat:active,
 .home-shortcuts a:active {
   transform: scale(0.98);
 }
+
+/* ---------- The ink band at the top of Home ---------- */
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  align-items: end;
+  gap: var(--space-6);
+  padding: var(--space-8);
+  border-radius: var(--radius-lg);
+  background: var(--ink-900);
+  color: var(--white);
+  animation: rise-in 300ms var(--ease-out) both;
+}
+
+.home-hero h1 {
+  color: var(--white);
+  font-size: clamp(2rem, 3.5vw, 2.75rem);
+}
+
+.home-hero-meta {
+  margin-bottom: var(--space-2);
+  color: var(--color-nav-text);
+  font-size: var(--text-sm);
+}
+
+/* The term, set on an ochre plaque like the login page */
+.home-hero-term {
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-md);
+  background: var(--color-highlight);
+  color: var(--ink-950);
+}
+
+.home-hero-term-name {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: var(--weight-bold);
+}
+
+.home-hero-week {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.home-hero-progress {
+  height: 6px;
+  margin-top: var(--space-3);
+  border-radius: var(--radius-pill);
+  background: rgba(17, 17, 17, 0.18);
+  overflow: hidden;
+}
+
+/* Fills from the left once, as Home opens: shows "this far into the term" */
+.home-hero-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink-950);
+  transform-origin: left;
+  animation: hero-fill 700ms var(--ease-out) 200ms both;
+}
+
+@keyframes hero-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 767px) {
+  .home-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-progress span {
+    animation: none;
+  }
+}
+
+/* Phones: two counts per row, so the queue below is reached without a long scroll */
+@media (max-width: 600px) {
+  .home-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+  }
+
+  .home-stat {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .home-stat-value {
+    font-size: 1.5rem;
+  }
+}
