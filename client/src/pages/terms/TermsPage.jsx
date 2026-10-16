@@ -1,8 +1,8 @@
 // Req 16: the administrator's list of academic terms. A row opens the term for editing (req 17).
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, DataTable, StatusBadge } from '../../components/ui';
+import { Button, DataTable, NextSteps, StatusBadge } from '../../components/ui';
 import { formatDate } from '../../lib/format.js';
 import { PHASES } from './termFields.js';
 
@@ -23,6 +23,9 @@ export function TermsPage() {
   const navigate = useNavigate();
   const [terms, setTerms] = useState(null);
   const [error, setError] = useState(null);
+  // The term just created or saved on the form, so the list can say what comes next
+  const location = useLocation();
+  const [saved, setSaved] = useState(location.state?.saved ?? null);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,6 +49,19 @@ export function TermsPage() {
           New term
         </Button>
       </header>
+
+      {saved && (
+        <NextSteps
+          title={saved.created ? `${saved.name} created` : `${saved.name} saved`}
+          onDismiss={() => setSaved(null)}
+          testId="terms-next"
+          steps={[
+            { to: `/admin/offerings/new?termId=${saved.id}`, label: 'Add course offerings', hint: `Courses given in ${saved.name}`, primary: true, testId: 'terms-next-offering' },
+            { to: `/admin/offerings?termId=${saved.id}`, label: 'See its offerings', hint: 'Everything already offered in it' },
+            saved.created && { to: '/admin/terms/new', label: 'Create another term', hint: 'Start from this one to copy its dates' },
+          ]}
+        />
+      )}
 
       {error ? (
         <p className="notice notice-danger" data-testid="terms-error">

@@ -9,3 +9,4 @@ export { SearchBar } from './SearchBar.jsx';
 export { Spinner } from './Spinner.jsx';
 export { StatusBadge } from './StatusBadge.jsx';
 export { ToastProvider, useToast } from './Toast.jsx';
+export { NextSteps } from './NextSteps.jsx';

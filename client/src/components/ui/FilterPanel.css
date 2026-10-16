@@ -28,10 +28,10 @@
   min-height: 2rem;
   max-width: 100%;
   padding: 0 var(--space-2) 0 var(--space-3);
-  border: 1px solid var(--blue-100);
+  border: 1px solid var(--wine-100);
   border-radius: var(--radius-pill);
   background: var(--color-accent-soft);
-  color: var(--blue-700);
+  color: var(--wine-700);
   font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;

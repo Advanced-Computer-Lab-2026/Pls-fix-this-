@@ -1,55 +1,96 @@
-/* Login and reset password: the institution on an ink panel (a large slab wordmark and an ochre
-   block, after SOAS's colour blocks), the form on warm paper beside it */
+/* Login and reset password: the brand gradient fills the screen; the wordmark and a white card sit
+   in the middle of it */
 .auth {
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(20rem, 5fr) 7fr;
-}
-
-.auth-aside {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: var(--space-10) clamp(var(--space-8), 5vw, 4.5rem);
-  background: var(--ink-900);
-  color: var(--white);
-}
-
-.auth-aside-name {
-  font-family: var(--font-display);
-  font-size: clamp(3rem, 6vw, 5.5rem);
-  font-weight: var(--weight-bold);
-  line-height: 0.95;
-  letter-spacing: -0.02em;
-}
-
-/* The ochre block: the institution's name, set like a plaque */
-.auth-aside-block {
-  padding: var(--space-6) var(--space-6) var(--space-8);
-  background: var(--color-highlight);
-  color: var(--ink-950);
-}
-
-.auth-aside-uni {
-  font-family: var(--font-display);
-  font-size: clamp(1.5rem, 2.4vw, 2.125rem);
-  font-weight: var(--weight-semibold);
-  line-height: 1.1;
-}
-
-.auth-aside-office {
-  margin-top: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-.auth-panel {
-  display: grid;
   place-items: center;
-  padding: var(--space-12) var(--gutter);
+  overflow: hidden;
+  padding: var(--space-10) var(--gutter);
+  background: var(--gradient-brand);
 }
 
+/* ---------- The background ---------- */
+.auth-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Two soft glows drifting slowly across the gradient. A long, constant motion the eye barely
+   follows, so the screen feels alive without anything to watch. Transform only. */
+.auth-glow {
+  position: absolute;
+  width: 46vmax;
+  height: 46vmax;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.auth-glow-one {
+  top: -18vmax;
+  right: -10vmax;
+  background: radial-gradient(circle, rgba(212, 166, 42, 0.45), rgba(212, 166, 42, 0) 70%);
+  animation: auth-drift-one 26s ease-in-out infinite alternate;
+}
+
+.auth-glow-two {
+  bottom: -22vmax;
+  left: -14vmax;
+  background: radial-gradient(circle, rgba(196, 52, 76, 0.6), rgba(196, 52, 76, 0) 70%);
+  animation: auth-drift-two 32s ease-in-out infinite alternate;
+}
+
+@keyframes auth-drift-one {
+  to {
+    transform: translate3d(-12vmax, 10vmax, 0) scale(1.1);
+  }
+}
+
+@keyframes auth-drift-two {
+  to {
+    transform: translate3d(14vmax, -8vmax, 0) scale(1.15);
+  }
+}
+
+/* The lattice: fine dots on a 28px grid, faint white everywhere */
+.auth-dots,
+.auth-light {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle at center, var(--dot) 1.3px, transparent 1.6px);
+  background-size: 28px 28px;
+  background-position: 14px 14px;
+}
+
+.auth-dots {
+  --dot: rgba(255, 255, 255, 0.14);
+}
+
+/* The same lattice in gold, shown only inside a soft circle around the pointer (--x, --y are set
+   by AuthBackdrop). Fades in on the first move and out when the pointer leaves the window. */
+.auth-light {
+  --dot: var(--gold-500);
+  /* Gold dots a touch larger than the white ones, so the lit area reads clearly */
+  background-image: radial-gradient(circle at center, var(--dot) 1.9px, transparent 2.3px);
+  --x: 50%;
+  --y: 50%;
+  opacity: 0;
+  -webkit-mask-image: radial-gradient(280px circle at var(--x) var(--y), #000 0%, rgba(0, 0, 0, 0.55) 50%, transparent 100%);
+  mask-image: radial-gradient(280px circle at var(--x) var(--y), #000 0%, rgba(0, 0, 0, 0.55) 50%, transparent 100%);
+  transition: opacity 400ms ease;
+}
+
+.auth-light.is-on {
+  opacity: 1;
+}
+
+/* ---------- Over it ---------- */
 .auth-inner {
   animation: rise-in 360ms var(--ease-out);
   width: 100%;
@@ -59,23 +100,37 @@
   gap: var(--space-5);
 }
 
-/* The brand above the card: only on phones, where the ink panel is hidden */
 .auth-brand {
-  display: none;
+  display: flex;
   flex-direction: column;
-  line-height: var(--leading-tight);
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+  color: var(--white);
 }
 
 .auth-brand-name {
   font-family: var(--font-display);
-  font-size: 2rem;
+  font-size: clamp(2.75rem, 6vw, 3.75rem);
   font-weight: var(--weight-bold);
-  color: var(--ink-950);
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 
+/* A short gold rule under the wordmark, then the institution */
 .auth-brand-tag {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-nav-text);
+  font-size: var(--text-sm);
+}
+
+.auth-brand-tag::before {
+  content: '';
+  width: 1.5rem;
+  height: 2px;
+  background: var(--color-highlight);
 }
 
 .auth-card {
@@ -83,16 +138,25 @@
   flex-direction: column;
   gap: var(--space-6);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-8) var(--space-6);
-  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.05), 0 12px 32px -16px rgba(17, 17, 17, 0.16);
+  box-shadow: 0 2px 4px rgba(63, 12, 22, 0.12), 0 24px 48px -16px rgba(63, 12, 22, 0.45);
 }
 
 .auth-footnote {
-  color: var(--color-text-muted);
+  color: var(--color-nav-text);
   font-size: var(--text-sm);
   text-align: center;
+}
+
+.auth-footnote a {
+  color: var(--white);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-glow {
+    animation: none;
+  }
 }
 
 .auth-header p {
@@ -192,7 +256,7 @@
 }
 
 .auth-steps li.is-done {
-  border-top-color: var(--blue-100);
+  border-top-color: var(--wine-100);
 }
 
 .password-rules {
@@ -228,25 +292,6 @@
 .password-rule.is-met::before {
   background: var(--color-success);
   border-color: var(--color-success);
-}
-
-@media (max-width: 899px) {
-  .auth {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .auth-aside {
-    display: none;
-  }
-
-  .auth-panel {
-    place-items: start center;
-    padding-top: var(--space-8);
-  }
-
-  .auth-brand {
-    display: flex;
-  }
 }
 
 @media (max-width: 480px) {

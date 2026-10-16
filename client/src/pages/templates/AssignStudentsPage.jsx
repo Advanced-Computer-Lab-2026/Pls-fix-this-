@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { usePagedRows } from '../../hooks/usePagedRows.js';
-import { Button, DataTable, Field, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { Button, DataTable, Field, NextSteps, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { GROUP_STATUSES, scopeSearch } from './templateFields.js';
 import './templates.css';
@@ -245,6 +245,19 @@ export function AssignStudentsPage() {
             </p>
           )}
         </section>
+      )}
+
+      {result && (
+        <NextSteps
+          title={`${result.students.length} student${result.students.length === 1 ? '' : 's'} assigned to ${result.group}`}
+          onDismiss={() => setResult(null)}
+          testId="assign-next"
+          steps={[
+            { to: `/students?${new URLSearchParams({ studentType: 'normal', workflowStatus: 'Schedule Assigned' })}`, label: 'See them in the students list', hint: 'Open a student to view their new schedule', primary: true },
+            { onClick: () => setQuery({ groupId: '' }), label: 'Assign another group', hint: 'Pick the next tutorial group' },
+            { to: `/templates?termId=${termId}`, label: 'Back to the templates', hint: 'Build or publish more groups' },
+          ]}
+        />
       )}
 
       {result && (

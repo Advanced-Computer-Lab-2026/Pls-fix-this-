@@ -121,6 +121,14 @@ export function OfferingFormPage() {
     };
   }, []);
 
+  // Arriving from a course's page ("Offer this course"), its code is in ?course= and is chosen once
+  // the catalogue has loaded, with the study groups the catalogue recommends it for
+  useEffect(() => {
+    if (courses && query.course && !courseCode && courses.some((entry) => entry.code === query.course)) chooseCourse(query.course);
+    // only when the catalogue arrives; chooseCourse reads the newest courses itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courses]);
+
   const course = courses?.find((entry) => entry.code === courseCode) ?? null;
   const chosenInstructors = (instructors ?? []).filter((instructor) => instructorIds.includes(instructor._id));
   // Every slot needs an instructor. While the offering has exactly one, rows without a choice are
@@ -206,7 +214,7 @@ export function OfferingFormPage() {
     try {
       const { offering, warnings } = await api.post('/course-offerings', offeringBody({ courseCode, termId, instructorIds, groups, slots: slots.map((row) => ({ ...row, instructorId: instructorOf(row) })) }));
       toast.success(`${offering.course.code} offering created as a draft`);
-      navigate(`/admin/offerings/${offering._id}`, { state: { warnings } });
+      navigate(`/admin/offerings/${offering._id}`, { state: { warnings, created: true } });
     } catch (err) {
       setError(err.message);
       window.scrollTo({ top: 0 });

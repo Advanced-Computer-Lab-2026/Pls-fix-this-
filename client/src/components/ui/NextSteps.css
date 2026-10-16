@@ -1,0 +1,159 @@
+/* "Done, now what?": a gold-edged panel with the step that usually follows, as large targets */
+.next-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-highlight);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-panel);
+  /* Arrives once, when the thing it follows was just done */
+  animation: rise-in 300ms var(--ease-out);
+}
+
+.next-steps-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.next-steps-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--tone-success-bg);
+  color: var(--color-success);
+}
+
+.next-steps-title {
+  flex: 1;
+  font-weight: var(--weight-semibold);
+}
+
+.next-steps-close {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.next-steps-close:hover {
+  background: var(--color-surface-sunken);
+}
+
+.next-steps-close:active {
+  transform: scale(0.95);
+}
+
+.next-steps-lead {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.next-steps-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One step: a whole card is the target, with an arrow that nudges right on hover */
+.next-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.next-step:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.next-step:active {
+  transform: scale(0.98);
+}
+
+.next-step:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The suggested step: filled in the brand colour */
+.next-step.is-primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--white);
+}
+
+.next-step.is-primary:hover {
+  background: var(--color-accent-hover);
+  color: var(--white);
+}
+
+.next-steps-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.next-steps-label {
+  font-weight: var(--weight-semibold);
+}
+
+.next-steps-hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.next-step.is-primary .next-steps-hint {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.next-steps-arrow {
+  flex: none;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .next-step:hover .next-steps-arrow {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .next-step:active,
+  .next-step:hover .next-steps-arrow {
+    transform: none;
+  }
+}

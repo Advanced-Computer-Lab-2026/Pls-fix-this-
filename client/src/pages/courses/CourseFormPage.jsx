@@ -92,11 +92,12 @@ export function CourseFormPage() {
         }
         const { course } = await api.patch(`/courses/${id}`, changes);
         toast.success(`${course.code} saved`);
-        navigate(`/admin/courses/${course._id}`);
+        navigate(`/admin/courses/${course._id}`, { state: { saved: 'updated' } });
       } else {
         const { course } = await api.post('/courses', toBody(values));
         toast.success(`${course.code} added to the catalogue`);
-        navigate(`/admin/courses/${course._id}`);
+        // The details page then offers what usually follows: offering it in a term
+        navigate(`/admin/courses/${course._id}`, { state: { saved: 'created' } });
       }
     } catch (err) {
       setError(err.message);

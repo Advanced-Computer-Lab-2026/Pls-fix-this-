@@ -5,11 +5,11 @@
 // An administrator sees the templates of every major and semester of the term and narrows them
 // by major, semester, lecture group and tutorial group; a coordinator works on one major and semester.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
-import { Button, ConfirmDialog, DataTable, Field, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, DataTable, Field, NextSteps, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { GROUP_STATUSES, MAJORS, SEMESTERS, meetingText, scopeSearch } from './templateFields.js';
 import './templates.css';
@@ -80,6 +80,9 @@ export function TemplatesPage() {
   const [removing, setRemoving] = useState(null);
   // Ids of lecture and tutorial groups whose removal is waiting on its Undo countdown
   const [hidden, setHidden] = useState(() => new Set());
+  // A lecture group just created in the builder: the list offers its next step, a tutorial group
+  const location = useLocation();
+  const [createdLecture, setCreatedLecture] = useState(location.state?.createdLectureGroup ?? null);
 
   const { termId, major, semester, lectureGroup: lectureFilter, tutorialGroup: tutorialFilter } = query;
   const load = useCallback(
@@ -205,6 +208,18 @@ export function TemplatesPage() {
           testId="templates-tutorial-filter"
         />
       </div>
+
+      {createdLecture && canEdit && (
+        <NextSteps
+          title={`Lecture group ${createdLecture.num} created`}
+          onDismiss={() => setCreatedLecture(null)}
+          testId="templates-next"
+          steps={[
+            { to: `/templates/lecture-groups/${createdLecture.id}/tutorial-groups/new${search}`, label: 'Add a tutorial group under it', hint: 'Students are assigned to tutorial groups', primary: true, testId: 'templates-next-tutorial' },
+            { to: `/templates/lecture-groups/new${search}`, label: 'Add another lecture group', hint: scopeText },
+          ]}
+        />
+      )}
 
       {lectureGroups && (
         <p className="muted" data-testid="templates-count">

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, DataTable, Icon, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, DataTable, Icon, NextSteps, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import { OfferingEditDialog } from './OfferingEditDialog.jsx';
 import { SlotDialog } from './SlotDialog.jsx';
@@ -52,6 +52,9 @@ export function OfferingDetailsPage() {
   usePageTitle(offering?.course.code);
   const [error, setError] = useState(null);
   const [warnings, setWarnings] = useState(location.state?.warnings ?? []);
+  // What just happened here, so the page can say what usually comes next:
+  // 'created' (arrived from the form), then 'published' once it is published from this page
+  const [justDone, setJustDone] = useState(location.state?.created ? 'created' : null);
   // Which action is open: { kind: 'edit' | 'slot' | 'delete-slot' | 'delete', slot? }
   const [dialog, setDialog] = useState(null);
   const [publishing, setPublishing] = useState(false);
@@ -116,6 +119,7 @@ export function OfferingDetailsPage() {
     try {
       await api.patch(`/offerings/${id}/status`, { status: next });
       toast.success(next === 'published' ? 'Offering published' : 'Offering is a draft again');
+      setJustDone(next === 'published' ? 'published' : null);
       await load();
     } catch (err) {
       setStatusError(err.message);
@@ -233,6 +237,31 @@ export function OfferingDetailsPage() {
         <p className="notice notice-danger" role="status" data-testid="offering-delete-pending">
           This offering will be deleted in a few seconds. Press Undo in the corner to keep it.
         </p>
+      )}
+
+      {justDone === 'created' && offering.status !== 'published' && (
+        <NextSteps
+          title={`${course.code} offering created as a draft`}
+          onDismiss={() => setJustDone(null)}
+          testId="offering-next"
+          steps={[
+            { onClick: handleStatus, disabled: publishing, label: 'Publish it', hint: 'Students and coordinators can only use published offerings', primary: true, testId: 'offering-next-publish' },
+            { to: `/admin/offerings/new?termId=${offering.term._id}`, label: 'Add another offering', hint: `Also in ${termName(offering.term)}` },
+            { to: backTo, label: 'Back to the offerings', hint: 'The whole term at a glance' },
+          ]}
+        />
+      )}
+      {justDone === 'published' && (
+        <NextSteps
+          title={`${course.code} is published`}
+          onDismiss={() => setJustDone(null)}
+          testId="offering-next-published"
+          steps={[
+            { to: `/templates?termId=${offering.term._id}`, label: 'See the schedule templates', hint: 'Coordinators build them from published offerings', primary: true },
+            { to: `/admin/offerings/new?termId=${offering.term._id}`, label: 'Add another offering', hint: `Also in ${termName(offering.term)}` },
+            { to: backTo, label: 'Back to the offerings', hint: 'Publish the remaining drafts from there' },
+          ]}
+        />
       )}
 
       {statusError && (

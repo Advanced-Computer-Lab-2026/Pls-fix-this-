@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, Icon, Spinner, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, Icon, NextSteps, Spinner, useToast } from '../../components/ui';
 import { recommendedText, typeLabel } from './courseFields.js';
 import './courses.css';
 import { usePageTitle } from '../../components/layout/PageTitle.jsx';
@@ -31,6 +31,8 @@ export function CourseDetailsPage() {
   const toast = useToast();
   // Offerings a just-saved change of hours left out of step (from the edit form)
   const offeringsToAdjust = location.state?.offeringsToAdjust ?? [];
+  // 'created' or 'updated' when arriving from the form: the next steps are offered once
+  const [justSaved, setJustSaved] = useState(location.state?.saved ?? null);
   // Where Back goes: the catalogue as it was left (fromList), or, after following prerequisite
   // links, the course the link was on (trail: [{ id, code }], the courses passed through so far)
   const fromList = location.state?.fromList ?? '';
@@ -136,6 +138,10 @@ export function CourseDetailsPage() {
           </h1>
         </div>
         <div className="row">
+          <Button onClick={() => navigate(`/admin/offerings/new?course=${encodeURIComponent(course.code)}`)} disabled={deleting} testId="course-offer">
+            <Icon name="plus" size={16} />
+            Offer this course
+          </Button>
           <Button variant="secondary" onClick={() => navigate(`/admin/courses/${id}/edit`)} disabled={deleting} testId="course-edit">
             Edit
           </Button>
@@ -145,6 +151,19 @@ export function CourseDetailsPage() {
           </Button>
         </div>
       </header>
+
+      {justSaved && !deleting && (
+        <NextSteps
+          title={justSaved === 'created' ? `${course.code} added to the catalogue` : `${course.code} saved`}
+          onDismiss={() => setJustSaved(null)}
+          testId="course-next"
+          steps={[
+            { to: `/admin/offerings/new?course=${encodeURIComponent(course.code)}`, label: 'Offer it in a term', hint: 'Create its lecture, tutorial and lab groups', primary: true, testId: 'course-next-offer' },
+            justSaved === 'created' && { to: '/admin/courses/new', label: 'Add another course', hint: 'Or import several from a CSV file' },
+            { to: '/admin/courses', label: 'Back to the catalogue', hint: 'Every course, with search and filters' },
+          ]}
+        />
+      )}
 
       {deleting && (
         <p className="notice notice-danger" role="status" data-testid="course-delete-pending">

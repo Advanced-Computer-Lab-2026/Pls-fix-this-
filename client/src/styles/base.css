@@ -193,7 +193,7 @@ svg {
 }
 
 ::selection {
-  background: var(--amber-100);
+  background: var(--gold-100);
   color: var(--ink-950);
 }
 

@@ -93,14 +93,16 @@ export function TermFormPage() {
     setSaving(true);
     setErrors({ byField: {}, general: [] });
     try {
+      // The list then offers what usually follows (offerings for the term), see TermsPage
       if (editing) {
         const { term: saved } = await api.patch(`/academic-terms/${id}`, changes);
         toast.success(`${saved.name} saved`);
+        navigate('/admin/terms', { state: { saved: { id: saved._id, name: saved.name, created: false } } });
       } else {
         const { term: saved } = await api.post('/academic-terms', values);
         toast.success(`${saved.name} created`);
+        navigate('/admin/terms', { state: { saved: { id: saved._id, name: saved.name, created: true } } });
       }
-      navigate('/admin/terms');
     } catch (err) {
       setErrors(splitServerErrors(err.message));
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -150,7 +152,15 @@ export function TermFormPage() {
               : 'Fill in the dates, or start from an earlier term and adjust them. Mistakes are pointed out as you go.'}
           </p>
         </div>
-        {editing && <StatusBadge status={PHASES[term.phase]?.label ?? term.phase} tone={PHASES[term.phase]?.tone} testId="term-phase" />}
+        {editing && (
+          <div className="row">
+            <StatusBadge status={PHASES[term.phase]?.label ?? term.phase} tone={PHASES[term.phase]?.tone} testId="term-phase" />
+            {/* The term's offerings are the usual next stop after checking its dates */}
+            <Link to={`/admin/offerings?termId=${term._id}`} className="btn btn-secondary btn-sm" data-testid="term-offerings">
+              Its offerings
+            </Link>
+          </div>
+        )}
       </header>
 
       <div className="term-layout">

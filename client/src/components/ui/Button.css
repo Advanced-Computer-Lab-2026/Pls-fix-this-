@@ -45,12 +45,12 @@
 
 .btn-secondary {
   background: var(--color-surface);
-  border-color: var(--ink-950);
-  color: var(--ink-950);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }
 
 .btn-secondary:not(:disabled):hover {
-  background: var(--ink-950);
+  background: var(--color-accent);
   color: var(--white);
 }
 

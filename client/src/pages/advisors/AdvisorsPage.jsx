@@ -3,7 +3,7 @@
 // asks for confirmation first. Each change emails the advisor; the toast says whether it went out.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, DataTable, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, DataTable, NextSteps, Spinner, StatusBadge, useToast } from '../../components/ui';
 import './advisors.css';
 
 const STAFF_EMAIL = /^[^\s@]+@guc\.edu\.eg$/;
@@ -85,7 +85,7 @@ function AdvisorEmailForm({ mode, onAdded, onConfirmRemove, reset }) {
       const { data } = await api.post('/advisors', { gucEmail: lookup.advisor.gucEmail });
       toast.success(`Advisor added, ${emailNote(data.emailSent)}`);
       setEmail('');
-      onAdded();
+      onAdded(lookup.advisor);
     } catch (err) {
       // 404 not found, 400 deactivated, 409 already added: the server's wording
       setError(err.message);
@@ -151,6 +151,8 @@ export function AdvisorsPage() {
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState(null);
   const [removed, setRemoved] = useState(0);
+  // The advisor just added: the page offers the next step, giving them students
+  const [added, setAdded] = useState(null);
   // Emails of advisors whose removal is waiting on its Undo countdown
   const [hidden, setHidden] = useState(() => new Set());
 
@@ -222,9 +224,27 @@ export function AdvisorsPage() {
       </header>
 
       <div className="advisors-forms">
-        <AdvisorEmailForm mode="add" onAdded={load} />
+        <AdvisorEmailForm
+          mode="add"
+          onAdded={(advisor) => {
+            setAdded(advisor);
+            load();
+          }}
+        />
         <AdvisorEmailForm mode="remove" onConfirmRemove={setRemoving} reset={removed} />
       </div>
+
+      {added && (
+        <NextSteps
+          title={`${added.fullName} added to the advising system`}
+          onDismiss={() => setAdded(null)}
+          testId="advisors-next"
+          steps={[
+            { to: `/students?${new URLSearchParams({ studentType: 'advising' })}`, label: `Assign students to ${added.fullName.split(' ')[0]}`, hint: 'Open an advising student and choose Assign advisor', primary: true },
+            { onClick: () => setAdded(null), label: 'Add another advisor', hint: 'Type their GUC email above' },
+          ]}
+        />
+      )}
 
       {error && (
         <p role="alert" className="notice notice-danger" data-testid="advisors-error">

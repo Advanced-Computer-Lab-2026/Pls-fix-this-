@@ -8,12 +8,12 @@
 // The week is previewed while choosing. The server checks everything on save; what it refuses
 // (a clash, a missing meeting, too few seats) is shown above the choices.
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges.jsx';
 import { usePageTitle } from '../../components/layout/PageTitle.jsx';
-import { Button, Field, Icon, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { Button, Field, Icon, NextSteps, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import { GROUP_STATUSES, autoPick, clashOf, coursesOf, groupName, meetingText, pickKey, pickedSlots, picksOf, sameIds, scopeSearch, slotLabel } from './templateFields.js';
 import './templates.css';
@@ -88,6 +88,14 @@ export function TemplateBuilderPage({ kind }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  // What just happened to this group, so the page can offer what usually follows:
+  // 'created' (a new tutorial group lands here) and then 'published'
+  const location = useLocation();
+  const [justDone, setJustDone] = useState(location.state?.created ? 'created' : null);
+  // The same page component is reused when moving from "new" to the created group: follow the arrival
+  useEffect(() => {
+    setJustDone(location.state?.created ? 'created' : null);
+  }, [location.key, location.state]);
 
   useEffect(() => {
     if (!termId || !major || !semester) {
@@ -240,11 +248,17 @@ export function TemplateBuilderPage({ kind }) {
         const updated = (result.lectureGroup ?? result.tutorialGroup).studentsUpdated;
         toast.success(`Saved${updated ? `; ${updated} student schedule${updated === 1 ? '' : 's'} updated` : ''}`);
       } else if (isLecture) {
-        await api.post('/lecture-groups', { termId, major, semester: Number(semester), lectureGroupNum: Number(number), slotIds: chosenIds });
+        const { lectureGroup: created } = await api.post('/lecture-groups', { termId, major, semester: Number(semester), lectureGroupNum: Number(number), slotIds: chosenIds });
         toast.success(`Lecture group ${number} created`);
+        // The list then offers the next step: a tutorial group under it
+        navigate(listUrl, { state: { createdLectureGroup: { id: created.lectureGroupId, num: created.lectureGroupNum } } });
+        return;
       } else {
         const { tutorialGroup: created } = await api.post('/tutorial-groups', { lectureGroupId, tutorialNum: Number(number), slotIds: chosenIds });
         toast.success(`Tutorial group ${created.group} created as a draft`);
+        // Straight to the new group, where publishing it (the next step) is one click
+        navigate(`/templates/tutorial-groups/${created.tutorialGroupId}${scopeSearch({ termId, major, semester })}`, { state: { created: true } });
+        return;
       }
       navigate(listUrl);
     } catch (err) {
@@ -264,6 +278,7 @@ export function TemplateBuilderPage({ kind }) {
       const { tutorialGroup: updated } = await api.patch(`/tutorial-groups/${tutorialGroupId}`, { status: next });
       setLoaded((now) => ({ ...now, tutorialGroup: { ...now.tutorialGroup, status: updated.status } }));
       toast.success(next === 'Published' ? `${updated.group} published` : `${updated.group} is a draft again`);
+      setJustDone(next === 'Published' ? 'published' : null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -320,6 +335,31 @@ export function TemplateBuilderPage({ kind }) {
       )}
 
       <form className="panel stack template-form" onSubmit={handleSave} noValidate data-testid="builder-form">
+        {justDone === 'created' && tutorialGroup?.status !== 'Published' && (
+          <NextSteps
+            title={`${tutorialGroup.group} created as a draft`}
+            onDismiss={() => setJustDone(null)}
+            testId="builder-next"
+            steps={[
+              { onClick: handleStatus, disabled: publishing, label: `Publish ${tutorialGroup.group}`, hint: 'Students can only be assigned to a published group', primary: true, testId: 'builder-next-publish' },
+              { to: `/templates/lecture-groups/${lectureGroup.lectureGroupId}/tutorial-groups/new${scopeSearch({ termId, major, semester })}`, label: 'Add another tutorial group', hint: `Under lecture group ${lectureGroup.lectureGroupNum}` },
+              { to: listUrl, label: 'Back to the templates', hint: `${major} semester ${semester}` },
+            ]}
+          />
+        )}
+        {justDone === 'published' && tutorialGroup && (
+          <NextSteps
+            title={`${tutorialGroup.group} is published`}
+            onDismiss={() => setJustDone(null)}
+            testId="builder-next-published"
+            steps={[
+              { to: `/templates/assign?${new URLSearchParams({ termId, groupId: tutorialGroupId })}`, label: `Assign students to ${tutorialGroup.group}`, hint: 'Each gets this timetable as their schedule', primary: true, testId: 'builder-next-assign' },
+              { to: `/templates/lecture-groups/${lectureGroup.lectureGroupId}/tutorial-groups/new${scopeSearch({ termId, major, semester })}`, label: 'Add another tutorial group', hint: `Under lecture group ${lectureGroup.lectureGroupNum}` },
+              { to: listUrl, label: 'Back to the templates', hint: `${major} semester ${semester}` },
+            ]}
+          />
+        )}
+
         {error && (
           <p role="alert" className="notice notice-danger" data-testid="builder-error">
             {error}

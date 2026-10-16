@@ -5,7 +5,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, DataTable, Icon, StatusBadge, useToast } from '../../components/ui';
+import { Button, DataTable, Icon, NextSteps, StatusBadge, useToast } from '../../components/ui';
 import { usePagedRows } from '../../hooks/usePagedRows.js';
 import { majorsText, typeLabel } from './courseFields.js';
 import './courses.css';
@@ -228,6 +228,17 @@ export function CourseImportPage() {
             </Button>
           </div>
         </section>
+      )}
+
+      {imported && (
+        <NextSteps
+          title={`${imported.created.length + imported.updated.length + imported.restored.length} courses imported`}
+          testId="import-next"
+          steps={[
+            { to: '/admin/courses', label: 'Browse the catalogue', hint: 'The imported courses are in it now', primary: true },
+            { to: '/admin/offerings/new', label: 'Offer a course in a term', hint: 'Create its lecture, tutorial and lab groups' },
+          ]}
+        />
       )}
 
       {imported && (
