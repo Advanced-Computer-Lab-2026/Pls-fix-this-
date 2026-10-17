@@ -79,7 +79,7 @@
   flex: none;
   width: 6px;
   height: 6px;
-  background: var(--color-highlight);
+  background: var(--color-highlight-on-brand);
 }
 
 .shell-icon-button {
@@ -108,7 +108,7 @@
 .shell-user:focus-visible,
 .shell-logout:focus-visible,
 .shell-brand:focus-visible {
-  outline-color: var(--color-highlight);
+  outline-color: var(--white);
 }
 
 .shell-bell-count {
@@ -119,8 +119,8 @@
   height: 1.125rem;
   padding: 0 4px;
   border-radius: var(--radius-pill);
-  background: var(--color-highlight);
-  color: var(--ink-950);
+  background: var(--color-highlight-on-brand);
+  color: var(--white);
   font-size: 0.6875rem;
   font-weight: var(--weight-bold);
   line-height: 1.125rem;
@@ -154,8 +154,8 @@
   width: 2rem;
   height: 2rem;
   border-radius: var(--radius-pill);
-  background: var(--color-highlight);
-  color: var(--ink-950);
+  background: var(--color-highlight-on-brand);
+  color: var(--white);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
   letter-spacing: 0.02em;
@@ -258,7 +258,7 @@
   color: var(--color-text);
 }
 
-/* The current page: an ochre bar along the bottom edge, ink text */
+/* The current page: a black bar along the bottom edge, ink text */
 .shell-nav-link::after {
   content: '';
   position: absolute;

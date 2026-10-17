@@ -40,7 +40,7 @@ a.home-stat:hover {
   font-size: var(--text-xs);
 }
 
-/* Something is waiting: a gold edge, the same "look here" colour as the active menu entry */
+/* Something is waiting: a black edge, the same "look here" mark as the active menu entry */
 .home-stat-attention {
   box-shadow: inset 3px 0 0 var(--color-highlight), var(--shadow-panel);
 }
@@ -236,7 +236,7 @@ a.home-stat:hover {
 
 .home-dates li.is-soon .home-date-day {
   border-color: var(--color-highlight);
-  background: var(--amber-100);
+  background: var(--accent-50);
 }
 
 .home-date-text {
@@ -476,12 +476,12 @@ a.home-stat:active,
   font-size: var(--text-sm);
 }
 
-/* The term, set on an ochre plaque like the login page */
+/* The term, set on a black plaque against the burgundy */
 .home-hero-term {
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-md);
-  background: var(--color-highlight);
-  color: var(--ink-950);
+  background: var(--color-highlight-on-brand);
+  color: var(--white);
 }
 
 .home-hero-term-name {
@@ -500,7 +500,7 @@ a.home-stat:active,
   height: 6px;
   margin-top: var(--space-3);
   border-radius: var(--radius-pill);
-  background: rgba(17, 17, 17, 0.18);
+  background: rgba(255, 255, 255, 0.18);
   overflow: hidden;
 }
 
@@ -509,7 +509,7 @@ a.home-stat:active,
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--ink-950);
+  background: var(--accent-400);
   transform-origin: left;
   animation: hero-fill 700ms var(--ease-out) 200ms both;
 }

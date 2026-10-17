@@ -1,9 +1,11 @@
 /* Design tokens. Components reference these only, never raw values.
-   Burgundy and gold, a heritage university palette close to GUC's own red: one burgundy-to-wine
+   Burgundy and black: a heritage university palette close to GUC's own red: one burgundy-to-wine
    gradient (--gradient-brand) is the brand surface everywhere it appears (header, Home banner,
-   login), wine is everything you can act on, gold marks "you are here", focus and what is chosen.
+   login) and wine is everything you can act on. "You are here" is black, on light surfaces and on
+   the burgundy ones alike; focus is wine; what is chosen is tinted rose. White is only the neutral
+   text and light on dark surfaces.
    Red is kept apart from the brand for destructive actions only (a brighter, orange-leaning red).
-   Greys are one warm stone family, so they sit with the gold and the paper. */
+   Greys are one warm stone family, so they sit with the burgundy and the paper. */
 :root {
   /* Base palette */
   --ink-950: #1a1414;
@@ -23,9 +25,8 @@
   --accent-100: #f3dde1;
   --accent-50: #faf0f2;
 
-  --amber-500: #d4a62a;
-  --amber-600: #b88a14;
-  --amber-100: #f8eccb;
+  /* A brighter burgundy, for marks that sit on black (toasts, the term panel's progress) */
+  --accent-400: #d04a63;
 
   --gray-900: #1f1b1a;
   --gray-700: #423c3a;
@@ -53,8 +54,10 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--amber-500);
-  --color-focus: var(--amber-600);
+  --color-highlight: var(--ink-950);
+  /* On the burgundy surfaces too: black, with white text on it */
+  --color-highlight-on-brand: var(--ink-950);
+  --color-focus: var(--accent-600);
 
   --color-nav-bg: var(--brand-900);
   --color-nav-bg-hover: rgba(255, 255, 255, 0.1);
@@ -64,7 +67,7 @@
   /* Status tones: text on soft background, both pairs pass WCAG AA */
   --tone-neutral-fg: #46524f;
   --tone-neutral-bg: #e8ecea;
-  /* Info is warm stone, not blue, so the palette stays black and gold */
+  /* Info is warm stone, not blue, so the palette stays burgundy and black */
   --tone-info-fg: #4a4334;
   --tone-info-bg: #ece6d8;
   --tone-progress-fg: #5b3f9a;

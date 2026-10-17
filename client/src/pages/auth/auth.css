@@ -7,7 +7,9 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  overflow: hidden;
+  /* clip, not hidden: the drifting glows reach past the screen, and a hidden overflow can still be
+     scrolled by the browser (it was, by 316px, when the reset code was submitted) */
+  overflow: clip;
   padding: var(--space-10) var(--gutter);
   background: var(--gradient-brand);
 }
@@ -35,7 +37,7 @@
 .auth-glow-one {
   top: -18vmax;
   right: -10vmax;
-  background: radial-gradient(circle, rgba(212, 166, 42, 0.45), rgba(212, 166, 42, 0) 70%);
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0) 70%);
   animation: auth-drift-one 26s ease-in-out infinite alternate;
 }
 
@@ -72,11 +74,11 @@
   --dot: rgba(255, 255, 255, 0.14);
 }
 
-/* The same lattice in amber, shown only inside a soft circle around the pointer (--x, --y are set
+/* The same lattice in white, shown only inside a soft circle around the pointer (--x, --y are set
    by AuthBackdrop). Fades in on the first move and out when the pointer leaves the window. */
 .auth-light {
-  --dot: var(--amber-500);
-  /* Amber dots a touch larger than the white ones, so the lit area reads clearly */
+  --dot: rgba(255, 255, 255, 0.9);
+  /* Brighter dots a touch larger than the white ones, so the lit area reads clearly */
   background-image: radial-gradient(circle at center, var(--dot) 1.9px, transparent 2.3px);
   --x: 50%;
   --y: 50%;
@@ -117,7 +119,7 @@
   letter-spacing: -0.02em;
 }
 
-/* Under the wordmark, the institution between two short amber rules */
+/* Under the wordmark, the institution between two short black rules */
 .auth-brand-tag {
   display: inline-flex;
   align-items: center;
@@ -126,13 +128,13 @@
   font-size: var(--text-sm);
 }
 
-/* A short amber rule on each side of the centred tagline, for symmetry */
+/* A short black rule on each side of the centred tagline, for symmetry */
 .auth-brand-tag::before,
 .auth-brand-tag::after {
   content: '';
   width: 1.5rem;
   height: 2px;
-  background: var(--color-highlight);
+  background: var(--color-highlight-on-brand);
 }
 
 .auth-card {
@@ -256,7 +258,7 @@
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   text-align: center;
-  caret-color: var(--amber-500);
+  caret-color: var(--accent-600);
   transition:
     border-color var(--duration-fast) ease,
     box-shadow var(--duration-fast) ease,
@@ -272,12 +274,12 @@
   border-color: var(--ink-950);
 }
 
-/* The box being typed in: gold, the sign-in screens' accent */
+/* The box being typed in: wine, like every focused field */
 .code-input-box:focus-visible,
 .code-input-box:focus {
   outline: none;
-  border-color: var(--amber-600);
-  box-shadow: 0 0 0 3px rgba(212, 166, 42, 0.35);
+  border-color: var(--accent-600);
+  box-shadow: 0 0 0 3px rgba(140, 29, 47, 0.18);
 }
 
 .code-input.has-error .code-input-box {
@@ -358,37 +360,36 @@
   }
 }
 
-/* ---------- Black and gold on the sign-in screens ----------
-   The rest of the site uses blue for actions; here, on the brand screens, actions are gold and
-   ink. Re-pointing the role tokens inside .auth recolours the button, links, the password eye and
+/* ---------- Actions on the sign-in screens ----------
+   On the brand screens the main action is a black pill and links are ink. Re-pointing the role tokens inside .auth recolours the button, links, the password eye and
    the reset steps without touching the shared components. */
 .auth {
   --color-accent: var(--ink-950);
   --color-accent-hover: var(--ink-800);
-  --color-focus: var(--amber-600);
+  --color-focus: var(--accent-600);
 }
 
-/* The main action: a gold pill with ink text (gold text on white would be too faint to read) */
+/* The main action: a black pill with white text */
 .auth .btn-primary {
-  background: var(--amber-500);
-  color: var(--ink-950);
+  background: var(--ink-950);
+  color: var(--white);
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 1px 1px rgba(0, 0, 0, 0.12);
 }
 
 .auth .btn-primary:not(:disabled):hover {
-  background: var(--amber-600);
-  color: var(--ink-950);
+  background: var(--ink-800);
+  color: var(--white);
 }
 
 .auth .btn-primary:focus-visible {
   outline-color: var(--ink-950);
 }
 
-/* Links in ink with a gold underline */
+/* Links in ink, underlined in the same colour */
 .auth-card a,
 .auth-card .auth-link-button {
   color: var(--ink-950);
-  text-decoration-color: var(--amber-500);
+  text-decoration-color: currentColor;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
@@ -396,20 +397,20 @@
 .auth-card a:hover,
 .auth-card .auth-link-button:hover:not(:disabled) {
   color: var(--ink-800);
-  text-decoration-color: var(--amber-600);
+  text-decoration-color: currentColor;
 }
 
-/* Focused fields get a gold halo instead of the blue one */
+/* Focused fields get the wine glow, as everywhere else */
 .auth .field-control:focus-visible {
-  border-color: var(--amber-600);
-  box-shadow: 0 0 0 3px rgba(212, 166, 42, 0.35);
+  border-color: var(--accent-600);
+  box-shadow: 0 0 0 3px rgba(140, 29, 47, 0.18);
 }
 
-/* Reset password: the current step is marked in gold */
+/* Reset password: the current step is marked in black */
 .auth .auth-steps li[aria-current='step'] {
-  border-top-color: var(--amber-500);
+  border-top-color: var(--ink-950);
 }
 
 .auth .auth-steps li.is-done {
-  border-top-color: var(--amber-100);
+  border-top-color: var(--gray-300);
 }

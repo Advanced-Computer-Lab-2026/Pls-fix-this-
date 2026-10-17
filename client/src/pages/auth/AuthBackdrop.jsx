@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 // The login screen's background: the brand gradient, two slow drifting glows, and a lattice of
-// fine dots that lights up in gold around the pointer. The light follows with a little lag (eased
+// fine dots that lights up white around the pointer. The light follows with a little lag (eased
 // toward the pointer each frame), so it feels physical rather than glued to the cursor.
 // Decorative only: hidden from assistive technology, never in the way of the form, and off for
 // touch screens and for anyone who asked for reduced motion.
@@ -53,7 +53,7 @@ export function AuthBackdrop() {
       <span className="auth-glow auth-glow-one" />
       <span className="auth-glow auth-glow-two" />
       <span className="auth-dots" />
-      {/* The same lattice in gold, seen only through a soft circle that sits under the pointer */}
+      {/* The same lattice, brighter, seen only through a soft circle that sits under the pointer */}
       <span className="auth-light" ref={lightRef} />
     </div>
   );
