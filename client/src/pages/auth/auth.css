@@ -35,14 +35,14 @@
 .auth-glow-one {
   top: -18vmax;
   right: -10vmax;
-  background: radial-gradient(circle, rgba(201, 150, 26, 0.32), rgba(201, 150, 26, 0) 70%);
+  background: radial-gradient(circle, rgba(212, 166, 42, 0.45), rgba(212, 166, 42, 0) 70%);
   animation: auth-drift-one 26s ease-in-out infinite alternate;
 }
 
 .auth-glow-two {
   bottom: -22vmax;
   left: -14vmax;
-  background: radial-gradient(circle, rgba(120, 104, 80, 0.4), rgba(120, 104, 80, 0) 70%);
+  background: radial-gradient(circle, rgba(196, 52, 76, 0.6), rgba(196, 52, 76, 0) 70%);
   animation: auth-drift-two 32s ease-in-out infinite alternate;
 }
 
@@ -142,7 +142,7 @@
   background: var(--color-surface);
   border-radius: var(--radius-lg);
   padding: var(--space-8) var(--space-6);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 24px 48px -16px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 2px 4px rgba(63, 12, 22, 0.12), 0 24px 48px -16px rgba(63, 12, 22, 0.45);
 }
 
 .auth-footnote {
@@ -277,7 +277,7 @@
 .code-input-box:focus {
   outline: none;
   border-color: var(--amber-600);
-  box-shadow: 0 0 0 3px rgba(201, 150, 26, 0.3);
+  box-shadow: 0 0 0 3px rgba(212, 166, 42, 0.35);
 }
 
 .code-input.has-error .code-input-box {
@@ -402,7 +402,7 @@
 /* Focused fields get a gold halo instead of the blue one */
 .auth .field-control:focus-visible {
   border-color: var(--amber-600);
-  box-shadow: 0 0 0 3px rgba(201, 150, 26, 0.3);
+  box-shadow: 0 0 0 3px rgba(212, 166, 42, 0.35);
 }
 
 /* Reset password: the current step is marked in gold */
