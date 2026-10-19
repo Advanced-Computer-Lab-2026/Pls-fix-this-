@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import { sendEmail, sendOtpEmail } from '../src/shared/services/email.service.js';
 import { otpEmail } from '../src/shared/emails/otpEmail.js';
 import { AppError } from '../src/core/errors/AppError.js';
+import { DEFAULT_AUTH_FROM } from '../src/config/email.js';
 import { withEnv } from './helpers/authFixtures.js';
 import {
   TEST_API_KEY,
   TEST_FROM,
+  TEST_NOTIFY_FROM,
   codeIn,
   mockResend,
   networkDown,
@@ -115,14 +117,22 @@ describe('sendEmail', () => {
     });
   }
 
-  for (const name of ['RESEND_API_KEY', 'EMAIL_FROM']) {
-    it(`throws a 503 without calling Resend when ${name} is not set`, async (t) => {
-      const sentBefore = outbox.length;
-      const logs = await logsDuring(t, () => withEnv(name, '', () => assertSendFails(sendEmail(message))));
-      assert.equal(outbox.length, sentBefore, 'Resend was called');
-      assert.ok(logs.includes('RESEND_API_KEY and EMAIL_FROM must be set'));
-    });
-  }
+  it('throws a 503 without calling Resend when RESEND_API_KEY is not set', async (t) => {
+    const sentBefore = outbox.length;
+    const logs = await logsDuring(t, () => withEnv('RESEND_API_KEY', '', () => assertSendFails(sendEmail(message))));
+    assert.equal(outbox.length, sentBefore, 'Resend was called');
+    assert.ok(logs.includes('RESEND_API_KEY and EMAIL_FROM must be set'));
+  });
+
+  it('sends from the auth domain when EMAIL_FROM is not set', async (t) => {
+    await logsDuring(t, () => withEnv('EMAIL_FROM', '', () => sendEmail(message)));
+    assert.equal(outbox.at(-1).from, DEFAULT_AUTH_FROM);
+  });
+
+  it('sends from the sender it is given instead of EMAIL_FROM', async (t) => {
+    await logsDuring(t, () => sendEmail({ ...message, from: TEST_NOTIFY_FROM }));
+    assert.equal(outbox.at(-1).from, TEST_NOTIFY_FROM);
+  });
 
   it('never logs the API key', async (t) => {
     const logs = await logsDuring(t, async () => {

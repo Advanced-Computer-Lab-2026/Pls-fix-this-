@@ -1,10 +1,12 @@
 // Req 2: reset a forgotten password in three steps on one page: email → 6-digit code → new password.
 // The API answers the same whether or not the email has an account, and so does this page.
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { Banner, Button, Input, Link, useKumoToastManager } from '@cloudflare/kumo';
+import { ArrowLeft, CheckCircle, Circle, Info, WarningCircle } from '@phosphor-icons/react';
 import { api } from '../../lib/api.js';
-import { Button, Field, useToast } from '../../components/ui';
 import { GUC_EMAIL_MESSAGE, OTP_CODE, checkPassword, isGucEmail } from '../../lib/authRules.js';
+import { PasswordInput } from '../../components/auth/PasswordInput.jsx';
 import { AuthLayout } from './AuthLayout.jsx';
 
 // The API allows one code per email per minute
@@ -36,15 +38,21 @@ function useCountdown(until) {
   return until ? Math.max(0, Math.ceil((until - now) / 1000)) : 0;
 }
 
+function stepClass(index, currentIndex) {
+  if (index === currentIndex) return 'border-kumo-brand font-medium text-kumo-default';
+  if (index < currentIndex) return 'border-kumo-brand/40';
+  return 'border-kumo-line';
+}
+
 function StepIndicator({ current }) {
   const currentIndex = STEPS.findIndex((s) => s.id === current);
   return (
-    <ol className="auth-steps" aria-label="Steps">
+    <ol className="flex gap-2 text-xs text-kumo-subtle" aria-label="Steps">
       {STEPS.map((step, index) => (
         <li
           key={step.id}
           aria-current={index === currentIndex ? 'step' : undefined}
-          className={index < currentIndex ? 'is-done' : undefined}
+          className={`flex-1 border-t-[3px] pt-2 ${stepClass(index, currentIndex)}`}
         >
           {index + 1}. {step.label}
         </li>
@@ -55,7 +63,7 @@ function StepIndicator({ current }) {
 
 export function ResetPassword() {
   const navigate = useNavigate();
-  const toast = useToast();
+  const toasts = useKumoToastManager();
   const [step, setStep] = useState('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -69,6 +77,7 @@ export function ResetPassword() {
   const [resending, setResending] = useState(false);
   const [cooldownUntil, setCooldownUntil] = useState(null);
   const secondsLeft = useCountdown(cooldownUntil);
+  const emailRef = useRef(null);
   const codeRef = useRef(null);
 
   const rules = checkPassword(password);
@@ -96,6 +105,7 @@ export function ResetPassword() {
     resetMessages();
     if (!isGucEmail(email)) {
       setFieldError(GUC_EMAIL_MESSAGE);
+      emailRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -130,6 +140,7 @@ export function ResetPassword() {
     resetMessages();
     if (!OTP_CODE.test(code.trim())) {
       setFieldError('Enter the 6-digit code from the email');
+      codeRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -151,7 +162,7 @@ export function ResetPassword() {
     setBusy(true);
     try {
       const { message } = await api.post('/auth/password-reset/confirm', { resetToken, newPassword: password });
-      toast.success(message);
+      toasts.add({ title: message, variant: 'success' });
       navigate('/login', { replace: true });
     } catch (err) {
       setError(errorMessage(err));
@@ -172,15 +183,15 @@ export function ResetPassword() {
 
   const alerts = (
     <>
-      {info && (
-        <p role="status" className="auth-alert auth-alert-info" data-testid="reset-message">
-          {info}
-        </p>
-      )}
+      {info && <Banner icon={<Info weight="fill" />} description={info} role="status" data-testid="reset-message" />}
       {error && (
-        <p role="alert" className="auth-alert" data-testid="reset-error">
-          {error}
-        </p>
+        <Banner
+          variant="error"
+          icon={<WarningCircle weight="fill" />}
+          description={error}
+          role="alert"
+          data-testid="reset-error"
+        />
       )}
     </>
   );
@@ -195,118 +206,152 @@ export function ResetPassword() {
             ? `Enter the code sent to ${email.trim()}.`
             : 'Choose a new password.'
       }
+      footer={
+        <Link href="/login" variant="plain" className="group flex items-center gap-2" data-testid="reset-back-to-login">
+          <ArrowLeft
+            aria-hidden="true"
+            className="transition-transform group-hover:-translate-x-0.5 motion-reduce:transition-none"
+          />
+          Back to log in
+        </Link>
+      }
       testId="reset-page"
     >
       <StepIndicator current={step} />
 
       {step === 'email' && (
-        <form className="auth-form" onSubmit={handleEmailSubmit} noValidate>
-          <Field
+        <form className="flex flex-col gap-4" onSubmit={handleEmailSubmit} noValidate>
+          {alerts}
+          <Input
+            ref={emailRef}
             label="GUC email"
             type="email"
             autoComplete="username"
             inputMode="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            hint={fieldError ? undefined : 'Ends in @guc.edu.eg or @student.guc.edu.eg'}
+            description="Ends in @guc.edu.eg or @student.guc.edu.eg"
             error={fieldError}
-            testId="reset-email"
+            aria-invalid={fieldError ? true : undefined}
+            disabled={busy}
+            data-testid="reset-email"
             autoFocus
           />
-          {alerts}
-          <Button type="submit" loading={busy} disabled={secondsLeft > 0} testId="reset-request">
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            disabled={secondsLeft > 0}
+            aria-busy={busy || undefined}
+            className="w-full justify-center"
+            data-testid="reset-request"
+          >
             {secondsLeft > 0 ? `Send code (wait ${secondsLeft} s)` : 'Send code'}
           </Button>
         </form>
       )}
 
       {step === 'code' && (
-        <form className="auth-form" onSubmit={handleCodeSubmit} noValidate>
-          <Field
+        <form className="flex flex-col gap-4" onSubmit={handleCodeSubmit} noValidate>
+          {alerts}
+          <Input
             ref={codeRef}
             label="Verification code"
+            size="lg"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
-            className="auth-code-field"
+            className="text-lg tracking-[0.3em] tabular-nums"
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
             error={fieldError}
-            testId="reset-code"
+            aria-invalid={fieldError ? true : undefined}
+            disabled={busy}
+            data-testid="reset-code"
             autoFocus
           />
-          {alerts}
-          <Button type="submit" loading={busy} testId="reset-verify">
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            aria-busy={busy || undefined}
+            className="w-full justify-center"
+            data-testid="reset-verify"
+          >
             Continue
           </Button>
-          <div className="auth-links">
-            <button
-              type="button"
-              className="auth-link-button"
+          <div className="flex flex-wrap justify-between gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={handleResend}
-              disabled={secondsLeft > 0 || resending}
+              loading={resending}
+              disabled={secondsLeft > 0}
               data-testid="reset-resend"
             >
               {secondsLeft > 0 ? `Resend code in ${secondsLeft} s` : 'Resend code'}
-            </button>
-            <button type="button" className="auth-link-button" onClick={startOver} data-testid="reset-change-email">
+            </Button>
+            <Button variant="ghost" size="sm" onClick={startOver} data-testid="reset-change-email">
               Use a different email
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
       {step === 'password' && (
-        <form className="auth-form" onSubmit={handlePasswordSubmit} noValidate>
-          <Field
+        <form className="flex flex-col gap-4" onSubmit={handlePasswordSubmit} noValidate>
+          {alerts}
+          <PasswordInput
             label="New password"
-            type="password"
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            testId="reset-password"
+            disabled={busy}
+            data-testid="reset-password"
             aria-describedby="reset-rules"
             autoFocus
           />
-          <ul id="reset-rules" className="password-rules" aria-label="Password rules" data-testid="reset-rules">
+          <ul id="reset-rules" className="flex flex-col gap-1 text-sm" aria-label="Password rules" data-testid="reset-rules">
             {rules.map((rule) => (
               <li
                 key={rule.id}
-                className={`password-rule ${rule.met ? 'is-met' : ''}`}
+                className={`flex items-center gap-2 ${rule.met ? 'text-kumo-success' : 'text-kumo-subtle'}`}
                 data-testid={`reset-rule-${rule.id}`}
                 data-met={rule.met}
               >
+                {rule.met ? <CheckCircle weight="fill" size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
                 {rule.label}
-                <span className="visually-hidden">{rule.met ? ' (done)' : ' (missing)'}</span>
+                <span className="sr-only">{rule.met ? ' (done)' : ' (missing)'}</span>
               </li>
             ))}
           </ul>
-          <Field
+          <PasswordInput
             label="Confirm new password"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             error={confirm && !matches ? 'The passwords do not match' : ''}
-            testId="reset-confirm-password"
+            disabled={busy}
+            data-testid="reset-confirm-password"
           />
-          {alerts}
-          <Button type="submit" loading={busy} disabled={!allRulesMet || !matches} testId="reset-submit">
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            disabled={!allRulesMet || !matches}
+            aria-busy={busy || undefined}
+            className="w-full justify-center"
+            data-testid="reset-submit"
+          >
             Set new password
           </Button>
           {error && (
-            <button type="button" className="auth-link-button" onClick={startOver} data-testid="reset-start-over">
+            <Button variant="ghost" size="sm" onClick={startOver} data-testid="reset-start-over">
               Request a new code
-            </button>
+            </Button>
           )}
         </form>
       )}
-
-      <p className="auth-links">
-        <Link to="/login" data-testid="reset-back-to-login">
-          Back to log in
-        </Link>
-      </p>
     </AuthLayout>
   );
 }

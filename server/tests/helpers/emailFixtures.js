@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { mock } from 'node:test';
 
 export const TEST_API_KEY = 're_test_key_that_is_not_real';
-export const TEST_FROM = 'Advisely <no-reply@auth.advisely.site>';
+export const TEST_FROM = 'Advisely <no-reply@auth.guc-advisely.com>';
+export const TEST_NOTIFY_FROM = 'Advisely <no-reply@notify.guc-advisely.com>';
 
 const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
 
@@ -19,6 +20,7 @@ let respond = delivered;
 export function mockResend() {
   process.env.RESEND_API_KEY = TEST_API_KEY;
   process.env.EMAIL_FROM = TEST_FROM;
+  process.env.EMAIL_FROM_NOTIFY = TEST_NOTIFY_FROM;
   mock.method(globalThis, 'fetch', async (url, options) => {
     // Resend is the only thing in the server that uses fetch; anything else would be a real network call
     assert.equal(String(url), RESEND_EMAILS_URL, `unexpected network call to ${url}`);

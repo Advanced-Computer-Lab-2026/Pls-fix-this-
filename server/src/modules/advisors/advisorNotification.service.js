@@ -2,6 +2,7 @@
 // Called by addAdvisor / removeAdvisor in service.js AFTER the change is saved.
 
 import { sendEmail } from '../../shared/services/email.service.js';
+import { emailConfig } from '../../config/email.js';
 
 const SITE_URL = 'https://advisely.site';
 
@@ -65,6 +66,7 @@ async function send(advisor, email, type) {
 
   try {
     const id = await sendEmail({
+      from: emailConfig.notifyFrom,
       to: advisor.gucEmail,
       subject: email.subject,
       html: email.html,

@@ -1,0 +1,139 @@
+/* Kumo (@cloudflare/kumo) on Tailwind v4, used by the auth pages.
+   Tailwind is loaded without its global Preflight so every other screen keeps its own styles.
+   Kumo's reset, dark mode and type scale apply only inside .kumo-scope. */
+@layer theme, base, components, utilities;
+
+/* Tailwind v4 does not scan node_modules; without this, Kumo components miss their styles */
+@source "../../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
+@import "@cloudflare/kumo/styles/tailwind";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* The one place to change the accent. Kumo re-declares its brand colour on every [data-mode]
+   element, and dark mode is set on the auth layout rather than <html>, so cover both. */
+:root,
+[data-mode] {
+  --accent: #f6821f; /* letters lit by the word background */
+  --color-kumo-brand: #f6821f; /* primary buttons */
+  --color-kumo-brand-hover: #e0731a;
+}
+
+/* The auth pages sit on a dark gray rather than Kumo's near-black dark canvas, so the course
+   names behind the card can stay close to the background until the cursor lights them */
+[data-mode='dark'] {
+  --color-kumo-canvas: #141414;
+}
+
+@keyframes word-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-2%, -1.5%, 0);
+  }
+}
+
+/* Tailwind's Preflight, limited to .kumo-scope (Kumo components are built on top of it) */
+@layer base {
+  :where(.kumo-scope) {
+    line-height: 1.5;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :where(.kumo-scope) *,
+  :where(.kumo-scope) ::before,
+  :where(.kumo-scope) ::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+
+  :where(.kumo-scope) :is(h1, h2, h3, h4, h5, h6) {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
+  :where(.kumo-scope) a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+
+  :where(.kumo-scope) :is(ol, ul, menu) {
+    list-style: none;
+  }
+
+  :where(.kumo-scope) :is(img, svg, video, canvas) {
+    display: block;
+    vertical-align: middle;
+  }
+
+  :where(.kumo-scope) :is(button, input, select, optgroup, textarea) {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+
+  :where(.kumo-scope) ::placeholder {
+    opacity: 1;
+    color: color-mix(in oklab, currentcolor 50%, transparent);
+  }
+
+  :where(.kumo-scope) :is(button, input:where([type='button'], [type='reset'], [type='submit'])) {
+    appearance: button;
+  }
+
+  :where(.kumo-scope) [hidden]:where(:not([hidden='until-found'])) {
+    display: none !important;
+  }
+}
+
+/* base.css styles bare elements outside any layer, which beats Kumo's layered utilities.
+   Inside .kumo-scope, hand those properties back to the layers. */
+.kumo-scope :is(h1, h2, h3, h4, p) {
+  margin: revert-layer;
+}
+
+.kumo-scope :is(h1, h2, h3) {
+  font-size: revert-layer;
+  line-height: revert-layer;
+  font-weight: revert-layer;
+  letter-spacing: revert-layer;
+}
+
+.kumo-scope a,
+.kumo-scope a:hover {
+  color: revert-layer;
+}
+
+.kumo-scope :is(button, input, select, textarea) {
+  font: revert-layer;
+  color: revert-layer;
+}
+
+.kumo-scope :focus-visible {
+  outline: revert-layer;
+  outline-offset: revert-layer;
+}
+
+/* tokens.css defines some of the same variables as Tailwind and Kumo (type scale, radii, easing)
+   outside any layer, so they win everywhere. Inside .kumo-scope, use Kumo's values. */
+.kumo-scope {
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 1.25rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+}
