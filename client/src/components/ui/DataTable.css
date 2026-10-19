@@ -10,6 +10,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
   overflow-x: auto;
 }
 
@@ -17,24 +18,37 @@
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-sm);
+  text-align: left;
 }
 
 .datatable-table th {
   position: sticky;
   top: 0;
+  z-index: 2;
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface-sunken);
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-muted);
+  font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
 .datatable-table td {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  vertical-align: top;
+  border-bottom: 1px solid var(--color-border-subtle);
+  color: var(--color-text);
+  vertical-align: middle;
+}
+
+.datatable-table tbody tr {
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.datatable-table tbody tr:hover {
+  background: var(--color-surface-hover);
 }
 
 .datatable-table tbody tr:last-child td {
@@ -70,8 +84,10 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(20, 20, 20, 0.7);
+  backdrop-filter: blur(2px);
   min-height: 6rem;
+  z-index: 3;
 }
 
 .datatable-pagination {
@@ -80,10 +96,13 @@
   justify-content: flex-end;
   gap: var(--space-3);
   flex-wrap: wrap;
+  padding: var(--space-1) 0;
 }
 
 .datatable-page {
   font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
 }
 
 /* Phones: every row becomes a card of label/value pairs */
@@ -92,6 +111,7 @@
     background: transparent;
     border: 0;
     border-radius: 0;
+    box-shadow: none;
     overflow: visible;
   }
 
@@ -121,6 +141,7 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
   }
 
   .datatable-table td,
@@ -140,7 +161,10 @@
   .datatable-table td::before {
     content: attr(data-label);
     color: var(--color-text-muted);
+    font-size: var(--text-xs);
     font-weight: var(--weight-medium);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
   }
 
   .datatable-table .is-numeric {
@@ -151,6 +175,7 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
   }
 
   .datatable-pagination {

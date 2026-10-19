@@ -11,7 +11,13 @@
   z-index: var(--z-toast);
   padding: var(--space-2) var(--space-3);
   background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
 }
 
 .shell-skip:focus {
@@ -27,6 +33,7 @@
   background: var(--color-nav-bg);
   color: var(--color-nav-text);
   padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--color-nav-border);
 }
 
 .shell-brand {
@@ -41,25 +48,27 @@
 .shell-brand-mark {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   border-radius: var(--radius-md);
   background: var(--color-accent);
   color: var(--white);
   font-weight: var(--weight-bold);
+  font-size: 1.125rem;
+  box-shadow: 0 2px 8px rgba(246, 130, 31, 0.4);
 }
 
 .shell-brand-name {
   color: var(--white);
   font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
 }
 
 .shell-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -74,9 +83,11 @@
   padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   color: var(--color-nav-text);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-decoration: none;
-  transition: background-color var(--duration-fast), color var(--duration-fast);
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .shell-nav-link:hover {
@@ -84,34 +95,35 @@
   color: var(--color-nav-text-active);
 }
 
-/* The current page: marigold bar on the left edge */
+/* The current page: orange bar on the left edge */
 .shell-nav-link.active {
-  background: var(--color-nav-bg-hover);
-  color: var(--color-nav-text-active);
+  background: var(--color-accent-soft);
+  color: var(--white);
+  font-weight: var(--weight-semibold);
 }
 
 .shell-nav-link.active::before {
   content: '';
   position: absolute;
   left: calc(-1 * var(--space-3));
-  top: var(--space-2);
-  bottom: var(--space-2);
-  width: 3px;
+  top: 0.375rem;
+  bottom: 0.375rem;
+  width: 3.5px;
   border-radius: 0 3px 3px 0;
-  background: var(--color-highlight);
+  background: var(--color-accent);
+  box-shadow: 0 0 8px rgba(246, 130, 31, 0.5);
 }
 
 .shell-nav-link:focus-visible {
-  outline-color: var(--color-highlight);
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 
 .shell-nav-link svg {
   flex: none;
 }
 
-/* Desktop: a rail of icons. Hovering it, or tabbing into it, opens the full menu over the page;
-   it closes when the cursor leaves. A mouse click leaves no :focus-visible, so the menu does not
-   stay open after choosing a page. */
+/* Desktop: a rail of icons. Hovering it, or tabbing into it, opens the full menu over the page */
 @media (min-width: 768px) {
   .shell {
     grid-template-columns: var(--rail-width) minmax(0, 1fr);
@@ -124,8 +136,8 @@
     width: var(--rail-width);
     overflow-x: hidden;
     white-space: nowrap;
-    /* Closing waits a moment, so brushing past the edge does not flicker it */
-    transition: width var(--duration-base) var(--ease-out) 150ms, box-shadow var(--duration-base) 150ms;
+    transition: width var(--duration-base) var(--ease-out) 150ms,
+      box-shadow var(--duration-base) var(--ease-out) 150ms;
   }
 
   .shell-sidebar:hover,
@@ -135,13 +147,12 @@
     transition-delay: 0ms;
   }
 
-  /* The fixed sidebar leaves the grid, so the main column is placed explicitly */
   .shell-main {
     grid-column: 2;
   }
 
   .shell-brand {
-    padding: 0 calc((var(--rail-width) - 2 * var(--space-3) - 2rem) / 2);
+    padding: 0 calc((var(--rail-width) - 2 * var(--space-3) - 2.25rem) / 2);
   }
 
   .shell-brand-mark {
@@ -181,8 +192,10 @@
   gap: var(--space-3);
   height: var(--topbar-height);
   padding: 0 var(--gutter);
-  background: var(--color-surface);
+  background: rgba(20, 20, 20, 0.85);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .shell-topbar-spacer {
@@ -193,21 +206,22 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 0;
+  width: 2.375rem;
+  height: 2.375rem;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
+  transition: background-color var(--duration-fast), color var(--duration-fast);
 }
 
 .shell-icon-button:hover {
-  background: var(--color-surface-sunken);
+  background: var(--color-surface-hover);
   color: var(--color-text);
 }
 
-/* Drawer controls exist only on phones (after .shell-icon-button so they win) */
+/* Drawer controls exist only on phones */
 .shell-drawer-close,
 .shell-backdrop,
 .shell-menu-button {
@@ -216,18 +230,19 @@
 
 .shell-bell-count {
   position: absolute;
-  top: 3px;
-  right: 1px;
+  top: 1px;
+  right: -1px;
   min-width: 1.125rem;
   height: 1.125rem;
   padding: 0 4px;
   border-radius: var(--radius-pill);
-  background: var(--color-highlight);
-  color: var(--jade-950);
+  background: var(--color-accent);
+  color: #ffffff;
   font-size: 0.6875rem;
   font-weight: var(--weight-bold);
   line-height: 1.125rem;
   text-align: center;
+  box-shadow: 0 1px 4px rgba(246, 130, 31, 0.4);
 }
 
 .shell-user {
@@ -235,7 +250,7 @@
   flex-direction: column;
   align-items: flex-end;
   line-height: var(--leading-tight);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-3);
   border-left: 1px solid var(--color-border);
   min-width: 0;
 }
@@ -243,6 +258,8 @@
 .shell-user-name {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  color: var(--color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -250,8 +267,20 @@
 }
 
 .shell-user-role {
-  font-size: var(--text-xs);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: var(--weight-semibold);
+  color: var(--color-accent);
+  margin-top: 2px;
+}
+
+.shell-logout {
   color: var(--color-text-muted);
+}
+
+.shell-logout:hover {
+  color: var(--color-danger);
 }
 
 .shell-content {
@@ -302,7 +331,8 @@
     position: fixed;
     inset: 0;
     z-index: calc(var(--z-drawer) - 1);
-    background: rgba(16, 36, 31, 0.45);
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
   }
 
   .shell-menu-button {

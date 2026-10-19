@@ -8,7 +8,16 @@
   align-items: center;
   gap: var(--space-1);
   font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-accent);
+  text-decoration: none;
   align-self: flex-start;
+  transition: color var(--duration-fast), transform var(--duration-fast);
+}
+
+.schedule-back:hover {
+  color: var(--color-accent-hover);
+  transform: translateX(-2px);
 }
 
 .schedule-tools {
@@ -21,11 +30,13 @@
   justify-content: space-between;
   gap: var(--space-4);
   margin: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  font-weight: var(--weight-medium);
+  box-shadow: var(--shadow-card);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
 }
 
 /* Swap groups: the eligible groups as a row of toggles, then the two weeks side by side */
@@ -38,19 +49,28 @@
 .swap-group {
   min-height: 2.5rem;
   padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-border);
+  border: 1px solid #383838;
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: #242424;
   color: var(--color-text);
   font: inherit;
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.swap-group:hover:not([aria-pressed='true']) {
+  background: #2e2e2e;
+  border-color: #484848;
 }
 
 .swap-group[aria-pressed='true'] {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+  border-color: #d06611;
+  background: linear-gradient(180deg, #f6821f 0%, #e0731a 100%);
   color: var(--white);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 .swap-compare {
@@ -81,6 +101,7 @@
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
+    color: #111 !important;
   }
 
   .schedule-print {
