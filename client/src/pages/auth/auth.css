@@ -1,5 +1,5 @@
-/* Login and reset password: the brand gradient fills the screen; the wordmark and a white card sit
-   in the middle of it */
+/* Login and reset password: an ink page covered in faint GUC course names; the wordmark and a
+   layered card sit in the middle of it */
 .auth {
   position: relative;
   isolation: isolate;
@@ -7,142 +7,215 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  overflow: hidden;
+  /* clip, not hidden: hidden makes .auth a scroll container that focus() can scroll by itself */
+  overflow: clip;
   padding: var(--space-10) var(--gutter);
   background: var(--gradient-brand);
+  /* Read by WordBackground: unlit words are a warm grey at a low opacity, lit letters are gold */
+  --word-base: #7d776c;
+  --word-lit: var(--amber-500);
 }
 
 /* ---------- The background ---------- */
-.auth-backdrop {
+.auth-words {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Bigger than the screen on every side, so the slow drift never shows an edge */
+.auth-words-drift {
+  position: absolute;
+  inset: -14% -10%;
+  animation: word-drift 48s ease-in-out infinite;
+  will-change: transform;
+}
+
+.auth-words canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-sans);
+}
+
+@keyframes word-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-2%, -1.5%, 0);
+  }
+}
+
+/* A soft dark pool behind the card, so the words never compete with the form */
+.auth::before {
+  content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-}
-
-/* Two soft glows drifting slowly across the gradient. A long, constant motion the eye barely
-   follows, so the screen feels alive without anything to watch. Transform only. */
-.auth-glow {
-  position: absolute;
-  width: 46vmax;
-  height: 46vmax;
-  border-radius: 50%;
-  filter: blur(60px);
-  opacity: 0.55;
-  will-change: transform;
-}
-
-.auth-glow-one {
-  top: -18vmax;
-  right: -10vmax;
-  background: radial-gradient(circle, rgba(201, 150, 26, 0.32), rgba(201, 150, 26, 0) 70%);
-  animation: auth-drift-one 26s ease-in-out infinite alternate;
-}
-
-.auth-glow-two {
-  bottom: -22vmax;
-  left: -14vmax;
-  background: radial-gradient(circle, rgba(120, 104, 80, 0.4), rgba(120, 104, 80, 0) 70%);
-  animation: auth-drift-two 32s ease-in-out infinite alternate;
-}
-
-@keyframes auth-drift-one {
-  to {
-    transform: translate3d(-12vmax, 10vmax, 0) scale(1.1);
-  }
-}
-
-@keyframes auth-drift-two {
-  to {
-    transform: translate3d(14vmax, -8vmax, 0) scale(1.15);
-  }
-}
-
-/* The lattice: fine dots on a 28px grid, faint white everywhere */
-.auth-dots,
-.auth-light {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle at center, var(--dot) 1.3px, transparent 1.6px);
-  background-size: 28px 28px;
-  background-position: 14px 14px;
-}
-
-.auth-dots {
-  --dot: rgba(255, 255, 255, 0.14);
-}
-
-/* The same lattice in amber, shown only inside a soft circle around the pointer (--x, --y are set
-   by AuthBackdrop). Fades in on the first move and out when the pointer leaves the window. */
-.auth-light {
-  --dot: var(--amber-500);
-  /* Amber dots a touch larger than the white ones, so the lit area reads clearly */
-  background-image: radial-gradient(circle at center, var(--dot) 1.9px, transparent 2.3px);
-  --x: 50%;
-  --y: 50%;
-  opacity: 0;
-  -webkit-mask-image: radial-gradient(280px circle at var(--x) var(--y), #000 0%, rgba(0, 0, 0, 0.55) 50%, transparent 100%);
-  mask-image: radial-gradient(280px circle at var(--x) var(--y), #000 0%, rgba(0, 0, 0, 0.55) 50%, transparent 100%);
-  transition: opacity 400ms ease;
-}
-
-.auth-light.is-on {
-  opacity: 1;
+  background: radial-gradient(ellipse 34rem 30rem at 50% 50%, rgba(17, 17, 17, 0.9), rgba(17, 17, 17, 0) 75%);
 }
 
 /* ---------- Over it ---------- */
 .auth-inner {
   animation: rise-in 360ms var(--ease-out);
   width: 100%;
-  max-width: 26rem;
+  max-width: 25rem;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
 }
 
+/* The wordmark: a gold tile with the initial, then the name and the institution */
 .auth-brand {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
-  text-align: center;
+  gap: var(--space-3);
   color: var(--white);
+}
+
+.auth-brand-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-md);
+  background: var(--amber-500);
+  color: var(--ink-950);
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+
+.auth-brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .auth-brand-name {
   font-family: var(--font-display);
-  font-size: clamp(2.75rem, 6vw, 3.75rem);
+  font-size: 1.75rem;
   font-weight: var(--weight-bold);
-  line-height: 1;
-  letter-spacing: -0.02em;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
 }
 
-/* Under the wordmark, the institution between two short amber rules */
 .auth-brand-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
   color: var(--color-nav-text);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
-/* A short amber rule on each side of the centred tagline, for symmetry */
-.auth-brand-tag::before,
-.auth-brand-tag::after {
-  content: '';
-  width: 1.5rem;
-  height: 2px;
-  background: var(--color-highlight);
-}
-
+/* The card: a warm outer layer holding the header and footer strips, with the form on a white
+   panel inset inside it */
 .auth-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  background: var(--color-surface);
-  border-radius: var(--radius-lg);
-  padding: var(--space-8) var(--space-6);
+  padding: 4px;
+  border-radius: calc(var(--radius-lg) + 4px);
+  background: var(--color-surface-sunken);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 24px 48px -16px rgba(0, 0, 0, 0.6);
+}
+
+.auth-card-head,
+.auth-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.auth-card-head h1 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+.auth-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.06);
+}
+
+.auth-subtitle {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* "GUC accounts": an outlined pill with a gold dot */
+.auth-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.auth-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--amber-500);
+}
+
+/* The footer strip's one link fills the strip; its arrow nudges toward where it goes */
+.auth-card .auth-foot-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--ink-950);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  box-sizing: content-box;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.auth-card .auth-foot-back {
+  justify-content: flex-start;
+}
+
+.auth-foot-link svg {
+  color: var(--amber-600);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.auth-card .auth-foot-link:hover {
+  background: rgba(17, 17, 17, 0.05);
+  color: var(--ink-950);
+}
+
+.auth-foot-link:hover svg {
+  transform: translateX(2px);
+}
+
+.auth-foot-back:hover svg {
+  transform: translateX(-2px);
 }
 
 .auth-footnote {
@@ -156,14 +229,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-glow {
+  .auth-words-drift {
     animation: none;
   }
-}
 
-.auth-header p {
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
+  .auth-foot-link svg {
+    transition: none;
+  }
 }
 
 .auth-form {
@@ -352,9 +424,8 @@
 }
 
 @media (max-width: 480px) {
-
-  .auth-card {
-    padding: var(--space-6) var(--space-4);
+  .auth-card-body {
+    padding: var(--space-5) var(--space-4);
   }
 }
 
