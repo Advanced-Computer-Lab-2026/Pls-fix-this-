@@ -23,7 +23,7 @@ const IN_HEADER = new Set(['profile']);
 
 // The frame around every logged-in page, like a university portal: an ink header with the brand,
 // the bell and the account; under it a menu bar of the role's pages (the current one underlined in
-// silver); then breadcrumbs and the page. On phones the menu bar becomes a drawer from the left.
+// emerald); then breadcrumbs and the page. On phones the menu bar becomes a drawer from the left.
 // The bell shows the unread count from NotificationsProvider, which wraps the shell.
 export function AppShell() {
   const { user, studentType, logout } = useSession();
@@ -163,7 +163,7 @@ export function AppShell() {
             </button>
           </div>
           <ul ref={listRef} className="shell-nav-list">
-            {/* The silver bar under the current page (menu bar only; see useNavIndicator) */}
+            {/* The emerald bar under the current page (menu bar only; see useNavIndicator) */}
             <li ref={indicatorRef} className="shell-nav-indicator" aria-hidden="true" />
             {sections.map((section, index) => (
               <Fragment key={section.title ?? 'home'}>

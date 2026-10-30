@@ -51,7 +51,7 @@
 }
 
 .toast-success {
-  border-left-color: #5cc48a;
+  border-left-color: #8cc45c;
 }
 
 .toast-error {
@@ -64,7 +64,7 @@
 }
 
 .toast-success .toast-icon {
-  color: #5cc48a;
+  color: #8cc45c;
 }
 
 .toast-error .toast-icon,
