@@ -40,7 +40,7 @@ a.home-stat:hover {
   font-size: var(--text-xs);
 }
 
-/* Something is waiting: a emerald edge, the same "look here" colour as the active menu entry */
+/* Something is waiting: a gold edge, the same "look here" colour as the active menu entry */
 .home-stat-attention {
   box-shadow: inset 3px 0 0 var(--color-highlight), var(--shadow-panel);
 }
@@ -236,7 +236,7 @@ a.home-stat:hover {
 
 .home-dates li.is-soon .home-date-day {
   border-color: var(--color-highlight);
-  background: var(--emerald-100);
+  background: var(--gold-100);
 }
 
 .home-date-text {
@@ -476,11 +476,11 @@ a.home-stat:active,
   font-size: var(--text-sm);
 }
 
-/* The term, set on an emerald plaque like the login page */
+/* The term, set on an gold plaque like the login page */
 .home-hero-term {
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-md);
-  background: var(--emerald-400);
+  background: var(--gold-400);
   color: var(--ink-950);
 }
 

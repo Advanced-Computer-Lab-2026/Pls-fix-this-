@@ -1,9 +1,9 @@
 /* Design tokens. Components reference these only, never raw values.
-   Black and emerald, and nothing else: flat ink for the brand surfaces and for everything you can
-   act on (buttons, links), emerald for "you are here", focus and what is chosen, slab-serif
+   Black and gold, and nothing else: flat ink for the brand surfaces and for everything you can
+   act on (buttons, links), gold for "you are here", focus and what is chosen, slab-serif
    headlines on warm paper. No decorative gradients: every surface is one flat colour. Red only for
-   destructive actions; leaf green and amber only for status (leaf, not emerald, so success never reads as the accent). Greys are one warm stone family, so they
-   sit well with the emerald and the paper. */
+   destructive actions; green and amber only for status. Greys are one warm stone family, so they
+   sit well with the gold and the paper. */
 :root {
   /* Base palette */
   --ink-950: #111111;
@@ -16,20 +16,19 @@
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are ink; what is chosen or highlighted is tinted emerald. No third colour */
+  /* Actions are ink; what is chosen or highlighted is tinted gold. No third colour */
   --accent-800: #000000;
   --accent-700: #2b2b2b;
   --accent-600: #111111;
-  --accent-100: #c9e8da;
-  --accent-50: #ecf7f2;
+  --accent-100: #ead9a8;
+  --accent-50: #fbf4e2;
 
-  /* Emerald: a deep jewel green beside the black. --emerald-500 / --emerald-600 stand out at
-     least 3:1 on white (bars, focus rings); --emerald-400 is the lighter shade for use on ink,
-     where ink text on it passes WCAG AA */
-  --emerald-400: #2fa57a;
-  --emerald-500: #0f8a64;
-  --emerald-600: #0b6b4e;
-  --emerald-100: #d6f0e5;
+  /* Gold: ochre beside the black. The same shade serves on ink and on white (--gold-400 is kept
+     as the name for the on-ink uses); ink text on it passes WCAG AA */
+  --gold-400: #c9961a;
+  --gold-500: #c9961a;
+  --gold-600: #a87c10;
+  --gold-100: #f7ecd0;
 
   --gray-900: #1c1b19;
   --gray-700: #3f3d39;
@@ -56,8 +55,8 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--emerald-500);
-  --color-focus: var(--emerald-600);
+  --color-highlight: var(--gold-500);
+  --color-focus: var(--gold-600);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
@@ -67,22 +66,22 @@
   /* Status tones: text on soft background, both pairs pass WCAG AA */
   --tone-neutral-fg: #46524f;
   --tone-neutral-bg: #e8ecea;
-  /* Info is warm stone, not blue, so the palette stays black and emerald */
+  /* Info is warm stone, not blue, so the palette stays black and gold */
   --tone-info-fg: #4a4334;
   --tone-info-bg: #ece6d8;
   --tone-progress-fg: #5b3f9a;
   --tone-progress-bg: #ece6f7;
   --tone-warning-fg: #7f5200;
   --tone-warning-bg: #fbefd2;
-  --tone-success-fg: #386a15;
-  --tone-success-bg: #e8f2dc;
+  --tone-success-fg: #1c6b3d;
+  --tone-success-bg: #e0f1e6;
   --tone-danger-fg: #a3231b;
   --tone-danger-bg: #fbe4e1;
   --tone-danger-border: #e8a29c;
 
   --color-danger: #b3261e;
   --color-danger-hover: #92201a;
-  --color-success: #3f7a1a;
+  --color-success: #1e7a45;
 
   /* Type: IBM Plex Sans, one family; tabular figures for ids, dates and money */
   /* Body: Public Sans, built for dense, data-heavy interfaces. Headlines: Zilla Slab, a slab serif
