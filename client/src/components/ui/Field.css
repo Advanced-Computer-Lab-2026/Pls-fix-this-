@@ -31,7 +31,7 @@
   outline: none;
   border-color: var(--color-focus);
   /* A soft halo instead of a hard outline: as visible to the keyboard, calmer to the eye */
-  box-shadow: 0 0 0 3px rgba(201, 150, 26, 0.3);
+  box-shadow: 0 0 0 3px rgba(103, 112, 124, 0.3);
 }
 
 .field-has-error .field-control:focus-visible {

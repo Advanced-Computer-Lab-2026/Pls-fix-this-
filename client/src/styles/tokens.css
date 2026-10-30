@@ -1,9 +1,9 @@
 /* Design tokens. Components reference these only, never raw values.
-   Black and gold, and nothing else: ink for the brand surfaces and for everything you can act on
-   (buttons, links), ochre gold for "you are here", focus and what is chosen, slab-serif headlines
-   and pill-shaped buttons on warm paper (after Imperial's clarity and SOAS's warmth). Red only for
-   destructive actions; green and amber only for status. Greys are one warm
-   stone family, so they sit well with the ochre and the paper. */
+   Black and silver, and nothing else: flat ink for the brand surfaces and for everything you can
+   act on (buttons, links), silver for "you are here", focus and what is chosen, slab-serif
+   headlines on warm paper. No decorative gradients: every surface is one flat colour. Red only for
+   destructive actions; green and amber only for status. Greys are one warm stone family, so they
+   sit well with the silver and the paper. */
 :root {
   /* Base palette */
   --ink-950: #111111;
@@ -16,16 +16,20 @@
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are ink; what is chosen or highlighted is tinted gold. No third colour */
+  /* Actions are ink; what is chosen or highlighted is tinted silver. No third colour */
   --accent-800: #000000;
   --accent-700: #2b2b2b;
   --accent-600: #111111;
-  --accent-100: #ead9a8;
-  --accent-50: #fbf4e2;
+  --accent-100: #dfe3e8;
+  --accent-50: #f3f5f7;
 
-  --amber-500: #c9961a;
-  --amber-600: #a87c10;
-  --amber-100: #f7ecd0;
+  /* Silver: a cool platinum beside the black, no hue of its own. Ink text on --silver-500 passes
+     WCAG AA, and --silver-500 / --silver-600 stand out at least 3:1 on white;
+     --silver-400 is the lighter shade for use on ink */
+  --silver-400: #c5ccd4;
+  --silver-500: #8a939e;
+  --silver-600: #67707c;
+  --silver-100: #e6e9ed;
 
   --gray-900: #1c1b19;
   --gray-700: #3f3d39;
@@ -37,8 +41,8 @@
   --gray-50: #f7f5f1;
   --white: #ffffff;
 
-  /* The brand surface: ink with the faintest warm lift toward the right, nearly flat */
-  --gradient-brand: linear-gradient(100deg, var(--ink-900) 0%, var(--ink-900) 40%, #24211d 100%);
+  /* The brand surface (header, Home banner, login): flat ink */
+  --color-brand-surface: var(--ink-900);
 
   /* Roles */
   --color-page: var(--gray-50);
@@ -52,8 +56,8 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--amber-500);
-  --color-focus: var(--amber-600);
+  --color-highlight: var(--silver-500);
+  --color-focus: var(--silver-600);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
@@ -63,7 +67,7 @@
   /* Status tones: text on soft background, both pairs pass WCAG AA */
   --tone-neutral-fg: #46524f;
   --tone-neutral-bg: #e8ecea;
-  /* Info is warm stone, not blue, so the palette stays black and gold */
+  /* Info is warm stone, not blue, so the palette stays black and silver */
   --tone-info-fg: #4a4334;
   --tone-info-bg: #ece6d8;
   --tone-progress-fg: #5b3f9a;
