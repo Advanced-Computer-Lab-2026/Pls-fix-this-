@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, Field, Icon, useToast } from '../../components/ui';
+import { Button, Field, useToast } from '../../components/ui';
 import { GUC_EMAIL_MESSAGE, OTP_CODE, checkPassword, isGucEmail } from '../../lib/authRules.js';
 import { AuthLayout } from './AuthLayout.jsx';
 import { CodeInput } from './CodeInput.jsx';
@@ -200,8 +200,7 @@ export function ResetPassword() {
             : 'Choose a new password.'
       }
       footer={
-        <Link to="/login" className="auth-foot-link auth-foot-back" data-testid="reset-back-to-login">
-          <Icon name="chevronLeft" size={16} />
+        <Link to="/login" className="auth-foot-link" data-testid="reset-back-to-login">
           Back to log in
         </Link>
       }

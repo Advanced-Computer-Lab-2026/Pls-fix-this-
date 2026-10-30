@@ -212,16 +212,46 @@
 }
 
 /* ---------- Menu bar: the role's pages ---------- */
+/* A translucent material the page scrolls under, not an opaque strip. It shows an edge only once
+   content is actually behind it (.is-scrolled), instead of a permanent divider line. */
 .shell-nav {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
-  background: var(--color-surface);
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   border-bottom: 1px solid var(--color-border);
-  box-shadow: 0 1px 0 rgba(17, 17, 17, 0.02);
+  transition:
+    border-color var(--duration-base) ease,
+    box-shadow var(--duration-base) ease;
+}
+
+.shell.is-scrolled .shell-nav {
+  border-bottom-color: rgba(17, 17, 17, 0.06);
+  box-shadow: 0 10px 24px -18px rgba(17, 17, 17, 0.45);
+}
+
+/* Reduced transparency or more contrast: a solid bar with a clear edge */
+@media (prefers-reduced-transparency: reduce) {
+  .shell-nav {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .shell-nav {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-bottom: 1px solid var(--ink-950);
+  }
 }
 
 .shell-nav-list {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: var(--space-1);
@@ -258,8 +288,28 @@
   color: var(--color-text);
 }
 
-/* The current page: an ochre bar along the bottom edge, ink text */
+/* The current page: one gold bar along the bottom edge that travels between entries
+   (useNavIndicator moves it with a spring: a 1px bar, moved and stretched with transform) */
+.shell-nav-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 3px;
+  background: var(--color-highlight);
+  transform-origin: 0 0;
+  transform: scaleX(0);
+  pointer-events: none;
+  transition: opacity var(--duration-fast) ease;
+}
+
+.shell-nav-indicator.is-hidden {
+  opacity: 0;
+}
+
+/* In the phone drawer the current page is marked by its own bar on the left edge instead */
 .shell-nav-link::after {
+  display: none;
   content: '';
   position: absolute;
   left: var(--space-3);
@@ -399,19 +449,29 @@
     width: min(18rem, 85vw);
     overflow-y: auto;
     background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     border: 0;
+    /* Closed until useDrawerMotion takes over; from then on a spring sets the transform, so the
+       drawer follows the finger and can be caught mid-flight */
     transform: translateX(-100%);
     visibility: hidden;
-    /* The drawer slides with an iOS-like sheet curve: fast out of the edge, settling gently */
-    transition:
-      transform 320ms var(--ease-drawer),
-      visibility 320ms;
+    transition: none;
+    /* Vertical scrolling stays the browser's; sideways drags are the drawer's */
+    touch-action: pan-y;
   }
 
-  .is-drawer-open .shell-nav {
-    transform: none;
+  .shell[data-drawer='shown'] .shell-nav {
     visibility: visible;
-    box-shadow: var(--shadow-overlay);
+    /* The paper colour continues past the left edge, so a drawer thrown open can overshoot a
+       little without showing a gap */
+    box-shadow:
+      -48px 0 0 var(--color-surface),
+      var(--shadow-overlay);
+  }
+
+  .shell-nav-indicator {
+    display: none;
   }
 
   .shell-nav-drawer-head {
@@ -460,6 +520,7 @@
 
   /* In the drawer the current page is marked by a bar on the left edge instead */
   .shell-nav-link::after {
+    display: block;
     left: 0;
     right: auto;
     top: var(--space-2);
@@ -474,23 +535,29 @@
     transform: scaleY(1);
   }
 
-  .is-drawer-open .shell-backdrop {
+  /* The dimmed page behind the drawer: its opacity follows the drawer (set by useDrawerMotion) */
+  .shell-backdrop {
     display: block;
     position: fixed;
     inset: 0;
     z-index: calc(var(--z-drawer) - 1);
     background: rgba(17, 17, 17, 0.45);
-    animation: shell-fade var(--duration-base) ease;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    touch-action: pan-y;
+  }
+
+  .shell[data-drawer='shown'] .shell-backdrop {
+    visibility: visible;
+  }
+
+  .is-drawer-open .shell-backdrop {
+    pointer-events: auto;
   }
 
   .shell-content {
     padding-top: var(--space-5);
-  }
-}
-
-@keyframes shell-fade {
-  from {
-    opacity: 0;
   }
 }
 
@@ -503,10 +570,6 @@
 
 /* Reduced motion: the drawer appears in place, the underline appears without sliding */
 @media (prefers-reduced-motion: reduce) {
-  .shell-nav {
-    transition-property: visibility;
-  }
-
   /* The underline still marks only the current page; it just appears without sliding */
   .shell-nav-link::after {
     transition: none;

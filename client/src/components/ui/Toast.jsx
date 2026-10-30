@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
+import { createSpring, project, rubberband, trackHorizontalDrag } from '../../lib/motion.js';
 import './Toast.css';
 
 const ToastContext = createContext(null);
@@ -136,8 +137,12 @@ export function ToastProvider({ children }) {
       {children}
       <div className="toasts" aria-live="polite" aria-atomic="false">
         {toasts.map((toast) => (
-          <div
+          <SwipeAway
             key={toast.id}
+            // Swiping away a pending delete means "go ahead now", like its close button
+            onDismiss={() => (toast.undoable ? runCommit(toast.id) : remove(toast.id))}
+            onGrab={() => pause(toast.id)}
+            onRelease={() => resume(toast.id)}
             className={`toast toast-${toast.tone} ${toast.paused ? 'is-paused' : ''} ${toast.leaving ? 'is-leaving' : ''}`}
             role="status"
             data-testid="toast"
@@ -179,10 +184,66 @@ export function ToastProvider({ children }) {
               </button>
             )}
             <span className="toast-progress" aria-hidden="true" />
-          </div>
+          </SwipeAway>
         ))}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+// A toast can be thrown off to the right. It follows the finger (or mouse) 1:1, resists being
+// pulled the other way, and a flick toward the edge is enough: the projected resting point, not
+// where it was let go, decides. It leaves the way it was thrown, at the speed it was thrown.
+function SwipeAway({ onDismiss, onGrab, onRelease, children, ...props }) {
+  const ref = useRef(null);
+  const handlers = useRef({ onDismiss, onGrab, onRelease });
+  handlers.current = { onDismiss, onGrab, onRelease };
+
+  useEffect(() => {
+    const element = ref.current;
+    const spring = createSpring(0, (x) => {
+      element.style.transform = x ? `translate3d(${x}px, 0, 0)` : '';
+      element.style.opacity = x > 0 ? String(Math.max(0, 1 - x / element.offsetWidth)) : '';
+    });
+    let grabbedAt = 0;
+    let gone = false;
+    const stop = trackHorizontalDrag(element, {
+      enabled: () => !gone,
+      onStart: () => {
+        grabbedAt = spring.value;
+        spring.stop();
+        // The CSS enter/leave transition would make the toast lag behind the finger
+        element.style.transition = 'none';
+        handlers.current.onGrab?.();
+      },
+      onMove: (dx) => {
+        const x = grabbedAt + dx;
+        spring.set(x < 0 ? rubberband(x, element.offsetWidth) : x);
+      },
+      onEnd: (_dx, velocity) => {
+        const width = element.offsetWidth;
+        if (spring.value + project(velocity) > width / 2) {
+          gone = true;
+          spring.to(width + 32, { damping: 1, response: 0.25, velocity: Math.max(velocity, 0) });
+          handlers.current.onDismiss();
+          return;
+        }
+        spring.to(0, { damping: 0.8, response: 0.3, velocity }, () => {
+          element.style.transition = '';
+        });
+        handlers.current.onRelease?.();
+      },
+    });
+    return () => {
+      spring.stop();
+      stop();
+    };
+  }, []);
+
+  return (
+    <div ref={ref} {...props}>
+      {children}
+    </div>
   );
 }
 

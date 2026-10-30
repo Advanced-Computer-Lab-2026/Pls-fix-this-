@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from '../../session/SessionContext.jsx';
 import { crumbsFor, menuFor, ROLE_LABELS, sectionsOf } from '../../session/menu.js';
@@ -6,6 +6,7 @@ import { Icon } from '../ui/Icon.jsx';
 import { useToast } from '../ui/Toast.jsx';
 import { useNotifications } from '../../pages/notifications/NotificationsContext.jsx';
 import { PageTitleContext } from './PageTitle.jsx';
+import { useDrawerMotion, useNavIndicator, useScrolledPast } from './shellMotion.js';
 import './AppShell.css';
 
 // "Mariam Adel Hassan" → "MH"
@@ -13,6 +14,9 @@ export function initialsOf(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts.at(-1)[0] : '')).toUpperCase();
 }
+
+// How far the page scrolls before it runs under the sticky menu bar: the header's height
+const headerHeight = () => document.querySelector('.shell-header')?.offsetHeight ?? 64;
 
 // The account lives in the header (the name opens Profile), so Profile is not repeated in the menu
 const IN_HEADER = new Set(['profile']);
@@ -42,6 +46,14 @@ export function AppShell() {
       .map((crumb) => crumb.label)
       .join(' · ') || null;
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
+  const shellRef = useRef(null);
+  const navRef = useRef(null);
+  const listRef = useRef(null);
+  const backdropRef = useRef(null);
+  const indicatorRef = useRef(null);
+  useDrawerMotion({ shellRef, navRef, backdropRef, open: drawerOpen, setOpen: setDrawerOpen });
+  useNavIndicator({ listRef, indicatorRef, pathname: location.pathname });
+  useScrolledPast(shellRef, headerHeight);
 
   // Close the drawer after moving to another page
   useEffect(() => {
@@ -85,7 +97,7 @@ export function AppShell() {
 
   return (
     <PageTitleContext.Provider value={setRecordLabel}>
-      <div className={`shell ${drawerOpen ? 'is-drawer-open' : ''}`}>
+      <div ref={shellRef} className={`shell ${drawerOpen ? 'is-drawer-open' : ''}`}>
         <a href="#main" className="shell-skip">
           Skip to content
         </a>
@@ -141,16 +153,18 @@ export function AppShell() {
           </div>
         </header>
 
-        <div className="shell-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+        <div ref={backdropRef} className="shell-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
 
-        <nav className="shell-nav" aria-label="Main menu" data-testid="shell-sidebar">
+        <nav ref={navRef} className="shell-nav" aria-label="Main menu" data-testid="shell-sidebar">
           <div className="shell-nav-drawer-head">
             <span className="shell-brand-name">Advisely</span>
             <button type="button" className="shell-icon-button shell-drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Close menu">
               <Icon name="close" />
             </button>
           </div>
-          <ul className="shell-nav-list">
+          <ul ref={listRef} className="shell-nav-list">
+            {/* The gold bar under the current page (menu bar only; see useNavIndicator) */}
+            <li ref={indicatorRef} className="shell-nav-indicator" aria-hidden="true" />
             {sections.map((section, index) => (
               <Fragment key={section.title ?? 'home'}>
                 {index > 0 && <li className="shell-nav-divider" aria-hidden="true" />}

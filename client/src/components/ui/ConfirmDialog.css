@@ -9,10 +9,13 @@
 }
 
 .dialog::backdrop {
-  background: rgba(17, 17, 17, 0.45);
+  background: rgba(17, 17, 17, 0.4);
+  /* Dim and soften the page: the question is the only thing in focus */
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 
-/* Open: scales up from just below full size at the centre of the screen (a modal belongs to no
+/* Open: materializes, from slightly blurred and just below full size at the centre of the screen (a modal belongs to no
    trigger, so it grows from the middle), with the backdrop fading in. Close: the same in reverse,
    faster. display and overlay are transitioned discretely so the closing state is still drawn. */
 .dialog,
@@ -20,6 +23,7 @@
   transition:
     opacity var(--duration-exit) ease,
     transform var(--duration-exit) var(--ease-out),
+    filter var(--duration-exit) ease,
     overlay var(--duration-exit) allow-discrete,
     display var(--duration-exit) allow-discrete;
   opacity: 0;
@@ -27,6 +31,7 @@
 
 .dialog {
   transform: scale(var(--motion-scale));
+  filter: blur(calc(6px * var(--motion-on)));
 }
 
 .dialog[open],
@@ -37,6 +42,7 @@
 
 .dialog[open] {
   transform: scale(1);
+  filter: none;
 }
 
 @starting-style {
@@ -47,6 +53,7 @@
 
   .dialog[open] {
     transform: scale(var(--motion-scale));
+    filter: blur(calc(6px * var(--motion-on)));
   }
 }
 
@@ -95,3 +102,11 @@
   margin-top: var(--space-6);
 }
 
+
+@media (prefers-reduced-transparency: reduce) {
+  .dialog::backdrop {
+    background: rgba(17, 17, 17, 0.6);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

@@ -7,6 +7,10 @@ import App from './App.jsx';
 import './styles/tokens.css';
 import './styles/base.css';
 
+// iOS Safari only applies :active when the page listens for touches. With this, every button
+// gives way the moment it is pressed, not when the finger lifts.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>

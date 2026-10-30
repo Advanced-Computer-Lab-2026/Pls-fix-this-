@@ -1,5 +1,5 @@
-/* Login and reset password: an ink page covered in faint GUC course names; the wordmark and a
-   layered card sit in the middle of it */
+/* Login and reset password: an ink page covered in faint GUC course names; the wordmark and one
+   frosted card sit in the middle of it */
 .auth {
   position: relative;
   isolation: isolate;
@@ -14,6 +14,10 @@
   /* Read by WordBackground: unlit words are a warm grey at a low opacity, lit letters are gold */
   --word-base: #7d776c;
   --word-lit: var(--amber-500);
+  /* On these screens the action colour is ink and the one accent is gold */
+  --color-accent: var(--ink-950);
+  --color-accent-hover: var(--ink-800);
+  --color-focus: var(--amber-600);
 }
 
 /* ---------- The background ---------- */
@@ -57,96 +61,106 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(ellipse 34rem 30rem at 50% 50%, rgba(17, 17, 17, 0.9), rgba(17, 17, 17, 0) 75%);
+  background: radial-gradient(ellipse 34rem 34rem at 50% 50%, rgba(17, 17, 17, 0.92), rgba(17, 17, 17, 0) 75%);
 }
 
 /* ---------- Over it ---------- */
 .auth-inner {
-  animation: rise-in 360ms var(--ease-out);
   width: 100%;
-  max-width: 25rem;
+  max-width: 24rem;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6);
 }
 
-/* The wordmark: a gold tile with the initial, then the name and the institution */
+/* The wordmark, centred: a gold tile with the initial, the name, then the institution */
 .auth-brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1);
+  text-align: center;
   color: var(--white);
+  animation: auth-rise 500ms var(--ease-out) both;
 }
 
 .auth-brand-mark {
-  flex: none;
   display: grid;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: var(--radius-md);
-  background: var(--amber-500);
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--space-2);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #e0b13a, var(--amber-500));
   color: var(--ink-950);
   font-family: var(--font-display);
-  font-size: 1.625rem;
+  font-size: 1.75rem;
   font-weight: var(--weight-bold);
   line-height: 1;
-  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
-}
-
-.auth-brand-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  /* A bright top edge and a soft drop, like a small physical tile */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 6px 16px -6px rgba(201, 150, 26, 0.55);
 }
 
 .auth-brand-name {
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-size: 2rem;
   font-weight: var(--weight-bold);
   line-height: 1.05;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .auth-brand-tag {
   color: var(--color-nav-text);
   font-size: var(--text-xs);
+  letter-spacing: 0.01em;
 }
 
-/* The card: a warm outer layer holding the header and footer strips, with the form on a white
-   panel inset inside it */
+/* The card: a light frosted material. It arrives as a material would: from a little blur and
+   slightly smaller, not just a fade */
 .auth-card {
   display: flex;
   flex-direction: column;
-  padding: 4px;
-  border-radius: calc(var(--radius-lg) + 4px);
-  background: var(--color-surface-sunken);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 24px 48px -16px rgba(0, 0, 0, 0.6);
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-8) var(--space-6);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.985);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 30px 60px -20px rgba(0, 0, 0, 0.7);
+  animation: auth-materialize 520ms var(--ease-out) 60ms both;
 }
 
-.auth-card-head,
-.auth-card-foot {
+@keyframes auth-materialize {
+  from {
+    opacity: 0;
+    transform: translateY(calc(12px * var(--motion-on))) scale(var(--motion-scale));
+    filter: blur(calc(8px * var(--motion-on)));
+  }
+}
+
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8px * var(--motion-on)));
+  }
+}
+
+.auth-card-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  flex-direction: column;
+  gap: var(--space-1);
+  text-align: center;
 }
 
 .auth-card-head h1 {
-  font-size: 1.375rem;
-  line-height: 1.2;
-}
-
-.auth-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding: var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.06);
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
 }
 
 .auth-subtitle {
@@ -154,109 +168,125 @@
   color: var(--color-text-muted);
 }
 
-/* "GUC accounts": an outlined pill with a gold dot */
-.auth-badge {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 10px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.auth-badge::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--amber-500);
-}
-
-/* The footer strip's one link fills the strip; its arrow nudges toward where it goes */
-.auth-card .auth-foot-link {
+/* The one secondary link, under a hairline */
+.auth-card-foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
-  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
+  justify-content: center;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.auth-card .auth-foot-link {
   color: var(--ink-950);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  text-decoration: none;
-  box-sizing: content-box;
-  transition: background-color var(--duration-fast) ease;
-}
-
-.auth-card .auth-foot-back {
-  justify-content: flex-start;
-}
-
-.auth-foot-link svg {
-  color: var(--amber-600);
-  transition: transform var(--duration-fast) var(--ease-out);
+  text-decoration: underline;
+  text-decoration-color: var(--amber-500);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--duration-fast) ease;
 }
 
 .auth-card .auth-foot-link:hover {
-  background: rgba(17, 17, 17, 0.05);
   color: var(--ink-950);
-}
-
-.auth-foot-link:hover svg {
-  transform: translateX(2px);
-}
-
-.auth-foot-back:hover svg {
-  transform: translateX(-2px);
+  text-decoration-color: var(--ink-950);
 }
 
 .auth-footnote {
   color: var(--color-nav-text);
   font-size: var(--text-sm);
   text-align: center;
+  animation: auth-rise 500ms var(--ease-out) 160ms both;
 }
 
-.auth-footnote a {
-  color: var(--white);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-words-drift {
-    animation: none;
-  }
-
-  .auth-foot-link svg {
-    transition: none;
-  }
-}
-
+/* ---------- The form ---------- */
 .auth-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
+/* Taller fields with 16px text: comfortable to hit, and phones do not zoom in on focus */
+.auth .field-label {
+  font-weight: var(--weight-semibold);
+}
+
+.auth .field-control {
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 10px;
+  background: #fbfaf7;
+  font-size: 1rem;
+}
+
+.auth .field-control::placeholder {
+  color: var(--gray-400);
+}
+
+.auth .field-control:focus-visible {
+  border-color: var(--ink-950);
+  background: var(--white);
+  box-shadow: 0 0 0 4px rgba(201, 150, 26, 0.28);
+}
+
+.auth .field-has-error .field-control,
+.auth .field-has-error .field-control:focus-visible {
+  border-color: var(--color-danger);
+}
+
+/* The main action: a solid ink bar, the same ink as every primary action on the site */
 .auth-form .btn {
   width: 100%;
 }
 
+.auth .btn-primary {
+  min-height: 3rem;
+  margin-top: var(--space-2);
+  border-radius: 10px;
+  background: var(--ink-950);
+  color: var(--white);
+  font-size: 1rem;
+  font-weight: var(--weight-semibold);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.auth .btn-primary:not(:disabled):hover {
+  background: var(--ink-800);
+  color: var(--white);
+}
+
+.auth .btn-primary:focus-visible {
+  outline: 2px solid var(--amber-600);
+  outline-offset: 2px;
+}
+
+.auth .btn-primary:not(:disabled):active {
+  transform: scale(0.98);
+}
+
 .auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--tone-danger-border);
+  border-radius: 10px;
   font-size: var(--text-sm);
   background: var(--tone-danger-bg);
   color: var(--tone-danger-fg);
+  animation: auth-rise 240ms var(--ease-out);
+}
+
+.auth-alert svg {
+  flex: none;
+  margin-top: 1px;
 }
 
 .auth-alert-info {
+  border-color: transparent;
   background: var(--tone-info-bg);
   color: var(--tone-info-fg);
 }
@@ -269,30 +299,21 @@
   font-size: var(--text-sm);
 }
 
-.auth-forgot {
-  font-size: var(--text-sm);
-}
-
-.auth-label-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
 .auth-link-button {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-accent);
+  color: var(--ink-950);
   font-size: var(--text-sm);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: var(--amber-500);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .auth-link-button:hover:not(:disabled) {
-  color: var(--color-accent-hover);
+  text-decoration-color: var(--ink-950);
 }
 
 .auth-link-button:disabled {
@@ -301,6 +322,7 @@
   cursor: not-allowed;
 }
 
+/* ---------- Reset password ---------- */
 /* The emailed code: one square per digit, spread across the card */
 .code-input {
   display: flex;
@@ -320,8 +342,8 @@
   min-width: 0;
   padding: 0;
   border: 1.5px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: 10px;
+  background: #fbfaf7;
   color: var(--ink-950);
   font-family: var(--font-display);
   font-size: 1.75rem;
@@ -342,14 +364,16 @@
 /* A filled box: ink border, so progress through the code is visible at a glance */
 .code-input-box.is-filled {
   border-color: var(--ink-950);
+  background: var(--white);
 }
 
-/* The box being typed in: gold, the sign-in screens' accent */
+/* The box being typed in: the gold halo of every focused field here */
 .code-input-box:focus-visible,
 .code-input-box:focus {
   outline: none;
-  border-color: var(--amber-600);
-  box-shadow: 0 0 0 3px rgba(201, 150, 26, 0.3);
+  border-color: var(--ink-950);
+  background: var(--white);
+  box-shadow: 0 0 0 4px rgba(201, 150, 26, 0.28);
 }
 
 .code-input.has-error .code-input-box {
@@ -379,13 +403,13 @@
 }
 
 .auth-steps li[aria-current='step'] {
-  border-top-color: var(--color-accent);
+  border-top-color: var(--amber-500);
   color: var(--color-text);
   font-weight: var(--weight-medium);
 }
 
 .auth-steps li.is-done {
-  border-top-color: var(--accent-100);
+  border-top-color: var(--amber-100);
 }
 
 .password-rules {
@@ -423,64 +447,53 @@
   border-color: var(--color-success);
 }
 
+/* ---------- Small screens, preferences ---------- */
 @media (max-width: 480px) {
-  .auth-card-body {
-    padding: var(--space-5) var(--space-4);
+  .auth {
+    padding-top: var(--space-8);
+  }
+
+  .auth-card {
+    padding: var(--space-6) var(--space-5) var(--space-5);
   }
 }
 
-/* ---------- Black and gold on the sign-in screens ----------
-   The rest of the site uses blue for actions; here, on the brand screens, actions are gold and
-   ink. Re-pointing the role tokens inside .auth recolours the button, links, the password eye and
-   the reset steps without touching the shared components. */
-.auth {
-  --color-accent: var(--ink-950);
-  --color-accent-hover: var(--ink-800);
-  --color-focus: var(--amber-600);
+/* Reduced motion: the words stay still and things fade in without travelling or blurring */
+@media (prefers-reduced-motion: reduce) {
+  .auth-words-drift {
+    animation: none;
+  }
+
+  .auth-card {
+    animation-name: auth-fade;
+  }
 }
 
-/* The main action: a gold pill with ink text (gold text on white would be too faint to read) */
-.auth .btn-primary {
-  background: var(--amber-500);
-  color: var(--ink-950);
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 1px 1px rgba(0, 0, 0, 0.12);
+@keyframes auth-fade {
+  from {
+    opacity: 0;
+  }
 }
 
-.auth .btn-primary:not(:disabled):hover {
-  background: var(--amber-600);
-  color: var(--ink-950);
+/* Reduced transparency or more contrast: a solid card with a defined edge */
+@media (prefers-reduced-transparency: reduce) {
+  .auth-card {
+    background: var(--white);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
-.auth .btn-primary:focus-visible {
-  outline-color: var(--ink-950);
-}
+@media (prefers-contrast: more) {
+  .auth-card {
+    background: var(--white);
+    border: 2px solid var(--ink-950);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 
-/* Links in ink with a gold underline */
-.auth-card a,
-.auth-card .auth-link-button {
-  color: var(--ink-950);
-  text-decoration-color: var(--amber-500);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
-}
-
-.auth-card a:hover,
-.auth-card .auth-link-button:hover:not(:disabled) {
-  color: var(--ink-800);
-  text-decoration-color: var(--amber-600);
-}
-
-/* Focused fields get a gold halo instead of the blue one */
-.auth .field-control:focus-visible {
-  border-color: var(--amber-600);
-  box-shadow: 0 0 0 3px rgba(201, 150, 26, 0.3);
-}
-
-/* Reset password: the current step is marked in gold */
-.auth .auth-steps li[aria-current='step'] {
-  border-top-color: var(--amber-500);
-}
-
-.auth .auth-steps li.is-done {
-  border-top-color: var(--amber-100);
+  .auth .field-control,
+  .code-input-box {
+    border-color: var(--ink-950);
+  }
 }

@@ -13,6 +13,7 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [capsLock, setCapsLock] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const emailRef = useRef(null);
@@ -46,15 +47,16 @@ export function Login() {
     }
   }
 
+  // Caps Lock is a common reason a right password is refused; say so while typing
+  const watchCapsLock = (event) => setCapsLock(Boolean(event.getModifierState?.('CapsLock')));
+
   return (
     <AuthLayout
       title="Log in"
-      subtitle="Scheduling and advising for GUC students and staff."
-      meta={<span className="auth-badge">GUC accounts</span>}
+      subtitle="Use your GUC email and password."
       footer={
         <Link to="/reset-password" className="auth-foot-link" data-testid="login-forgot">
-          Forgot password?
-          <Icon name="chevronRight" size={16} />
+          Forgot your password?
         </Link>
       }
       testId="login-page"
@@ -62,7 +64,8 @@ export function Login() {
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         {error && (
           <p role="alert" className="auth-alert" data-testid="login-error">
-            {error}
+            <Icon name="alert" size={18} />
+            <span>{error}</span>
           </p>
         )}
         <Field
@@ -71,9 +74,17 @@ export function Login() {
           type="email"
           autoComplete="username"
           inputMode="email"
+          placeholder="name@student.guc.edu.eg"
+          spellCheck={false}
+          autoCapitalize="none"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          hint={emailError ? undefined : 'Ends in @guc.edu.eg or @student.guc.edu.eg'}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            // Once corrected, the complaint goes at once rather than on the next submit
+            if (emailError && isGucEmail(e.target.value)) setEmailError('');
+          }}
+          // Checked as soon as the field is left, not only on submit
+          onBlur={() => email.trim() && !isGucEmail(email) && setEmailError(GUC_EMAIL_MESSAGE)}
           error={emailError}
           disabled={busy}
           testId="login-email"
@@ -84,13 +95,20 @@ export function Login() {
           type="password"
           autoComplete="current-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (passwordError) setPasswordError('');
+          }}
+          onKeyDown={watchCapsLock}
+          onKeyUp={watchCapsLock}
+          onBlur={() => setCapsLock(false)}
+          hint={capsLock && !passwordError ? 'Caps Lock is on' : undefined}
           error={passwordError}
           disabled={busy}
           testId="login-password"
         />
         <Button type="submit" loading={busy} testId="login-submit">
-          Log in
+          {busy ? 'Logging in…' : 'Log in'}
         </Button>
       </form>
     </AuthLayout>

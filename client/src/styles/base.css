@@ -24,6 +24,16 @@ body {
   font-size: var(--text-base);
   line-height: var(--leading-normal);
   -webkit-font-smoothing: antialiased;
+  font-optical-sizing: auto;
+  /* The grey tap flash hides our own press feedback (buttons scale on :active) */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Headings break into even lines rather than leaving one word alone on the last */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 h1,

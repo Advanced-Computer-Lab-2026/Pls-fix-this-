@@ -24,6 +24,9 @@
   box-shadow: var(--shadow-toast);
   border-left: 4px solid var(--color-highlight);
   pointer-events: auto;
+  /* Sideways drags throw the toast away; vertical scrolling stays the browser's */
+  touch-action: pan-y;
+  user-select: none;
   /* In: rises by its own height from the bottom edge and fades in. A calm 400ms ease, slower than
      a control, because a toast is a notice, not something the user is driving. A transition, not
      keyframes, so toasts arriving in quick succession retarget instead of restarting. */
