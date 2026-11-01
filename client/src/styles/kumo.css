@@ -16,6 +16,8 @@
   --accent: #f6821f; /* letters lit by the word background */
   --color-kumo-brand: #f6821f; /* primary buttons */
   --color-kumo-brand-hover: #e0731a;
+  --text-color-kumo-link: #f6821f; /* links */
+  --text-color-kumo-info: #f6821f; /* info banners and toasts */
 }
 
 /* The auth pages sit on a dark gray rather than Kumo's near-black dark canvas, so the course

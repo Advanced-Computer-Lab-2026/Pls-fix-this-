@@ -49,7 +49,7 @@ export function parseStudentFilters(query) {
   const advisor = readString(query.advisor, 'advisor');
   if (advisor) {
     if (!/^[0-9a-fA-F]{24}$/.test(advisor)) throw new FilterError('advisor must be a valid advisor id');
-    dbFilter.advisorId = advisor;
+    dbFilter.assignedAdvisor = advisor;
   }
 
   const major = readString(query.major, 'major');
