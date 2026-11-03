@@ -45,6 +45,37 @@ a.home-stat:hover {
   box-shadow: inset 3px 0 0 var(--color-highlight), var(--shadow-panel);
 }
 
+/* The counts are solid tiles, wine and the tertiary grey in turn, with white figures */
+.home-stats > .home-stat {
+  border-color: transparent;
+  background: var(--wine-500);
+  color: var(--white);
+}
+
+.home-stats > .home-stat:nth-child(even) {
+  background: var(--gray-600);
+}
+
+.home-stats > .home-stat .home-stat-label {
+  color: rgba(255, 255, 255, 0.82);
+  font-weight: var(--weight-medium);
+}
+
+.home-stats > .home-stat .home-stat-hint {
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.home-stats > a.home-stat:hover {
+  border-color: transparent;
+  color: var(--white);
+  filter: brightness(1.12);
+}
+
+/* On a solid tile the "waiting" edge is light wine, so it still shows */
+.home-stats > .home-stat-attention {
+  box-shadow: inset 4px 0 0 var(--wine-300), var(--shadow-panel);
+}
+
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);

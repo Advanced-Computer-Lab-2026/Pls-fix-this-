@@ -1,6 +1,6 @@
 /* Design tokens. Components reference these only, never raw values.
-   Ink and wine. Primary #141115 for the brand surfaces, the main actions and dark text; secondary
-   #4c2b36 (wine) for "you are here", focus and what is chosen, with a light wine for accents on the
+   Ink and wine. Primary #141115 for the frame (header, banner, login) and dark text; secondary
+   #4c2b36 (wine) for the main actions, "you are here", focus and what is chosen, with a light wine for accents on the
    dark surfaces; tertiary #605955 for muted text and the greys built from it. Slab-serif
    headlines. No decorative gradients. Red only for destructive actions; green and amber only for
    status. */
@@ -16,10 +16,11 @@
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are the primary; soft tints (hover, selected rows) are pale wine */
-  --accent-800: #000000;
-  --accent-700: #2a2429;
-  --accent-600: #141115;
+  /* Actions are wine, the secondary (white labels on it: 12:1); soft tints (hover, selected rows)
+     are pale wine. The primary stays the frame: header, banner, login */
+  --accent-800: #2a1720;
+  --accent-700: #3a2029;
+  --accent-600: #4c2b36;
   --accent-100: #e4d3d9;
   --accent-50: #f5eef0;
 
