@@ -1,5 +1,5 @@
 // Decorative field of GUC course names behind the sign-in card. Letters near the pointer light up in
-// gold and leave a short trail. Plain Canvas 2D: one base layer drawn once, then each frame
+// sand and leave a short trail. Plain Canvas 2D: one base layer drawn once, then each frame
 // redraws only the lit letters, and the loop stops as soon as nothing is lit.
 import { useEffect, useRef } from 'react';
 
