@@ -3,7 +3,7 @@ import { WORDS } from '../../data/words.js';
 import './auth.css';
 
 // The frame for the pages a guest sees (login, reset password): the wordmark, then one card over
-// a field of GUC course names that light up in rose around the pointer. The card holds the title,
+// a field of GUC course names that light up in lilac around the pointer. The card holds the title,
 // the form, and an optional `footer` under a hairline for the one secondary link.
 export function AuthLayout({ title, subtitle, footer, testId, children }) {
   return (

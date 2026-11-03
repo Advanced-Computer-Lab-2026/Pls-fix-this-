@@ -1,50 +1,52 @@
 /* Design tokens. Components reference these only, never raw values.
-   Plum and rose: plum for the brand surfaces and for everything you can act on, rose for
-   "you are here", focus and what is chosen, blush paper for the page, and greys tinted mauve so
-   they sit with it. Slab-serif headlines. No decorative gradients: every surface is one flat
-   colour. Red only for destructive actions; green and amber only for status. */
+   Lilac and sky: aubergine for the brand surfaces and for everything you can act on, lilac for
+   "you are here", focus and what is chosen, sky blue for soft tints and information, a pale
+   pink-lilac paper for the page, and greys tinted violet so they sit with it. Slab-serif
+   headlines. No decorative gradients: every surface is one flat colour. Red only for destructive
+   actions; green and amber only for status. */
 :root {
-  /* Base palette: the "ink" family is plum, from near-black plum (text) to the brand plum */
-  --ink-950: #2a0c18;
-  --ink-900: #5a1a32;
-  --ink-800: #722542;
-  --ink-700: #8a3352;
+  /* Base palette: the "ink" family is aubergine, from near-black (text) to the brand aubergine */
+  --ink-950: #241b29;
+  --ink-900: #4a3a52;
+  --ink-800: #5d4a67;
+  --ink-700: #6f5a7a;
 
-  /* The brand surfaces (header, Home banner, login) are plum */
-  --brand-950: #42121f;
+  /* The brand surfaces (header, Home banner, login) are aubergine */
+  --brand-950: #3a2d41;
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are plum; soft tints are blush */
-  --accent-800: #330e1e;
-  --accent-700: #47142a;
-  --accent-600: #5a1a32;
-  --accent-100: #f2cbd6;
-  --accent-50: #fbe8ee;
+  /* Actions are aubergine; soft tints (hover, selected rows) are sky */
+  --accent-800: #2c2232;
+  --accent-700: #3b2e42;
+  --accent-600: #4a3a52;
+  --accent-100: #cfe9ff;
+  --accent-50: #edf6ff;
 
-  /* Rose: the accent. --rose-500 is the palette's own shade and keeps 5:1 on white (menu bar
-     indicator, link underlines); --rose-600 is for focus rings; --rose-400 is the lighter shade for
-     use on plum, where plum-ink text on it passes WCAG AA */
-  --rose-400: #d98a9c;
-  --rose-500: #b24c63;
-  --rose-600: #933a50;
-  --rose-100: #f6dde4;
+  /* Lilac: the accent. --lilac-400 is the palette's own shade, for use on aubergine (dark text on
+     it passes WCAG AA); --lilac-500 / --lilac-600 are deeper so bars and focus rings keep 3:1 on
+     white */
+  --lilac-400: #c084fc;
+  --lilac-500: #9a55e0;
+  --lilac-600: #7e3fc4;
+  --lilac-100: #f0e2fe;
 
-  /* Blush, for text and texture on plum */
-  --blush-300: #ecd3dc;
+  /* Sky, as in the palette, and a pale mist for text on aubergine */
+  --sky-300: #a5d8ff;
+  --mist-300: #e8dcef;
 
-  /* Greys lean mauve, so they sit with the blush paper; text is a dark plum-charcoal */
-  --gray-900: #2a1a21;
-  --gray-700: #4a3a41;
-  --gray-600: #6b5a61;
-  --gray-400: #a3919a;
-  --gray-300: #dccbd2;
-  --gray-200: #efe1e6;
-  --gray-100: #f7e9ee;
-  --gray-50: #fdf0f4;
+  /* Greys lean violet, so they sit with the paper; text is a dark aubergine-charcoal */
+  --gray-900: #2a2230;
+  --gray-700: #4a4050;
+  --gray-600: #665d6c;
+  --gray-400: #a39aa8;
+  --gray-300: #dcd3e0;
+  --gray-200: #eee6f0;
+  --gray-100: #f6ecf5;
+  --gray-50: #fdf2fb;
   --white: #ffffff;
 
-  /* The brand surface (header, Home banner, login): flat plum */
+  /* The brand surface (header, Home banner, login): flat aubergine */
   --color-brand-surface: var(--ink-900);
 
   /* Roles */
@@ -59,20 +61,20 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--rose-500);
-  --color-focus: var(--rose-600);
+  --color-highlight: var(--lilac-500);
+  --color-focus: var(--lilac-600);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
-  --color-nav-text: var(--blush-300);
+  --color-nav-text: var(--mist-300);
   --color-nav-text-active: var(--white);
 
   /* Status tones: text on soft background, both pairs pass WCAG AA */
-  --tone-neutral-fg: #5a4a51;
-  --tone-neutral-bg: #efe4e8;
-  /* Info is plum on blush, straight from the palette */
-  --tone-info-fg: #5a1a32;
-  --tone-info-bg: #f6e3ea;
+  --tone-neutral-fg: #5c5363;
+  --tone-neutral-bg: #efe8f1;
+  /* Info is deep sky on pale sky, from the palette's blue */
+  --tone-info-fg: #1f5f91;
+  --tone-info-bg: #e6f3ff;
   --tone-progress-fg: #5b3f9a;
   --tone-progress-bg: #ece6f7;
   --tone-warning-fg: #7f5200;
@@ -123,10 +125,10 @@
   --radius-pill: 999px;
 
   /* Shadows only on things that float above the page */
-  --shadow-overlay: 0 12px 32px rgba(42, 12, 24, 0.18), 0 2px 6px rgba(42, 12, 24, 0.08);
-  --shadow-toast: 0 8px 24px rgba(42, 12, 24, 0.2);
+  --shadow-overlay: 0 12px 32px rgba(36, 27, 41, 0.18), 0 2px 6px rgba(36, 27, 41, 0.08);
+  --shadow-toast: 0 8px 24px rgba(36, 27, 41, 0.2);
   /* Panels sit on the page, barely lifted; tinted with the navy ink, never plain black */
-  --shadow-panel: 0 1px 2px rgba(42, 12, 24, 0.05);
+  --shadow-panel: 0 1px 2px rgba(36, 27, 41, 0.05);
 
   /* Layout */
   --sidebar-width: 16rem;
