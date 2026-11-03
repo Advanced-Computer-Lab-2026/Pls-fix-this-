@@ -1,52 +1,49 @@
 /* Design tokens. Components reference these only, never raw values.
-   Lilac and sky: aubergine for the brand surfaces and for everything you can act on, lilac for
-   "you are here", focus and what is chosen, sky blue for soft tints and information, a pale
-   pink-lilac paper for the page, and greys tinted violet so they sit with it. Slab-serif
-   headlines. No decorative gradients: every surface is one flat colour. Red only for destructive
-   actions; green and amber only for status. */
+   Charcoal and pink: charcoal for the brand surfaces and for everything you can act on, pink for
+   "you are here", focus and what is chosen, and neutral greys (the stripe grey) for the page and
+   borders. Slab-serif headlines. No decorative gradients: every surface is one flat colour. Red
+   only for destructive actions; green and amber only for status. */
 :root {
-  /* Base palette: the "ink" family is aubergine, from near-black (text) to the brand aubergine */
-  --ink-950: #241b29;
-  --ink-900: #4a3a52;
-  --ink-800: #5d4a67;
-  --ink-700: #6f5a7a;
+  /* Base palette: the "ink" family is charcoal, from near-black (text) to the brand charcoal */
+  --ink-950: #141416;
+  --ink-900: #232326;
+  --ink-800: #3a3a3f;
+  --ink-700: #4d4d53;
 
-  /* The brand surfaces (header, Home banner, login) are aubergine */
-  --brand-950: #3a2d41;
+  /* The brand surfaces (header, Home banner, login) are charcoal */
+  --brand-950: #19191b;
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are aubergine; soft tints (hover, selected rows) are sky */
-  --accent-800: #2c2232;
-  --accent-700: #3b2e42;
-  --accent-600: #4a3a52;
-  --accent-100: #cfe9ff;
-  --accent-50: #edf6ff;
+  /* Actions are charcoal; soft tints (hover, selected rows) are pale pink */
+  --accent-800: #0b0b0c;
+  --accent-700: #3a3a3f;
+  --accent-600: #232326;
+  --accent-100: #f8d3e1;
+  --accent-50: #fdf0f5;
 
-  /* Lilac: the accent. --lilac-400 is the palette's own shade, for use on aubergine (dark text on
-     it passes WCAG AA); --lilac-500 / --lilac-600 are deeper so bars and focus rings keep 3:1 on
-     white */
-  --lilac-400: #c084fc;
-  --lilac-500: #9a55e0;
-  --lilac-600: #7e3fc4;
-  --lilac-100: #f0e2fe;
+  /* Pink: the accent. --pink-400 is the shirt's pink, for use on charcoal (dark text on it passes
+     WCAG AA); --pink-500 / --pink-600 are deeper so bars and focus rings keep 3:1 on white */
+  --pink-400: #f4b6cd;
+  --pink-500: #c94f80;
+  --pink-600: #a83a66;
+  --pink-100: #fbe3ec;
 
-  /* Sky, as in the palette, and a pale mist for text on aubergine */
-  --sky-300: #a5d8ff;
-  --mist-300: #e8dcef;
+  /* The stripe grey, for text and texture on charcoal */
+  --smoke-300: #c9c9ce;
 
-  /* Greys lean violet, so they sit with the paper; text is a dark aubergine-charcoal */
-  --gray-900: #2a2230;
-  --gray-700: #4a4050;
-  --gray-600: #665d6c;
-  --gray-400: #a39aa8;
-  --gray-300: #dcd3e0;
-  --gray-200: #eee6f0;
-  --gray-100: #f6ecf5;
-  --gray-50: #fdf2fb;
+  /* Neutral greys, from the shirt's charcoal and stripes */
+  --gray-900: #1d1d20;
+  --gray-700: #3f3f44;
+  --gray-600: #5f5f66;
+  --gray-400: #9a9aa1;
+  --gray-300: #d0d0d5;
+  --gray-200: #e4e4e8;
+  --gray-100: #ededf0;
+  --gray-50: #f6f6f7;
   --white: #ffffff;
 
-  /* The brand surface (header, Home banner, login): flat aubergine */
+  /* The brand surface (header, Home banner, login): flat charcoal */
   --color-brand-surface: var(--ink-900);
 
   /* Roles */
@@ -61,20 +58,20 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--lilac-500);
-  --color-focus: var(--lilac-600);
+  --color-highlight: var(--pink-500);
+  --color-focus: var(--pink-600);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
-  --color-nav-text: var(--mist-300);
+  --color-nav-text: var(--smoke-300);
   --color-nav-text-active: var(--white);
 
   /* Status tones: text on soft background, both pairs pass WCAG AA */
-  --tone-neutral-fg: #5c5363;
-  --tone-neutral-bg: #efe8f1;
-  /* Info is deep sky on pale sky, from the palette's blue */
-  --tone-info-fg: #1f5f91;
-  --tone-info-bg: #e6f3ff;
+  --tone-neutral-fg: #50505a;
+  --tone-neutral-bg: #ebebee;
+  /* Info is deep pink on pale pink */
+  --tone-info-fg: #8a2f55;
+  --tone-info-bg: #fbe8f0;
   --tone-progress-fg: #5b3f9a;
   --tone-progress-bg: #ece6f7;
   --tone-warning-fg: #7f5200;
@@ -125,10 +122,10 @@
   --radius-pill: 999px;
 
   /* Shadows only on things that float above the page */
-  --shadow-overlay: 0 12px 32px rgba(36, 27, 41, 0.18), 0 2px 6px rgba(36, 27, 41, 0.08);
-  --shadow-toast: 0 8px 24px rgba(36, 27, 41, 0.2);
+  --shadow-overlay: 0 12px 32px rgba(20, 20, 22, 0.18), 0 2px 6px rgba(20, 20, 22, 0.08);
+  --shadow-toast: 0 8px 24px rgba(20, 20, 22, 0.2);
   /* Panels sit on the page, barely lifted; tinted with the navy ink, never plain black */
-  --shadow-panel: 0 1px 2px rgba(36, 27, 41, 0.05);
+  --shadow-panel: 0 1px 2px rgba(20, 20, 22, 0.05);
 
   /* Layout */
   --sidebar-width: 16rem;

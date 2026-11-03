@@ -40,7 +40,7 @@ a.home-stat:hover {
   font-size: var(--text-xs);
 }
 
-/* Something is waiting: a lilac edge, the same "look here" colour as the active menu entry */
+/* Something is waiting: a pink edge, the same "look here" colour as the active menu entry */
 .home-stat-attention {
   box-shadow: inset 3px 0 0 var(--color-highlight), var(--shadow-panel);
 }
@@ -236,7 +236,7 @@ a.home-stat:hover {
 
 .home-dates li.is-soon .home-date-day {
   border-color: var(--color-highlight);
-  background: var(--lilac-100);
+  background: var(--pink-100);
 }
 
 .home-date-text {
@@ -476,11 +476,11 @@ a.home-stat:active,
   font-size: var(--text-sm);
 }
 
-/* The term, set on an lilac plaque like the login page */
+/* The term, set on an pink plaque like the login page */
 .home-hero-term {
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-md);
-  background: var(--lilac-400);
+  background: var(--pink-400);
   color: var(--ink-950);
 }
 
@@ -500,7 +500,7 @@ a.home-stat:active,
   height: 6px;
   margin-top: var(--space-3);
   border-radius: var(--radius-pill);
-  background: rgba(36, 27, 41, 0.18);
+  background: rgba(20, 20, 22, 0.18);
   overflow: hidden;
 }
 
