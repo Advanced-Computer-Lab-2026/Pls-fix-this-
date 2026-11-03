@@ -79,14 +79,14 @@ h3 {
 /* Links are ink with a accent underline, the same as on the sign-in screens */
 a {
   color: var(--color-accent);
-  text-decoration-color: var(--organic-500);
+  text-decoration-color: var(--wine-500);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
 
 a:hover {
   color: var(--color-accent-hover);
-  text-decoration-color: var(--organic-600);
+  text-decoration-color: var(--wine-600);
 }
 
 button,
@@ -207,7 +207,7 @@ svg {
 }
 
 ::selection {
-  background: var(--butter-100);
+  background: var(--wine-100);
   color: var(--ink-950);
 }
 
@@ -302,7 +302,7 @@ svg {
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-  box-shadow: 0 -6px 16px -10px rgba(34, 23, 15, 0.25);
+  box-shadow: 0 -6px 16px -10px rgba(20, 17, 21, 0.25);
 }
 
 .savebar-checklist {

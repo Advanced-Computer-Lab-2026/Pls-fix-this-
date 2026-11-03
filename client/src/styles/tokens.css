@@ -1,49 +1,51 @@
 /* Design tokens. Components reference these only, never raw values.
-   Earth: cocoa for the brand surfaces and dark text, palm oil for everything you can act on,
-   butter as the accent on cocoa, organic olive as the accent on white ("you are here", focus,
-   what is chosen), a light coconut paper for the page, and greys drawn from natural brown.
-   Slab-serif headlines. No decorative gradients. Red only for destructive actions; green and
-   amber only for status. */
+   Ink and wine. Primary #141115 for the brand surfaces, the main actions and dark text; secondary
+   #4c2b36 (wine) for "you are here", focus and what is chosen, with a light wine for accents on the
+   dark surfaces; tertiary #605955 for muted text and the greys built from it. Slab-serif
+   headlines. No decorative gradients. Red only for destructive actions; green and amber only for
+   status. */
 :root {
-  /* Base palette: the "ink" family is cocoa, from near-black cocoa (text) to the brand cocoa */
-  --ink-950: #22170f;
-  --ink-900: #412f26;
-  --ink-800: #56402f;
-  --ink-700: #6a5040;
+  /* Base palette: the "ink" family is the primary, from its darkest shade to #141115 */
+  --ink-950: #0b090c;
+  --ink-900: #141115;
+  --ink-800: #2a2429;
+  --ink-700: #3b343a;
 
-  /* The brand surfaces (header, Home banner, login) are cocoa */
-  --brand-950: #32241d;
+  /* The brand surfaces (header, Home banner, login) are the primary */
+  --brand-950: #0b090c;
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are palm oil (white labels on it: 12:1); soft tints (hover, selected rows) are organic */
-  --accent-800: #361508;
-  --accent-700: #4a1d0c;
-  --accent-600: #5d2510;
-  --accent-100: #d6dac4;
-  --accent-50: #eef0e4;
+  /* Actions are the primary; soft tints (hover, selected rows) are pale wine */
+  --accent-800: #000000;
+  --accent-700: #2a2429;
+  --accent-600: #141115;
+  --accent-100: #e4d3d9;
+  --accent-50: #f5eef0;
 
-  /* Butter: the accent on cocoa (avatar, bell count, term card, logo tile; 6.5:1 on cocoa) */
-  --butter-400: #cbb89d;
-  --butter-200: #e6d9c4;
-  --butter-100: #f3ebdd;
+  /* Wine: the secondary. --wine-500 is #4c2b36 itself, 12:1 on white (menu bar indicator, focus
+     rings, link underlines); --wine-300 is a light wine for use on the primary, where the
+     secondary itself would disappear (8:1 there) */
+  --wine-300: #c7a1ae;
+  --wine-500: #4c2b36;
+  --wine-600: #3a2029;
+  --wine-100: #f1e7ea;
 
-  /* Organic: the accent on white (menu bar indicator, focus rings, link underlines; 5:1 on white) */
-  --organic-500: #6a6f4c;
-  --organic-600: #545a3a;
+  /* The tertiary's light shade, for menu text on the primary */
+  --stone-200: #cdc7c3;
 
-  /* Greys from natural brown, so they sit with the coconut paper; text is a dark cocoa */
-  --gray-900: #2a1f18;
-  --gray-700: #4a3a2e;
-  --gray-600: #6b5848;
-  --gray-400: #a8957f;
-  --gray-300: #d6c9b6;
-  --gray-200: #e8dfd2;
-  --gray-100: #f0e8dd;
-  --gray-50: #f6f0e8;
+  /* Greys built from the tertiary #605955 (it is --gray-600, the muted text: 6.8:1 on white) */
+  --gray-900: #1d191c;
+  --gray-700: #3f3a38;
+  --gray-600: #605955;
+  --gray-400: #9a928d;
+  --gray-300: #cdc7c3;
+  --gray-200: #e3dfdc;
+  --gray-100: #ece9e7;
+  --gray-50: #f6f4f2;
   --white: #ffffff;
 
-  /* The brand surface (header, Home banner, login): flat cocoa */
+  /* The brand surface (header, Home banner, login): flat primary */
   --color-brand-surface: var(--ink-900);
 
   /* Roles */
@@ -58,20 +60,20 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--organic-500);
-  --color-focus: var(--organic-600);
+  --color-highlight: var(--wine-500);
+  --color-focus: var(--wine-500);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
-  --color-nav-text: var(--butter-200);
+  --color-nav-text: var(--stone-200);
   --color-nav-text-active: var(--white);
 
   /* Status tones: text on soft background, both pairs pass WCAG AA */
-  --tone-neutral-fg: #5e5045;
-  --tone-neutral-bg: #efe7dc;
-  /* Info is organic olive on a pale olive */
-  --tone-info-fg: #4f5436;
-  --tone-info-bg: #ecede0;
+  --tone-neutral-fg: #4f4845;
+  --tone-neutral-bg: #ebe7e5;
+  /* Info is wine on pale wine */
+  --tone-info-fg: #4c2b36;
+  --tone-info-bg: #f1e7ea;
   --tone-progress-fg: #5b3f9a;
   --tone-progress-bg: #ece6f7;
   --tone-warning-fg: #7f5200;
@@ -122,10 +124,10 @@
   --radius-pill: 999px;
 
   /* Shadows only on things that float above the page */
-  --shadow-overlay: 0 12px 32px rgba(34, 23, 15, 0.18), 0 2px 6px rgba(34, 23, 15, 0.08);
-  --shadow-toast: 0 8px 24px rgba(34, 23, 15, 0.2);
+  --shadow-overlay: 0 12px 32px rgba(20, 17, 21, 0.18), 0 2px 6px rgba(20, 17, 21, 0.08);
+  --shadow-toast: 0 8px 24px rgba(20, 17, 21, 0.2);
   /* Panels sit on the page, barely lifted; tinted with the navy ink, never plain black */
-  --shadow-panel: 0 1px 2px rgba(34, 23, 15, 0.05);
+  --shadow-panel: 0 1px 2px rgba(20, 17, 21, 0.05);
 
   /* Layout */
   --sidebar-width: 16rem;
