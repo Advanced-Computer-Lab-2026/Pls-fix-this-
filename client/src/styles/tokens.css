@@ -1,51 +1,50 @@
 /* Design tokens. Components reference these only, never raw values.
-   Desert Mirage (Valspar's 2025 colour of the year palette): navy for the brand surfaces and for
-   everything you can act on, sand for "you are here", focus and what is chosen, lavender for soft
-   tints and text on navy, cream paper for the page, and sage for the greys. Slab-serif headlines.
-   No decorative gradients: every surface is one flat colour. Red only for destructive actions;
-   green and amber only for status. */
+   Plum and rose: plum for the brand surfaces and for everything you can act on, rose for
+   "you are here", focus and what is chosen, blush paper for the page, and greys tinted mauve so
+   they sit with it. Slab-serif headlines. No decorative gradients: every surface is one flat
+   colour. Red only for destructive actions; green and amber only for status. */
 :root {
-  /* Base palette: the "ink" family is navy, from near-black navy (text) to the brand navy */
-  --ink-950: #0b2236;
-  --ink-900: #0f456e;
-  --ink-800: #1b5a87;
-  --ink-700: #2a6a96;
+  /* Base palette: the "ink" family is plum, from near-black plum (text) to the brand plum */
+  --ink-950: #2a0c18;
+  --ink-900: #5a1a32;
+  --ink-800: #722542;
+  --ink-700: #8a3352;
 
-  /* The brand surfaces (header, Home banner, login) are navy */
-  --brand-950: #0a3352;
+  /* The brand surfaces (header, Home banner, login) are plum */
+  --brand-950: #42121f;
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are navy; soft tints are lavender */
-  --accent-800: #082a44;
-  --accent-700: #0b3657;
-  --accent-600: #0f456e;
-  --accent-100: #c6c9db;
-  --accent-50: #eef0f6;
+  /* Actions are plum; soft tints are blush */
+  --accent-800: #330e1e;
+  --accent-700: #47142a;
+  --accent-600: #5a1a32;
+  --accent-100: #f2cbd6;
+  --accent-50: #fbe8ee;
 
-  /* Sand: the warm accent. --sand-400 is the palette's own shade, for use on navy (navy text on it
-     passes WCAG AA); --sand-500 / --sand-600 are deeper so bars and focus rings keep 3:1 on white */
-  --sand-400: #c09a6d;
-  --sand-500: #a98250;
-  --sand-600: #8c6a3c;
-  --sand-100: #f1e6d6;
+  /* Rose: the accent. --rose-500 is the palette's own shade and keeps 5:1 on white (menu bar
+     indicator, link underlines); --rose-600 is for focus rings; --rose-400 is the lighter shade for
+     use on plum, where plum-ink text on it passes WCAG AA */
+  --rose-400: #d98a9c;
+  --rose-500: #b24c63;
+  --rose-600: #933a50;
+  --rose-100: #f6dde4;
 
-  /* Lavender and sage, as in the palette */
-  --lavender-300: #c6c9db;
-  --sage-500: #a1a292;
+  /* Blush, for text and texture on plum */
+  --blush-300: #ecd3dc;
 
-  /* Greys lean sage, so they sit with the cream paper; text is a dark navy-charcoal */
-  --gray-900: #1f2a33;
-  --gray-700: #3c4650;
-  --gray-600: #5b5e53;
-  --gray-400: #8f907f;
-  --gray-300: #c9c9bc;
-  --gray-200: #e0ded3;
-  --gray-100: #ebe8dc;
-  --gray-50: #f1ede2;
+  /* Greys lean mauve, so they sit with the blush paper; text is a dark plum-charcoal */
+  --gray-900: #2a1a21;
+  --gray-700: #4a3a41;
+  --gray-600: #6b5a61;
+  --gray-400: #a3919a;
+  --gray-300: #dccbd2;
+  --gray-200: #efe1e6;
+  --gray-100: #f7e9ee;
+  --gray-50: #fdf0f4;
   --white: #ffffff;
 
-  /* The brand surface (header, Home banner, login): flat navy */
+  /* The brand surface (header, Home banner, login): flat plum */
   --color-brand-surface: var(--ink-900);
 
   /* Roles */
@@ -60,20 +59,20 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--sand-500);
-  --color-focus: var(--sand-600);
+  --color-highlight: var(--rose-500);
+  --color-focus: var(--rose-600);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
-  --color-nav-text: var(--lavender-300);
+  --color-nav-text: var(--blush-300);
   --color-nav-text-active: var(--white);
 
   /* Status tones: text on soft background, both pairs pass WCAG AA */
-  --tone-neutral-fg: #4f5145;
-  --tone-neutral-bg: #e6e6dc;
-  /* Info is navy on lavender, straight from the palette */
-  --tone-info-fg: #0f456e;
-  --tone-info-bg: #e3e5f0;
+  --tone-neutral-fg: #5a4a51;
+  --tone-neutral-bg: #efe4e8;
+  /* Info is plum on blush, straight from the palette */
+  --tone-info-fg: #5a1a32;
+  --tone-info-bg: #f6e3ea;
   --tone-progress-fg: #5b3f9a;
   --tone-progress-bg: #ece6f7;
   --tone-warning-fg: #7f5200;
@@ -124,10 +123,10 @@
   --radius-pill: 999px;
 
   /* Shadows only on things that float above the page */
-  --shadow-overlay: 0 12px 32px rgba(11, 34, 54, 0.18), 0 2px 6px rgba(11, 34, 54, 0.08);
-  --shadow-toast: 0 8px 24px rgba(11, 34, 54, 0.2);
+  --shadow-overlay: 0 12px 32px rgba(42, 12, 24, 0.18), 0 2px 6px rgba(42, 12, 24, 0.08);
+  --shadow-toast: 0 8px 24px rgba(42, 12, 24, 0.2);
   /* Panels sit on the page, barely lifted; tinted with the navy ink, never plain black */
-  --shadow-panel: 0 1px 2px rgba(11, 34, 54, 0.05);
+  --shadow-panel: 0 1px 2px rgba(42, 12, 24, 0.05);
 
   /* Layout */
   --sidebar-width: 16rem;
