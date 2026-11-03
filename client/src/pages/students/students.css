@@ -56,7 +56,7 @@
   color: var(--color-text);
 }
 
-/* The open tab: ink text on an pink underline, the same "you are here" mark as the menu bar */
+/* The open tab: ink text on an accent underline, the same "you are here" mark as the menu bar */
 .student-tab[aria-selected='true'] {
   color: var(--ink-950);
   font-weight: var(--weight-semibold);

@@ -95,7 +95,7 @@ export function useDrawerMotion({ shellRef, navRef, backdropRef, open, setOpen }
   }, [open, navRef]);
 }
 
-// The pink bar under the current page in the menu bar. There is one bar, and it travels from the
+// The accent bar under the current page in the menu bar. There is one bar, and it travels from the
 // page you were on to the one you chose (position and width on separate springs), so the eye
 // follows the move instead of seeing one underline vanish and another appear.
 export function useNavIndicator({ listRef, indicatorRef, pathname }) {
