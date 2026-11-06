@@ -5,34 +5,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { formatMoney, timeAgo } from '../../lib/format.js';
+import { timeAgo } from '../../lib/format.js';
 import { useSession } from '../../session/SessionContext.jsx';
-import { useNotifications } from '../notifications/NotificationsContext.jsx';
-import { Icon, StatusBadge } from '../../components/ui';
-import { standingLabel } from '../students/studentFormat.js';
-import { currentWeek, keyDatesOf, nextClass, teachingWeeks, todaysClasses } from './homeRules.js';
+import { Icon } from '../../components/ui';
+import { currentWeek, keyDatesOf, teachingWeeks } from './homeRules.js';
 import { ROLE_LABELS } from '../../session/menu.js';
+import { Card, CardSkeleton, RecentNotices, useCurrentTerm } from './HomeParts.jsx';
+import { StudentHome } from './StudentHome.jsx';
 import './home.css';
-
-// The ongoing term, else the next one to start; null when the list fails or is empty
-function useCurrentTerm() {
-  const [term, setTerm] = useState(undefined);
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get('/academic-terms')
-      .then(({ terms }) => {
-        if (cancelled) return;
-        const upcoming = terms.filter((t) => t.phase === 'upcoming').sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
-        setTerm(terms.find((t) => t.phase === 'ongoing') ?? upcoming[0] ?? null);
-      })
-      .catch(() => !cancelled && setTerm(null));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return term;
-}
 
 // The ink band at the top of Home: who you are, today's date, and how far into the term it is
 function HomeHeader({ name, term }) {
@@ -66,34 +46,6 @@ function HomeHeader({ name, term }) {
   );
 }
 
-// A titled box with an optional "View all" link in its corner
-function Card({ title, to, linkLabel = 'View all', children, className = '', testId }) {
-  return (
-    <section className={`panel home-card ${className}`} data-testid={testId}>
-      <div className="home-card-head">
-        <h2>{title}</h2>
-        {to && (
-          <Link to={to} className="home-card-link">
-            {linkLabel}
-            <Icon name="chevronRight" size={14} />
-          </Link>
-        )}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function CardSkeleton({ lines = 3 }) {
-  return (
-    <div className="home-skeleton" aria-hidden="true">
-      {Array.from({ length: lines }, (_, index) => (
-        <span key={index} className="datatable-skeleton" style={{ '--skeleton-width': `${90 - index * 18}%` }} />
-      ))}
-    </div>
-  );
-}
-
 function KeyDates({ term }) {
   if (term === undefined) return <CardSkeleton />;
   const dates = term ? keyDatesOf(term) : [];
@@ -116,23 +68,6 @@ function KeyDates({ term }) {
   );
 }
 
-function RecentNotices() {
-  const { notifications, status } = useNotifications();
-  if (status === 'loading' && notifications.length === 0) return <CardSkeleton />;
-  const recent = notifications.slice(0, 4);
-  if (recent.length === 0) return <p className="muted">You're all caught up.</p>;
-  return (
-    <ul className="home-notices">
-      {recent.map((notice) => (
-        <li key={notice.id} className={notice.read ? undefined : 'is-unread'}>
-          <span className="home-notice-title">{notice.title}</span>
-          <span className="home-notice-time muted">{timeAgo(notice.createdAt)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // A number that opens the list it counts
 function Stat({ label, value, to, tone, hint }) {
   const body = (
@@ -148,159 +83,6 @@ function Stat({ label, value, to, tone, hint }) {
     </Link>
   ) : (
     <div className={`home-stat ${tone ? `home-stat-${tone}` : ''}`}>{body}</div>
-  );
-}
-
-function StudentHome() {
-  const { user, profile, isAdvisingStudent } = useSession();
-  const term = useCurrentTerm();
-  const [schedule, setSchedule] = useState(undefined);
-  const [wallet, setWallet] = useState(undefined);
-
-  useEffect(() => {
-    if (!term) {
-      if (term === null) setSchedule(null);
-      return undefined;
-    }
-    let cancelled = false;
-    api
-      .get('/schedules/me', { termId: term._id })
-      .then((data) => !cancelled && setSchedule(data.schedule))
-      .catch(() => !cancelled && setSchedule(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [term]);
-
-  useEffect(() => {
-    if (!isAdvisingStudent) return undefined;
-    let cancelled = false;
-    api
-      .get('/wallets/me')
-      .then((data) => !cancelled && setWallet(data))
-      .catch(() => !cancelled && setWallet(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdvisingStudent]);
-
-  const today = schedule ? todaysClasses(schedule) : [];
-  const next = schedule && today.length === 0 ? nextClass(schedule) : null;
-
-  return (
-    <div className="page" data-testid="home-page">
-      <HomeHeader name={user.name} term={term} />
-
-      <div className="home-grid">
-        <div className="home-main">
-          <Card title="Today's classes" to="/schedule" linkLabel="Full schedule" testId="home-today">
-            {schedule === undefined ? (
-              <CardSkeleton lines={2} />
-            ) : today.length > 0 ? (
-              <ol className="home-classes">
-                {today.map((slot) => (
-                  <li key={slot.slotId}>
-                    <span className="home-class-time tabular">
-                      {slot.startTime}
-                      <span className="muted">{slot.endTime}</span>
-                    </span>
-                    <span className={`home-class-bar home-class-${slot.type.toLowerCase()}`} aria-hidden="true" />
-                    <span className="home-class-body">
-                      <span className="home-class-title">
-                        <span className="tabular">{slot.courseCode}</span> {slot.courseName}
-                      </span>
-                      <span className="muted">
-                        {slot.type} {slot.groupNumber} · Room {slot.room}
-                        {slot.instructor ? ` · ${slot.instructor}` : ''}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <div className="home-empty">
-                <p>No classes today.</p>
-                {next && (
-                  <p className="muted">
-                    Next: {next.dayName} {next.slot.startTime}, {next.slot.courseCode} {next.slot.type.toLowerCase()} in {next.slot.room}
-                  </p>
-                )}
-                {!schedule && <p className="muted">Your schedule for this term is not ready yet.</p>}
-              </div>
-            )}
-          </Card>
-
-          <Card title="Recent notifications" to="/notifications" testId="home-notices">
-            <RecentNotices />
-          </Card>
-        </div>
-
-        <aside className="home-side">
-          <Card title="Your record" to="/profile" linkLabel="Profile" testId="home-record">
-            {profile ? (
-              <dl className="home-facts">
-                <div>
-                  <dt>Major</dt>
-                  <dd>{profile.major}</dd>
-                </div>
-                <div>
-                  <dt>Semester</dt>
-                  <dd className="tabular">{profile.currentSemester}</dd>
-                </div>
-                <div>
-                  <dt>Standing</dt>
-                  <dd className={profile.academicStanding === 'probation' ? 'home-warning' : undefined}>{standingLabel(profile.academicStanding)}</dd>
-                </div>
-                <div>
-                  <dt>Schedule</dt>
-                  <dd>{profile.scheduleStatus ? <StatusBadge status={profile.scheduleStatus} /> : '—'}</dd>
-                </div>
-              </dl>
-            ) : (
-              <CardSkeleton />
-            )}
-          </Card>
-
-          {isAdvisingStudent && (
-            <Card title="Your advisor" to="/my-advisor" linkLabel="Details" testId="home-advisor">
-              {profile?.assignedAdvisor ? (
-                <div className="home-person">
-                  <span className="shell-avatar" aria-hidden="true">
-                    {profile.assignedAdvisor.fullName
-                      .split(' ')
-                      .map((part) => part[0])
-                      .slice(0, 2)
-                      .join('')}
-                  </span>
-                  <span>
-                    <span className="home-person-name">{profile.assignedAdvisor.fullName}</span>
-                    <a href={`mailto:${profile.assignedAdvisor.gucEmail}`}>{profile.assignedAdvisor.gucEmail}</a>
-                  </span>
-                </div>
-              ) : (
-                <p className="muted">No advisor assigned yet. The coordinator assigns one.</p>
-              )}
-            </Card>
-          )}
-
-          {isAdvisingStudent && (
-            <Card title="Wallet" to="/wallet" linkLabel="Transactions" testId="home-wallet">
-              {wallet === undefined ? (
-                <CardSkeleton lines={1} />
-              ) : wallet ? (
-                <p className="home-money tabular">{formatMoney(wallet.balance, wallet.currency)}</p>
-              ) : (
-                <p className="muted">Wallet not available.</p>
-              )}
-            </Card>
-          )}
-
-          <Card title="Key dates" testId="home-dates">
-            <KeyDates term={term} />
-          </Card>
-        </aside>
-      </div>
-    </div>
   );
 }
 

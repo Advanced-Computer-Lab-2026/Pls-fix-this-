@@ -7,6 +7,29 @@ const DAY_MS = 24 * 3600 * 1000;
 
 const byStart = (a, b) => a.startTime.localeCompare(b.startTime);
 
+// "Good morning" until noon, "Good afternoon" until 5 pm, then "Good evening"
+export function greetingFor(now = new Date()) {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+// "Mariam Hassan" -> "MH": the first letters of the first two names
+export function initialsOf(name = '') {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+}
+
+// The names of the courses a student passed, each once, for the word field on Home
+export function courseNamesOf(completedCourses = []) {
+  return [...new Set(completedCourses.map((course) => course.courseName).filter(Boolean))];
+}
+
 // The schedule's classes on today's weekday, earliest first
 export function todaysClasses(schedule, now = new Date()) {
   const key = DAY_KEYS[now.getDay()];
@@ -21,6 +44,16 @@ export function nextClass(schedule, now = new Date()) {
     if (slots.length) return { dayName: ahead === 1 ? 'Tomorrow' : DAY_NAMES[key], slot: slots[0] };
   }
   return null;
+}
+
+// The next class from this moment: one later today, else the first on a following day.
+// { when: 'Today' | 'Tomorrow' | weekday name, slot } or null
+export function upcomingClass(schedule, now = new Date()) {
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const later = todaysClasses(schedule, now).find((slot) => slot.startTime > clock);
+  if (later) return { when: 'Today', slot: later };
+  const next = nextClass(schedule, now);
+  return next ? { when: next.dayName, slot: next.slot } : null;
 }
 
 // Teaching week 1, 2, … while teaching is on; null before or after

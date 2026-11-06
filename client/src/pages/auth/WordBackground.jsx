@@ -38,7 +38,9 @@ function readColor(host, property) {
   return value;
 }
 
-export function WordBackground({ words }) {
+// className names the wrapper (and `${className}-drift` inside it), so another page can place and
+// size the field with its own CSS. sweep plays one pink wave across the field once it is drawn.
+export function WordBackground({ words, className = 'auth-words', sweep = false }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function WordBackground({ words }) {
     let last = 0;
     let visible = true;
     let disposed = false;
+    let sweepRaf = 0;
 
     function layout() {
       if (disposed) return;
@@ -204,7 +207,10 @@ export function WordBackground({ words }) {
       // Touch gets the static field only
       if (event.pointerType === 'touch' || reduce.matches || !visible) return;
       const rect = canvas.getBoundingClientRect();
-      const pt = { x: event.clientX - rect.left, y: event.clientY - rect.top, birth: performance.now() };
+      addPoint({ x: event.clientX - rect.left, y: event.clientY - rect.top, birth: performance.now() });
+    }
+
+    function addPoint(pt) {
       if (lastPt) {
         // Fill gaps left by fast moves with a point every STEP px
         const n = Math.min(MAX_POINTS, Math.floor(Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) / STEP));
@@ -225,6 +231,25 @@ export function WordBackground({ words }) {
     const onLeave = () => {
       lastPt = null;
     };
+
+    // The welcome wave: a pointer that does not exist crosses the field once, left to right
+    function runSweep() {
+      if (disposed || reduce.matches || !W || !H) return;
+      const t0 = performance.now();
+      const duration = 1700;
+      const step = () => {
+        if (disposed) return;
+        const t = Math.min(1, (performance.now() - t0) / duration);
+        addPoint({
+          x: -40 + t * (W + 80),
+          y: H * (0.55 + 0.3 * Math.sin(t * Math.PI * 2.2)),
+          birth: performance.now(),
+        });
+        if (t < 1) sweepRaf = requestAnimationFrame(step);
+        else lastPt = null;
+      };
+      sweepRaf = requestAnimationFrame(step);
+    }
     const onVisibility = () => {
       if (document.hidden) {
         cancelAnimationFrame(raf);
@@ -240,7 +265,11 @@ export function WordBackground({ words }) {
       visible = entry.isIntersecting;
     });
     io.observe(canvas);
-    document.fonts?.ready.then(layout);
+    const ready = document.fonts?.ready ?? Promise.resolve();
+    ready.then(() => {
+      layout();
+      if (sweep) runSweep();
+    });
     window.addEventListener('pointermove', onMove, { passive: true });
     document.documentElement.addEventListener('pointerleave', onLeave);
     document.addEventListener('visibilitychange', onVisibility);
@@ -248,18 +277,19 @@ export function WordBackground({ words }) {
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(sweepRaf);
       ro.disconnect();
       io.disconnect();
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [words]);
+  }, [words, sweep]);
 
   return (
-    <div aria-hidden="true" className="auth-words">
+    <div aria-hidden="true" className={className}>
       {/* Larger than the screen and drifting very slowly, so the field never looks pasted on */}
-      <div className="auth-words-drift">
+      <div className={`${className}-drift`}>
         <canvas ref={canvasRef} />
       </div>
     </div>
