@@ -199,3 +199,90 @@ describe('req 123: one student\'s history, from their advising details', () => {
     assert.ok(studentIds.has('58-2002') && studentIds.has('58-0001'));
   });
 });
+
+// Reads a binary body (a PDF or CSV) instead of letting supertest parse it
+function binary(res, callback) {
+  const chunks = [];
+  res.on('data', (chunk) => chunks.push(chunk));
+  res.on('end', () => callback(null, Buffer.concat(chunks)));
+}
+
+describe('req 125: search the history by student ID or staff name / GUC email', () => {
+  before(async () => {
+    const karim = { id: users.advisor._id, name: 'Karim Fathy', email: 'karim.fathy@guc.edu.eg', role: 'coordinator' };
+    const schedule = { _id: new mongoose.Types.ObjectId(), student: users.sara._id, version: 3 };
+    await logScheduleAction(schedule, 'reopened', karim, 'Exam clash');
+  }, VERY_SLOW);
+
+  it('matches part of a student ID', SLOW, async () => {
+    assert.deepEqual(ids(await get('search=58-000')).sort(), ['58-0001', '58-0002', '58-0003', '58-0004', '58-0005']);
+  });
+
+  it('matches a staff member\'s full name, ignoring case', SLOW, async () => {
+    const res = await get('search=karim fathy');
+    assertOk(res);
+    assert.deepEqual(res.body.data.map((r) => [r.staff.fullName, r.reopenReason]), [['Karim Fathy', 'Exam clash']]);
+  });
+
+  it('matches part of a staff member\'s GUC email', SLOW, async () => {
+    assert.deepEqual((await get('search=karim.fathy@')).body.data.map((r) => r.staff.fullName), ['Karim Fathy']);
+  });
+
+  it('combines with the req 124 filters and works on one student\'s history', SLOW, async () => {
+    assert.deepEqual(ids(await get('search=Mona&action=reopened&from=2026-11-01&to=2026-11-07')), ['58-0003']);
+    const res = await api().get(`${URL}/students/58-2002?search=Karim`).set('Authorization', `Bearer ${tokens.coordinator}`);
+    assert.equal(res.body.data.length, 1);
+  });
+
+  it('treats regex characters as plain text and an empty search as no search', SLOW, async () => {
+    assert.deepEqual((await get('search=.*')).body.data, []);
+    const all = await get('limit=100');
+    assert.equal((await get('search=&limit=100')).body.pagination.total, all.body.pagination.total);
+  });
+
+  it('rejects a search longer than 100 characters', SLOW, async () => {
+    assertError(await get(`search=${'a'.repeat(101)}`), 400);
+  });
+});
+
+describe('req 126: export the displayed history', () => {
+  const download = (path, who = 'coordinator') =>
+    api().get(`${URL}${path}`).set('Authorization', `Bearer ${tokens[who]}`).buffer(true).parse(binary);
+
+  it('exports a PDF by default', SLOW, async () => {
+    const res = await download('/export');
+    assertOk(res);
+    assert.match(res.headers['content-type'], /^application\/pdf/);
+    assert.match(res.headers['content-disposition'], /^attachment; filename="schedule-activity-history-\d{4}-\d{2}-\d{2}\.pdf"$/);
+    assert.equal(res.body.subarray(0, 5).toString(), '%PDF-');
+  });
+
+  it('exports exactly the searched and filtered rows as CSV, across every page', SLOW, async () => {
+    const res = await download('/export?format=csv&action=processed&from=2026-11-01&to=2026-11-08&search=58-000');
+    assertOk(res);
+    assert.match(res.headers['content-type'], /^text\/csv/);
+    const lines = res.body.toString('utf8').replace(/^\uFEFF/, '').trim().split('\r\n');
+    assert.equal(lines[0], 'Date and time,Student ID,Action,Version,Staff member,GUC email,Role,Reopening reason');
+    assert.deepEqual(lines.slice(1).map((line) => line.split('"').join('').split(',')[2]), ['58-0004', '58-0002']);
+    // Cairo time: 2026-11-08T21:59Z is 23:59 on 8 November
+    assert.ok(lines[1].startsWith('"08/11/2026, 23:59",58-0004,Processed,1,Mona Coordinator,'));
+  });
+
+  it('exports one student\'s history, named after the student', SLOW, async () => {
+    const res = await download('/students/58-2002/export?format=csv');
+    assertOk(res);
+    assert.match(res.headers['content-disposition'], /filename="schedule-activity-history-58-2002-\d{4}-\d{2}-\d{2}\.csv"/);
+    const lines = res.body.toString('utf8').trim().split('\r\n');
+    assert.equal(lines.length, 1 + 3);
+    assert.ok(lines.slice(1).every((line) => line.includes(',58-2002,')));
+  });
+
+  it('answers errors as JSON, before any file is sent', SLOW, async () => {
+    const badFormat = await api().get(`${URL}/export?format=xlsx`).set('Authorization', `Bearer ${tokens.coordinator}`);
+    assertError(badFormat, 400);
+    const unknown = await api().get(`${URL}/students/99-9999/export`).set('Authorization', `Bearer ${tokens.coordinator}`);
+    assertError(unknown, 404, 'Advising student not found');
+    const advisor = await api().get(`${URL}/export`).set('Authorization', `Bearer ${tokens.advisor}`);
+    assertError(advisor, 403);
+  });
+});

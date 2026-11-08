@@ -41,6 +41,58 @@ function nextDay(text) {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
+// Req 125: longest search text accepted
+export const MAX_SEARCH_LENGTH = 100;
+// Req 126: most entries one export may hold
+export const EXPORT_LIMIT = 5000;
+export const EXPORT_FORMATS = ['pdf', 'csv'];
+
+// "08/11/2026, 14:30" in Cairo time
+export function formatCairoDateTime(date) {
+  return new Date(date).toLocaleString('en-GB', {
+    timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+const ACTION_LABELS = { processed: 'Processed', reopened: 'Reopened' };
+
+// Req 126: the columns of an export, in order. Widths are PDF points and add up to 742,
+// the printable width of a landscape A4 page with the shared PDF utility's margins.
+export const EXPORT_COLUMNS = [
+  { header: 'Date and time', key: 'occurredAt', width: 90 },
+  { header: 'Student ID', key: 'studentId', width: 58 },
+  { header: 'Action', key: 'action', width: 55 },
+  { header: 'Version', key: 'scheduleVersion', width: 42 },
+  { header: 'Staff member', key: 'staffName', width: 135 },
+  { header: 'GUC email', key: 'staffEmail', width: 160 },
+  { header: 'Role', key: 'staffRole', width: 62 },
+  { header: 'Reopening reason', key: 'reopenReason', width: 140 },
+];
+
+// Req 126: one flat line per displayed history row
+export function toExportLine(row) {
+  return {
+    occurredAt: formatCairoDateTime(row.occurredAt),
+    studentId: row.studentId,
+    action: ACTION_LABELS[row.action] ?? row.action,
+    scheduleVersion: row.scheduleVersion,
+    staffName: row.staff.fullName,
+    staffEmail: row.staff.gucEmail,
+    staffRole: row.staff.role,
+    reopenReason: row.reopenReason ?? '',
+  };
+}
+
+// Req 126: the search and filters the export was made with, as label/value pairs
+export function describeCriteria({ search, action, from, to } = {}) {
+  return [
+    ['Search', search?.trim() || 'None'],
+    ['Action', ACTION_LABELS[action] ?? 'All'],
+    ['From', from || 'Any date'],
+    ['To', to || 'Any date'],
+  ];
+}
+
 // Req 124: a MongoDB range for an inclusive from/to pair of Cairo days. Either end may be missing.
 // Returns null when neither is given.
 export function buildDateRange(from, to) {
