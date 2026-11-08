@@ -17,6 +17,7 @@ import courseOfferingRoutes from './modules/courseOfferings/courseOfferings.rout
 import walletRoutes from './modules/wallet/wallet.routes.js';
 import extraHoursRoutes from './modules/extra-hours/extra-hours.routes.js';
 
+
 const router = Router();
 
 // Each team adds one line per module
@@ -37,5 +38,6 @@ router.use('/courses', courseRoutes);
 router.use('/academic-terms', academicTermsRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
 router.use('/extra-hours-requests', extraHoursRoutes);
+
 
 export default router;

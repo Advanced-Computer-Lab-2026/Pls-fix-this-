@@ -2,15 +2,17 @@
 
 // Request statuses owned by Team 2 (Shared Contracts: extraHoursRequests status machine)
 export const DECISIONS = ['Pending', 'Approved', 'Rejected', 'Withdrawn', 'Cancelled'];
-// Settlement values written by Team 1. These spellings match the workflow status calculator.
-export const SETTLEMENT_OPTIONS = ['Pay Now', 'Next Installment'];
+// Settlement values written by Team 1. Options use the same spelling as financialRecord.model.js.
+export const SETTLEMENT_OPTIONS = ['pay_now', 'next_installment'];
+// Statuses match financialRecord.model.js, plus 'failed' (as in payment.model.js) for req 95
 export const SETTLEMENT_STATUSES = [
-  'Awaiting Payment Choice',
-  'Paid',
-  'Deferred to Next Installment',
-  'Failed',
-  'Cancelled',
-  'Refunded',
+  'awaiting_payment_choice',
+  'awaiting_payment',
+  'paid',
+  'deferred',
+  'failed',
+  'refunded',
+  'deferred_cancelled',
 ];
 
 export const MAX_TOTAL_HOURS = 34;
