@@ -3,13 +3,17 @@
 // stylesheet in schedule.css leaves only the schedule on the page).
 // An advising student's draft stays hidden until it is Ready for Student Review: the server
 // answers 403/404 and the page says the schedule is not available yet.
+// The group, status and days off sit as pills under the title; the week is the portal-style grid
+// with today's row tinted and the class happening now ringed.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { Button, Spinner } from '../../components/ui';
+import { Button, Spinner, StatusBadge } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
-import { ScheduleView } from './ScheduleView.jsx';
+import { DAYS, WeeklySchedule, nowInWeek } from '../../components/schedule/WeeklySchedule.jsx';
 import './schedule.css';
+
+const dayLabel = (key) => DAYS.find((day) => day.key === key)?.label ?? key;
 
 export function MySchedulePage() {
   const [query] = useQueryState();
@@ -57,27 +61,45 @@ export function MySchedulePage() {
   return (
     <div className="page schedule-page" data-testid="schedule-page">
       <header className="page-header">
-        <div>
+        <div className="stack-tight">
+          <p className="page-eyebrow">Your week</p>
           <h1>My schedule</h1>
           <p>Your classes for the week, with their rooms.</p>
+          {schedule && (
+            <ul className="schedule-pills" aria-label="About this schedule">
+              <li className="schedule-pill is-dark" data-testid="schedule-group">
+                Group <span className="tabular">{schedule.group ?? '—'}</span>
+              </li>
+              <li data-testid="schedule-status">
+                <StatusBadge status={schedule.status} />
+              </li>
+              <li className="schedule-pill" data-testid="schedule-daysOff">
+                Days off: {schedule.daysOff.length ? schedule.daysOff.map(dayLabel).join(', ') : 'None'}
+              </li>
+              <li className="schedule-pill" data-testid="schedule-meetings">
+                <span className="tabular">{schedule.slots.length}</span> classes a week
+              </li>
+            </ul>
+          )}
         </div>
-        {schedule && (
-          <div className="row no-print">
-            {schedule.status === 'Processed' && (
-              <Button onClick={handleDownload} loading={downloading} testId="schedule-download">
-                Download PDF
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => window.print()} testId="schedule-print">
-              Print
-            </Button>
+        <div className="schedule-header-tools no-print">
+          <div className="schedule-tools">
+            <TermPicker testId="schedule-term" />
           </div>
-        )}
+          {schedule && (
+            <div className="row">
+              {schedule.status === 'Processed' && (
+                <Button onClick={handleDownload} loading={downloading} testId="schedule-download">
+                  Download PDF
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => window.print()} testId="schedule-print">
+                Print
+              </Button>
+            </div>
+          )}
+        </div>
       </header>
-
-      <div className="schedule-tools no-print">
-        <TermPicker testId="schedule-term" />
-      </div>
 
       {error && (
         <p role="alert" className="notice notice-danger" data-testid="schedule-error">
@@ -99,8 +121,23 @@ export function MySchedulePage() {
       )}
 
       {schedule && (
-        <section className="panel schedule-print">
-          <ScheduleView schedule={schedule} />
+        <section className="schedule-print">
+          <WeeklySchedule slots={schedule.slots} variant="portal" now={nowInWeek()} testId="schedule-week" />
+          <ul className="schedule-legend no-print" aria-label="Legend">
+            <li>
+              <span className="schedule-key is-lecture" aria-hidden="true" />
+              Lecture
+            </li>
+            <li>
+              <span className="schedule-key is-tutorial" aria-hidden="true" />
+              Tutorial
+            </li>
+            <li>
+              <span className="schedule-key is-lab" aria-hidden="true" />
+              Lab
+            </li>
+            <li className="muted">Hover a class to see its instructor. The class happening now has a mint ring.</li>
+          </ul>
         </section>
       )}
     </div>

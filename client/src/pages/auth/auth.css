@@ -11,9 +11,9 @@
   overflow: clip;
   padding: var(--space-10) var(--gutter);
   background: var(--color-brand-surface);
-  /* Read by WordBackground: unlit words are stripe grey at a low opacity, lit letters are pink */
+  /* Read by WordBackground: unlit words are stripe grey at a low opacity, lit letters are mint */
   --word-base: var(--smoke-300);
-  --word-lit: var(--pink-400);
+  --word-lit: var(--mint-400);
 }
 
 /* ---------- The background ---------- */
@@ -59,7 +59,7 @@
   gap: var(--space-6);
 }
 
-/* The wordmark, centred: a pink tile with the initial, the name, then the institution */
+/* The wordmark, centred: a mint tile with the initial, the name, then the institution */
 .auth-brand {
   display: flex;
   flex-direction: column;
@@ -77,13 +77,13 @@
   height: 3rem;
   margin-bottom: var(--space-2);
   border-radius: 14px;
-  background: var(--pink-400);
+  background: var(--mint-400);
   color: var(--ink-950);
   font-family: var(--font-display);
   font-size: 1.75rem;
   font-weight: var(--weight-bold);
   line-height: 1;
-  box-shadow: 0 6px 16px -8px rgba(201, 79, 128, 0.6);
+  box-shadow: 0 6px 16px -8px rgba(38, 144, 108, 0.6);
 }
 
 .auth-brand-name {
@@ -164,7 +164,7 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-decoration: underline;
-  text-decoration-color: var(--pink-500);
+  text-decoration-color: var(--mint-500);
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
   transition: text-decoration-color var(--duration-fast) ease;
@@ -209,7 +209,7 @@
 .auth .field-control:focus-visible {
   border-color: var(--ink-950);
   background: var(--white);
-  box-shadow: 0 0 0 4px rgba(201, 79, 128, 0.28);
+  box-shadow: 0 0 0 4px rgba(38, 144, 108, 0.28);
 }
 
 .auth .field-has-error .field-control,
@@ -231,7 +231,7 @@
 }
 
 .auth .btn-primary:focus-visible {
-  outline: 2px solid var(--pink-600);
+  outline: 2px solid var(--mint-600);
   outline-offset: 2px;
 }
 
@@ -279,7 +279,7 @@
   color: var(--ink-950);
   font-size: var(--text-sm);
   text-decoration: underline;
-  text-decoration-color: var(--pink-500);
+  text-decoration-color: var(--mint-500);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -323,7 +323,7 @@
   font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   text-align: center;
-  caret-color: var(--pink-500);
+  caret-color: var(--mint-500);
   transition:
     border-color var(--duration-fast) ease,
     box-shadow var(--duration-fast) ease,
@@ -340,13 +340,13 @@
   background: var(--white);
 }
 
-/* The box being typed in: the pink halo of every focused field here */
+/* The box being typed in: the mint halo of every focused field here */
 .code-input-box:focus-visible,
 .code-input-box:focus {
   outline: none;
   border-color: var(--ink-950);
   background: var(--white);
-  box-shadow: 0 0 0 4px rgba(201, 79, 128, 0.28);
+  box-shadow: 0 0 0 4px rgba(38, 144, 108, 0.28);
 }
 
 .code-input.has-error .code-input-box {
@@ -376,13 +376,13 @@
 }
 
 .auth-steps li[aria-current='step'] {
-  border-top-color: var(--pink-500);
+  border-top-color: var(--mint-500);
   color: var(--color-text);
   font-weight: var(--weight-medium);
 }
 
 .auth-steps li.is-done {
-  border-top-color: var(--pink-100);
+  border-top-color: var(--mint-100);
 }
 
 .password-rules {

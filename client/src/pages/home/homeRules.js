@@ -15,20 +15,6 @@ export function greetingFor(now = new Date()) {
   return 'Good evening';
 }
 
-// "Mariam Hassan" -> "MH": the first letters of the first two names
-export function initialsOf(name = '') {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('');
-}
-
-// The names of the courses a student passed, each once, for the word field on Home
-export function courseNamesOf(completedCourses = []) {
-  return [...new Set(completedCourses.map((course) => course.courseName).filter(Boolean))];
-}
 
 // The schedule's classes on today's weekday, earliest first
 export function todaysClasses(schedule, now = new Date()) {

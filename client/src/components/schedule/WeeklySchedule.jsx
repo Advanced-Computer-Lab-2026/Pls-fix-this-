@@ -26,14 +26,27 @@ export const PERIODS = [
 ];
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
+const WEEKDAY_KEYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// Where this moment falls in the week: { day: 'Sun', period: 5 } (period null outside the five
+// periods). Pure: `now` is a parameter, so the same moment always gives the same answer.
+export function nowInWeek(now = new Date()) {
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const period = PERIODS.find((p) => clock >= p.startTime && clock < p.endTime);
+  return { day: WEEKDAY_KEYS[now.getDay()], period: period?.number ?? null };
+}
 
 // Which period a slot sits in (by its start time), or null when its time is not a GUC period
 const periodOf = (slot) => PERIODS.find((period) => period.startTime === slot.startTime) ?? null;
 const inGrid = (slot) => DAYS.some((day) => day.key === slot.day) && periodOf(slot) !== null;
 
-function SlotCard({ slot, testId }) {
+function SlotCard({ slot, isNow, testId }) {
   return (
-    <div className={`week-slot week-slot-${String(slot.type).toLowerCase()}`} data-testid={`${testId}-slot`}>
+    <div
+      className={`week-slot week-slot-${String(slot.type).toLowerCase()} ${isNow ? 'is-now' : ''}`}
+      title={slot.instructor ? `${slot.courseName} · ${slot.instructor}` : slot.courseName}
+      data-testid={`${testId}-slot`}
+    >
       <span className="week-slot-code">{slot.courseCode}</span>
       <span className="week-slot-name">{slot.courseName}</span>
       <span className="week-slot-meta">
@@ -44,13 +57,15 @@ function SlotCard({ slot, testId }) {
   );
 }
 
-export function WeeklySchedule({ slots = [], testId = 'week' }) {
+// variant="portal": the student pages' look (charcoal lectures, mint tutorials, outlined labs).
+// now (from nowInWeek()): tints today's row and rings the class happening at this moment.
+export function WeeklySchedule({ slots = [], testId = 'week', variant, now }) {
   const placed = slots.filter(inGrid);
   const unplaced = slots.filter((slot) => !inGrid(slot));
   const at = (day, period) => placed.filter((slot) => slot.day === day.key && periodOf(slot) === period);
 
   return (
-    <div className="week" data-testid={testId}>
+    <div className={`week ${variant ? `week-${variant}` : ''}`} data-testid={testId}>
       {/* The grid scrolls sideways inside this box on narrow screens; the page itself never does */}
       <div className="week-scroll" tabIndex={0} role="group" aria-label="Weekly schedule">
         <table className="week-table">
@@ -72,9 +87,19 @@ export function WeeklySchedule({ slots = [], testId = 'week' }) {
           <tbody>
             {DAYS.map((day) => {
               const dayOff = !placed.some((slot) => slot.day === day.key);
+              const isToday = now?.day === day.key;
               return (
-                <tr key={day.key} data-testid={`${testId}-day-${day.key}`} data-day-off={dayOff || undefined}>
-                  <th scope="row">{day.label}</th>
+                <tr
+                  key={day.key}
+                  data-testid={`${testId}-day-${day.key}`}
+                  data-day-off={dayOff || undefined}
+                  data-today={isToday || undefined}
+                  aria-current={isToday ? 'date' : undefined}
+                >
+                  <th scope="row">
+                    {day.label}
+                    {isToday && <span className="week-today-tag">Today</span>}
+                  </th>
                   {dayOff ? (
                     <td colSpan={PERIODS.length} className="week-day-off">
                       Day off
@@ -83,7 +108,12 @@ export function WeeklySchedule({ slots = [], testId = 'week' }) {
                     PERIODS.map((period) => (
                       <td key={period.number} data-testid={`${testId}-cell-${day.key}-${period.number}`}>
                         {at(day, period).map((slot) => (
-                          <SlotCard key={slot.slotId ?? `${slot.courseCode}-${slot.type}-${slot.groupNumber}`} slot={slot} testId={testId} />
+                          <SlotCard
+                            key={slot.slotId ?? `${slot.courseCode}-${slot.type}-${slot.groupNumber}`}
+                            slot={slot}
+                            isNow={isToday && now?.period === period.number}
+                            testId={testId}
+                          />
                         ))}
                       </td>
                     ))

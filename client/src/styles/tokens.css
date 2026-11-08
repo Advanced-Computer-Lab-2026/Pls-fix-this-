@@ -1,5 +1,5 @@
 /* Design tokens. Components reference these only, never raw values.
-   Charcoal and pink: charcoal for the brand surfaces and for everything you can act on, pink for
+   Charcoal and mint: charcoal for the brand surfaces and for everything you can act on, mint for
    "you are here", focus and what is chosen, and neutral greys (the stripe grey) for the page and
    borders. Slab-serif headlines. No decorative gradients: every surface is one flat colour. Red
    only for destructive actions; green and amber only for status. */
@@ -15,19 +15,20 @@
   --brand-900: var(--ink-900);
   --brand-800: var(--ink-800);
 
-  /* Actions are charcoal; soft tints (hover, selected rows) are pale pink */
+  /* Actions are charcoal; soft tints (hover, selected rows) are pale mint */
   --accent-800: #0b0b0c;
   --accent-700: #3a3a3f;
   --accent-600: #232326;
-  --accent-100: #f8d3e1;
-  --accent-50: #fdf0f5;
+  --accent-100: #c8eedd;
+  --accent-50: #f0faf5;
 
-  /* Pink: the accent. --pink-400 is the shirt's pink, for use on charcoal (dark text on it passes
-     WCAG AA); --pink-500 / --pink-600 are deeper so bars and focus rings keep 3:1 on white */
-  --pink-400: #f4b6cd;
-  --pink-500: #c94f80;
-  --pink-600: #a83a66;
-  --pink-100: #fbe3ec;
+  /* Mint: the accent. --mint-400 is for use on charcoal and as a fill under dark text (passes
+     WCAG AA); --mint-500 / --mint-600 are deeper so bars and focus rings keep 3:1 on white, and
+     --mint-600 passes 4.5:1 as text on white */
+  --mint-400: #9fe3c7;
+  --mint-500: #26906c;
+  --mint-600: #1f7a5c;
+  --mint-100: #e3f6ee;
 
   /* The stripe grey, for text and texture on charcoal */
   --smoke-300: #c9c9ce;
@@ -58,8 +59,8 @@
   --color-accent: var(--accent-600);
   --color-accent-hover: var(--accent-700);
   --color-accent-soft: var(--accent-50);
-  --color-highlight: var(--pink-500);
-  --color-focus: var(--pink-600);
+  --color-highlight: var(--mint-500);
+  --color-focus: var(--mint-600);
 
   --color-nav-bg: var(--ink-900);
   --color-nav-bg-hover: var(--ink-800);
@@ -69,9 +70,9 @@
   /* Status tones: text on soft background, both pairs pass WCAG AA */
   --tone-neutral-fg: #50505a;
   --tone-neutral-bg: #ebebee;
-  /* Info is deep pink on pale pink */
-  --tone-info-fg: #8a2f55;
-  --tone-info-bg: #fbe8f0;
+  /* Info is deep teal on pale teal: near the mint, but bluer than the success green */
+  --tone-info-fg: #135e5a;
+  --tone-info-bg: #e0f4f2;
   --tone-progress-fg: #5b3f9a;
   --tone-progress-bg: #ece6f7;
   --tone-warning-fg: #7f5200;

@@ -1,23 +1,79 @@
 // Reqs 32, 33: the courses in the student's schedule with their credit hours and the total
 // (MyCoursesPage), and one course's lecture, tutorial and lab (MyCourseDetailsPage).
+// My courses shows the courses as one column per department; hovering a column (or moving focus
+// into it) fills it with mint and slides its courses aside, and each course opens its details.
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
+import { useCountUp } from '../../hooks/useCountUp.js';
 import { DataTable, Icon, Spinner } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { DAYS } from '../../components/schedule/WeeklySchedule.jsx';
+import campusPhoto from '../../assets/guc-campus.jpg';
+import { groupByDepartment } from './scheduleFormat.js';
 import './schedule.css';
 import { usePageTitle } from '../../components/layout/PageTitle.jsx';
 
-const COURSE_COLUMNS = [
-  { key: 'code', header: 'Code', render: (course) => <span className="tabular schedule-code">{course.code}</span> },
-  { key: 'name', header: 'Course' },
-  { key: 'creditHours', header: 'Credit hours', numeric: true },
-];
+// Each column shows a different part of the campus photo
+const PHOTO_FOCUS = ['30% 40%', '70% 55%', '55% 20%', '15% 80%', '85% 70%', '45% 90%'];
+
+// One number of the strip above the columns, counting up when the page opens
+function CountStat({ label, value }) {
+  const shown = useCountUp(value);
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd className="tabular">{shown}</dd>
+    </div>
+  );
+}
+
+function DepartmentColumns({ courses, termId }) {
+  const groups = groupByDepartment(courses);
+  return (
+    <div className="courses-columns" data-testid="my-courses">
+      {groups.map((group, index) => (
+        <section
+          key={group.department}
+          className="courses-column"
+          style={{ '--column-delay': `${index * 110}ms` }}
+          aria-labelledby={`courses-dept-${group.department}`}
+          data-testid={`my-courses-${group.department}`}
+        >
+          <header className="courses-column-head">
+            <span className="courses-column-kicker">Department</span>
+            <h2 id={`courses-dept-${group.department}`}>{group.department}</h2>
+            <span className="courses-column-meta tabular">
+              {group.courses.length} {group.courses.length === 1 ? 'course' : 'courses'} · {group.creditHours} CH
+            </span>
+          </header>
+          <div className="courses-column-photo" aria-hidden="true">
+            <img src={campusPhoto} alt="" decoding="async" style={{ objectPosition: PHOTO_FOCUS[index % PHOTO_FOCUS.length] }} />
+          </div>
+          <ul className="courses-column-list">
+            {group.courses.map((course, i) => (
+              <li key={course.code} style={{ '--pill-index': i }}>
+                <Link
+                  to={`/schedule/courses/${encodeURIComponent(course.code)}?termId=${termId}`}
+                  className="courses-pill"
+                  data-testid={`my-courses-${course.code}`}
+                >
+                  <span className="courses-pill-name">{course.name}</span>
+                  <span className="courses-pill-meta tabular">
+                    {course.code} · {course.creditHours} CH
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
 
 export function MyCoursesPage() {
-  const navigate = useNavigate();
   const [query] = useQueryState();
   const { termId } = query;
   const [result, setResult] = useState(null);
@@ -69,23 +125,24 @@ export function MyCoursesPage() {
         </p>
       )}
 
-      {result && (
-        <>
-          <DataTable
-            columns={COURSE_COLUMNS}
-            rows={result.courses}
-            rowKey="code"
-            emptyMessage="Your schedule has no courses."
-            onRowClick={(course) => navigate(`/schedule/courses/${encodeURIComponent(course.code)}?termId=${result.termId}`)}
-            caption="My courses"
-            testId="my-courses"
-          />
-          <p className="schedule-total" data-testid="my-courses-total">
-            <span>Total credit hours</span>
-            <strong className="tabular">{result.totalCreditHours}</strong>
+      {result &&
+        (result.courses.length === 0 ? (
+          <p className="panel empty-state" data-testid="my-courses-empty">
+            Your schedule has no courses.
           </p>
-        </>
-      )}
+        ) : (
+          <>
+            <dl className="courses-stats">
+              <CountStat label="Courses" value={result.courses.length} />
+              <CountStat label="Departments" value={groupByDepartment(result.courses).length} />
+              <div data-testid="my-courses-total">
+                <dt>Total credit hours</dt>
+                <dd className="tabular">{result.totalCreditHours}</dd>
+              </div>
+            </dl>
+            <DepartmentColumns courses={result.courses} termId={result.termId} />
+          </>
+        ))}
     </div>
   );
 }

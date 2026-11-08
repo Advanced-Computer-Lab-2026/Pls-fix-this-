@@ -76,17 +76,17 @@ h3 {
   font-weight: var(--weight-semibold);
 }
 
-/* Links are ink with a pink underline, the same as on the sign-in screens */
+/* Links are ink with a mint underline, the same as on the sign-in screens */
 a {
   color: var(--color-accent);
-  text-decoration-color: var(--pink-500);
+  text-decoration-color: var(--mint-500);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
 
 a:hover {
   color: var(--color-accent-hover);
-  text-decoration-color: var(--pink-600);
+  text-decoration-color: var(--mint-600);
 }
 
 button,
@@ -152,6 +152,16 @@ svg {
   max-width: 65ch;
 }
 
+/* A short label above a page's title (the student pages' "Your week", "Your record"...) */
+.page-header .page-eyebrow {
+  margin: 0 0 var(--space-1);
+  color: var(--mint-600);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .panel {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -207,7 +217,7 @@ svg {
 }
 
 ::selection {
-  background: var(--pink-100);
+  background: var(--mint-100);
   color: var(--ink-950);
 }
 

@@ -130,6 +130,26 @@ export function parseErrors(message = '') {
   return { items, general };
 }
 
+// How long until the advising deadline, for the pill in the page header: "3 days left",
+// "1 day left", "Closes today", or null once it has passed (or when there is no deadline)
+export function deadlineText(deadline, now = new Date()) {
+  const end = new Date(deadline);
+  if (!deadline || Number.isNaN(end.getTime()) || end < now) return null;
+  const startOf = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = Math.round((startOf(end) - startOf(now)) / (24 * 3600 * 1000));
+  if (days === 0) return 'Closes today';
+  return `${days} ${days === 1 ? 'day' : 'days'} left`;
+}
+
+// What the student has listed so far, one line per box of the editor, for the summary panel:
+//   → [{ key: 'days', title: 'Preferred days', count: 2 }, ...]
+export function summaryOf(draft) {
+  return LAYOUT.map(({ pair, section: single }) => {
+    const section = pair ? SECTIONS.find((s) => s.key === draft.chosen[pair.key]) : single;
+    return { key: pair?.key ?? section.key, title: section.title, count: draft[section.key].length };
+  });
+}
+
 // Moves the item at index one place up (-1) or down (+1)
 export function move(list, index, step) {
   const target = index + step;

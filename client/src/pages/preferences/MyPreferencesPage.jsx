@@ -16,9 +16,11 @@ import {
   SLOTS,
   blankItem,
   choose,
+  deadlineText,
   move,
   parseErrors,
   slotLabel,
+  summaryOf,
   toBody,
   toDraft,
 } from './preferencesFormat.js';
@@ -140,6 +142,35 @@ function OfferedGroups({ groups }) {
             </li>
           ))}
         </ul>
+      )}
+    </aside>
+  );
+}
+
+// The charcoal panel beside the editor: how many items each box holds, the note, and Save
+function PrefsSummary({ draft, saving, updatedAt }) {
+  return (
+    <aside className="prefs-summary" aria-label="Your preferences" data-testid="prefs-summary">
+      <h2 className="prefs-summary-title">Your preferences</h2>
+      <ul className="prefs-summary-list">
+        {summaryOf(draft).map((line) => (
+          <li key={line.key} className={line.count ? 'has-items' : undefined}>
+            <span>{line.title}</span>
+            <strong className="tabular">{line.count}</strong>
+          </li>
+        ))}
+        <li className={draft.note ? 'has-items' : undefined}>
+          <span>Note to your advisor</span>
+          <strong className="tabular">{draft.note ? `${draft.note.length} chars` : 'None'}</strong>
+        </li>
+      </ul>
+      <Button type="submit" loading={saving} className="prefs-summary-save" testId="prefs-save">
+        Save preferences
+      </Button>
+      {updatedAt && (
+        <span className="prefs-summary-updated" data-testid="prefs-updated">
+          Last updated {formatDateTime(updatedAt)}
+        </span>
       )}
     </aside>
   );
@@ -308,108 +339,114 @@ export function MyPreferencesPage() {
     );
   } else {
     body = (
-      <form className="stack" onSubmit={save} noValidate data-testid="prefs-form">
-        {errors.general.length > 0 && (
-          <ul role="alert" className="notice notice-danger prefs-general-errors" data-testid="prefs-save-error">
-            {errors.general.map((message) => (
-              <li key={message}>{message}</li>
-            ))}
-          </ul>
-        )}
-
-        <p className="muted">Each list is ranked: the top item matters most. Use the arrows to reorder.</p>
-
-        <div className="prefs-grid">
-          {LAYOUT.map(({ pair, section: single }) => {
-            const section = pair ? SECTIONS.find((s) => s.key === draft.chosen[pair.key]) : single;
-            return (
-              <SectionEditor
-                key={pair?.key ?? section.key}
-                section={section}
-                title={pair?.title}
-                header={
-                  pair && (
-                    <PairSwitch
-                      pair={pair}
-                      chosen={section.key}
-                      onChoose={(key) => setDraft((d) => choose(d, pair.key, key))}
-                    />
-                  )
-                }
-                aside={section.kind === 'group' && <OfferedGroups groups={result.availableGroups ?? []} />}
-                items={draft[section.key]}
-                errors={errors.items}
-                onChange={(items) => setDraft((d) => ({ ...d, [section.key]: items }))}
-                onRemove={(index) => {
-                  const item = draft[section.key][index];
-                  setDraft((d) => ({ ...d, [section.key]: d[section.key].filter((_, i) => i !== index) }));
-                  toast.info(`Removed priority ${index + 1} from ${section.title.toLowerCase()}`, {
-                    action: {
-                      label: 'Undo',
-                      onClick: () =>
-                        setDraft((d) => {
-                          const list = [...d[section.key]];
-                          list.splice(Math.min(index, list.length), 0, item);
-                          return { ...d, [section.key]: list };
-                        }),
-                    },
-                  });
-                }}
-              />
-            );
-          })}
-        </div>
-
-        <div className="field">
-          <label htmlFor="prefs-note" className="field-label">
-            Note to your advisor
-          </label>
-          <textarea
-            id="prefs-note"
-            className="field-control prefs-note-input"
-            rows={4}
-            maxLength={MAX_NOTE_LENGTH}
-            value={draft.note}
-            onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
-            data-testid="prefs-note"
-          />
-          <p className="field-hint">
-            {draft.note.length}/{MAX_NOTE_LENGTH} characters
-          </p>
-        </div>
-
-        <div className="row">
-          <Button type="submit" loading={saving} testId="prefs-save">
-            Save preferences
-          </Button>
-          {result.preferences && (
-            <span className="muted" data-testid="prefs-updated">
-              Last updated {formatDateTime(result.preferences.updatedAt ?? result.preferences.submittedAt)}
-            </span>
+      <form className="prefs-layout" onSubmit={save} noValidate data-testid="prefs-form">
+        <div className="prefs-main stack">
+          {errors.general.length > 0 && (
+            <ul role="alert" className="notice notice-danger prefs-general-errors" data-testid="prefs-save-error">
+              {errors.general.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
           )}
+  
+          <p className="muted">Each list is ranked: the top item matters most. Use the arrows to reorder.</p>
+  
+          <div className="prefs-grid">
+            {LAYOUT.map(({ pair, section: single }) => {
+              const section = pair ? SECTIONS.find((s) => s.key === draft.chosen[pair.key]) : single;
+              return (
+                <SectionEditor
+                  key={pair?.key ?? section.key}
+                  section={section}
+                  title={pair?.title}
+                  header={
+                    pair && (
+                      <PairSwitch
+                        pair={pair}
+                        chosen={section.key}
+                        onChoose={(key) => setDraft((d) => choose(d, pair.key, key))}
+                      />
+                    )
+                  }
+                  aside={section.kind === 'group' && <OfferedGroups groups={result.availableGroups ?? []} />}
+                  items={draft[section.key]}
+                  errors={errors.items}
+                  onChange={(items) => setDraft((d) => ({ ...d, [section.key]: items }))}
+                  onRemove={(index) => {
+                    const item = draft[section.key][index];
+                    setDraft((d) => ({ ...d, [section.key]: d[section.key].filter((_, i) => i !== index) }));
+                    toast.info(`Removed priority ${index + 1} from ${section.title.toLowerCase()}`, {
+                      action: {
+                        label: 'Undo',
+                        onClick: () =>
+                          setDraft((d) => {
+                            const list = [...d[section.key]];
+                            list.splice(Math.min(index, list.length), 0, item);
+                            return { ...d, [section.key]: list };
+                          }),
+                      },
+                    });
+                  }}
+                />
+              );
+            })}
+          </div>
+  
+          <div className="field">
+            <label htmlFor="prefs-note" className="field-label">
+              Note to your advisor
+            </label>
+            <textarea
+              id="prefs-note"
+              className="field-control prefs-note-input"
+              rows={4}
+              maxLength={MAX_NOTE_LENGTH}
+              value={draft.note}
+              onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
+              data-testid="prefs-note"
+            />
+            <p className="field-hint">
+              {draft.note.length}/{MAX_NOTE_LENGTH} characters
+            </p>
+          </div>
         </div>
+
+        <PrefsSummary
+          draft={draft}
+          saving={saving}
+          updatedAt={result.preferences ? (result.preferences.updatedAt ?? result.preferences.submittedAt) : null}
+        />
       </form>
     );
   }
 
+  const left = term?.isOpen ? deadlineText(term.advisingDeadline) : null;
+
   return (
     <div className="page" data-testid="prefs-page">
-      <header className="page-header">
-        <div>
+      <header className="prefs-hero">
+        <div className="prefs-hero-text">
           <h1>Scheduling preferences</h1>
           <p>Tell your advisor how you would like your schedule to look.</p>
+          {term && (
+            <p className="prefs-hero-deadline" data-testid="prefs-deadline">
+              Advising deadline: {formatDateTime(term.advisingDeadline)}
+            </p>
+          )}
+        </div>
+        <div className="prefs-hero-side">
+          {left && (
+            <span className="prefs-hero-pill" data-testid="prefs-days-left">
+              {left}
+            </span>
+          )}
+          <div className="prefs-term">
+            <TermPicker testId="prefs-term" filter={hasStarted} />
+          </div>
         </div>
       </header>
 
-      <section className="panel stack">
-        <div className="prefs-term">
-          <TermPicker testId="prefs-term" filter={hasStarted} />
-        </div>
-        {term && (
-          <p className="muted" data-testid="prefs-deadline">
-            Advising deadline: {formatDateTime(term.advisingDeadline)}
-          </p>
-        )}
+      <section className="stack">
         {result?.disclaimer && (
           <p className="notice" data-testid="prefs-disclaimer">
             {result.disclaimer}
