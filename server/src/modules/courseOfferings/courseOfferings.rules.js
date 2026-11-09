@@ -679,3 +679,63 @@ export function assignSlotMajors(slots, eligibleGroups) {
   }
   return { slots: filled, problems: [...new Set(problems)] };
 }
+
+// --- Req 24: duplicate the offerings of a previous term into a target term ---
+// Copies are unpublished drafts. Only the offering's plan is copied (course, eligible groups,
+// instructors, and each slot's group, day, time, room, instructor and maximum capacity); students,
+// assigned counts, schedules, requests, publication status and history stay behind.
+
+// The source must be another term that starts before the target (a "previous" term)
+export function checkDuplicateTerms(source, target) {
+  if (String(source._id) === String(target._id)) return ['The source and target terms must be different'];
+  if (new Date(source.startDate) >= new Date(target.startDate)) {
+    return [`The source term (${source.name}) must be a previous term: it must start before ${target.name}`];
+  }
+  return [];
+}
+
+// Which source offerings to copy and which to skip (never overwrite).
+// sourceOfferings: plain offerings with course populated ({ _id, code, name, deletedAt });
+// targetOfferings: the target term's offerings ({ course, eligibleGroups }).
+// Skipped: the course was deleted from the catalogue, or the target term already has an offering
+// of the course for one of the same study groups.
+export function planOfferingCopies(sourceOfferings, targetOfferings, targetName) {
+  const toCopy = [];
+  const skipped = [];
+  for (const offering of sourceOfferings) {
+    const course = { code: offering.course.code, name: offering.course.name };
+    const eligibleGroups = offering.eligibleGroups.map(({ major, semester }) => ({ major, semester }));
+    if (offering.course.deletedAt) {
+      skipped.push({ course, eligibleGroups, reason: `${course.code} was deleted from the catalogue` });
+      continue;
+    }
+    const sameCourse = targetOfferings.filter((t) => String(t.course._id ?? t.course) === String(offering.course._id));
+    const shared = sameCourse.flatMap((t) => sharedEligibleGroups(eligibleGroups, t.eligibleGroups));
+    if (shared.length) {
+      skipped.push({ course, eligibleGroups, reason: `${course.code} already has an offering for ${shared.join(', ')} in ${targetName}` });
+      continue;
+    }
+    toCopy.push(offering);
+  }
+  return { toCopy, skipped };
+}
+
+// The fields of a slot that are copied. assignedCount is not (a copy starts with 0 students), and
+// remaining capacity is never stored: it is computed from the copied maxCapacity.
+const COPIED_SLOT_FIELDS = ['type', 'groupNumber', 'lectureGroup', 'major', 'day', 'startTime', 'endTime', 'room', 'instructor', 'maxCapacity'];
+export function copySlotFields(slot) {
+  const copy = {};
+  for (const key of COPIED_SLOT_FIELDS) if (slot[key] != null) copy[key] = slot[key];
+  return copy;
+}
+
+// Room or instructor conflicts of each copy, flagged (not blocked) for the administrator to fix
+// before publishing: with the slots already in the target term, with the other copies, and within itself.
+// copies: [{ slots }] (slots with course: { code } for the messages); termSlots: the target term's slots.
+// Returns one list of messages per copy, in the same order.
+export function findCopyConflicts(copies, termSlots) {
+  return copies.map((copy, i) => {
+    const others = [...termSlots, ...copies.filter((_, j) => j !== i).flatMap((c) => c.slots)];
+    return [...findSlotClashes(copy.slots, others), ...findSlotClashes(copy.slots)].map(describeClash);
+  });
+}

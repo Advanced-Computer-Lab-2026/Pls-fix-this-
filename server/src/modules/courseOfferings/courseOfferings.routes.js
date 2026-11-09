@@ -16,6 +16,8 @@ import {
   updateSlotSchema,
   updateOfferingSchema,
 } from './courseOfferings.validation.js';
+// Req 24
+import { duplicateOfferingsSchema } from './courseOfferings.validation.js';
 import * as controller from './courseOfferings.controller.js';
 
 const router = Router();
@@ -30,6 +32,9 @@ router.get('/', auth, requireRole('administrator'), validate(listOfferingsQueryS
 // Reqs 22 and 25: every instructor, for the instructor pickers when creating or updating an offering.
 // Must stay above '/:id', or Express would read "instructors" as an offering id.
 router.get('/instructors', auth, requireRole('administrator'), controller.listInstructors);
+
+// Req 24: Administrator copies a previous term's offerings into a target term, as unpublished drafts
+router.post('/duplicate', auth, requireRole('administrator'), validate(duplicateOfferingsSchema), controller.duplicateOfferings);
 
 // Req 23: Administrator views one offering with all of its details and slots
 router.get('/:id', auth, requireRole('administrator'), validate(offeringIdSchema, 'params'), controller.getOffering);

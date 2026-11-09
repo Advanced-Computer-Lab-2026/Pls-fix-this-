@@ -10,6 +10,8 @@ import { Button, DataTable, Field, StatusBadge, useToast } from '../../component
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
 import { STATUSES, groupCountsText, groupsText } from './offeringFields.js';
 import './offerings.css';
+// Req 24: copy a previous term's offerings into this term
+import { DuplicateOfferingsDialog } from './DuplicateOfferingsDialog.jsx';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Any status' },
@@ -72,6 +74,7 @@ export function OfferingsPage() {
   const toast = useToast();
   const [busyId, setBusyId] = useState(''); // the offering being published, or 'all'
   const [outcome, setOutcome] = useState(null); // what "Publish all drafts" did
+  const [duplicating, setDuplicating] = useState(false); // req 24: the copy dialog is open
 
   const { termId, status } = query;
   const load = useCallback(
@@ -153,6 +156,9 @@ export function OfferingsPage() {
           <p data-testid="offerings-count">{loading ? 'A course given in one term, with its lecture, tutorial and lab groups.' : count}</p>
         </div>
         <div className="row">
+          <Button variant="secondary" onClick={() => setDuplicating(true)} disabled={!termId || Boolean(busyId)} testId="offerings-duplicate">
+            Copy from previous term
+          </Button>
           <Button variant="secondary" onClick={handlePublishAll} loading={busyId === 'all'} disabled={!termId || Boolean(busyId)} testId="offerings-publish-all">
             Publish all drafts
           </Button>
@@ -212,6 +218,13 @@ export function OfferingsPage() {
         onRowClick={(offering) => navigate(`/admin/offerings/${offering._id}`, { state: { fromList: location.search } })}
         caption="Course offerings"
         testId="offerings"
+      />
+
+      <DuplicateOfferingsDialog
+        open={duplicating}
+        targetTermId={termId}
+        onClose={() => setDuplicating(false)}
+        onCopied={() => load({ quiet: true })}
       />
     </div>
   );
