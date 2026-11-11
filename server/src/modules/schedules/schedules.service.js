@@ -136,8 +136,75 @@ export async function getMyCourseDetails(user, courseCode, termId) {
   };
 }
 
+// Helper (reqs 34, 35-39): the full weekly timetable of tutorial groups (their lecture group's slots +
+// their own slots), loaded in one go (no query per group). Groups whose lecture group is missing are
+// left out. Returns [{ tutorialGroupId, termId, status, group, lectureGroupNum, tutorialNum, slots, week, daysOff }]
+async function loadGroupTimetables(tutorialGroups) {
+  if (tutorialGroups.length === 0) return [];
+  const lectureGroups = await LectureGroup.find({
+    _id: { $in: tutorialGroups.map((group) => group.lectureGroupId) },
+  }).lean();
+  const lectureGroupById = new Map(lectureGroups.map((group) => [String(group._id), group]));
+
+  const [lectureLinks, tutorialLinks] = await Promise.all([
+    LectureGroupSlot.find({ lectureGroupId: { $in: lectureGroups.map((group) => group._id) } }).lean(),
+    TutorialGroupSlot.find({ tutorialGroupId: { $in: tutorialGroups.map((group) => group._id) } }).lean(),
+  ]);
+  const allSlotIds = [...new Set([...lectureLinks, ...tutorialLinks].map((link) => String(link.slotId)))];
+  const slotById = new Map(toStudentSlots(await findSlotsByIds(allSlotIds)).map((slot) => [String(slot.slotId), slot]));
+
+  const slotsOf = (links, key, id) => links
+    .filter((link) => String(link[key]) === String(id))
+    .map((link) => slotById.get(String(link.slotId)))
+    .filter(Boolean);
+
+  const timetables = [];
+  for (const group of tutorialGroups) {
+    const lectureGroup = lectureGroupById.get(String(group.lectureGroupId));
+    if (!lectureGroup) continue;
+    const slots = [
+      ...slotsOf(lectureLinks, 'lectureGroupId', group.lectureGroupId),
+      ...slotsOf(tutorialLinks, 'tutorialGroupId', group._id),
+    ];
+    timetables.push({
+      tutorialGroupId: group._id,
+      termId: lectureGroup.termId,
+      status: group.status,
+      group: groupLabel(lectureGroup.lectureGroupNum, group.tutorialNum),
+      lectureGroupNum: lectureGroup.lectureGroupNum,
+      tutorialNum: group.tutorialNum,
+      slots,
+      week: buildWeek(slots),
+      daysOff: daysOff(slots),
+    });
+  }
+  return timetables.sort((a, b) => a.lectureGroupNum - b.lectureGroupNum || a.tutorialNum - b.tutorialNum);
+}
+
+// Helper (reqs 34, 35, 36): a normal student's current group label, and the other published groups of
+// the same term whose course-code set is exactly theirs (no extra, no missing course)
+async function findSwapOptions(schedule) {
+  const myCourses = courseCodeSet(await loadScheduleSlots(schedule._id));
+  const lectureGroups = await LectureGroup.find({ termId: schedule.termId }).lean();
+  const tutorialGroups = await TutorialGroup.find({
+    lectureGroupId: { $in: lectureGroups.map((group) => group._id) },
+    status: 'Published', // only groups students can actually be assigned to (req 30)
+  }).lean();
+
+  const mine = tutorialGroups.find((group) => String(group._id) === String(schedule.tutorialGroupId))
+    ?? await TutorialGroup.findById(schedule.tutorialGroupId).lean();
+  const myLectureGroup = mine && (lectureGroups.find((g) => String(g._id) === String(mine.lectureGroupId))
+    ?? await LectureGroup.findById(mine.lectureGroupId).lean());
+  const currentGroup = myLectureGroup ? groupLabel(myLectureGroup.lectureGroupNum, mine.tutorialNum) : null;
+
+  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId));
+  const groups = (await loadGroupTimetables(candidates))
+    .filter((timetable) => sameCourseSet(myCourses, courseCodeSet(timetable.slots)));
+  return { currentGroup, groups };
+}
+
 // req 34 — other groups in my term with exactly my courses, each with its full weekly timetable
-// (read-only in Sprint 1; submitting a swap is Sprint 2, which reuses this matching)
+// (the same matching decides which groups a swap request may ask for, req 35)
 export async function getMySwapGroups(user) {
   // only normal students swap groups (403), whether or not they have a schedule yet
   const viewer = await toViewer(user);
@@ -149,62 +216,36 @@ export async function getMySwapGroups(user) {
     return { termId: schedule.termId, currentGroup: null, groups: [] };
   }
 
-  // 1. my course set
-  const myCourses = courseCodeSet(await loadScheduleSlots(schedule._id));
-
-  // 2. every other published tutorial group in the same term (with its lecture group)
-  const lectureGroups = await LectureGroup.find({ termId: schedule.termId }).lean();
-  const lectureGroupById = new Map(lectureGroups.map((group) => [String(group._id), group]));
-  const tutorialGroups = await TutorialGroup.find({
-    lectureGroupId: { $in: lectureGroups.map((group) => group._id) },
-    status: 'Published', // only groups students can actually be assigned to (req 30)
-  }).lean();
-
-  const mine = tutorialGroups.find((group) => String(group._id) === String(schedule.tutorialGroupId))
-    ?? await TutorialGroup.findById(schedule.tutorialGroupId).lean();
-  const myLectureGroup = mine && (lectureGroupById.get(String(mine.lectureGroupId))
-    ?? await LectureGroup.findById(mine.lectureGroupId).lean());
-  const currentGroup = myLectureGroup ? groupLabel(myLectureGroup.lectureGroupNum, mine.tutorialNum) : null;
-
-  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId));
-  if (candidates.length === 0) return { termId: schedule.termId, currentGroup, groups: [] };
-
-  // 3. their slots: lecture group slots + tutorial group slots, loaded in one go (no query per group)
-  const [lectureLinks, tutorialLinks] = await Promise.all([
-    LectureGroupSlot.find({ lectureGroupId: { $in: candidates.map((group) => group.lectureGroupId) } }).lean(),
-    TutorialGroupSlot.find({ tutorialGroupId: { $in: candidates.map((group) => group._id) } }).lean(),
-  ]);
-  const allSlotIds = [...new Set([...lectureLinks, ...tutorialLinks].map((link) => String(link.slotId)))];
-  const slotById = new Map(toStudentSlots(await findSlotsByIds(allSlotIds)).map((slot) => [String(slot.slotId), slot]));
-
-  const slotsOf = (links, key, id) => links
-    .filter((link) => String(link[key]) === String(id))
-    .map((link) => slotById.get(String(link.slotId)))
-    .filter(Boolean);
-
-  // 4. keep groups whose course set is exactly mine (no extra, no missing course)
-  const groups = [];
-  for (const group of candidates) {
-    const lectureGroup = lectureGroupById.get(String(group.lectureGroupId));
-    const slots = [
-      ...slotsOf(lectureLinks, 'lectureGroupId', group.lectureGroupId),
-      ...slotsOf(tutorialLinks, 'tutorialGroupId', group._id),
-    ];
-    if (!sameCourseSet(myCourses, courseCodeSet(slots))) continue;
-
-    groups.push({
-      tutorialGroupId: group._id,
-      group: groupLabel(lectureGroup.lectureGroupNum, group.tutorialNum),
-      lectureGroupNum: lectureGroup.lectureGroupNum,
-      tutorialNum: group.tutorialNum,
-      slots,
-      week: buildWeek(slots),
-      daysOff: daysOff(slots),
-    });
-  }
-  groups.sort((a, b) => a.lectureGroupNum - b.lectureGroupNum || a.tutorialNum - b.tutorialNum);
-
+  const { currentGroup, groups } = await findSwapOptions(schedule);
   return { termId: schedule.termId, currentGroup, groups };
+}
+
+// ---------- Used by the swaps module (reqs 35-39) ----------
+
+// A normal student's swap situation: their latest Processed schedule that has a group, the group's
+// label, and the groups they may ask for. null when they have no such schedule (no viewer check here:
+// the swaps service only calls this for the logged-in student)
+export async function getSwapProfile(studentId) {
+  const schedule = await Schedule.findOne({
+    student: studentId, studentType: 'normal', status: 'Processed', tutorialGroupId: { $ne: null },
+  }).sort({ createdAt: -1 }).lean();
+  if (!schedule) return null;
+
+  const { currentGroup, groups } = await findSwapOptions(schedule);
+  return {
+    scheduleId: schedule._id,
+    termId: schedule.termId,
+    currentGroupId: schedule.tutorialGroupId,
+    currentGroup,
+    eligibleGroups: groups,
+  };
+}
+
+// The full timetable of each tutorial group, by id (Map id -> timetable); unknown ids are left out
+export async function getGroupTimetables(tutorialGroupIds) {
+  const tutorialGroups = await TutorialGroup.find({ _id: { $in: tutorialGroupIds } }).lean();
+  const timetables = await loadGroupTimetables(tutorialGroups);
+  return new Map(timetables.map((timetable) => [String(timetable.tutorialGroupId), timetable]));
 }
 
 // Helper (req 32 and other modules): the distinct courses in a schedule, sorted by code.

@@ -1,0 +1,947 @@
+{
+  "info": {
+    "_postman_id": "a29f4997-e06b-4dc5-ab90-2b5bcd90983f",
+    "name": "ACL Team 4 - Req 35 swap requests",
+    "description": "Use with the 'ACL Team 4 local' environment (server on port 5000).\n\nThe normal test student (test.normal@student.guc.edu.eg) needs:\n1. A Processed schedule with a group (they have one: L1/T1 in Winter 2026/2027).\n2. A swap deadline in the future: in Atlas, academicterms -> the term 6ac93e22586ab38847589178 -> set swapDeadline to a future date (it is Sep 25).\n3. At least one other PUBLISHED tutorial group in that term with exactly the same courses (DMET semester 1). Create it as a Coordinator in the Templates pages (or with POST /api/tutorial-groups) using the other tutorial/lab sections of the same courses, then publish it.\n\nRun 0. Login, 1. My swap options (it fills desiredGroupId), then the Req 35 folder in order.\nTo run again: delete the request from swapRequests in Atlas (or withdraw it once req 39 exists).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "desiredGroupId",
+      "value": ""
+    },
+    {
+      "key": "swapRequestId",
+      "value": ""
+    },
+    {
+      "key": "coordinatorEmail",
+      "value": "coordinator@guc.edu.eg"
+    },
+    {
+      "key": "coordinatorPassword",
+      "value": "Test1234!"
+    },
+    {
+      "key": "swapTermId",
+      "value": "6ac93e22586ab38847589178"
+    },
+    {
+      "key": "swapDeadline",
+      "value": "2026-11-28"
+    },
+    {
+      "key": "newGroupId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Login",
+      "item": [
+        {
+          "name": "Login normal student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"studentToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{normalEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login advising student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"advisingToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisingEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login advisor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"advisorToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisorEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "0b. Setup: swap deadline + group L1/T2 (run once)",
+      "description": "Makes test.normal able to swap: moves the term's swap deadline into the future and creates + publishes tutorial group T2 under lecture group L1 (DMET semester 1) with the free sections of the same courses (CSEN 102 Tutorial 1, CSEN 102 Lab 1, CHEMt 102 Tutorial 1).",
+      "item": [
+        {
+          "name": "Login coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.environment.set(\"coordinatorToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{coordinatorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.environment.set(\"adminToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Admin: move the swap deadline into the future",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"swap deadline saved\", () => pm.expect(pm.response.json().term.swapDeadline).to.include(pm.collectionVariables.get(\"swapDeadline\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Uses Team 3's update-term endpoint. A 400 means the date breaks a term rule (it must not be after teachingEndDate).",
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms/{{swapTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms",
+                "{{swapTermId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"swapDeadline\": \"{{swapDeadline}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Coordinator: create tutorial group L1/T2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 201 or 409\", () => pm.expect([201, 409]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"newGroupId\", String(pm.response.json().tutorialGroup.tutorialGroupId));",
+                  "if (pm.response.code === 409) console.log(\"T2 already exists under L1; if it is still a draft, put its _id (tutorialGroups in Atlas) in newGroupId and publish it\");",
+                  "pm.test(\"new group is a draft until published\", () => { if (pm.response.code === 201) pm.expect(pm.response.json().tutorialGroup.status).to.eql(\"Draft\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "409 = T2 already exists (e.g. on a second run): fine.",
+            "url": {
+              "raw": "{{baseUrl}}/tutorial-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tutorial-groups"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lectureGroupId\": \"6acbddec6d27b1e528dee42d\",\n  \"tutorialNum\": 2,\n  \"slotIds\": [\n    \"6acbdd826d27b1e528dee426\",\n    \"6acbdd826d27b1e528dee427\",\n    \"6acbdeee6d27b1e528dee441\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Coordinator: publish it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"status is Published\", () => pm.expect(pm.response.json().tutorialGroup.status).to.eql(\"Published\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"newGroupId\")) throw new Error(\"No newGroupId: the create request gave 409 (T2 already exists). Skip this if T2 is already Published.\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/tutorial-groups/{{newGroupId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tutorial-groups",
+                "{{newGroupId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. My swap options (fills desiredGroupId)",
+      "item": [
+        {
+          "name": "My swap options (req 34)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "console.log(`current group ${json.currentGroup}; options: ${json.groups.map((g) => g.group).join(\", \") || \"none\"}`);",
+                  "pm.test(\"there is at least one group to swap into\", () => pm.expect(json.groups.length, \"no eligible group: see the collection description\").to.be.above(0));",
+                  "if (json.groups.length) pm.collectionVariables.set(\"desiredGroupId\", String(json.groups[0].tutorialGroupId));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "The groups with exactly the student's courses; req 35 may only ask for these.",
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me/swap-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me",
+                "swap-groups"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 35 - Submit a swap request",
+      "item": [
+        {
+          "name": "Group that isn't allowed -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"exactly your courses\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run before the successful submit: once a request is open, 409 comes first.",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Empty list -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same group twice -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\",\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 201\", () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json().request;",
+                  "pm.test(\"status is Open\", () => pm.expect(r.status).to.eql(\"Open\"));",
+                  "pm.test(\"current group filled in from the processed schedule\", () => { pm.expect(r.currentGroup.group).to.be.a(\"string\"); pm.expect(r.currentGroup.week).to.be.an(\"object\"); });",
+                  "pm.test(\"the desired group is the one asked for\", () => pm.expect(String(r.desiredGroups[0].tutorialGroupId)).to.eql(pm.collectionVariables.get(\"desiredGroupId\")));",
+                  "pm.collectionVariables.set(\"swapRequestId\", String(r.requestId));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"desiredGroupId\")) throw new Error(\"Run \\\"My swap options\\\" first; if it lists no groups, see the collection description\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "403 'deadline has passed' means the term's swapDeadline is in the past (see the collection description).",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"{{desiredGroupId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit again -> 409 (one open request)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"open swap request\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"desiredGroupId\")) throw new Error(\"Run \\\"My swap options\\\" first; if it lists no groups, see the collection description\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"{{desiredGroupId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Advising student -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"normal students\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
