@@ -9,6 +9,7 @@ import {
   LECTURE_GROUP_TYPES, TUTORIAL_GROUP_TYPES, allOfType, findClashes, slotLabel, templateBlocker,
   missingMeetings, duplicateGroups, missingLectures, wrongLectureGroup,
   freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,
+  processBlockers,
 } from './schedules.rules.js';
 import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
@@ -17,6 +18,9 @@ import {
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { findUserById, findStudents } from '../users/users.service.js';
+// req 81: pending slot-change requests (the slot-changes module also imports this service; that's fine
+// because each only calls the other inside functions, never while the files are loading)
+import { countPendingSlotChanges } from '../slot-changes/slot-changes.service.js';
 
 
 // req.user only has { id, name, email, role }; students also need their studentType for the rule
@@ -240,6 +244,18 @@ export async function getMyCourses(user, termId) {
     courses,
     totalCreditHours: totalCreditHours(courses),
   };
+}
+
+// ---------- Used by the slot-changes module (reqs 40-42) ----------
+
+// A student's latest schedule, whatever its status, or null (no viewer check: the caller checks access)
+export async function findLatestSchedule(studentId) {
+  return Schedule.findOne({ student: studentId }).sort({ createdAt: -1 }).lean();
+}
+
+// Does this schedule contain this slot?
+export async function scheduleHasSlot(scheduleId, slotId) {
+  return Boolean(await ScheduleSlot.exists({ scheduleId, slotId }));
 }
 
 // ---------- Req 28: standard schedule templates ----------
@@ -1096,4 +1112,59 @@ export function writeSchedulePdf(schedule, stream) {
       ),
     },
   });
+
+  
+}
+// ---------- Req 81: process an advising schedule ----------
+// Placeholders for facts owned by requirements/teams that are not done yet. Each returns
+// "nothing pending" so processing works now; replace each with the real service call when it exists.
+
+// TODO (Team 2, extra-hours branch): their check for an extra-hours request still 'Pending'
+async function hasUnresolvedExtraHours(studentId, termId) {
+  return false;
+}
+
+// TODO (Team 1, req 90): their check for an approved extra-hours request still 'awaiting_payment_choice'
+async function hasUnresolvedPaymentChoice(studentId, termId) {
+  return false;
+}
+
+// TODO (Team 5): count this student's mandatory-course removal requests still waiting for approval
+async function countPendingRemovals(studentId, termId) {
+  return 0;
+}
+
+// req 81 — an Advisor or Coordinator processes (finalizes) an advising schedule.
+// staff is the logged-in user ({ id, name, email, role }), also needed for the history entry.
+export async function processSchedule(scheduleId, staff) {
+  // 1. the schedule (404)
+  const schedule = await Schedule.findById(scheduleId).lean();
+  if (!schedule) throw new NotFoundError('Schedule not found');
+
+  // 2. the facts the rule needs (the last three are placeholders until the owners' functions exist)
+  const facts = {
+    pendingSlotChanges: await countPendingSlotChanges(schedule._id),
+    unresolvedExtraHours: await hasUnresolvedExtraHours(schedule.student, schedule.termId),
+    unresolvedPaymentChoice: await hasUnresolvedPaymentChoice(schedule.student, schedule.termId),
+    pendingRemovals: await countPendingRemovals(schedule.student, schedule.termId),
+  };
+
+  // 3. anything stopping it (409 with every reason)
+  const reasons = processBlockers(schedule, facts);
+  if (reasons.length) throw new ConflictError(reasons.join(', '));
+
+  // 4. save only if it is still Ready for Student Review at this moment, so two clicks (or a
+  //    change made in between) can't both pass; $inc counts versions on the database side
+  const { modifiedCount } = await Schedule.updateOne(
+    { _id: schedule._id, status: 'Ready for Student Review' },
+    { status: 'Processed', processedAt: new Date(), updatedBy: staff.id, $inc: { version: 1 } }
+  );
+  if (!modifiedCount) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
+
+  // 5. history entry (Team 2's writer, on the activity-history branch, not in dev yet)
+  // TODO (Team 2, activity-history): await logScheduleAction(updated, 'processed', staff);
+  // TODO (Team 1, req 117): notify the student that their schedule was processed
+
+  // 6. the processed schedule, in the same shape as req 31's view
+  return getScheduleView(schedule.student, schedule.termId, staff);
 }

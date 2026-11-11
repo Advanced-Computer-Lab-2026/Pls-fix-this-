@@ -19,6 +19,7 @@ import {
   getMyCourseDetails,
   getMySwapGroups,
   downloadMySchedulePdf,
+  processSchedule,
 } from './schedules.controller.js';
 import {
   studentIdParamSchema,
@@ -43,6 +44,7 @@ const student = [auth, requireRole('student')];
 const coordinator = [auth, requireRole('coordinator')];
 const staff = [auth, requireRole('advisor', 'coordinator', 'administrator')];
 const planner = [auth, requireRole('coordinator', 'administrator')];
+const advisorOrCoordinator = [auth, requireRole('advisor', 'coordinator')];
 
 // Reqs 28, 29 (Coordinator)
 router.get('/slots/available', coordinator, validate(availableSlotsQuerySchema, 'query'), listAvailableSlots);
@@ -69,6 +71,9 @@ router.get('/schedules/me/courses', student, validate(termQuerySchema, 'query'),
 router.get('/schedules/me/courses/:courseCode', student, validate(courseCodeParamSchema, 'params'), validate(termQuerySchema, 'query'), getMyCourseDetails);
 router.get('/schedules/me/swap-groups', student, getMySwapGroups);
 router.get('/schedules/me/pdf', student, validate(termQuerySchema, 'query'), downloadMySchedulePdf);
+
+// Req 81 (Advisor / Coordinator): process an advising schedule (no body -> only the :id is validated)
+router.patch('/schedules/:id/process', advisorOrCoordinator, validate(idParamSchema, 'params'), processSchedule);
 
 // Req 31 (Advisor / Coordinator / Administrator)
 router.get('/students/:studentId/schedule', staff, validate(studentIdParamSchema, 'params'), validate(termQuerySchema, 'query'), getStudentSchedule);
