@@ -90,14 +90,17 @@ async function findRecord(studentObjectId) {
   return (await AcademicRecord.findOne({ student: studentObjectId }).lean()) || EMPTY_RECORD;
 }
 
-// Latest failed attempt of each course, every course code with any attempt, and this term's registrations
+// Latest failed attempt of each course, codes of passed courses, every course code with any attempt,
+// and this term's registrations
 export async function getCourseOutcomes(studentObjectId) {
   const [record, currentCourses] = await Promise.all([
     findRecord(studentObjectId),
     findCurrentCourses(studentObjectId),
   ]);
+  const { failed, completed } = summarizeOutcomes(record.entries);
   return {
-    failed: summarizeOutcomes(record.entries).failed,
+    failed,
+    passedCodes: completed.map((e) => e.courseCode),
     attemptedCodes: [...new Set(record.entries.map((e) => e.courseCode))],
     currentCodes: currentCourses.map((c) => c.courseCode),
   };

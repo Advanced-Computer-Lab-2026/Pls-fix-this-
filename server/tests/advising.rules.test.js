@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listMandatoryCandidates } from '../src/modules/advising/advising.rules.js';
+import {
+  listMandatoryCandidates,
+  calcStandardAllowance,
+  calcAllowance,
+  canIncreaseAllowance,
+  isEnglishCourse,
+  isBachelorEligible,
+} from '../src/modules/advising/advising.rules.js';
 
 const attempt = (courseCode, grade, extra = {}) => ({
   courseCode,
@@ -80,4 +87,135 @@ test('results are sorted by course code', () => {
     curriculum: [course('CSEN301', 3)],
   });
   assert.deepEqual(result.map((c) => c.courseCode), ['CSEN301', 'PHYS101']);
+});
+
+// --- Req 59: credit-hour allowance ------------------------------------------
+
+test('standard allowance follows the semester bands', () => {
+  const bySemester = [3, 4, 5, 6, 7, 8, 10].map((s) => [s, calcStandardAllowance(s)]);
+  assert.deepEqual(bySemester, [[3, 34], [4, 34], [5, 30], [6, 30], [7, 28], [8, 24], [10, 24]]);
+});
+
+test('first-year and invalid semesters have no allowance', () => {
+  for (const semester of [1, 2, 0, -1, 4.5, null, undefined, '5']) {
+    assert.equal(calcStandardAllowance(semester), null, `semester ${semester}`);
+    assert.equal(calcAllowance(semester, 'probation'), null, `semester ${semester}`);
+  }
+});
+
+test('a student in good standing gets the standard allowance', () => {
+  assert.equal(calcAllowance(4, 'good_standing'), 34);
+  assert.equal(calcAllowance(7, 'good_standing'), 28);
+});
+
+test('probation removes 25% of the hours, rounding the result up', () => {
+  const bySemester = [3, 5, 7, 8].map((s) => calcAllowance(s, 'probation'));
+  assert.deepEqual(bySemester, [26, 23, 21, 18]);
+});
+
+test('only a probation student cannot receive an increase', () => {
+  assert.equal(canIncreaseAllowance('probation'), false);
+  assert.equal(canIncreaseAllowance('good_standing'), true);
+});
+
+// --- Req 59: bachelor-project eligibility -----------------------------------
+
+test('English courses are recognised by their code', () => {
+  for (const code of ['AS 102', 'CPS 402', 'RPW 401', 'SM 101', 'AS 202']) assert.ok(isEnglishCourse(code), code);
+  for (const code of ['CSEN 102', 'DE 101', 'MATH 103', 'ASU 101']) assert.ok(!isEnglishCourse(code), code);
+});
+
+const bachelorCourse = (code, recommendedSemester = null) => ({
+  code,
+  name: `${code} name`,
+  creditHours: 4,
+  recommendedSemester,
+});
+const asCourse = (code) => ({ courseCode: code, courseName: `${code} name`, creditHours: 4 });
+// Semester 1-6 core courses, a later course and the English courses
+const CURRICULUM = [
+  bachelorCourse('CSEN 102', 1),
+  bachelorCourse('MATH 103', 1),
+  bachelorCourse('CSEN 301', 3),
+  bachelorCourse('CSEN 501', 5),
+  bachelorCourse('CSEN 601', 6),
+  bachelorCourse('CSEN 701', 7),
+  bachelorCourse('AS 102'),
+  bachelorCourse('CPS 402'),
+  bachelorCourse('RPW 401'),
+  bachelorCourse('SM 101'),
+];
+const ALL_CODES = CURRICULUM.map((c) => c.code);
+const without = (...codes) => ALL_CODES.filter((code) => !codes.includes(code));
+const fail = (courseCode, grade = 'F') => ({ courseCode, grade });
+
+test('a student who passed every semester 1-6 course and every English course is eligible', () => {
+  assert.deepEqual(isBachelorEligible({ curriculum: CURRICULUM, passedCodes: without('CSEN 701'), failed: [] }), {
+    eligible: true,
+    failedCourses: [],
+    incompleteCourses: [],
+    missingEnglish: [],
+  });
+});
+
+test('one or two failed semester 1-6 courses still allow the bachelor project', () => {
+  const one = isBachelorEligible({ curriculum: CURRICULUM, passedCodes: without('CSEN 301'), failed: [fail('CSEN 301')] });
+  assert.equal(one.eligible, true);
+  assert.deepEqual(one.failedCourses, [asCourse('CSEN 301')]);
+
+  const two = isBachelorEligible({
+    curriculum: CURRICULUM,
+    passedCodes: without('CSEN 301', 'CSEN 501'),
+    failed: [fail('CSEN 301'), fail('CSEN 501', 'FF')],
+  });
+  assert.equal(two.eligible, true);
+});
+
+test('three failed semester 1-6 courses make the student ineligible', () => {
+  const result = isBachelorEligible({
+    curriculum: CURRICULUM,
+    passedCodes: without('CSEN 102', 'CSEN 301', 'CSEN 501'),
+    failed: [fail('CSEN 102'), fail('CSEN 301'), fail('CSEN 501')],
+  });
+  assert.equal(result.eligible, false);
+  assert.equal(result.failedCourses.length, 3);
+});
+
+test('an absence (FA) blocks eligibility instead of counting as a failed course', () => {
+  const result = isBachelorEligible({ curriculum: CURRICULUM, passedCodes: without('CSEN 501'), failed: [fail('CSEN 501', 'FA')] });
+  assert.equal(result.eligible, false);
+  assert.deepEqual(result.failedCourses, []);
+  assert.deepEqual(result.incompleteCourses, [asCourse('CSEN 501')]);
+});
+
+test('a semester 1-6 course never taken blocks eligibility', () => {
+  const result = isBachelorEligible({ curriculum: CURRICULUM, passedCodes: without('CSEN 601'), failed: [] });
+  assert.equal(result.eligible, false);
+  assert.deepEqual(result.incompleteCourses, [asCourse('CSEN 601')]);
+});
+
+test('courses after semester 6 do not affect eligibility', () => {
+  const result = isBachelorEligible({ curriculum: CURRICULUM, passedCodes: without('CSEN 701'), failed: [fail('CSEN 701')] });
+  assert.equal(result.eligible, true);
+});
+
+test('a missing English course blocks eligibility, even with only one failed course', () => {
+  const result = isBachelorEligible({
+    curriculum: CURRICULUM,
+    passedCodes: without('CSEN 301', 'RPW 401'),
+    failed: [fail('CSEN 301')],
+  });
+  assert.equal(result.eligible, false);
+  assert.deepEqual(result.missingEnglish, [asCourse('RPW 401')]);
+});
+
+test('an English course with a recommended semester is only listed as English', () => {
+  const curriculum = [bachelorCourse('CSEN 102', 1), bachelorCourse('AS 102', 2)];
+  const result = isBachelorEligible({ curriculum, passedCodes: ['CSEN 102'], failed: [fail('AS 102')] });
+  assert.deepEqual(result, {
+    eligible: false,
+    failedCourses: [],
+    incompleteCourses: [],
+    missingEnglish: [asCourse('AS 102')],
+  });
 });

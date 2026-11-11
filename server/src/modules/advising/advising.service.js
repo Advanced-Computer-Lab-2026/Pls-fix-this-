@@ -12,7 +12,13 @@ import {
   calculateWorkflowStatus,
   calculateLastUpdate,
 } from '../student_list/services/workflowStatus.service.js';
-import { listMandatoryCandidates } from './advising.rules.js';
+import {
+  listMandatoryCandidates,
+  calcStandardAllowance,
+  calcAllowance,
+  canIncreaseAllowance,
+  isBachelorEligible,
+} from './advising.rules.js';
 
 // Reqs 50-52: active advising students, optionally searched and filtered, sorted by student ID.
 // Deactivated accounts are left out.
@@ -66,6 +72,39 @@ export async function getMandatoryCandidates(studentId) {
     findCurriculum(student.major),
   ]);
   return listMandatoryCandidates({ ...outcomes, curriculum, currentSemester: student.currentSemester });
+}
+
+// Req 59: advising reasons, credit-hour allowance, schedule status and bachelor-project eligibility.
+// Reasons and standing are the stored fields every other page shows; the rest is calculated.
+export async function getAdvisingSummary(studentId) {
+  const student = await findAdvisingStudent(studentId);
+  const [contextByStudent, outcomes, curriculum] = await Promise.all([
+    loadWorkflowContext([student._id]),
+    getCourseOutcomes(student._id),
+    findCurriculum(student.major),
+  ]);
+  const { status, blockingStep } = calculateWorkflowStatus(student, contextByStudent.get(String(student._id)));
+  const { currentSemester, academicStanding } = student;
+
+  return {
+    studentId: student.studentId,
+    fullName: student.fullName,
+    advisingReasons: student.advisingReasons ?? [],
+    allowance: {
+      currentSemester,
+      academicStanding,
+      standardHours: calcStandardAllowance(currentSemester),
+      allowedHours: calcAllowance(currentSemester, academicStanding),
+      canIncrease: canIncreaseAllowance(academicStanding),
+    },
+    workflowStatus: status,
+    blockingStep,
+    bachelorEligibility: isBachelorEligible({
+      curriculum,
+      passedCodes: outcomes.passedCodes,
+      failed: outcomes.failed,
+    }),
+  };
 }
 
 // An active advising student, or 404: a deactivated student cannot be opened from the list either

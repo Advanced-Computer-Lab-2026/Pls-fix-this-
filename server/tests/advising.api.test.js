@@ -350,6 +350,78 @@ describe('Req 52: the advisors the Advisor filter can choose from', () => {
   });
 });
 
+describe('Req 59: advising reason, allowance, schedule status and bachelor eligibility', () => {
+  const summary = (studentId, who) => get(`${STUDENTS}/${studentId}/summary`, who);
+  const course = (courseCode, courseName) => ({ courseCode, courseName, creditHours: 4 });
+
+  it('shows a probation student the reduced allowance with no increase, and why they are not eligible', SLOW, async () => {
+    const res = await summary('58-1001', 'advisor');
+    assertOk(res);
+    assert.deepEqual(Object.keys(res.body), ['advisingSummary']);
+    const { workflowStatus, blockingStep, ...rest } = res.body.advisingSummary;
+    assert.deepEqual(rest, {
+      studentId: '58-1001',
+      fullName: 'Omar Hassan',
+      advisingReasons: ['probation'],
+      // Semester 5: 30 standard hours, 25% fewer on probation, rounded up
+      allowance: {
+        currentSemester: 5,
+        academicStanding: 'probation',
+        standardHours: 30,
+        allowedHours: 23,
+        canIncrease: false,
+      },
+      // NETW 501 FF counts as failed; CSEN 102 FA, CSEN 201 and DMET 501 (never taken) block eligibility
+      bachelorEligibility: {
+        eligible: false,
+        failedCourses: [course('NETW 501', 'Computer Networks')],
+        incompleteCourses: [
+          course('CSEN 102', 'Introduction to Computer Science'),
+          course('CSEN 201', 'Data Structures'),
+          course('DMET 501', 'Introduction to Media Engineering'),
+        ],
+        missingEnglish: [],
+      },
+    });
+    // The same calculated status the details page shows
+    const details = await get(`${STUDENTS}/58-1001`, 'advisor');
+    assert.equal(workflowStatus, details.body.student.workflowStatus);
+    assert.equal(blockingStep, details.body.student.blockingStep);
+  });
+
+  it('gives a student in good standing the full allowance and the status of their pending request', SLOW, async () => {
+    const res = await summary('58-1002', 'advisor');
+    assertOk(res);
+    const { allowance, workflowStatus, blockingStep, advisingReasons } = res.body.advisingSummary;
+    assert.deepEqual(advisingReasons, ['failed_courses']);
+    assert.deepEqual(allowance, {
+      currentSemester: 4,
+      academicStanding: 'good_standing',
+      standardHours: 34,
+      allowedHours: 34,
+      canIncrease: true,
+    });
+    assert.equal(workflowStatus, 'Pending Approval');
+    assert.equal(blockingStep, 'Coordinator must approve or reject the extra-hours request');
+  });
+
+  it('is open to Advisors, Coordinators and Administrators only', SLOW, async () => {
+    const advisor = await summary('58-1001', 'advisor');
+    for (const who of ['coordinator', 'administrator']) {
+      const res = await summary('58-1001', who);
+      assertOk(res);
+      assert.deepEqual(res.body, advisor.body);
+    }
+    assertError(await summary('58-1001', 'omar'), 403);
+    assertError(await summary('58-1001'), 401);
+  });
+
+  it('answers 404 for a normal, unknown or deactivated student and 400 for a malformed ID', SLOW, async () => {
+    for (const studentId of ['61-1004', '99-9999', '58-1003']) assertError(await summary(studentId, 'advisor'), 404);
+    assertError(await summary('abc', 'advisor'), 400, /studentId/);
+  });
+});
+
 describe('Deactivated advising students', () => {
   it('never appear in the list, a search or a filter that matches them', SLOW, async () => {
     assert.deepEqual(studentIds(await get(`${STUDENTS}?search=Karim`, 'advisor')), []);

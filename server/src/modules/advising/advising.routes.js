@@ -24,6 +24,13 @@ router.get(
   validate(studentIdParamsSchema, 'params'),
   advisingController.getStudent
 );
+// Req 59: advising reason, allowance, schedule status and bachelor eligibility
+router.get(
+  '/students/:studentId/summary',
+  requireRole('advisor', 'coordinator', 'administrator'),
+  validate(studentIdParamsSchema, 'params'),
+  advisingController.getSummary
+);
 router.get(
   '/students/:studentId/mandatory-candidates',
   requireRole('advisor', 'coordinator'),
