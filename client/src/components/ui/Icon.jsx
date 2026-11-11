@@ -19,6 +19,7 @@ const PATHS = {
   search: 'M9 15a6 6 0 100-12 6 6 0 000 12z M13.5 13.5L17 17',
   chevronLeft: 'M12 5l-5 5 5 5',
   chevronRight: 'M8 5l5 5-5 5',
+  arrowLeft: 'M16 10H4 M8.5 5.5L4 10l4.5 4.5',
   filter: 'M3 5h14 M6 10h8 M8.5 15h3',
   check: 'M4.5 10.5l3.5 3.5 7.5-8',
   alert: 'M10 3l8 14H2L10 3z M10 8v4 M10 14.5v.5',

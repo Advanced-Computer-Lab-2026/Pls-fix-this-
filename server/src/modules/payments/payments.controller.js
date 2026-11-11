@@ -1,1 +1,32 @@
 // Controller: reads the request, calls the service, sends the response
+import * as paymentsService from './payments.service.js';
+
+export async function listFinancialRecords(req, res) {
+  const result = await paymentsService.listFinancialRecords(req.query);
+  res.json({
+    success: true,
+    data: result.financialRecords,
+    financialRecords: result.financialRecords,
+    pagination: {
+      page: result.page,
+      limit: result.limit,
+      total: result.total,
+      totalPages: result.totalPages,
+    },
+  });
+}
+
+export async function getFinancialRecordDetails(req, res) {
+  const record = await paymentsService.getFinancialRecordDetails(req.params.id);
+  res.json({
+    success: true,
+    data: record,
+    financialRecord: record,
+  });
+}
+
+export async function exportFinancialRecords(req, res) {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'attachment; filename="financial-records.pdf"');
+  await paymentsService.exportFinancialRecords(req.query, res);
+}

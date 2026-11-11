@@ -15,6 +15,7 @@ The rules for folder structure and layers (routes, controller, service, rules, m
    - [Authentication (login)](#21-authentication-login)
    - [Password reset by email code](#22-password-reset-by-email-code)
    - [My profile](#23-my-profile)
+   - [Financial records](#24-financial-records)
 3. [Adding your feature to this file](#3-adding-your-feature-to-this-file)
 
 ---
@@ -749,6 +750,31 @@ Nothing new. The profile is read from the existing `users` collection.
 
 - The schedule status is only as complete as the data behind it. Until the schedule, swap and extra-hours collections exist, every student shows the starting status for their type.
 - The profile is read-only. There is no endpoint to edit it.
+
+### 2.4 Financial records
+
+**Owner:** Team 1 · **Code:** [server/src/modules/payments/](server/src/modules/payments/) and [client/src/pages/financial/](client/src/pages/financial/) · **Base URL:** `/api/financial-records`
+
+#### What it does
+
+Coordinators and Administrators view, search, filter, inspect details, and export extra-hours financial records. It tracks students' extra-hours charges, itemized course subtotals, settlement decisions (Pay now or Next university installment), payment attempts or deferred charges, and status audit histories.
+
+#### Endpoints
+
+Accessible only by `coordinator` and `administrator` (`auth, requireRole('coordinator', 'administrator')`).
+
+| Method and path | Purpose | Query / Params |
+|---|---|---|
+| `GET /api/financial-records` | List financial records with search & filtering (Reqs 98, 99, 100) | `page`, `limit`, `search`, `status`, `settlementOption`, `startDate`, `endDate` |
+| `GET /api/financial-records/:id` | View full financial record details (Req 101) | `:id` (record ObjectId or unique reference) |
+| `GET /api/financial-records/export` | Export filtered financial records as PDF (Req 127) | `search`, `status`, `settlementOption`, `startDate`, `endDate` |
+
+#### How it works
+
+1. **Filtering (Req 100):** Supports filtering by status (`awaiting_payment_choice`, `awaiting_payment`, `paid`, `deferred`, `refunded`, `deferred_cancelled`), settlement option (`pay_now`, `next_installment`), and date ranges (`startDate` / `endDate`).
+2. **Search (Req 99):** Supports search by student ID, student full name/email, request ID, record reference (`FIN-...`), transaction reference (`PAY-...` or gateway ref), or deferred-charge reference (`DEF-...`).
+3. **Record Details (Req 101):** Displays the student overview, itemized breakdown of approved courses (credit hours, price per hour, subtotal), total amount, settlement option, related payment attempt(s) or deferred charge info, and full chronological status audit log. In the UI, in-app back navigation preserves the active search and filter criteria.
+4. **PDF Export (Req 127):** Uses the shared PDF utility (`renderTablesPdf` from `server/src/shared/services/pdf.service.js`) to generate and stream an A4 landscape/portrait PDF report containing the filtered records table and financial summary.
 
 ---
 

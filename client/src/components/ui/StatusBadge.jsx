@@ -21,6 +21,17 @@ const TONES = {
   'Ready to Process': 'progress',
   Processed: 'success',
   Reopened: 'info',
+  // Financial & settlement statuses
+  'Awaiting Payment Choice': 'warning',
+  'Awaiting Payment': 'warning',
+  Paid: 'success',
+  Deferred: 'progress',
+  Refunded: 'neutral',
+  'Deferred Cancelled': 'danger',
+  Pending: 'warning',
+  Failed: 'danger',
+  Cancelled: 'neutral',
+  Billed: 'success',
   // Accounts
   Active: 'success',
   Inactive: 'danger',

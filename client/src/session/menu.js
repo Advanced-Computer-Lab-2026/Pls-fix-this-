@@ -23,6 +23,8 @@ const ITEMS = {
   academicHistory: { to: '/academic-history', label: 'Academic history', icon: 'history' },
   transcript: { to: '/transcript', label: 'Transcript', icon: 'transcript' },
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
+  // Team 1: Financial records (reqs 98-101, 127)
+  financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
 };
 
 // Team 4's student entries come after the existing ones, so a student still lands on the same
@@ -40,8 +42,8 @@ const MENUS = {
     'preferences',
   ],
   advisor: ['advising', 'profile'],
-  coordinator: ['students', 'advisors', 'templates', 'assign', 'profile'],
-  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
+  coordinator: ['students', 'advisors', 'templates', 'assign', 'financialRecords', 'profile'],
+  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'financialRecords', 'profile'],
 };
 
 export function menuFor(role, studentType) {

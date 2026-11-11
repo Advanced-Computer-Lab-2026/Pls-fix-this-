@@ -38,6 +38,8 @@ import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx'
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
 import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
+import { FinancialRecordsPage } from './pages/financial/FinancialRecordsPage.jsx';
+import { FinancialRecordDetailsPage } from './pages/financial/FinancialRecordDetailsPage.jsx';
 
 // Component gallery for checking the design system; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -91,6 +93,9 @@ export default function App() {
           <Route element={<ProtectedRoute roles={STAFF} />}>
             <Route path="/students" element={<StudentsPage />} />
             <Route path="/students/:id" element={<StudentDetailsPage />} />
+            {/* Team 1: Financial records (reqs 98-101, 127) */}
+            <Route path="/financial-records" element={<FinancialRecordsPage />} />
+            <Route path="/financial-records/:id" element={<FinancialRecordDetailsPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             <Route path="/advisors" element={<AdvisorsPage />} />
