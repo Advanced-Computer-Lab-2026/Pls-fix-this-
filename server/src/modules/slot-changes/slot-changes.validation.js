@@ -11,3 +11,8 @@ export const createSlotChangeSchema = Joi.object({
   slotId: objectId.required(),
   preferenceNote: Joi.string().trim().max(MAX_NOTE_LENGTH).allow(''),
 });
+
+// :id of a slot-change request (req 42)
+export const slotChangeIdParamSchema = Joi.object({
+  id: objectId.required(),
+});

@@ -9,7 +9,7 @@ import {
   LECTURE_GROUP_TYPES, TUTORIAL_GROUP_TYPES, allOfType, findClashes, slotLabel, templateBlocker,
   missingMeetings, duplicateGroups, missingLectures, wrongLectureGroup,
   freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,
-  processBlockers,
+  processBlockers, reopenBlockers,
 } from './schedules.rules.js';
 import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
@@ -1167,4 +1167,36 @@ export async function processSchedule(scheduleId, staff) {
 
   // 6. the processed schedule, in the same shape as req 31's view
   return getScheduleView(schedule.student, schedule.termId, staff);
+}
+
+// ---------- Req 82: reopen a processed advising schedule ----------
+
+// req 82 — an Advisor or Coordinator reopens a Processed advising schedule, with a reason.
+// It becomes 'Reopened' (the name Team 2's student list uses): hidden from the student again until it
+// is completed, validated and marked Ready for Student Review (req 80). version stays the same: only
+// processing makes a new final version (req 81).
+export async function reopenSchedule(scheduleId, reason, staff) {
+  // 1. the schedule (404)
+  const schedule = await Schedule.findById(scheduleId).lean();
+  if (!schedule) throw new NotFoundError('Schedule not found');
+
+  // 2. only a Processed advising schedule (409)
+  const reasons = reopenBlockers(schedule);
+  if (reasons.length) throw new ConflictError(reasons.join(', '));
+
+  // 3. save only if it is still Processed at this moment (two clicks can't both pass)
+  const now = new Date();
+  const { modifiedCount } = await Schedule.updateOne(
+    { _id: schedule._id, status: 'Processed' },
+    { status: 'Reopened', reopenReason: reason, reopenedAt: now, updatedBy: staff.id }
+  );
+  if (!modifiedCount) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
+
+  // 4. history entry with the reason (Team 2's writer, on the activity-history branch, not in dev yet)
+  // TODO (Team 2, activity-history): await logScheduleAction(updated, 'reopened', staff, reason);
+  // TODO (Team 1, req 117): notify the student that their schedule was reopened
+
+  // 5. the reopened schedule (req 31's view) with the reason
+  const view = await getScheduleView(schedule.student, schedule.termId, staff);
+  return { ...view, reopenReason: reason, reopenedAt: now };
 }

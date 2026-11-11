@@ -320,3 +320,14 @@ export function processBlockers(schedule, facts = {}) {
   }
   return reasons;
 }
+
+// req 82 — why this schedule cannot be reopened; [] when it can
+export function reopenBlockers(schedule) {
+  if (schedule.studentType !== 'advising') {
+    return ["Only advising students' schedules can be reopened"];
+  }
+  if (schedule.status !== 'Processed') {
+    return [`Only a Processed schedule can be reopened; this one is ${schedule.status}`];
+  }
+  return [];
+}

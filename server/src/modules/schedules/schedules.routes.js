@@ -20,6 +20,7 @@ import {
   getMySwapGroups,
   downloadMySchedulePdf,
   processSchedule,
+  reopenSchedule,
 } from './schedules.controller.js';
 import {
   studentIdParamSchema,
@@ -34,6 +35,7 @@ import {
   createTutorialGroupSchema,
   updateTutorialGroupSchema,
   assignStudentsSchema,
+  reopenScheduleSchema,
 } from './schedules.validation.js';
 
 const router = Router();
@@ -74,6 +76,9 @@ router.get('/schedules/me/pdf', student, validate(termQuerySchema, 'query'), dow
 
 // Req 81 (Advisor / Coordinator): process an advising schedule (no body -> only the :id is validated)
 router.patch('/schedules/:id/process', advisorOrCoordinator, validate(idParamSchema, 'params'), processSchedule);
+
+// Req 82 (Advisor / Coordinator): reopen a processed advising schedule, with a reason
+router.patch('/schedules/:id/reopen', advisorOrCoordinator, validate(idParamSchema, 'params'), validate(reopenScheduleSchema), reopenSchedule);
 
 // Req 31 (Advisor / Coordinator / Administrator)
 router.get('/students/:studentId/schedule', staff, validate(studentIdParamSchema, 'params'), validate(termQuerySchema, 'query'), getStudentSchedule);

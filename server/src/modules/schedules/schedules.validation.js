@@ -106,3 +106,10 @@ export const assignStudentsSchema = Joi.object({
   tutorialGroupId: objectId.required(),
   studentIds: Joi.array().items(objectId).min(1).unique().required(),
 });
+
+// ---------- Req 82: reopen a processed schedule ----------
+
+// PATCH /schedules/:id/reopen — a reason is required (spaces only count as empty)
+export const reopenScheduleSchema = Joi.object({
+  reason: Joi.string().trim().min(1).max(500).required(),
+});

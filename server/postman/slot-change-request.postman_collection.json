@@ -17,6 +17,10 @@
     {
       "key": "requestId",
       "value": ""
+    },
+    {
+      "key": "approvedRequestId",
+      "value": ""
     }
   ],
   "item": [
@@ -727,6 +731,534 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 41 - My slot-change requests",
+      "item": [
+        {
+          "name": "My requests -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().requests;",
+                  "pm.test(\"is a list, newest first\", () => { pm.expect(list).to.be.an(\"array\"); for (let i = 1; i < list.length; i++) pm.expect(new Date(list[i-1].createdAt) >= new Date(list[i].createdAt)).to.be.true; });",
+                  "const mine = list.find((r) => String(r.requestId) === pm.collectionVariables.get(\"requestId\"));",
+                  "pm.test(\"includes the request made in Req 40\", () => pm.expect(mine, \"run the Req 40 folder first\").to.be.an(\"object\"));",
+                  "pm.test(\"shows course, component, current slot, status\", () => { pm.expect(mine.course.code).to.be.a(\"string\"); pm.expect(mine.componentType).to.be.a(\"string\"); pm.expect(mine.currentSlot.day).to.be.a(\"string\"); pm.expect([\"Pending\",\"Approved\",\"Rejected\",\"Withdrawn\"]).to.include(mine.status); });",
+                  "pm.test(\"a response is shown only once someone answered\", () => { if (mine.status === \"Pending\") pm.expect(mine.response).to.eql(null); else if (mine.status !== \"Withdrawn\") pm.expect(mine.response).to.be.an(\"object\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "To see a response before Team 3's approval exists: in Atlas (slotChangeRequests), set this request's status to Approved, approvedSlotId to another slot id, respondedBy to the advisor's _id, respondedAt to a date and responseNote to a text, then send again.",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Normal student -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 42 - Withdraw my pending request",
+      "item": [
+        {
+          "name": "Withdraw my pending request -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json().request;",
+                  "pm.test(\"status is Withdrawn\", () => pm.expect(r.status).to.eql(\"Withdrawn\"));",
+                  "pm.test(\"withdrawnAt is set\", () => pm.expect(r.withdrawnAt).to.be.a(\"string\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) throw new Error(\"Run Req 40 \\\"Request a change -> 201\\\" first: it fills requestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "Withdraws the request made by Req 40 'Request a change -> 201'. Run Req 40 again to get a new pending one.",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/{{requestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "{{requestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Withdraw it again -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"Withdrawn\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) throw new Error(\"Run Req 40 \\\"Request a change -> 201\\\" first: it fills requestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/{{requestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "{{requestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Another student's request -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) throw new Error(\"Run Req 40 \\\"Request a change -> 201\\\" first: it fills requestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "The normal student is logged in; the request belongs to the advising student.",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/{{requestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "{{requestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Request that doesn't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/507f1f77bcf86cd799439011/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "507f1f77bcf86cd799439011",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Invalid id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/abc/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "abc",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approved request -> 409 (optional)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"Approved\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"approvedRequestId\")) throw new Error(\"Optional: set the collection variable approvedRequestId to a request whose status is Approved\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "Set approvedRequestId (collection variable) to the request you set to Approved in Atlas.",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/{{approvedRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "{{approvedRequestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"requestId\")) throw new Error(\"Run Req 40 \\\"Request a change -> 201\\\" first: it fills requestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/{{requestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "{{requestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/slot-change-requests/507f1f77bcf86cd799439011/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "slot-change-requests",
+                "507f1f77bcf86cd799439011",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         }
