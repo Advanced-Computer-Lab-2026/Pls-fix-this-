@@ -8,7 +8,8 @@ import {
   slotsForCourse, sortCourseSlots, normalizeCourseCode, courseCodeSet, sameCourseSet,
   LECTURE_GROUP_TYPES, TUTORIAL_GROUP_TYPES, allOfType, findClashes, slotLabel, templateBlocker,
   missingMeetings, duplicateGroups, missingLectures, wrongLectureGroup,
-  freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,
+  freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,draftBlocker,
+  canOpenDraft
 } from './schedules.rules.js';
 import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
@@ -17,7 +18,7 @@ import {
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { findUserById, findStudents } from '../users/users.service.js';
-
+import { getStudentPreferences } from '../schedule-preferences/schedule-preferences.service.js';
 
 // req.user only has { id, name, email, role }; students also need their studentType for the rule
 async function toViewer(user) {
@@ -1096,4 +1097,46 @@ export function writeSchedulePdf(schedule, stream) {
       ),
     },
   });
+}
+
+// req 62 — open (or reopen) an advising student's Draft for a term, with their preferences
+export async function openDraftSchedule(studentId, termId, user) {
+  // 1. the student and the term must exist (404)
+  const student = await findUserById(studentId);
+  if (!student) throw new NotFoundError('Student not found');
+  if (!canOpenDraft(user, student)) {
+    throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
+  }
+  const term = await getTermById(termId);
+
+  // 2. one schedule per student per term: the existing one, if any
+  let schedule = await Schedule.findOne({ student: student._id, termId: term._id });
+
+  // 3. may a draft be opened? (400 for the wrong student, 409 for a schedule past Draft)
+  const blocked = draftBlocker(student, schedule);
+  if (blocked && schedule) throw new ConflictError(`${student.fullName} ${blocked}`);
+  if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
+
+  // 4. create it if it does not exist yet
+  const created = !schedule;
+  if (created) {
+    schedule = await Schedule.create({
+      student: student._id, termId: term._id, studentType: 'advising', status: 'Draft',
+      createdBy: user.id, updatedBy: user.id,
+    });
+  }
+
+  // 5. its slots (none for a new draft) and the student's preferences (Team 5).
+  //    No preferences is not an error: their function returns a message instead
+  const slots = await loadScheduleSlots(schedule._id);
+  const preferences = await getStudentPreferences(user, student.studentId, term._id);
+
+  return {
+    created,
+    schedule: {
+      scheduleId: schedule._id, studentId: student._id, termId: term._id,
+      status: schedule.status, slots, week: buildWeek(slots), daysOff: daysOff(slots),
+    },
+    preferences,
+  };
 }

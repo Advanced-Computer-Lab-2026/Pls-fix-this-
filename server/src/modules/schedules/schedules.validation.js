@@ -106,3 +106,11 @@ export const assignStudentsSchema = Joi.object({
   tutorialGroupId: objectId.required(),
   studentIds: Joi.array().items(objectId).min(1).unique().required(),
 });
+
+
+
+// POST /students/:studentId/draft-schedule — req 62
+export const openDraftScheduleSchema = Joi.object({
+  termId: objectId.required(),
+});
+

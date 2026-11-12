@@ -103,3 +103,10 @@ export const downloadMySchedulePdf = asyncHandler(async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="schedule-${schedule.student.studentId}.pdf"`);
   service.writeSchedulePdf(schedule, res);
 });
+
+
+// Req 62
+export const openDraftSchedule = asyncHandler(async (req, res) => {
+  const result = await service.openDraftSchedule(req.params.studentId, req.body.termId, req.user);
+  res.status(result.created ? 201 : 200).json(result);
+});
