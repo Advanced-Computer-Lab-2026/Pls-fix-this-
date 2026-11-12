@@ -25,3 +25,8 @@ export const decideRequest = asyncHandler(async (req, res) => {
   const request = await service.decideRequest(req.user, req.params.id, req.body);
   res.json({ success: true, data: request });
 });
+
+// GET /api/extra-hours-requests/filter-options  (req 86: values for the filter dropdowns)
+export const getFilterOptions = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.getFilterOptions() });
+});

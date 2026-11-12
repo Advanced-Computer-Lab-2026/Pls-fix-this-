@@ -114,3 +114,18 @@ export function buildDecisionNotification(decision, requestedHours, note) {
     message: `Your request for ${requestedHours} extra credit hours was rejected. Note: ${note}`,
   };
 }
+
+// Req 86: "none" in a settlement filter finds requests where it is not set yet
+// (e.g. settlementOption=none: the student has not chosen how to pay)
+export const NOT_SET = 'none';
+
+// Req 86: the database filter for the chosen filters; each one is optional and they combine with AND
+export function buildRequestFilter({ advisor, decision, settlementOption, settlementStatus } = {}) {
+  const filter = {};
+  const orNull = (value) => (value === NOT_SET ? null : value);
+  if (advisor) filter.requestedBy = advisor;
+  if (decision) filter.decision = decision;
+  if (settlementOption) filter.settlementOption = orNull(settlementOption);
+  if (settlementStatus) filter.settlementStatus = orNull(settlementStatus);
+  return filter;
+}

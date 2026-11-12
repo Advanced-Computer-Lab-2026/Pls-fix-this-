@@ -1,16 +1,16 @@
-// Service: creates extra-hours requests (req 83), lists them for the Coordinator (reqs 84, 85)
+// Service: creates extra-hours requests (req 83), lists them for the Coordinator (reqs 84-86)
 // and records the Coordinator's decision (req 87)
 import ExtraHoursRequest from './extra-hours.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
-import { findStudents, findStudentByStudentId, findUserById } from '../users/users.service.js';
+import { findStudents, findStudentByStudentId, findUserById, findAdvisingAdvisors } from '../users/users.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
 import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
-  buildDecisionNotification,
+  buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
 } from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -46,13 +46,14 @@ function toRow(request) {
 }
 
 // Req 84: all requests, newest first. Req 85: narrowed to students whose ID matches.
+// Req 86: filtered by advisor, decision, settlementOption and settlementStatus (all combine with AND).
 // page and limit are converted here: in Express 5 the validated query does not reach the controller.
-export async function listRequests({ studentId, page, limit } = {}) {
+export async function listRequests({ studentId, page, limit, ...filters } = {}) {
   const pageNumber = Number(page) || 1;
   const pageSize = Number(limit) || DEFAULT_PAGE_SIZE;
   const term = typeof studentId === 'string' ? studentId.trim() : '';
 
-  const filter = {};
+  const filter = buildRequestFilter(filters);
   if (term) {
     const students = await findStudents({ studentId: new RegExp(escapeRegex(term), 'i') });
     filter.student = { $in: students.map((s) => s._id) };
@@ -221,4 +222,17 @@ export async function decideRequest(coordinator, id, { decision, note }) {
   }
 
   return getRequest(id);
+}
+
+// --- Req 86: the choices of each filter, for the frontend dropdowns -----------------------------
+
+export async function getFilterOptions() {
+  const advisors = await findAdvisingAdvisors();
+  return {
+    advisors: advisors.map((a) => ({ id: a._id, fullName: a.fullName, gucEmail: a.gucEmail })),
+    decisions: DECISIONS,
+    // NOT_SET ("none") finds requests where nothing is chosen / recorded yet
+    settlementOptions: [...SETTLEMENT_OPTIONS, NOT_SET],
+    settlementStatuses: [...SETTLEMENT_STATUSES, NOT_SET],
+  };
 }

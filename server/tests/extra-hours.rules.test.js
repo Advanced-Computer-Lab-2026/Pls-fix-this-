@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
+  calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse, buildRequestFilter,
 } from '../src/modules/extra-hours/extra-hours.rules.js';
 import { calcAllowance, isGraduatingWithinYear } from '../src/modules/advising/advising.rules.js';
 
@@ -98,5 +98,20 @@ describe('Team 5 allowance rules used by req 83', () => {
     assert.equal(isGraduatingWithinYear(9, curriculum), true);
     assert.equal(isGraduatingWithinYear(11, curriculum), true);
     assert.equal(isGraduatingWithinYear(9, []), false);
+  });
+});
+
+describe('buildRequestFilter (req 86)', () => {
+  it('turns each chosen filter into a condition and leaves out the rest', () => {
+    assert.deepEqual(buildRequestFilter({}), {});
+    assert.deepEqual(buildRequestFilter({ advisor: 'a1', decision: 'Approved', settlementOption: 'pay_now', settlementStatus: 'paid' }), {
+      requestedBy: 'a1', decision: 'Approved', settlementOption: 'pay_now', settlementStatus: 'paid',
+    });
+  });
+
+  it('reads "none" as not set yet', () => {
+    assert.deepEqual(buildRequestFilter({ settlementOption: 'none', settlementStatus: 'none' }), {
+      settlementOption: null, settlementStatus: null,
+    });
   });
 });
