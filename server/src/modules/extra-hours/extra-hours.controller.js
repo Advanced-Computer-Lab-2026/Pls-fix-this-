@@ -13,3 +13,9 @@ export const getRequest = asyncHandler(async (req, res) => {
   const request = await service.getRequest(req.params.id);
   res.json({ success: true, data: request });
 });
+
+// POST /api/extra-hours-requests  (req 83: an Advisor submits a request)
+export const createRequest = asyncHandler(async (req, res) => {
+  const request = await service.createRequest(req.user, req.body);
+  res.status(201).json({ success: true, data: request });
+});

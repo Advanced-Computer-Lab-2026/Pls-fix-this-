@@ -1,7 +1,10 @@
 // Unit tests for extra-hours.rules.js: pricing and eligibility (used by reqs 83, 84, 87)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { calcItemizedCost, evaluateEligibility, totalRequestedHours } from '../src/modules/extra-hours/extra-hours.rules.js';
+import {
+  calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
+} from '../src/modules/extra-hours/extra-hours.rules.js';
+import { calcAllowance, isGraduatingWithinYear } from '../src/modules/advising/advising.rules.js';
 
 const good = { academicStanding: 'good_standing', standardAllowance: 30, graduatingWithinYear: false };
 const passed = (result) => Object.fromEntries(result.checks.map((c) => [c.rule, c.passed]));
@@ -51,5 +54,49 @@ describe('evaluateEligibility', () => {
     const result = evaluateEligibility({ ...good, academicStanding: 'probation', standardAllowance: 23 }, 1);
     assert.equal(result.eligible, false);
     assert.equal(passed(result).notOnProbation, false);
+  });
+});
+
+describe('findCourseProblems (req 83)', () => {
+  const course = (code, creditHours, deletedAt = null) => ({ code, creditHours, deletedAt });
+  const base = { passedCodes: new Set(['CSEN 102']), currentCodes: new Set(['MATH 203']) };
+
+  it('accepts new and failed courses whose hours add up to the requested hours', () => {
+    assert.deepEqual(findCourseProblems({ ...base, courses: [course('CSEN 401', 2), course('CSEN 501', 1)], requestedHours: 3 }), []);
+  });
+
+  it('refuses passed, current and removed courses, and a wrong hours total', () => {
+    const problems = findCourseProblems({
+      ...base,
+      courses: [course('CSEN 102', 2), course('MATH 203', 2), course('DMET 999', 2, new Date())],
+      requestedHours: 5,
+    });
+    assert.deepEqual(problems, [
+      'CSEN 102 is already passed',
+      'MATH 203 is already in the current schedule',
+      'DMET 999 has been removed from the catalogue',
+      'requestedHours (5) must equal the credit hours of the chosen courses (6)',
+    ]);
+  });
+
+  it('marks a failed course as repeated', () => {
+    assert.equal(isRepeatedCourse('CSEN 401', new Set(['CSEN 401'])), true);
+    assert.equal(isRepeatedCourse('CSEN 501', new Set(['CSEN 401'])), false);
+  });
+});
+
+describe('Team 5 allowance rules used by req 83', () => {
+  it('calcAllowance follows the semester bands and cuts a quarter (rounded up) on probation', () => {
+    assert.deepEqual([1, 4, 5, 6, 7, 8, 10].map((s) => calcAllowance(s, 'good_standing')), [34, 34, 30, 30, 28, 24, 24]);
+    assert.equal(calcAllowance(5, 'probation'), 22); // 30 - ceil(7.5)
+    assert.equal(calcAllowance(1, 'probation'), 25); // 34 - ceil(8.5)
+  });
+
+  it('isGraduatingWithinYear is true from the second-to-last curriculum semester on', () => {
+    const curriculum = [{ recommendedSemester: 1 }, { recommendedSemester: 10 }, { recommendedSemester: null }];
+    assert.equal(isGraduatingWithinYear(8, curriculum), false);
+    assert.equal(isGraduatingWithinYear(9, curriculum), true);
+    assert.equal(isGraduatingWithinYear(11, curriculum), true);
+    assert.equal(isGraduatingWithinYear(9, []), false);
   });
 });

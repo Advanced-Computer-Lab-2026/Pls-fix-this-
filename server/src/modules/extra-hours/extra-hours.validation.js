@@ -15,3 +15,15 @@ export const listQuerySchema = Joi.object({
 });
 
 export const idParamsSchema = Joi.object({ id: objectId.required() });
+
+// POST /api/extra-hours-requests (req 83)
+export const createSchema = Joi.object({
+  // The university ID, e.g. 58-1001 or 64-12345
+  studentId: Joi.string()
+    .trim()
+    .pattern(/^\d{2}-\d{4,5}$/)
+    .required()
+    .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' }),
+  courses: Joi.array().items(objectId).min(1).max(10).unique().required(),
+  requestedHours: Joi.number().integer().min(1).max(34).required(),
+});

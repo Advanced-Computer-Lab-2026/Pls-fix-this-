@@ -27,6 +27,25 @@ export const pricePerHour = (isRepeated) => (isRepeated ? PRICE_REPEATED : PRICE
 export const totalRequestedHours = (courses) =>
   courses.reduce((sum, course) => sum + course.creditHours, 0);
 
+// Req 83: what is wrong with the chosen courses, as messages ([] when nothing is).
+// courses: [{ code, creditHours, deletedAt }]; passedCodes / currentCodes: Sets of course codes.
+export function findCourseProblems({ courses, passedCodes, currentCodes, requestedHours }) {
+  const problems = [];
+  for (const course of courses) {
+    if (course.deletedAt) problems.push(`${course.code} has been removed from the catalogue`);
+    else if (passedCodes.has(course.code)) problems.push(`${course.code} is already passed`);
+    else if (currentCodes.has(course.code)) problems.push(`${course.code} is already in the current schedule`);
+  }
+  const courseHours = courses.reduce((sum, course) => sum + course.creditHours, 0);
+  if (requestedHours !== courseHours) {
+    problems.push(`requestedHours (${requestedHours}) must equal the credit hours of the chosen courses (${courseHours})`);
+  }
+  return problems;
+}
+
+// A repeated course is one the student has failed and not passed since
+export const isRepeatedCourse = (code, failedCodes) => failedCodes.has(code);
+
 // One line per course plus the total, in EGP
 export function calcItemizedCost(courses) {
   const items = courses.map((course) => {

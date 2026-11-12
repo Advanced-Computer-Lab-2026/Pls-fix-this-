@@ -1,9 +1,14 @@
-// Service: loads extra-hours requests and shapes them for the Coordinator (reqs 84, 85)
+// Service: creates extra-hours requests (req 83) and shapes them for the Coordinator (reqs 84, 85)
 import ExtraHoursRequest from './extra-hours.model.js';
-import { NotFoundError } from '../../core/errors/AppError.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
-import { findStudents } from '../users/users.service.js';
-import { calcItemizedCost, evaluateEligibility, totalRequestedHours } from './extra-hours.rules.js';
+import { findStudents, findStudentByStudentId } from '../users/users.service.js';
+import { getCoursesByIds } from '../courses/courses.service.js';
+import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
+import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
+import {
+  calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
+} from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PERSON_FIELDS = 'fullName gucEmail studentId';
@@ -83,4 +88,72 @@ export async function getRequest(id) {
     statusHistory: request.statusHistory,
     updatedAt: request.updatedAt,
   };
+}
+
+// --- Req 83: an Advisor requests extra credit hours for an advising student ---------------------
+
+// The advising student, who must be active and assigned to this Advisor
+async function findOwnAdvisingStudent(studentId, advisorId) {
+  const student = await findStudentByStudentId(studentId);
+  if (!student || student.studentType !== 'advising' || !student.isActive) {
+    throw new NotFoundError('Advising student not found');
+  }
+  if (String(student.advisorId?._id ?? student.advisorId) !== String(advisorId)) {
+    throw new ForbiddenError('You can only request extra hours for your own advising students');
+  }
+  return student;
+}
+
+// advisor = the logged-in user { id, name, email, role }
+// body = { studentId: '58-1001', courses: [courseId, ...], requestedHours }
+export async function createRequest(advisor, { studentId, courses: courseIds, requestedHours }) {
+  const student = await findOwnAdvisingStudent(studentId, advisor.id);
+
+  // One open request at a time: the Coordinator decides on it (or the Advisor withdraws it) first
+  if (await ExtraHoursRequest.exists({ student: student._id, decision: 'Pending' })) {
+    throw new ConflictError('This student already has a pending extra-hours request');
+  }
+
+  const courses = await getCoursesByIds(courseIds);
+  if (courses.length !== courseIds.length) throw new NotFoundError('One or more courses were not found');
+
+  const [outcomes, curriculum] = await Promise.all([
+    getCourseOutcomes(student._id),
+    findCurriculum(student.major),
+  ]);
+  const failedCodes = new Set(outcomes.failed.map((attempt) => attempt.courseCode));
+  const passedCodes = new Set(outcomes.attemptedCodes.filter((code) => !failedCodes.has(code)));
+
+  const problems = findCourseProblems({
+    courses, passedCodes, currentCodes: new Set(outcomes.currentCodes), requestedHours,
+  });
+  if (problems.length) throw new AppError(400, problems.join('; '));
+
+  const eligibilitySnapshot = {
+    academicStanding: student.academicStanding,
+    standardAllowance: calcAllowance(student.currentSemester, student.academicStanding),
+    graduatingWithinYear: isGraduatingWithinYear(student.currentSemester, curriculum),
+  };
+  const eligibility = evaluateEligibility(eligibilitySnapshot, requestedHours);
+  if (!eligibility.eligible) {
+    const failed = eligibility.checks.filter((check) => !check.passed).map((check) => check.description);
+    throw new AppError(400, `The student is not eligible for these extra hours: ${failed.join('; ')}`);
+  }
+
+  const staff = { userId: advisor.id, name: advisor.name, email: advisor.email, role: advisor.role };
+  const request = await ExtraHoursRequest.create({
+    student: student._id,
+    requestedBy: advisor.id,
+    courses: courses.map((course) => ({
+      course: course._id,
+      courseCode: course.code,
+      courseName: course.name,
+      creditHours: course.creditHours,
+      isRepeated: isRepeatedCourse(course.code, failedCodes),
+    })),
+    eligibilitySnapshot,
+    statusHistory: [{ status: 'Pending', actor: staff }],
+  });
+
+  return getRequest(request._id);
 }
