@@ -7,6 +7,7 @@ import {
   getCourseOutcomes,
   getCumulativeGpa,
 } from '../academic-records/academic-records.service.js';
+import { findStudentsWithSubmittedPlans } from '../graduation_plans/graduation_plans.service.js';
 import { loadWorkflowContext } from '../student_list/services/workflowContext.service.js';
 import {
   calculateWorkflowStatus,
@@ -34,9 +35,15 @@ export async function listAdvisingStudents({ search, advisor, major, reason, sta
   if (reason) filter.advisingReasons = reason;
 
   const students = await findStudents(filter);
-  const contextByStudent = await loadWorkflowContext(students.map((student) => student._id));
+  const ids = students.map((student) => student._id);
+  const [contextByStudent, submittedPlans] = await Promise.all([
+    loadWorkflowContext(ids),
+    findStudentsWithSubmittedPlans(ids),
+  ]);
   return students
-    .map((student) => toListItem(student, contextByStudent.get(String(student._id))))
+    .map((student) =>
+      toListItem(student, contextByStudent.get(String(student._id)), submittedPlans.has(String(student._id)))
+    )
     .filter(
       (student) =>
         (!status || student.workflowStatus === status) &&
@@ -53,12 +60,13 @@ export async function listAdvisors() {
 // Req 53: one advising student's advising details
 export async function getAdvisingStudent(studentId) {
   const student = await findAdvisingStudent(studentId);
-  const [contextByStudent, gpa] = await Promise.all([
+  const [contextByStudent, gpa, submittedPlans] = await Promise.all([
     loadWorkflowContext([student._id]),
     getCumulativeGpa(student._id),
+    findStudentsWithSubmittedPlans([student._id]),
   ]);
   return {
-    ...toListItem(student, contextByStudent.get(String(student._id))),
+    ...toListItem(student, contextByStudent.get(String(student._id)), submittedPlans.has(String(student._id))),
     faculty: student.faculty,
     gpa,
   };
@@ -117,16 +125,18 @@ async function findAdvisingStudent(studentId) {
 }
 
 // Requests waiting on a decision, from the data the workflow status is calculated from.
-// Mandatory-removal, exit-exam and graduation-plan requests join when their Sprint 2 modules exist.
-function getPendingRequestTypes(context = {}) {
+// A submitted graduation plan waits on the Coordinator's decision (reqs 107, 113).
+// Mandatory-removal and exit-exam requests join when their Sprint 2 modules exist.
+function getPendingRequestTypes(context = {}, hasSubmittedPlan = false) {
   const types = [];
   if (context.pendingSlotChange) types.push('slot_change');
   if (context.extraHours?.decision === 'Pending') types.push('extra_hours');
+  if (hasSubmittedPlan) types.push('graduation_plan');
   return types;
 }
 
 // Same keys as Team 2's student list, so one student reads the same everywhere
-function toListItem(student, context) {
+function toListItem(student, context, hasSubmittedPlan = false) {
   const { status, blockingStep } = calculateWorkflowStatus(student, context);
   const advisor = student.advisorId;
   return {
@@ -143,6 +153,6 @@ function toListItem(student, context) {
     workflowStatus: status,
     blockingStep,
     lastUpdate: calculateLastUpdate(student, context),
-    pendingRequestTypes: getPendingRequestTypes(context),
+    pendingRequestTypes: getPendingRequestTypes(context, hasSubmittedPlan),
   };
 }

@@ -1,0 +1,120 @@
+/* Req 103: graduation plan tab on the advising details page */
+.gplan {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.gplan-intro,
+.gplan-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.gplan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.gplan-section h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.gplan-count {
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+/* Credit-hour limit per term */
+.gplan-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gplan-limit {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.gplan-limit.is-over {
+  border-color: var(--tone-danger-fg);
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.gplan-limit-name {
+  font-weight: 600;
+}
+
+.gplan-limit-hours {
+  font-size: var(--text-md);
+}
+
+.gplan-limit-detail {
+  font-size: var(--text-sm);
+}
+
+/* Term picker in each course row */
+.gplan-select {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 12rem;
+}
+
+.gplan-select .field-control {
+  min-height: 2.25rem;
+  padding-block: var(--space-1);
+}
+
+.gplan-select .field-control.is-invalid {
+  border-color: var(--tone-danger-fg);
+}
+
+.gplan-issue {
+  font-size: var(--text-sm);
+  color: var(--tone-danger-fg);
+}
+
+.gplan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* Delete sits on its own at the left of the action row */
+.gplan-delete {
+  margin-right: auto;
+}
+
+.gplan-hint {
+  font-size: var(--text-sm);
+  color: var(--tone-danger-fg);
+}
+
+.gplan-errors-title {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+}
+
+.gplan-errors,
+.gplan-list {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.gplan-list {
+  margin-bottom: var(--space-3);
+}

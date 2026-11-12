@@ -106,6 +106,27 @@ export async function getCourseOutcomes(studentObjectId) {
   };
 }
 
+// Graduation plans (req 103): the courses the student passed, is taking in the running term
+// and still has to take (the same remaining courses req 54 shows), plus passed electives.
+// failedCodes: courses whose latest attempt did not pass (F, FF or FA), for the exit-exam rule (107)
+export async function getRemainingCourseContext(studentObjectId, major) {
+  const [record, currentCourses, curriculum] = await Promise.all([
+    findRecord(studentObjectId),
+    findCurrentCourses(studentObjectId),
+    findCurriculum(major),
+  ]);
+  const { completed, failed } = summarizeOutcomes(record.entries);
+  const passedCodes = new Set(completed.map((e) => e.courseCode));
+  const currentCodes = new Set(currentCourses.map((c) => c.courseCode));
+  return {
+    passedCodes: [...passedCodes],
+    currentCodes: [...currentCodes],
+    failedCodes: failed.map((e) => e.courseCode),
+    remainingCourses: computeRemainingCourses(curriculum, passedCodes, currentCodes),
+    passedElectives: curriculum.filter((c) => c.courseType === 'elective' && passedCodes.has(c.code)).length,
+  };
+}
+
 // Cumulative GPA calculated from the record, the same figure req 54 shows (null with no grades)
 export async function getCumulativeGpa(studentObjectId) {
   return summarizeOutcomes((await findRecord(studentObjectId)).entries).gpa;

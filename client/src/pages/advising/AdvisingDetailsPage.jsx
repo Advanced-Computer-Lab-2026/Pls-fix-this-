@@ -11,6 +11,7 @@ import { StudentPreferences } from '../preferences/StudentPreferences.jsx';
 import { StudentSchedule } from '../schedule/ScheduleView.jsx';
 import { MandatoryCandidates } from './MandatoryCandidates.jsx';
 import { AdvisingSummary } from './AdvisingSummary.jsx';
+import { GraduationPlanTab } from '../graduation-plans/GraduationPlanTab.jsx';
 import '../students/students.css';
 import './advising.css';
 
@@ -23,6 +24,7 @@ const TABS = [
   { id: 'mandatory', label: 'Mandatory candidates', render: (s) => <MandatoryCandidates studentId={s.studentId} /> }, // req 61
   // Team 4's schedule route takes the database id, not the university ID
   { id: 'schedule', label: 'Schedule', render: (s) => <StudentSchedule studentId={s.id} /> }, // req 31
+  { id: 'graduation', label: 'Graduation plan', render: (s) => <GraduationPlanTab studentId={s.studentId} /> }, // reqs 103-107
 ];
 
 export function AdvisingDetailsPage() {
