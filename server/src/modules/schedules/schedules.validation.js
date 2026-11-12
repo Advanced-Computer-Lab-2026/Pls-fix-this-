@@ -114,3 +114,9 @@ export const openDraftScheduleSchema = Joi.object({
   termId: objectId.required(),
 });
 
+// ---------- Req 82: reopen a processed schedule ----------
+
+// PATCH /schedules/:id/reopen — a reason is required (spaces only count as empty)
+export const reopenScheduleSchema = Joi.object({
+  reason: Joi.string().trim().min(1).max(500).required(),
+});

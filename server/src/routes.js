@@ -4,6 +4,8 @@ import authRoutes from './modules/auth/auth.routes.js';
 import courseRoutes from './modules/courses/courses.routes.js';
 import scheduleRoutes from './modules/schedules/schedules.routes.js';
 import publishingRoutes from './modules/publishing/publishing.routes.js';
+import slotChangeRoutes from './modules/slot-changes/slot-changes.routes.js';
+import swapRoutes from './modules/swaps/swaps.routes.js';
 import notificationRoutes from './modules/notifications/notifications.routes.js';
 import advisingRoutes from './modules/advising/advising.routes.js';
 import academicRecordRoutes from './modules/academic-records/academic-records.routes.js';
@@ -25,6 +27,8 @@ router.use('/notifications', notificationRoutes);
 // so they are mounted without a prefix; schedules must come before /students so its route matches first
 router.use(scheduleRoutes);
 router.use(publishingRoutes);
+router.use('/slot-change-requests', slotChangeRoutes);
+router.use('/swap-requests', swapRoutes);
 router.use('/advising', advisingRoutes);
 router.use('/academic-records', academicRecordRoutes);
 router.use('/schedule-preferences', schedulePreferenceRoutes);

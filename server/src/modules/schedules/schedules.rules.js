@@ -1,5 +1,6 @@
 // Rules: pure business functions with no database access
 
+
 const STAFF_ROLES = ['administrator', 'advisor', 'coordinator'];
 
 // Slot.type values (Team 3's Slot model) — change here if they spell them differently
@@ -306,3 +307,42 @@ export const canOpenDraft = (viewer, student) => {
   if (viewer.role === 'coordinator') return true;
   return viewer.role === 'advisor' && String(student.advisorId) === String(viewer.id);
 };
+// req 81 — why this advising schedule cannot be processed yet; [] when it can.
+// facts: { pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemovals }
+export function processBlockers(schedule, facts = {}) {
+  // Wrong kind of schedule or wrong status: the other checks don't matter, so this is the only reason
+  if (schedule.studentType !== 'advising') {
+    return ['Only advising students\' schedules are processed this way'];
+  }
+  if (schedule.status !== 'Ready for Student Review') {
+    return [`Only a schedule marked Ready for Student Review can be processed; this one is ${schedule.status}`];
+  }
+
+  // Something still waiting for a decision: list every one, so the advisor sees all at once
+  const reasons = [];
+  const { pendingSlotChanges = 0, unresolvedExtraHours = false, unresolvedPaymentChoice = false, pendingRemovals = 0 } = facts;
+  if (pendingSlotChanges > 0) {
+    reasons.push(`${pendingSlotChanges} slot-change request(s) are still pending; approve or reject them first`);
+  }
+  if (unresolvedExtraHours) {
+    reasons.push('An extra-hours request is still waiting for the Coordinator\'s approval');
+  }
+  if (unresolvedPaymentChoice) {
+    reasons.push('The student has not chosen how to pay for the approved extra hours yet');
+  }
+  if (pendingRemovals > 0) {
+    reasons.push(`${pendingRemovals} mandatory-course removal request(s) are still waiting for approval`);
+  }
+  return reasons;
+}
+
+// req 82 — why this schedule cannot be reopened; [] when it can
+export function reopenBlockers(schedule) {
+  if (schedule.studentType !== 'advising') {
+    return ["Only advising students' schedules can be reopened"];
+  }
+  if (schedule.status !== 'Processed') {
+    return [`Only a Processed schedule can be reopened; this one is ${schedule.status}`];
+  }
+  return [];
+}
