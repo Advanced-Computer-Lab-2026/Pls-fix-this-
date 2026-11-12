@@ -32,3 +32,7 @@ export function slotChangeBlockers(schedule, facts = {}) {
 
 // req 42 — only a pending request can be withdrawn (approved, rejected or withdrawn ones cannot)
 export const canWithdrawSlotChange = (request) => request.status === 'Pending';
+
+// req 43 — a Coordinator sees every advising student's request; an Advisor only the requests of the
+// advising students assigned to them
+export const seesAllSlotChanges = (role) => role === 'coordinator';

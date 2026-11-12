@@ -44,6 +44,11 @@ const MENUS = {
   administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
 };
 
+// Team 3, req 43: slot-change requests for advisors and coordinators, just before Profile.
+// Added here so the menus above stay as they are (an advisor still lands on Advising students).
+ITEMS.slotChanges = { to: '/slot-change-requests', label: 'Slot-change requests', icon: 'swap' };
+for (const role of ['advisor', 'coordinator']) MENUS[role].splice(MENUS[role].indexOf('profile'), 0, 'slotChanges');
+
 export function menuFor(role, studentType) {
   const key = role === 'student' && studentType === 'advising' ? 'advisingStudent' : role;
   return (MENUS[key] ?? []).map((id) => ({ id, ...ITEMS[id], testId: `nav-${id}` }));

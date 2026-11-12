@@ -7,3 +7,9 @@ export const requestSlotChange = asyncHandler(async (req, res) => {
   const request = await service.requestSlotChange(req.user, req.body);
   res.status(201).json({ request });
 });
+
+// Req 43
+export const listSlotChangeRequests = asyncHandler(async (req, res) => {
+  const requests = await service.listSlotChangeRequests(req.user, req.query);
+  res.json({ requests });
+});

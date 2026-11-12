@@ -38,6 +38,8 @@ import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx'
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
 import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
+// Team 3, req 43
+import { SlotChangeRequestsPage } from './pages/slotChanges/SlotChangeRequestsPage.jsx';
 
 // Component gallery for checking the design system; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -94,6 +96,10 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             <Route path="/advisors" element={<AdvisorsPage />} />
+          </Route>
+          {/* Team 3: advising students' slot-change requests (req 43). Advisors see their own students', coordinators all */}
+          <Route element={<ProtectedRoute roles={['advisor', 'coordinator']} />}>
+            <Route path="/slot-change-requests" element={<SlotChangeRequestsPage />} />
           </Route>
           {/* Team 5: advising students list and details (reqs 50-53) */}
           <Route element={<ProtectedRoute roles={['advisor']} />}>
