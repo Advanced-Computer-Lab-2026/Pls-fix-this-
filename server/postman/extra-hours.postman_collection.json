@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "f5426ea2-bb8d-4e93-a33b-587ae55582ac",
+    "_postman_id": "79b84477-e6d5-4b7e-8c3b-230b688eaf52",
     "name": "ACL Team 2 - Extra-hours requests (reqs 83-87)",
     "description": "Uses the accounts and courses of the evaluation seed (npm run seed:evaluation).\n1. Start the server (npm run dev). baseUrl is http://localhost:5000/api (collection variable).\n2. Run the folders in order (Run collection works): 0. Login, 1. Setup, then the requirement folders.\n3. Running it again works: both requests it creates end up decided (one approved, one rejected), and a\n   student is only blocked by a PENDING request. If a run stops halfway, reject the leftover pending request\n   with \"Req 87 > Reject Lilian's request\" before running again.\nReq 86 runs after req 87 so the list holds pending, approved and rejected requests to filter.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -1524,11 +1524,11 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
-                  "const data = pm.response.json().data;",
-                  "const nadine = data.advisors.find((a) => a.gucEmail === pm.collectionVariables.get(\"advisor2Email\"));",
+                  "const options = pm.response.json().data;",
+                  "const nadine = options.advisors.find((a) => a.gucEmail === pm.collectionVariables.get(\"advisor2Email\"));",
                   "pm.test(\"Advisor 2 is a choice\", () => pm.expect(nadine).to.be.an(\"object\"));",
                   "pm.collectionVariables.set(\"advisor2Id\", nadine && nadine.id);",
-                  "pm.test(\"lists the decisions and settlement values\", () => { pm.expect(data.decisions).to.include(\"Approved\"); pm.expect(data.settlementOptions).to.include(\"none\"); pm.expect(data.settlementStatuses).to.include(\"awaiting_payment_choice\"); });"
+                  "pm.test(\"lists the decisions and settlement values\", () => { pm.expect(options.decisions).to.include(\"Approved\"); pm.expect(options.settlementOptions).to.include(\"none\"); pm.expect(options.settlementStatuses).to.include(\"awaiting_payment_choice\"); });"
                 ]
               }
             }
