@@ -343,9 +343,11 @@ describe('Req 52: the advisors the Advisor filter can choose from', () => {
     assert.deepEqual(studentIds(await get(`${STUDENTS}?advisor=${hoda.id}`, 'advisor')), ['58-1001']);
   });
 
-  it('is for Advisors only', SLOW, async () => {
+  // Coordinators use the same choices for the removal requests' Advisor filter (req 67)
+  it('is for Advisors and Coordinators only', SLOW, async () => {
     assertError(await get('/api/advising/advisors'), 401);
-    assertError(await get('/api/advising/advisors', 'coordinator'), 403);
+    assertOk(await get('/api/advising/advisors', 'coordinator'));
+    assertError(await get('/api/advising/advisors', 'administrator'), 403);
     assertError(await get('/api/advising/advisors', 'omar'), 403);
   });
 });

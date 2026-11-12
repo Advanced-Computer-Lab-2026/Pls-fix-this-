@@ -16,8 +16,8 @@ router.get(
   validate(listStudentsQuerySchema, 'query'),
   advisingController.listStudents
 );
-// Req 52: the choices of the Advisor filter (their ids go in ?advisor=)
-router.get('/advisors', requireRole('advisor'), advisingController.listAdvisors);
+// Reqs 52 and 67: the choices of the Advisor filter (their ids go in ?advisor=)
+router.get('/advisors', requireRole('advisor', 'coordinator'), advisingController.listAdvisors);
 router.get(
   '/students/:studentId',
   requireRole('advisor'),

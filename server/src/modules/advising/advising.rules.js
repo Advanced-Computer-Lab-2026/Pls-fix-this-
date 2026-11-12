@@ -3,6 +3,14 @@
 const ABSENCE_GRADE = 'FA';
 const PROBATION = 'probation';
 
+// --- Req 69: the mandatory list after approved removals -----------------------
+// Shared contract: what a student must take is the req 61 candidates minus every course the
+// Coordinator approved for removal. Does not change the input.
+export function getMandatoryCourses({ candidates, approvedRemovalCodes = [] }) {
+  const removed = new Set(approvedRemovalCodes);
+  return candidates.filter((course) => !removed.has(course.courseCode));
+}
+
 // --- Req 59: credit-hour allowance -------------------------------------------
 // Shared contract: Teams 2 and 4 import calcAllowance and canIncreaseAllowance.
 

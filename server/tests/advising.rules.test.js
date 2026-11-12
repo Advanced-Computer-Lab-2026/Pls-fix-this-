@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   listMandatoryCandidates,
+  getMandatoryCourses,
   calcStandardAllowance,
   calcAllowance,
   canIncreaseAllowance,
@@ -218,4 +219,30 @@ test('an English course with a recommended semester is only listed as English', 
     incompleteCourses: [],
     missingEnglish: [asCourse('AS 102')],
   });
+});
+
+// --- Req 69: the mandatory list after approved removals ---------------------
+
+const mandatory = (courseCode) => ({ courseCode, courseName: `${courseCode} name`, creditHours: 4, reason: 'failed' });
+
+test('approved removals leave the mandatory list', () => {
+  const candidates = [mandatory('CSEN 102'), mandatory('MATH 103'), mandatory('PHYS 101')];
+  assert.deepEqual(
+    getMandatoryCourses({ candidates, approvedRemovalCodes: ['MATH 103'] }).map((c) => c.courseCode),
+    ['CSEN 102', 'PHYS 101']
+  );
+});
+
+test('with no approved removals, or ones for other courses, the list is unchanged', () => {
+  const candidates = [mandatory('CSEN 102'), mandatory('PHYS 101')];
+  assert.deepEqual(getMandatoryCourses({ candidates }), candidates);
+  assert.deepEqual(getMandatoryCourses({ candidates, approvedRemovalCodes: ['DMET 501'] }), candidates);
+  assert.deepEqual(getMandatoryCourses({ candidates: [], approvedRemovalCodes: ['CSEN 102'] }), []);
+});
+
+test('the candidates given are not changed', () => {
+  const candidates = [mandatory('CSEN 102'), mandatory('PHYS 101')];
+  const copy = structuredClone(candidates);
+  getMandatoryCourses({ candidates, approvedRemovalCodes: ['CSEN 102'] });
+  assert.deepEqual(candidates, copy);
 });
