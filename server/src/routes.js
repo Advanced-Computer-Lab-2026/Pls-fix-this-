@@ -16,6 +16,7 @@ import courseOfferingRoutes from './modules/courseOfferings/courseOfferings.rout
 
 import walletRoutes from './modules/wallet/wallet.routes.js';
 import paymentRoutes from './modules/payments/payments.routes.js';
+import calendarSyncRoutes from './modules/calendar-sync/calendar-sync.routes.js';
 
 const router = Router();
 
@@ -38,5 +39,6 @@ router.use('/academic-terms', academicTermsRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
 router.use('/financial-records', paymentRoutes);
 router.use('/payments', paymentRoutes);
+router.use('/calendar', calendarSyncRoutes);
 
 export default router;

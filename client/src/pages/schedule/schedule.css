@@ -15,6 +15,17 @@
   max-width: 20rem;
 }
 
+/* "Google Calendar connected · last synced … · Disconnect" under the term picker */
+.schedule-calendar-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 /* The total under the courses table */
 .schedule-total {
   display: flex;
