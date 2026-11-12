@@ -1,0 +1,9 @@
+// Controller: reads the request, calls the service, sends the response
+import * as service from './slot-changes.service.js';
+import { asyncHandler } from '../../core/utils/asyncHandler.js';
+
+// Req 40
+export const requestSlotChange = asyncHandler(async (req, res) => {
+  const request = await service.requestSlotChange(req.user, req.body);
+  res.status(201).json({ request });
+});
