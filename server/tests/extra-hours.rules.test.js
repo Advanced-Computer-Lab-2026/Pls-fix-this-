@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse, buildRequestFilter,
+  statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
 } from '../src/modules/extra-hours/extra-hours.rules.js';
 import { calcAllowance, isGraduatingWithinYear } from '../src/modules/advising/advising.rules.js';
 
@@ -113,5 +114,43 @@ describe('buildRequestFilter (req 86)', () => {
     assert.deepEqual(buildRequestFilter({ settlementOption: 'none', settlementStatus: 'none' }), {
       settlementOption: null, settlementStatus: null,
     });
+  });
+});
+describe('status history helpers (req 95)', () => {
+  it('names every status the way the requirement words it', () => {
+    assert.equal(statusLabel('awaiting_payment_choice'), 'Awaiting Payment Choice');
+    assert.equal(statusLabel('deferred'), 'Deferred to Next Installment');
+    assert.equal(statusLabel('deferred_cancelled'), 'Cancelled');
+    assert.equal(statusLabel('Approved'), 'Approved');
+  });
+
+  it('the current status is the settlement status once there is one, else the decision', () => {
+    assert.equal(currentStatus({ decision: 'Pending', settlementStatus: null }), 'Pending');
+    assert.equal(currentStatus({ decision: 'Approved', settlementStatus: 'refunded' }), 'Refunded');
+  });
+
+  it('lets the student, the submitting or current Advisor, and Coordinators see a request', () => {
+    const request = { student: 's1', requestedBy: 'a1' };
+    assert.equal(canViewRequest({ id: 'c9', role: 'coordinator' }, request, 'a2'), true);
+    assert.equal(canViewRequest({ id: 's1', role: 'student' }, request, 'a2'), true);
+    assert.equal(canViewRequest({ id: 's2', role: 'student' }, request, 'a2'), false);
+    assert.equal(canViewRequest({ id: 'a1', role: 'advisor' }, request, 'a2'), true);
+    assert.equal(canViewRequest({ id: 'a2', role: 'advisor' }, request, 'a2'), true);
+    assert.equal(canViewRequest({ id: 'a3', role: 'advisor' }, request, 'a2'), false);
+    assert.equal(canViewRequest({ id: 'x', role: 'administrator' }, request, 'a2'), false);
+  });
+});
+
+describe('withdrawal helpers (req 96)', () => {
+  it('only a pending request can be withdrawn', () => {
+    assert.equal(withdrawRefusal('Pending'), null);
+    assert.match(withdrawRefusal('Approved'), /cancellation or refund/);
+    assert.match(withdrawRefusal('Rejected'), /already rejected/);
+  });
+
+  it('by the Advisor who submitted it or the student\'s current advisor', () => {
+    assert.equal(canWithdrawRequest('a1', { requestedBy: 'a1' }, 'a2'), true);
+    assert.equal(canWithdrawRequest('a2', { requestedBy: 'a1' }, 'a2'), true);
+    assert.equal(canWithdrawRequest('a3', { requestedBy: 'a1' }, 'a2'), false);
   });
 });

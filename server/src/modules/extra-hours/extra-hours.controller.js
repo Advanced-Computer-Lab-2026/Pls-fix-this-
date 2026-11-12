@@ -30,3 +30,18 @@ export const decideRequest = asyncHandler(async (req, res) => {
 export const getFilterOptions = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await service.getFilterOptions() });
 });
+
+// GET /api/extra-hours-requests/mine  (req 95: a student's or an Advisor's own requests)
+export const listMyRequests = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.listMyRequests(req.user) });
+});
+
+// GET /api/extra-hours-requests/:id/history  (req 95: status and decision history)
+export const getHistory = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.getHistory(req.user, req.params.id) });
+});
+
+// PATCH /api/extra-hours-requests/:id/withdraw  (req 96: Advisor withdraws a pending request)
+export const withdrawRequest = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.withdrawRequest(req.user, req.params.id) });
+});

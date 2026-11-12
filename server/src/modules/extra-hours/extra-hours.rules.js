@@ -129,3 +129,50 @@ export function buildRequestFilter({ advisor, decision, settlementOption, settle
   if (settlementStatus) filter.settlementStatus = orNull(settlementStatus);
   return filter;
 }
+
+// --- Req 95: status and decision history ---------------------------------------------------------
+
+// Readable names of every stored status (decisions and Team 1's settlement statuses)
+export const STATUS_LABELS = {
+  Pending: 'Pending',
+  Approved: 'Approved',
+  Rejected: 'Rejected',
+  Withdrawn: 'Withdrawn',
+  Cancelled: 'Cancelled',
+  awaiting_payment_choice: 'Awaiting Payment Choice',
+  awaiting_payment: 'Awaiting Payment',
+  paid: 'Paid',
+  deferred: 'Deferred to Next Installment',
+  failed: 'Failed',
+  refunded: 'Refunded',
+  deferred_cancelled: 'Cancelled',
+};
+export const statusLabel = (status) => STATUS_LABELS[status] ?? status;
+
+// Where the request stands now: the settlement status once there is one, otherwise the decision
+export const currentStatus = (request) => statusLabel(request.settlementStatus ?? request.decision);
+
+// Who may see a request's history: any Coordinator, the student it is for, and an Advisor who
+// submitted it or is the student's current advisor. studentAdvisorId is the student's advisor now.
+export function canViewRequest(user, request, studentAdvisorId) {
+  const id = String(user.id);
+  if (user.role === 'coordinator') return true;
+  if (user.role === 'student') return String(request.student) === id;
+  if (user.role === 'advisor') return String(request.requestedBy) === id || String(studentAdvisorId) === id;
+  return false;
+}
+
+// --- Req 96: withdrawal ------------------------------------------------------------------------------
+
+// The Advisor who submitted the request, or the student's current advisor, may withdraw it
+export const canWithdrawRequest = (advisorId, request, studentAdvisorId) =>
+  String(request.requestedBy) === String(advisorId) || String(studentAdvisorId) === String(advisorId);
+
+// Why a request cannot be withdrawn, or null when it can (only before the Coordinator decides)
+export function withdrawRefusal(decision) {
+  if (decision === 'Pending') return null;
+  if (decision === 'Approved') {
+    return 'An approved request cannot be withdrawn; use the cancellation or refund flow instead';
+  }
+  return `This request is already ${decision.toLowerCase()} and cannot be withdrawn`;
+}

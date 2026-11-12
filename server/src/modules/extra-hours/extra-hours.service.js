@@ -1,5 +1,6 @@
-// Service: creates extra-hours requests (req 83), lists them for the Coordinator (reqs 84-86)
-// and records the Coordinator's decision (req 87)
+// Service: creates extra-hours requests (req 83), lists them for the Coordinator (reqs 84-86),
+// records the Coordinator's decision (req 87), shows the status history (req 95) and
+// lets the Advisor withdraw a pending request (req 96)
 import ExtraHoursRequest from './extra-hours.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
@@ -11,6 +12,7 @@ import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rule
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
+  statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
 } from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -235,4 +237,106 @@ export async function getFilterOptions() {
     settlementOptions: [...SETTLEMENT_OPTIONS, NOT_SET],
     settlementStatuses: [...SETTLEMENT_STATUSES, NOT_SET],
   };
+}
+
+// --- Req 95: status and decision history (student, Advisor, Coordinator) ------------------------
+
+// The request plus its student's current advisor id (an Advisor may see the requests of their students)
+async function loadWithStudent(id) {
+  const request = await ExtraHoursRequest.findById(id)
+    .populate('student', PERSON_FIELDS + ' advisorId')
+    .populate('requestedBy', PERSON_FIELDS)
+    .lean();
+  if (!request) throw new NotFoundError('Extra-hours request not found');
+  return request;
+}
+
+const idOf = (value) => value?._id ?? value;
+
+// The history view; staff appear by name and role only (no emails), as students see it too
+function toHistory(request) {
+  return {
+    id: request._id,
+    student: request.student
+      ? { studentId: request.student.studentId, fullName: request.student.fullName }
+      : null,
+    requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
+    courses: request.courses.map((c) => ({ courseCode: c.courseCode, courseName: c.courseName, creditHours: c.creditHours })),
+    requestedHours: totalRequestedHours(request.courses),
+    decision: request.decision,
+    decisionNote: request.decisionNote ?? null,
+    settlementOption: request.settlementOption,
+    settlementStatus: request.settlementStatus,
+    currentStatus: currentStatus(request),
+    submittedAt: request.createdAt,
+    // Oldest first: the order things happened in
+    history: request.statusHistory.map((entry) => ({
+      status: entry.status,
+      label: statusLabel(entry.status),
+      at: entry.at,
+      by: entry.actor ? { fullName: entry.actor.name, role: entry.actor.role } : null,
+      note: entry.note ?? null,
+    })),
+  };
+}
+
+// user = the logged-in user { id, role }
+export async function getHistory(user, id) {
+  const request = await loadWithStudent(id);
+  const studentAdvisorId = request.student?.advisorId;
+  const plain = { student: idOf(request.student), requestedBy: idOf(request.requestedBy) };
+  if (!canViewRequest(user, plain, studentAdvisorId)) {
+    throw new ForbiddenError('You are not allowed to view this extra-hours request');
+  }
+  return toHistory(request);
+}
+
+// Req 95: how a student or an Advisor finds their requests (newest first).
+// Student: the requests for them. Advisor: the ones they submitted and those of their current students.
+export async function listMyRequests(user) {
+  let filter;
+  if (user.role === 'student') {
+    filter = { student: user.id };
+  } else {
+    const students = await findStudents({ advisorId: user.id });
+    filter = { $or: [{ requestedBy: user.id }, { student: { $in: students.map((s) => s._id) } }] };
+  }
+  const requests = await ExtraHoursRequest.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .populate('student', PERSON_FIELDS)
+    .populate('requestedBy', PERSON_FIELDS)
+    .lean();
+  return requests.map((request) => ({
+    id: request._id,
+    student: request.student ? { studentId: request.student.studentId, fullName: request.student.fullName } : null,
+    requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
+    requestedHours: totalRequestedHours(request.courses),
+    decision: request.decision,
+    currentStatus: currentStatus(request),
+    submittedAt: request.createdAt,
+  }));
+}
+
+// --- Req 96: the Advisor withdraws a request before the Coordinator decides ----------------------
+
+// advisor = the logged-in user { id, name, email, role }
+export async function withdrawRequest(advisor, id) {
+  const request = await loadWithStudent(id);
+  const plain = { requestedBy: idOf(request.requestedBy) };
+  if (!canWithdrawRequest(advisor.id, plain, request.student?.advisorId)) {
+    throw new ForbiddenError('You can only withdraw requests you submitted or for your own advising students');
+  }
+  const refusal = withdrawRefusal(request.decision);
+  if (refusal) throw new ConflictError(refusal);
+
+  const actor = { userId: advisor.id, name: advisor.name, email: advisor.email, role: advisor.role };
+  // Only a request that is still pending changes, so a withdrawal cannot overtake a Coordinator's decision
+  const saved = await ExtraHoursRequest.findOneAndUpdate(
+    { _id: id, decision: 'Pending' },
+    { $set: { decision: 'Withdrawn' }, $push: { statusHistory: { status: 'Withdrawn', at: new Date(), actor } } },
+    { new: true }
+  );
+  if (!saved) throw new ConflictError('This request was decided in the meantime and cannot be withdrawn');
+
+  return toHistory(await loadWithStudent(id));
 }

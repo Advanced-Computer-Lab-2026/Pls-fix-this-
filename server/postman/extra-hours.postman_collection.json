@@ -1,7 +1,7 @@
 {
   "info": {
-    "_postman_id": "79b84477-e6d5-4b7e-8c3b-230b688eaf52",
-    "name": "ACL Team 2 - Extra-hours requests (reqs 83-87)",
+    "_postman_id": "c0bf85ab-2c24-42cf-9c2d-487ea2b0d4dc",
+    "name": "ACL Team 2 - Extra-hours requests (reqs 83-87, 95, 96)",
     "description": "Uses the accounts and courses of the evaluation seed (npm run seed:evaluation).\n1. Start the server (npm run dev). baseUrl is http://localhost:5000/api (collection variable).\n2. Run the folders in order (Run collection works): 0. Login, 1. Setup, then the requirement folders.\n3. Running it again works: both requests it creates end up decided (one approved, one rejected), and a\n   student is only blocked by a PENDING request. If a run stops halfway, reject the leftover pending request\n   with \"Req 87 > Reject Lilian's request\" before running again.\nReq 86 runs after req 87 so the list holds pending, approved and rejected requests to filter.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -1878,6 +1878,493 @@
                   "type": "string"
                 }
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 95 - Status and decision history",
+      "item": [
+        {
+          "name": "Student sees his request's history (Mohamed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json().data;",
+                  "pm.test(\"current status is Awaiting Payment Choice\", () => pm.expect(h.currentStatus).to.equal(\"Awaiting Payment Choice\"));",
+                  "pm.test(\"history: Pending, Approved, Awaiting Payment Choice\", () => pm.expect(h.history.map((e) => e.label)).to.eql([\"Pending\", \"Approved\", \"Awaiting Payment Choice\"]));",
+                  "pm.test(\"shows the Coordinator decision and note\", () => { pm.expect(h.decision).to.equal(\"Approved\"); pm.expect(h.decisionNote).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{mohamedRequestId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{mohamedRequestId}}",
+                "history"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Student finds his requests (mine)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"only his own\", () => pm.response.json().data.forEach((r) => pm.expect(r.student.studentId).to.equal(\"52-0961\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "mine"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submitting Advisor sees the history (Nadine)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{mohamedRequestId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{mohamedRequestId}}",
+                "history"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisor2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Coordinator sees the history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{mohamedRequestId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{mohamedRequestId}}",
+                "history"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "403: another Advisor cannot see it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{mohamedRequestId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{mohamedRequestId}}",
+                "history"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 96 - Advisor withdraws a request",
+      "item": [
+        {
+          "name": "Create a new pending request (Lilian 58-3012)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"withdrawRequestId\", pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{huma1002Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "403: another Advisor cannot withdraw it",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{withdrawRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{withdrawRequestId}}",
+                "withdraw"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisor2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Withdraw it (its Advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json().data;",
+                  "pm.test(\"withdrawn\", () => { pm.expect(h.decision).to.equal(\"Withdrawn\"); pm.expect(h.currentStatus).to.equal(\"Withdrawn\"); });",
+                  "pm.test(\"history ends with Withdrawn\", () => pm.expect(h.history.map((e) => e.label)).to.eql([\"Pending\", \"Withdrawn\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{withdrawRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{withdrawRequestId}}",
+                "withdraw"
+              ]
+            },
+            "description": "No body needed.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "409: withdrawing it again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"message mentions: already withdrawn\", () => pm.expect(pm.response.json().message).to.match(/already withdrawn/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{withdrawRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{withdrawRequestId}}",
+                "withdraw"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "409: an approved request cannot be withdrawn (Mohamed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"message mentions: cancellation or refund\", () => pm.expect(pm.response.json().message).to.match(/cancellation or refund/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{mohamedRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{mohamedRequestId}}",
+                "withdraw"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisor2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "409: the Coordinator cannot decide a withdrawn request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"message mentions: already withdrawn\", () => pm.expect(pm.response.json().message).to.match(/already withdrawn/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests/{{withdrawRequestId}}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests",
+                "{{withdrawRequestId}}",
+                "decision"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Approved\",\n  \"note\": \"OK\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }
