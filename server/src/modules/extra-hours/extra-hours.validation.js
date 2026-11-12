@@ -1,5 +1,6 @@
 // Validation: checks the shape of request params and query
 import Joi from 'joi';
+import { COORDINATOR_DECISIONS } from './extra-hours.rules.js';
 
 const objectId = Joi.string().hex().length(24).messages({
   'string.hex': 'id must be a valid ObjectId',
@@ -26,4 +27,10 @@ export const createSchema = Joi.object({
     .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' }),
   courses: Joi.array().items(objectId).min(1).max(10).unique().required(),
   requestedHours: Joi.number().integer().min(1).max(34).required(),
+});
+
+// PATCH /api/extra-hours-requests/:id/decision (req 87)
+export const decisionSchema = Joi.object({
+  decision: Joi.string().valid(...COORDINATOR_DECISIONS).required(),
+  note: Joi.string().trim().min(1).max(1000).required(),
 });

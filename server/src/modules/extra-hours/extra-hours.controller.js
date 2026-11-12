@@ -19,3 +19,9 @@ export const createRequest = asyncHandler(async (req, res) => {
   const request = await service.createRequest(req.user, req.body);
   res.status(201).json({ success: true, data: request });
 });
+
+// PATCH /api/extra-hours-requests/:id/decision  (req 87: Coordinator approves or rejects)
+export const decideRequest = asyncHandler(async (req, res) => {
+  const request = await service.decideRequest(req.user, req.params.id, req.body);
+  res.json({ success: true, data: request });
+});

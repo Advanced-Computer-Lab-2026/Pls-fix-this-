@@ -97,3 +97,20 @@ export function evaluateEligibility(snapshot, requestedHours) {
     checks,
   };
 }
+
+// Req 87: the decisions a Coordinator can make
+export const COORDINATOR_DECISIONS = ['Approved', 'Rejected'];
+
+// Req 87: the notification the student receives about the Coordinator's decision
+export function buildDecisionNotification(decision, requestedHours, note) {
+  if (decision === 'Approved') {
+    return {
+      title: 'Extra-hours request approved',
+      message: `Your request for ${requestedHours} extra credit hours was approved. Choose how to pay to activate the hours. Note: ${note}`,
+    };
+  }
+  return {
+    title: 'Extra-hours request rejected',
+    message: `Your request for ${requestedHours} extra credit hours was rejected. Note: ${note}`,
+  };
+}

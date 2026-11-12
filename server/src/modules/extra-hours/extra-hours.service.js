@@ -1,13 +1,16 @@
-// Service: creates extra-hours requests (req 83) and shapes them for the Coordinator (reqs 84, 85)
+// Service: creates extra-hours requests (req 83), lists them for the Coordinator (reqs 84, 85)
+// and records the Coordinator's decision (req 87)
 import ExtraHoursRequest from './extra-hours.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
-import { findStudents, findStudentByStudentId } from '../users/users.service.js';
+import { findStudents, findStudentByStudentId, findUserById } from '../users/users.service.js';
+import { notifyUser } from '../notifications/notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
 import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
+  buildDecisionNotification,
 } from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -92,6 +95,23 @@ export async function getRequest(id) {
 
 // --- Req 83: an Advisor requests extra credit hours for an advising student ---------------------
 
+// The student's situation today, the inputs the eligibility checks use (Team 5's rules)
+function buildEligibilitySnapshot(student, curriculum) {
+  return {
+    academicStanding: student.academicStanding,
+    standardAllowance: calcAllowance(student.currentSemester, student.academicStanding),
+    graduatingWithinYear: isGraduatingWithinYear(student.currentSemester, curriculum),
+  };
+}
+
+// Throws with the failed rules when the student may not get these extra hours
+function assertEligible(snapshot, requestedHours, status) {
+  const eligibility = evaluateEligibility(snapshot, requestedHours);
+  if (eligibility.eligible) return;
+  const failed = eligibility.checks.filter((check) => !check.passed).map((check) => check.description);
+  throw new AppError(status, `The student is not eligible for these extra hours: ${failed.join('; ')}`);
+}
+
 // The advising student, who must be active and assigned to this Advisor
 async function findOwnAdvisingStudent(studentId, advisorId) {
   const student = await findStudentByStudentId(studentId);
@@ -129,16 +149,8 @@ export async function createRequest(advisor, { studentId, courses: courseIds, re
   });
   if (problems.length) throw new AppError(400, problems.join('; '));
 
-  const eligibilitySnapshot = {
-    academicStanding: student.academicStanding,
-    standardAllowance: calcAllowance(student.currentSemester, student.academicStanding),
-    graduatingWithinYear: isGraduatingWithinYear(student.currentSemester, curriculum),
-  };
-  const eligibility = evaluateEligibility(eligibilitySnapshot, requestedHours);
-  if (!eligibility.eligible) {
-    const failed = eligibility.checks.filter((check) => !check.passed).map((check) => check.description);
-    throw new AppError(400, `The student is not eligible for these extra hours: ${failed.join('; ')}`);
-  }
+  const eligibilitySnapshot = buildEligibilitySnapshot(student, curriculum);
+  assertEligible(eligibilitySnapshot, requestedHours, 400);
 
   const staff = { userId: advisor.id, name: advisor.name, email: advisor.email, role: advisor.role };
   const request = await ExtraHoursRequest.create({
@@ -156,4 +168,57 @@ export async function createRequest(advisor, { studentId, courses: courseIds, re
   });
 
   return getRequest(request._id);
+}
+
+// --- Req 87: the Coordinator approves or rejects a request -------------------------------------
+
+// coordinator = the logged-in user { id, name, email, role }; body = { decision, note }
+export async function decideRequest(coordinator, id, { decision, note }) {
+  const request = await ExtraHoursRequest.findById(id).lean();
+  if (!request) throw new NotFoundError('Extra-hours request not found');
+  if (request.decision !== 'Pending') {
+    throw new ConflictError(`This request is already ${request.decision.toLowerCase()}`);
+  }
+
+  const requestedHours = totalRequestedHours(request.courses);
+  const actor = { userId: coordinator.id, name: coordinator.name, email: coordinator.email, role: coordinator.role };
+  const now = new Date();
+  const update = {
+    decision,
+    decisionNote: note,
+    decidedBy: actor,
+    decidedAt: now,
+  };
+  const history = [{ status: decision, at: now, actor, note }];
+
+  if (decision === 'Approved') {
+    // Approval confirms the eligibility rules against the student's situation today
+    // (standing or semester may have changed since the Advisor submitted)
+    const student = await findUserById(request.student);
+    if (!student) throw new NotFoundError('Student not found');
+    const snapshot = buildEligibilitySnapshot(student, await findCurriculum(student.major));
+    assertEligible(snapshot, requestedHours, 409);
+
+    // The student now chooses how to pay (Team 1). The hours and courses are NOT activated here.
+    update.eligibilitySnapshot = snapshot;
+    update.settlementStatus = 'awaiting_payment_choice';
+    history.push({ status: 'awaiting_payment_choice', at: now, actor });
+  }
+
+  // Only a request that is still pending is changed, so two Coordinators cannot both decide it
+  const saved = await ExtraHoursRequest.findOneAndUpdate(
+    { _id: id, decision: 'Pending' },
+    { $set: update, $push: { statusHistory: { $each: history } } },
+    { new: true }
+  ).lean();
+  if (!saved) throw new ConflictError('This request was decided or withdrawn in the meantime');
+
+  // A failed notification must not undo the decision, so it is only logged
+  try {
+    await notifyUser(request.student, buildDecisionNotification(decision, requestedHours, note));
+  } catch (err) {
+    console.error(`Extra-hours decision notification for request ${id} failed: ${err.message}`);
+  }
+
+  return getRequest(id);
 }
