@@ -9,3 +9,8 @@ const objectId = Joi.string().hex().length(24);
 export const createSwapRequestSchema = Joi.object({
   desiredGroupIds: Joi.array().items(objectId).min(1).unique().required(),
 });
+
+// :id of a swap request (req 39)
+export const swapIdParamSchema = Joi.object({
+  id: objectId.required(),
+});

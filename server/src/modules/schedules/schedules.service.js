@@ -248,6 +248,14 @@ export async function getGroupTimetables(tutorialGroupIds) {
   return new Map(timetables.map((timetable) => [String(timetable.tutorialGroupId), timetable]));
 }
 
+// Each student's schedule status and group in a term (Map studentId -> { status, tutorialGroupId }),
+// used by req 36 to check a requester is still Processed and still in the group they asked from
+export async function findStudentGroups(studentIds, termId) {
+  const schedules = await Schedule.find({ student: { $in: studentIds }, termId })
+    .select('student status tutorialGroupId').lean();
+  return new Map(schedules.map((s) => [String(s.student), { status: s.status, tutorialGroupId: s.tutorialGroupId }]));
+}
+
 // Helper (req 32 and other modules): the distinct courses in a schedule, sorted by code.
 // schedule → slots (with their course, from Team 3) → distinct courses.
 // A course's lecture, tutorial and lab are separate slots, so the Map keeps each course once.

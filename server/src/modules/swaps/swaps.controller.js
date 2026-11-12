@@ -7,3 +7,19 @@ export const submitSwapRequest = asyncHandler(async (req, res) => {
   const request = await service.submitSwapRequest(req.user, req.body);
   res.status(201).json({ request });
 });
+
+// Req 38
+export const listMySwapRequests = asyncHandler(async (req, res) => {
+  res.json(await service.listMySwapRequests(req.user));
+});
+
+// Req 39
+export const withdrawSwapRequest = asyncHandler(async (req, res) => {
+  const request = await service.withdrawSwapRequest(req.user, req.params.id);
+  res.json({ request });
+});
+
+// Req 36
+export const listOpenSwapRequests = asyncHandler(async (req, res) => {
+  res.json(await service.listOpenSwapRequests(req.user));
+});

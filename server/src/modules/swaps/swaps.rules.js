@@ -19,3 +19,20 @@ export function desiredGroupProblems(desiredGroupIds, eligibleGroupIds, currentG
   }
   return problems;
 }
+
+// req 39 — only an open request can be withdrawn (a completed, withdrawn or expired one cannot)
+export const canWithdrawSwap = (request) => request.status === 'Open';
+
+// req 36 — may this student complete this open request?
+// viewer:    { studentId, termId, currentGroupId, eligibleGroupIds } (eligible = exactly my courses)
+// requester: the requester's schedule now, { status, tutorialGroupId } (or undefined)
+export function canCompleteSwap(request, viewer, requester) {
+  const same = (a, b) => String(a) === String(b);
+  return request.status === 'Open'
+    && !same(request.student, viewer.studentId)                                // not my own request
+    && same(request.termId, viewer.termId)                                     // same term
+    && request.desiredGroupIds.some((id) => same(id, viewer.currentGroupId))   // they want my group
+    && viewer.eligibleGroupIds.some((id) => same(id, request.currentGroupId))  // exactly my courses
+    && requester?.status === 'Processed'                                       // both schedules processed
+    && same(requester.tutorialGroupId, request.currentGroupId);                // still in that group
+}
