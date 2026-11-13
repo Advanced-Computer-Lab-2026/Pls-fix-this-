@@ -2,6 +2,8 @@
 // Pure: role and studentType in, menu out.
 
 const ITEMS = {
+  // Every role's home page (welcome, current term, deadlines, shortcuts); also where they land
+  home: { to: '/', label: 'Home', icon: 'home' },
   students: { to: '/students', label: 'Students', icon: 'students' },
   advisors: { to: '/advisors', label: 'Advisors', icon: 'advisors' },
   accounts: { to: '/admin/accounts', label: 'Accounts', icon: 'accounts' },
@@ -25,11 +27,11 @@ const ITEMS = {
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
 };
 
-// Team 4's student entries come after the existing ones, so a student still lands on the same
-// page after login (homeFor takes the first entry)
+// Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
 const MENUS = {
-  student: ['profile', 'schedule', 'myCourses', 'swapGroups'],
+  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups'],
   advisingStudent: [
+    'home',
     'profile',
     'wallet',
     'myAdvisor',
@@ -39,9 +41,9 @@ const MENUS = {
     'transcript',
     'preferences',
   ],
-  advisor: ['advising', 'profile'],
-  coordinator: ['students', 'advisors', 'templates', 'assign', 'profile'],
-  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
+  advisor: ['home', 'advising', 'profile'],
+  coordinator: ['home', 'students', 'advisors', 'templates', 'assign', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
 };
 
 export function menuFor(role, studentType) {

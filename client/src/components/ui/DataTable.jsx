@@ -1,110 +1,70 @@
-import { Spinner } from './Spinner.jsx';
-import { Icon } from './Icon.jsx';
+import { Skeleton } from './Spinner.jsx';
+import { EmptyState } from './Panel.jsx';
 import './DataTable.css';
 
-// A list table: columns, clickable rows, empty and loading states, pagination.
-//   columns = [{ key, header, render?: (row) => node, numeric?: bool }]
-//   rowKey = 'id' or (row) => key
-//   pagination = { page, totalPages, total? }, onPageChange(page)
-// testId prefixes every handle: <testId>-table, -row, -empty, -prev, -next, -page.
-// Below 768px each row is shown as a card of label/value pairs, so nothing scrolls sideways.
-export function DataTable({
-  columns,
-  rows,
-  rowKey = 'id',
-  onRowClick,
-  emptyMessage = 'Nothing to show yet',
-  loading = false,
-  pagination,
-  onPageChange,
-  caption,
-  testId = 'table',
-}) {
-  const keyOf = typeof rowKey === 'function' ? rowKey : (row) => row[rowKey];
+// A table of records.
+//   columns: [{ key, header, render?(row), align?: 'end', width? }]
+//   rows, rowKey(row) -> unique key
+//   onRowClick(row): makes rows clickable (mouse, touch and keyboard: Enter or Space)
+//   loading: skeleton rows in the shape of the real ones, so nothing jumps when data arrives
+//   empty: { title, text, action } shown when there are no rows
+export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label }) {
   const clickable = Boolean(onRowClick);
 
-  function handleKeyDown(event, row) {
+  function onKeyDown(event, row) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       onRowClick(row);
     }
   }
 
+  if (!loading && rows.length === 0 && empty) {
+    return (
+      <EmptyState icon={empty.icon} title={empty.title} action={empty.action}>
+        {empty.text}
+      </EmptyState>
+    );
+  }
+
   return (
-    <div className="datatable">
-      <div className="datatable-frame" aria-busy={loading || undefined}>
-        <table className={`datatable-table ${clickable ? 'is-clickable' : ''}`} data-testid={`${testId}-table`}>
-          {caption && <caption className="visually-hidden">{caption}</caption>}
-          <thead>
-            <tr>
-              {columns.map((col) => (
-                <th key={col.key} scope="col" className={col.numeric ? 'is-numeric' : undefined}>
-                  {col.header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={keyOf(row)}
-                data-testid={`${testId}-row`}
-                data-id={keyOf(row)}
-                onClick={clickable ? () => onRowClick(row) : undefined}
-                onKeyDown={clickable ? (event) => handleKeyDown(event, row) : undefined}
-                tabIndex={clickable ? 0 : undefined}
-              >
-                {columns.map((col) => (
-                  <td key={col.key} data-label={col.header} className={col.numeric ? 'is-numeric' : undefined}>
-                    {col.render ? col.render(row) : (row[col.key] ?? '—')}
-                  </td>
-                ))}
-              </tr>
+    <div className="table-frame">
+      <table className={`table${clickable ? ' table-clickable' : ''}`} aria-label={label} aria-busy={loading || undefined}>
+        <thead>
+          <tr>
+            {columns.map((col) => (
+              <th key={col.key} scope="col" className={col.align === 'end' ? 'align-end' : undefined} style={{ width: col.width }}>
+                {col.header}
+              </th>
             ))}
-          </tbody>
-        </table>
-
-        {!loading && rows.length === 0 && (
-          <p className="datatable-empty" data-testid={`${testId}-empty`}>
-            {emptyMessage}
-          </p>
-        )}
-
-        {loading && (
-          <div className="datatable-loading">
-            <Spinner label="Loading rows" />
-          </div>
-        )}
-      </div>
-
-      {pagination && pagination.totalPages > 1 && (
-        <nav className="datatable-pagination" aria-label="Pages">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onPageChange(pagination.page - 1)}
-            disabled={pagination.page <= 1 || loading}
-            data-testid={`${testId}-prev`}
-          >
-            <Icon name="chevronLeft" size={16} />
-            Previous
-          </button>
-          <span className="datatable-page tabular" data-testid={`${testId}-page`}>
-            Page {pagination.page} of {pagination.totalPages}
-            {pagination.total !== undefined && <span className="muted"> ({pagination.total} total)</span>}
-          </span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onPageChange(pagination.page + 1)}
-            disabled={pagination.page >= pagination.totalPages || loading}
-            data-testid={`${testId}-next`}
-          >
-            Next
-            <Icon name="chevronRight" size={16} />
-          </button>
-        </nav>
-      )}
+          </tr>
+        </thead>
+        <tbody>
+          {loading
+            ? Array.from({ length: 5 }, (_, i) => (
+                <tr key={i} className="table-skeleton-row">
+                  {columns.map((col) => (
+                    <td key={col.key}>
+                      <Skeleton width={`${50 + ((i * 17 + col.key.length * 7) % 40)}%`} />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            : rows.map((row) => (
+                <tr
+                  key={rowKey(row)}
+                  onClick={clickable ? () => onRowClick(row) : undefined}
+                  onKeyDown={clickable ? (event) => onKeyDown(event, row) : undefined}
+                  tabIndex={clickable ? 0 : undefined}
+                >
+                  {columns.map((col) => (
+                    <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
+                      {col.render ? col.render(row) : row[col.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+        </tbody>
+      </table>
     </div>
   );
 }

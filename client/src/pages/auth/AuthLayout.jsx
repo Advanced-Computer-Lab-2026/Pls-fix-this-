@@ -1,23 +1,25 @@
+import { useEffect } from 'react';
+import logo from '../../assets/guc-logo.png';
 import './auth.css';
 
-// The frame for the pages a guest sees (login, reset password): brand above one centred card
-export function AuthLayout({ title, subtitle, testId, children }) {
+// The frame for signed-out screens: a single card in the middle of a calm page
+export function AuthLayout({ title, subtitle, children }) {
+  useEffect(() => {
+    document.title = `${title} · Advisely`;
+  }, [title]);
+
   return (
-    <main className="auth" data-testid={testId}>
-      <div className="auth-inner">
+    <main className="auth">
+      <div className="auth-card">
         <div className="auth-brand">
-          <span className="auth-brand-mark" aria-hidden="true">
-            A
-          </span>
+          <img src={logo} alt="" className="auth-brand-mark" />
           <span className="auth-brand-name">Advisely</span>
         </div>
-        <section className="auth-card">
-          <header className="auth-header">
-            <h1>{title}</h1>
-            {subtitle && <p>{subtitle}</p>}
-          </header>
-          {children}
-        </section>
+        <header className="auth-head">
+          <h1 className="text-title1">{title}</h1>
+          {subtitle && <p className="text-callout text-secondary">{subtitle}</p>}
+        </header>
+        {children}
       </div>
     </main>
   );

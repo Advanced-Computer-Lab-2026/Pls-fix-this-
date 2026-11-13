@@ -1,46 +1,109 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .field-label {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  letter-spacing: var(--text-footnote-tracking);
+  font-weight: var(--weight-semibold);
   color: var(--color-text);
 }
 
-.field-control {
-  width: 100%;
-  min-height: 2.5rem;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  transition: border-color var(--duration-fast);
+.field-optional {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-tertiary);
 }
 
-.field-control:hover {
-  border-color: var(--gray-400);
-}
-
-.field-control:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 0;
-  border-color: var(--color-focus);
-}
-
-.field-has-error .field-control {
-  border-color: var(--color-danger);
+.field-hint,
+.field-error {
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  letter-spacing: var(--text-footnote-tracking);
 }
 
 .field-hint {
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 
 .field-error {
-  font-size: var(--text-sm);
-  color: var(--color-danger);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  color: var(--tone-danger-fg);
+  animation: fade-in var(--duration-fast) ease;
+}
+
+.field-error svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+/* ---------- Controls ---------- */
+.input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  transition: border-color var(--duration-fast) ease;
+}
+
+.input::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+/* Focus: the border turns the accent colour (no glow), so it's still clear which field you're in */
+.input:focus-visible,
+.input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+}
+
+.input:disabled {
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
+}
+
+.field-has-error .input {
+  border-color: var(--color-danger);
+}
+
+.input-area {
+  resize: vertical;
+}
+
+/* Select: the native control, with our own chevron */
+.select {
+  position: relative;
+  display: block;
+}
+
+.select .input {
+  appearance: none;
+  padding-right: var(--space-8);
+  cursor: pointer;
+}
+
+.select-chevron {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-secondary);
+  pointer-events: none;
+}
+
+@media (prefers-contrast: more) {
+  .input {
+    border-color: var(--color-text);
+  }
 }

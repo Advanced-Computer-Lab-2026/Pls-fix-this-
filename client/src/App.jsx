@@ -1,53 +1,24 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { useSession } from './session/SessionContext.jsx';
+import { Route, Routes } from 'react-router-dom';
 import { GuestRoute, ProtectedRoute } from './session/ProtectedRoute.jsx';
-import { homeFor } from './session/menu.js';
+import { NotificationsProvider } from './session/NotificationsContext.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
 import { Spinner } from './components/ui';
-import { NotFound } from './pages/NotFound.jsx';
 import { Login } from './pages/auth/Login.jsx';
-import { ResetPassword } from './pages/auth/ResetPassword.jsx';
-import { StudentsPage } from './pages/students/StudentsPage.jsx';
-import { StudentDetailsPage } from './pages/students/StudentDetailsPage.jsx';
-import { ProfilePage } from './pages/profile/ProfilePage.jsx';
-import { NotificationsPage } from './pages/notifications/NotificationsPage.jsx';
-import { NotificationsProvider } from './pages/notifications/NotificationsContext.jsx';
-import { WalletPage } from './pages/wallet/WalletPage.jsx';
-import { AccountsPage } from './pages/accounts/AccountsPage.jsx';
-import { AdvisorsPage } from './pages/advisors/AdvisorsPage.jsx';
-import { MyAdvisorPage } from './pages/advisors/MyAdvisorPage.jsx';
-import { TermsPage } from './pages/terms/TermsPage.jsx';
-import { TermFormPage } from './pages/terms/TermFormPage.jsx';
-import { CoursesPage } from './pages/courses/CoursesPage.jsx';
-import { CourseDetailsPage } from './pages/courses/CourseDetailsPage.jsx';
-import { CourseFormPage } from './pages/courses/CourseFormPage.jsx';
-import { CourseImportPage } from './pages/courses/CourseImportPage.jsx';
-import { OfferingsPage } from './pages/offerings/OfferingsPage.jsx';
-import { OfferingDetailsPage } from './pages/offerings/OfferingDetailsPage.jsx';
-import { OfferingFormPage } from './pages/offerings/OfferingFormPage.jsx';
-import { OfferingAdjustPage } from './pages/offerings/OfferingAdjustPage.jsx';
-import { OfferingGroupsPage } from './pages/offerings/OfferingGroupsPage.jsx';
-import { TemplatesPage } from './pages/templates/TemplatesPage.jsx';
-import { TemplateBuilderPage } from './pages/templates/TemplateBuilderPage.jsx';
-import { AssignStudentsPage } from './pages/templates/AssignStudentsPage.jsx';
-import { MySchedulePage } from './pages/schedule/MySchedulePage.jsx';
-import { MyCourseDetailsPage, MyCoursesPage } from './pages/schedule/MyCoursesPage.jsx';
-import { SwapGroupsPage } from './pages/schedule/SwapGroupsPage.jsx';
-import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
-import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
-import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
-import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
+import { HomePage } from './pages/home/HomePage.jsx';
+import { TermDetailsPage } from './pages/terms/TermDetailsPage.jsx';
+import { ComingUpPage } from './pages/terms/ComingUpPage.jsx';
+import { NotFound, Placeholder, ResetPassword } from './pages/Placeholder.jsx';
 
-// Component gallery for checking the design system; left out of production builds
+// The design system on one page; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
 
 const STAFF = ['coordinator', 'administrator'];
 
-function Home() {
-  const { user, studentType } = useSession();
-  return <Navigate to={homeFor(user.role, studentType)} replace />;
-}
+// Screens are being rebuilt in the new design. Until one is, its route (and the role checks around
+// it) already works and shows a placeholder with the screen's title. docs/UI_PLAN_*.md describe them.
+const screen = (title) => <Placeholder title={title} />;
+
 
 export default function App() {
   return (
@@ -65,88 +36,93 @@ export default function App() {
             </NotificationsProvider>
           }
         >
-          <Route path="/" element={<Home />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
+          {/* Every role's home page and landing page */}
+          <Route path="/" element={<HomePage />} />
+          {/* Any role: one term and all its dates (administrators also get "Edit term" there) */}
+          <Route path="/terms/:id" element={<TermDetailsPage />} />
+          {/* Any role: every upcoming date (the home page's "Coming up" → View all) */}
+          <Route path="/coming-up" element={<ComingUpPage />} />
+          <Route path="/profile" element={screen('Profile')} />
+          <Route path="/notifications" element={screen('Notifications')} />
 
-          {/* Every student may open /wallet: normal students see "wallet not available" there (T19) */}
+          {/* Every student may open /wallet: normal students see "wallet not available" there */}
           <Route element={<ProtectedRoute roles={['student']} />}>
-            <Route path="/wallet" element={<WalletPage />} />
+            <Route path="/wallet" element={screen('Wallet')} />
           </Route>
           {/* Team 4: the student's own schedule (reqs 31-34, 49) */}
           <Route element={<ProtectedRoute roles={['student']} />}>
-            <Route path="/schedule" element={<MySchedulePage />} />
-            <Route path="/schedule/courses" element={<MyCoursesPage />} />
-            <Route path="/schedule/courses/:courseCode" element={<MyCourseDetailsPage />} />
-            <Route path="/schedule/swap-groups" element={<SwapGroupsPage />} />
+            <Route path="/schedule" element={screen('My schedule')} />
+            <Route path="/schedule/courses" element={screen('My courses')} />
+            <Route path="/schedule/courses/:courseCode" element={screen('Course')} />
+            <Route path="/schedule/swap-groups" element={screen('Swap groups')} />
           </Route>
           <Route element={<ProtectedRoute roles={['student']} advisingOnly />}>
-            <Route path="/my-advisor" element={<MyAdvisorPage />} />
+            <Route path="/my-advisor" element={screen('My advisor')} />
             {/* Team 5: the advising student's own record and preferences (reqs 54-57) */}
-            <Route path="/academic-history" element={<MyAcademicHistoryPage />} />
-            <Route path="/transcript" element={<MyTranscriptPage />} />
-            <Route path="/preferences" element={<MyPreferencesPage />} />
+            <Route path="/academic-history" element={screen('Academic history')} />
+            <Route path="/transcript" element={screen('Transcript')} />
+            <Route path="/preferences" element={screen('Preferences')} />
           </Route>
 
           <Route element={<ProtectedRoute roles={STAFF} />}>
-            <Route path="/students" element={<StudentsPage />} />
-            <Route path="/students/:id" element={<StudentDetailsPage />} />
+            <Route path="/students" element={screen('Students')} />
+            <Route path="/students/:id" element={screen('Student')} />
           </Route>
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
-            <Route path="/advisors" element={<AdvisorsPage />} />
+            <Route path="/advisors" element={screen('Advisors')} />
           </Route>
           {/* Team 5: advising students list and details (reqs 50-53) */}
           <Route element={<ProtectedRoute roles={['advisor']} />}>
-            <Route path="/advising" element={<AdvisingStudentsPage />} />
-            <Route path="/advising/:studentId" element={<AdvisingDetailsPage />} />
+            <Route path="/advising" element={screen('Advising students')} />
+            <Route path="/advising/:studentId" element={screen('Advising student')} />
           </Route>
           <Route element={<ProtectedRoute roles={['administrator']} />}>
-            <Route path="/admin/accounts" element={<AccountsPage />} />
+            <Route path="/admin/accounts" element={screen('Accounts')} />
             {/* Team 3: terms (reqs 16-17) */}
-            <Route path="/admin/terms" element={<TermsPage />} />
-            <Route path="/admin/terms/new" element={<TermFormPage />} />
-            <Route path="/admin/terms/:id" element={<TermFormPage />} />
-            {/* Team 3: course catalogue (reqs 18-21) */}
-            <Route path="/admin/courses" element={<CoursesPage />} />
-            <Route path="/admin/courses/new" element={<CourseFormPage />} />
-            <Route path="/admin/courses/import" element={<CourseImportPage />} />
-            <Route path="/admin/courses/:id" element={<CourseDetailsPage />} />
-            <Route path="/admin/courses/:id/edit" element={<CourseFormPage />} />
-            {/* Team 3: course offerings (reqs 22, 23) */}
-            <Route path="/admin/offerings" element={<OfferingsPage />} />
-            <Route path="/admin/offerings/new" element={<OfferingFormPage />} />
-            <Route path="/admin/offerings/:id" element={<OfferingDetailsPage />} />
-            <Route path="/admin/offerings/:id/adjust" element={<OfferingAdjustPage />} />
-            <Route path="/admin/offerings/:id/groups" element={<OfferingGroupsPage />} />
+            <Route path="/admin/terms" element={screen('Terms')} />
+            <Route path="/admin/terms/new" element={screen('New term')} />
+            <Route path="/admin/terms/:id" element={screen('Edit term')} />
+            {/* Team 3: course catalogue (reqs 18-21, 128) */}
+            <Route path="/admin/courses" element={screen('Courses')} />
+            <Route path="/admin/courses/new" element={screen('New course')} />
+            <Route path="/admin/courses/import" element={screen('Import courses')} />
+            <Route path="/admin/courses/:id" element={screen('Course')} />
+            <Route path="/admin/courses/:id/edit" element={screen('Edit course')} />
+            {/* Team 3: course offerings (reqs 22-27) */}
+            <Route path="/admin/offerings" element={screen('Offerings')} />
+            <Route path="/admin/offerings/new" element={screen('New offering')} />
+            <Route path="/admin/offerings/:id" element={screen('Offering')} />
+            <Route path="/admin/offerings/:id/adjust" element={screen('Adjust offering')} />
+            <Route path="/admin/offerings/:id/groups" element={screen('Offering groups')} />
           </Route>
 
           {/* Team 4: schedule templates (reqs 28, 29). Administrators read, coordinators build */}
           <Route element={<ProtectedRoute roles={STAFF} />}>
-            <Route path="/templates" element={<TemplatesPage />} />
+            <Route path="/templates" element={screen('Templates')} />
           </Route>
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             {/* Team 4: assign normal students to a published group (req 30) */}
-            <Route path="/templates/assign" element={<AssignStudentsPage />} />
-            <Route path="/templates/lecture-groups/new" element={<TemplateBuilderPage kind="lecture" />} />
-            <Route path="/templates/lecture-groups/:lectureGroupId" element={<TemplateBuilderPage kind="lecture" />} />
-            <Route path="/templates/lecture-groups/:lectureGroupId/tutorial-groups/new" element={<TemplateBuilderPage kind="tutorial" />} />
-            <Route path="/templates/tutorial-groups/:tutorialGroupId" element={<TemplateBuilderPage kind="tutorial" />} />
+            <Route path="/templates/assign" element={screen('Assign students')} />
+            <Route path="/templates/lecture-groups/new" element={screen('New lecture group')} />
+            <Route path="/templates/lecture-groups/:lectureGroupId" element={screen('Lecture group')} />
+            <Route path="/templates/lecture-groups/:lectureGroupId/tutorial-groups/new" element={screen('New tutorial group')} />
+            <Route path="/templates/tutorial-groups/:tutorialGroupId" element={screen('Tutorial group')} />
           </Route>
+
+          {DevUi && (
+            <Route
+              path="/dev/ui"
+              element={
+                <Suspense fallback={<Spinner />}>
+                  <DevUi />
+                </Suspense>
+              }
+            />
+          )}
 
           <Route path="*" element={<NotFound />} />
         </Route>
       </Route>
-
-      {DevUi && (
-        <Route
-          path="/dev/ui"
-          element={
-            <Suspense fallback={<Spinner fullPage />}>
-              <DevUi />
-            </Suspense>
-          }
-        />
-      )}
     </Routes>
   );
 }

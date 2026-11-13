@@ -1,121 +1,93 @@
-// Req 1: log in with a GUC email. There is no sign-up: accounts are created by the university.
-// After login, GuestRoute sends the user to their role's home page.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../../session/SessionContext.jsx';
-import { Button, Field } from '../../components/ui';
 import { GUC_EMAIL_MESSAGE, isGucEmail } from '../../lib/authRules.js';
+import { Button, Field, Icon, Input } from '../../components/ui';
 import { AuthLayout } from './AuthLayout.jsx';
 
+// Sign in. Fields are checked as you go (after you first leave them), not only on submit (§16).
+// After a successful sign-in, GuestRoute sends the user to their home page.
 export function Login() {
   const { login } = useSession();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [emailError, setEmailError] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState('');
 
-  async function handleSubmit(event) {
+  const errors = {
+    email: !email.trim() ? 'Enter your GUC email' : !isGucEmail(email) ? GUC_EMAIL_MESSAGE : '',
+    password: !password ? 'Enter your password' : '',
+  };
+  const shown = (field) => (touched[field] ? errors[field] : '');
+
+  async function onSubmit(event) {
     event.preventDefault();
-    setError('');
+    setTouched({ email: true, password: true });
+    if (errors.email || errors.password) return;
 
-    if (!isGucEmail(email)) {
-      setEmailError(GUC_EMAIL_MESSAGE);
-      return;
-    }
-    setEmailError('');
-    if (!password) {
-      setError('Enter your password');
-      return;
-    }
-
-    setBusy(true);
+    setSubmitting(true);
+    setServerError('');
     try {
-      await login(email.trim(), password);
+      await login(email.trim().toLowerCase(), password);
     } catch (err) {
-      // The server's own wording: wrong credentials (401) or a deactivated account (403)
-      setError(err.message);
-      setBusy(false);
+      setServerError(messageFor(err));
+      setSubmitting(false);
     }
   }
 
   return (
-    <AuthLayout title="Log in" subtitle="Scheduling and advising for GUC students and staff." testId="login-page">
-      <form className="auth-form" onSubmit={handleSubmit} noValidate>
-        <Field
-          label="GUC email"
-          type="email"
-          autoComplete="username"
-          inputMode="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          hint={emailError ? undefined : 'Ends in @guc.edu.eg or @student.guc.edu.eg'}
-          error={emailError}
-          testId="login-email"
-        />
-        <div className="field">
-          <div className="auth-label-row">
-            <label htmlFor="login-password" className="field-label">
-              Password
-            </label>
-            <Link to="/reset-password" className="auth-forgot" data-testid="login-forgot">
-              Forgot password?
-            </Link>
+    <AuthLayout title="Sign in" subtitle="Use your GUC account to continue.">
+      <form className="auth-form" onSubmit={onSubmit} noValidate>
+        {serverError && (
+          <div className="auth-alert" role="alert">
+            <Icon name="alert" size={18} />
+            <span>{serverError}</span>
           </div>
-          <div style={{ position: 'relative' }}>
-            <input
-              id="login-password"
-              className="field-control"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              data-testid="login-password"
-              style={{ paddingRight: '2.5rem' }}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              style={{
-                position: 'absolute',
-                right: '0.5rem',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'var(--color-accent)',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '0.25rem',
-              }}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? (
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                  <line x1="3" y1="21" x2="21" y2="3"></line>
-                </svg>
-              ) : (
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-              )}
-            </button>
-          </div>
-        </div>
-        {error && (
-          <p role="alert" className="auth-alert" data-testid="login-error">
-            {error}
-          </p>
         )}
-        <Button type="submit" loading={busy} testId="login-submit">
-          Log in
+
+        <Field label="Email" error={shown('email')}>
+          <Input
+            type="email"
+            autoComplete="username"
+            inputMode="email"
+            placeholder="name@guc.edu.eg"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+            autoFocus
+          />
+        </Field>
+
+        <Field label="Password" error={shown('password')}>
+          <Input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+          />
+        </Field>
+
+        <Button type="submit" variant="primary" loading={submitting} className="auth-submit">
+          {submitting ? 'Signing in…' : 'Sign in'}
         </Button>
+
+        <Link to="/reset-password" className="auth-link">
+          Forgot your password?
+        </Link>
       </form>
     </AuthLayout>
   );
+}
+
+function messageFor(err) {
+  if (err?.status === 401) return 'That email and password don’t match. Check them and try again.';
+  if (err?.status === 429) {
+    const wait = err.retryAfter ? ` in ${Math.ceil(err.retryAfter / 60)} minute(s)` : ' in a few minutes';
+    return `Too many attempts. Try again${wait}.`;
+  }
+  if (err?.status === 403) return err.message || 'This account has been deactivated.';
+  if (!err?.status) return 'Can’t reach the server. Check your connection and try again.';
+  return err.message || 'Something went wrong. Try again.';
 }

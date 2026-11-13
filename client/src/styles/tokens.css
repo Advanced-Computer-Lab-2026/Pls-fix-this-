@@ -1,82 +1,138 @@
-/* Design tokens. Components reference these only, never raw values.
-   Palette: deep jade ink for structure, marigold for "look here" (active page, unread),
-   cool grey-green paper for the page. */
+/* Design tokens: the only place raw values live. Components use the roles (--color-*, --space-*,
+   --material-*, ...), never raw values, so the whole look changes from this file.
+
+   PLACEHOLDER PALETTE: neutral greys and one accent while the colours are being decided.
+   To retheme, change the "Palette" block; the roles below map onto it. */
 :root {
-  /* Base palette */
-  --jade-950: #10241f;
-  --jade-900: #16302b;
-  --jade-800: #1d4038;
-  --jade-700: #1f5a4c;
-  --jade-600: #1f7a63;
-  --jade-100: #dcebe5;
-  --jade-50: #eef5f2;
-  --marigold-500: #e2a52b;
-  --marigold-100: #fbefd2;
+  color-scheme: light;
 
-  --gray-900: #1d2725;
-  --gray-700: #3d4846;
-  --gray-600: #5b6764;
-  --gray-400: #97a29f;
-  --gray-300: #c4ccc9;
-  --gray-200: #d9dfdd;
-  --gray-100: #eaeeec;
-  --gray-50: #f3f5f4;
-  --white: #ffffff;
+  /* ---------- Palette (placeholder) ---------- */
+  --neutral-0: #ffffff;
+  --neutral-50: #f5f5f7;
+  --neutral-100: #ececf0;
+  --neutral-200: #dcdce1;
+  --neutral-300: #c4c4ca;
+  --neutral-400: #8e8e94;
+  --neutral-500: #6c6c72;
+  --neutral-700: #3a3a3d;
+  --neutral-900: #1c1c1e;
+  --neutral-950: #0f0f10;
 
-  /* Roles */
-  --color-page: var(--gray-50);
-  --color-surface: var(--white);
-  --color-surface-sunken: var(--gray-100);
-  --color-text: var(--gray-900);
-  --color-text-muted: var(--gray-600);
-  --color-text-subtle: var(--gray-400);
-  --color-border: var(--gray-200);
-  --color-border-strong: var(--gray-300);
-  --color-accent: var(--jade-600);
-  --color-accent-hover: var(--jade-700);
-  --color-accent-soft: var(--jade-50);
-  --color-highlight: var(--marigold-500);
-  --color-focus: #2f6fd6;
+  --accent-50: #eaf2ff;
+  --accent-100: #d3e4ff;
+  --accent-500: #0a6cf0;
+  --accent-600: #0059cc;
+  --accent-700: #0049a8;
 
-  --color-nav-bg: var(--jade-900);
-  --color-nav-bg-hover: var(--jade-800);
-  --color-nav-text: #c9dbd5;
-  --color-nav-text-active: var(--white);
+  --red-50: #fdecec;
+  --red-500: #d1242f;
+  --red-600: #b21d27;
+  --green-50: #e8f5ec;
+  --green-600: #1a7f3c;
+  --amber-50: #fdf3e2;
+  --amber-700: #8a5300;
 
-  /* Status tones: text on soft background, both pairs pass WCAG AA */
-  --tone-neutral-fg: #46524f;
-  --tone-neutral-bg: #e8ecea;
-  --tone-info-fg: #23529a;
-  --tone-info-bg: #e3ebf8;
-  --tone-progress-fg: #5b3f9a;
-  --tone-progress-bg: #ece6f7;
-  --tone-warning-fg: #7f5200;
-  --tone-warning-bg: #fbefd2;
-  --tone-success-fg: #1c6b3d;
-  --tone-success-bg: #e0f1e6;
-  --tone-danger-fg: #a3231b;
-  --tone-danger-bg: #fbe4e1;
+  /* ---------- Roles ---------- */
+  --color-page: var(--neutral-50);
+  --color-surface: var(--neutral-0);
+  --color-surface-sunken: var(--neutral-100);
+  --color-text: var(--neutral-900);
+  --color-text-secondary: var(--neutral-500);
+  --color-text-tertiary: var(--neutral-400);
+  --color-separator: var(--neutral-200);
+  --color-separator-strong: var(--neutral-300);
 
-  --color-danger: #b3261e;
-  --color-danger-hover: #92201a;
-  --color-success: #1e7a45;
+  --color-accent: var(--accent-500);
+  --color-accent-hover: var(--accent-600);
+  --color-accent-pressed: var(--accent-700);
+  --color-accent-soft: var(--accent-50);
+  --color-accent-soft-pressed: var(--accent-100);
+  --color-on-accent: var(--neutral-0);
+  --color-focus: var(--accent-500);
 
-  /* Type: IBM Plex Sans, one family; tabular figures for ids, dates and money */
-  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-md: 1.0625rem;
-  --text-lg: 1.375rem;
-  --text-xl: 1.75rem;
-  --leading-tight: 1.25;
-  --leading-normal: 1.5;
+  --color-danger: var(--red-500);
+  --color-danger-hover: var(--red-600);
+
+  /* Toasts: a dark solid surface that stays readable over any content */
+  --color-toast: var(--neutral-900);
+  --color-on-toast: var(--neutral-0);
+  --color-on-toast-secondary: var(--neutral-300);
+  --color-toast-action: #7fb4ff;
+  --color-toast-success: #5ad17a;
+  --color-toast-error: #ff7b72;
+
+  /* Status: text on a soft background (both pairs readable at AA) */
+  --tone-neutral-fg: var(--neutral-700);
+  --tone-neutral-bg: var(--neutral-100);
+  --tone-accent-fg: var(--accent-700);
+  --tone-accent-bg: var(--accent-50);
+  --tone-success-fg: var(--green-600);
+  --tone-success-bg: var(--green-50);
+  --tone-warning-fg: var(--amber-700);
+  --tone-warning-bg: var(--amber-50);
+  --tone-danger-fg: var(--red-600);
+  --tone-danger-bg: var(--red-50);
+
+  /* ---------- Materials (translucent layers, §12) ----------
+     Heavier materials separate structure (the sidebar), lighter ones sit on content (the top bar).
+     Never stack a light translucent layer on another. */
+  --material-thick: rgba(242, 242, 245, 0.86);
+  --material-regular: rgba(255, 255, 255, 0.74);
+  --material-thin: rgba(255, 255, 255, 0.58);
+  --material-blur-thick: 30px;
+  --material-blur-regular: 20px;
+  --material-blur-thin: 12px;
+  --material-saturate: 180%;
+  /* A bright top edge: light catching the material */
+  --material-edge: rgba(255, 255, 255, 0.6);
+
+  /* Dims the page behind something modal ("dim to focus") */
+  --scrim: rgba(15, 15, 16, 0.32);
+
+  /* ---------- Elevation: bigger surfaces read as thicker (deeper shadow) ---------- */
+  --shadow-1: 0 1px 2px rgba(15, 15, 16, 0.06);
+  --shadow-2: 0 4px 14px rgba(15, 15, 16, 0.08), 0 1px 3px rgba(15, 15, 16, 0.06);
+  --shadow-3: 0 18px 48px rgba(15, 15, 16, 0.18), 0 4px 12px rgba(15, 15, 16, 0.08);
+
+  /* ---------- Type (§15) ----------
+     The system font first: it already has optical sizing and tracking tables.
+     Each step is a set: size, leading and tracking change together. Large text gets tight leading
+     and negative tracking; small text gets looser leading and a little positive tracking. */
+  --font-text: system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  --font-display: system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --text-large-size: 2.125rem;
+  --text-large-leading: 1.1;
+  --text-large-tracking: -0.025em;
+  --text-title1-size: 1.625rem;
+  --text-title1-leading: 1.15;
+  --text-title1-tracking: -0.02em;
+  --text-title2-size: 1.3125rem;
+  --text-title2-leading: 1.2;
+  --text-title2-tracking: -0.015em;
+  --text-title3-size: 1.0625rem;
+  --text-title3-leading: 1.3;
+  --text-title3-tracking: -0.01em;
+  --text-body-size: 0.9375rem;
+  --text-body-leading: 1.47;
+  --text-body-tracking: -0.003em;
+  --text-callout-size: 0.875rem;
+  --text-callout-leading: 1.43;
+  --text-callout-tracking: 0;
+  --text-footnote-size: 0.8125rem;
+  --text-footnote-leading: 1.38;
+  --text-footnote-tracking: 0.004em;
+  --text-caption-size: 0.75rem;
+  --text-caption-leading: 1.33;
+  --text-caption-tracking: 0.01em;
+
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  /* Space: 4px grid */
+  /* ---------- Space: 4px steps, in rem so a larger text size scales the layout too ---------- */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -86,44 +142,90 @@
   --space-8: 2rem;
   --space-10: 2.5rem;
   --space-12: 3rem;
+  --space-16: 4rem;
 
   /* Radius grows with the size of the thing it rounds */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
   --radius-pill: 999px;
 
-  /* Shadows only on things that float above the page */
-  --shadow-overlay: 0 12px 32px rgba(16, 36, 31, 0.18), 0 2px 6px rgba(16, 36, 31, 0.08);
-  --shadow-toast: 0 8px 24px rgba(16, 36, 31, 0.2);
-
-  /* Layout */
-  --sidebar-width: 15rem;
-  /* The collapsed desktop menu: icons only */
-  --rail-width: 4.25rem;
-  --topbar-height: 3.5rem;
-  --content-max: 80rem;
-  --gutter: var(--space-6);
+  /* ---------- Layout: landscape, across the screen ---------- */
+  /* Wide enough for data-heavy tables, narrow enough that lines stay readable on large monitors */
+  --content-max: 90rem;
+  --gutter: var(--space-8);
+  /* How far the full-width header keeps from the window's edges */
+  --header-inset: var(--space-5);
+  /* The cover photo's corners, shared with the account menu that opens over it */
+  --cover-radius: var(--radius-xl);
+  /* Hit targets are at least this big, even when the control looks smaller */
+  --hit-min: 2.75rem;
 
   --z-sticky: 10;
-  --z-drawer: 40;
   --z-dialog: 50;
   --z-toast: 60;
 
-  --duration-fast: 120ms;
-  --duration-base: 200ms;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* ---------- Motion ----------
+     Gestures use springs (lib/motion.js). CSS motion is only for things nobody grabs: press
+     feedback, hover, things appearing. Press is near-instant; leaving is quicker than arriving. */
+  --duration-press: 100ms;
+  --duration-fast: 160ms;
+  --duration-base: 260ms;
+  --duration-exit: 180ms;
+  /* A strong ease-out: starts fast, so it reads as a response, then settles */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* How far things travel as they appear; 0 with reduced motion so only the fade is left */
+  --motion-distance: 8px;
+  --motion-scale: 0.96;
+  --motion-on: 1;
 }
 
 @media (max-width: 767px) {
   :root {
     --gutter: var(--space-4);
+    --header-inset: var(--space-4);
+    --cover-radius: var(--radius-lg);
   }
 }
 
+/* §14: reduced motion is gentler motion, not none. Fades stay; travel and scaling go */
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --duration-fast: 0ms;
-    --duration-base: 0ms;
+    --motion-distance: 0px;
+    --motion-scale: 1;
+    --motion-on: 0;
+  }
+}
+
+/* Reduced transparency: materials become solid, no blur */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --material-thick: var(--neutral-100);
+    --material-regular: var(--neutral-0);
+    --material-thin: var(--neutral-0);
+    --material-blur-thick: 0px;
+    --material-blur-regular: 0px;
+    --material-blur-thin: 0px;
+    --material-saturate: 100%;
+  }
+}
+
+/* More contrast: solid surfaces, defined edges, darker secondary text */
+@media (prefers-contrast: more) {
+  :root {
+    --color-text-secondary: var(--neutral-700);
+    --color-text-tertiary: var(--neutral-500);
+    --color-separator: var(--neutral-400);
+    --color-separator-strong: var(--neutral-700);
+    --material-thick: var(--neutral-100);
+    --material-regular: var(--neutral-0);
+    --material-thin: var(--neutral-0);
+    --material-blur-thick: 0px;
+    --material-blur-regular: 0px;
+    --material-blur-thin: 0px;
+    --material-saturate: 100%;
   }
 }

@@ -1,31 +1,100 @@
-.term-form {
-  gap: var(--space-6);
+/* A term's dates as a vertical timeline: a line joining dots, past ones faded, the next one marked */
+.term-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.term-group {
-  border: 0;
-  padding: 0;
-  margin: 0;
+.term-date {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-radius: var(--radius-md);
+}
+
+/* The line between dots: drawn from each dot down to the next one */
+.term-date:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(0.75rem - 1px);
+  width: 2px;
+  height: 100%;
+  background: var(--color-separator);
+}
+
+.term-date-marker {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--color-separator-strong);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.term-date-label {
+  font-weight: var(--weight-medium);
+}
+
+/* A label with a second line under it (e.g. which term) */
+.term-date-text {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
-.term-group legend {
-  padding: 0;
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
+.coming-up-terms {
+  margin-top: var(--space-4);
+}
+
+.term-date-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+/* Passed: faded, with a filled dot */
+.term-date.is-past {
+  opacity: 0.5;
+}
+
+.term-date.is-past .term-date-marker {
+  border-color: var(--color-text-tertiary);
+  background: var(--color-text-tertiary);
+}
+
+/* The next date: highlighted row and an accent dot */
+.term-date.is-next {
+  background: var(--color-accent-soft);
+}
+
+.term-date.is-next .term-date-marker {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 4px var(--color-accent-soft-pressed);
+}
+
+.term-date.is-next .term-date-label {
   font-weight: var(--weight-semibold);
-  color: var(--color-text-muted);
 }
 
-/* Two dates side by side; one column when there is no room */
-.term-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--space-4) var(--space-5);
-  max-width: 44rem;
-}
+@media (max-width: 600px) {
+  .term-date {
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  }
 
-.term-errors {
-  margin: 0;
-  padding-left: var(--space-8);
+  .term-date .badge {
+    display: none;
+  }
 }
