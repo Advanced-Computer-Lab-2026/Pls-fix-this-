@@ -3,6 +3,14 @@
 const ABSENCE_GRADE = 'FA';
 const PROBATION = 'probation';
 
+// --- Req 69: the mandatory list after approved removals -----------------------
+// Shared contract: what a student must take is the req 61 candidates minus every course the
+// Coordinator approved for removal. Does not change the input.
+export function getMandatoryCourses({ candidates, approvedRemovalCodes = [] }) {
+  const removed = new Set(approvedRemovalCodes);
+  return candidates.filter((course) => !removed.has(course.courseCode));
+}
+
 // --- Req 59: credit-hour allowance -------------------------------------------
 // Shared contract: Teams 2 and 4 import calcAllowance and canIncreaseAllowance.
 
@@ -127,4 +135,16 @@ export function listMandatoryCandidates({ failed, attemptedCodes, currentCodes, 
     }));
 
   return [...failedOrAbsent, ...neverTaken].sort((a, b) => a.courseCode.localeCompare(b.courseCode));
+}
+
+// --- Graduating within one year (used by the extra-hours request, req 83) ---
+// Added by Team 2 because nothing provided it yet. Team 5: please review.
+
+// True when the student is in the last year of their programme: their current semester is the
+// final recommended semester of their major's curriculum, or the one before it (or later).
+// curriculum: [{ recommendedSemester }] as returned by academic-records' findCurriculum
+export function isGraduatingWithinYear(currentSemester, curriculum) {
+  const semesters = curriculum.map((course) => course.recommendedSemester).filter(Number.isInteger);
+  if (!semesters.length) return false;
+  return currentSemester >= Math.max(...semesters) - 1;
 }

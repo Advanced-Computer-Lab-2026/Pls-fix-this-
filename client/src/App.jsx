@@ -38,6 +38,8 @@ import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx'
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
 import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
+import { RemovalRequestsPage } from './pages/mandatory-removals/RemovalRequestsPage.jsx';
+import { RemovalRequestDetailsPage } from './pages/mandatory-removals/RemovalRequestDetailsPage.jsx';
 
 // Component gallery for checking the design system; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -99,6 +101,11 @@ export default function App() {
           <Route element={<ProtectedRoute roles={['advisor']} />}>
             <Route path="/advising" element={<AdvisingStudentsPage />} />
             <Route path="/advising/:studentId" element={<AdvisingDetailsPage />} />
+          </Route>
+          {/* Team 5: mandatory-course removal requests (reqs 65-68) */}
+          <Route element={<ProtectedRoute roles={['coordinator']} />}>
+            <Route path="/mandatory-removals" element={<RemovalRequestsPage />} />
+            <Route path="/mandatory-removals/:id" element={<RemovalRequestDetailsPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['administrator']} />}>
             <Route path="/admin/accounts" element={<AccountsPage />} />

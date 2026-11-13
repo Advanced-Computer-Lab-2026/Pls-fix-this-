@@ -15,11 +15,16 @@ import {
 } from '../student_list/services/workflowStatus.service.js';
 import {
   listMandatoryCandidates,
+  getMandatoryCourses,
   calcStandardAllowance,
   calcAllowance,
   canIncreaseAllowance,
   isBachelorEligible,
 } from './advising.rules.js';
+import {
+  findStudentsWithPendingRemoval,
+  getApprovedRemovalCodes,
+} from '../mandatory-removals/mandatory-removals.service.js';
 
 // Reqs 50-52: active advising students, optionally searched and filtered, sorted by student ID.
 // Deactivated accounts are left out.
@@ -37,7 +42,7 @@ export async function listAdvisingStudents({ search, advisor, major, reason, sta
   const students = await findStudents(filter);
   const ids = students.map((student) => student._id);
   const [contextByStudent, submittedPlans] = await Promise.all([
-    loadWorkflowContext(ids),
+    loadContext(ids),
     findStudentsWithSubmittedPlans(ids),
   ]);
   return students
@@ -61,7 +66,7 @@ export async function listAdvisors() {
 export async function getAdvisingStudent(studentId) {
   const student = await findAdvisingStudent(studentId);
   const [contextByStudent, gpa, submittedPlans] = await Promise.all([
-    loadWorkflowContext([student._id]),
+    loadContext([student._id]),
     getCumulativeGpa(student._id),
     findStudentsWithSubmittedPlans([student._id]),
   ]);
@@ -72,14 +77,17 @@ export async function getAdvisingStudent(studentId) {
   };
 }
 
-// Req 61: failed and unattended courses the student must take again
+// Req 61: failed and unattended courses the student must take again, without the ones the
+// Coordinator approved for removal (req 69)
 export async function getMandatoryCandidates(studentId) {
   const student = await findAdvisingStudent(studentId);
-  const [outcomes, curriculum] = await Promise.all([
+  const [outcomes, curriculum, approvedRemovalCodes] = await Promise.all([
     getCourseOutcomes(student._id),
     findCurriculum(student.major),
+    getApprovedRemovalCodes(student._id),
   ]);
-  return listMandatoryCandidates({ ...outcomes, curriculum, currentSemester: student.currentSemester });
+  const candidates = listMandatoryCandidates({ ...outcomes, curriculum, currentSemester: student.currentSemester });
+  return getMandatoryCourses({ candidates, approvedRemovalCodes });
 }
 
 // Req 59: advising reasons, credit-hour allowance, schedule status and bachelor-project eligibility.
@@ -124,12 +132,24 @@ async function findAdvisingStudent(studentId) {
   return student;
 }
 
+// The workflow-status data of each student (Team 2), plus whether they have a pending
+// mandatory-removal request (req 64)
+async function loadContext(studentIds) {
+  const [contextByStudent, pendingRemoval] = await Promise.all([
+    loadWorkflowContext(studentIds),
+    findStudentsWithPendingRemoval(studentIds),
+  ]);
+  for (const [id, context] of contextByStudent) context.pendingRemoval = pendingRemoval.has(id);
+  return contextByStudent;
+}
+
 // Requests waiting on a decision, from the data the workflow status is calculated from.
 // A submitted graduation plan waits on the Coordinator's decision (reqs 107, 113).
-// Mandatory-removal and exit-exam requests join when their Sprint 2 modules exist.
+// Exit-exam requests join when their Sprint 2 module exists.
 function getPendingRequestTypes(context = {}, hasSubmittedPlan = false) {
   const types = [];
   if (context.pendingSlotChange) types.push('slot_change');
+  if (context.pendingRemoval) types.push('mandatory_removal');
   if (context.extraHours?.decision === 'Pending') types.push('extra_hours');
   if (hasSubmittedPlan) types.push('graduation_plan');
   return types;

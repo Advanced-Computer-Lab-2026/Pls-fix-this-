@@ -25,11 +25,11 @@ const advisingRules = [
   { status: ADVISING_STATUS.PENDING_APPROVAL, when: (c) => c.extraHours?.decision === 'Pending' },
   {
     status: ADVISING_STATUS.DEFERRED,
-    when: (c) => c.extraHours?.decision === 'Approved' && c.extraHours?.settlementOption === 'Next Installment',
+    when: (c) => c.extraHours?.decision === 'Approved' && c.extraHours?.settlementOption === 'next_installment',
   },
   {
     status: ADVISING_STATUS.READY_TO_PROCESS,
-    when: (c) => c.extraHours?.decision === 'Approved' && c.extraHours?.settlementStatus === 'Paid',
+    when: (c) => c.extraHours?.decision === 'Approved' && c.extraHours?.settlementStatus === 'paid',
   },
   {
     status: ADVISING_STATUS.AWAITING_PAYMENT_CHOICE,

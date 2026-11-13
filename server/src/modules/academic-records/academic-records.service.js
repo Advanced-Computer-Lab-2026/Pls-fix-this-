@@ -97,10 +97,11 @@ export async function getCourseOutcomes(studentObjectId) {
     findRecord(studentObjectId),
     findCurrentCourses(studentObjectId),
   ]);
-  const { failed, completed } = summarizeOutcomes(record.entries);
+  const { failed, completed, completedHours } = summarizeOutcomes(record.entries);
   return {
     failed,
     passedCodes: completed.map((e) => e.courseCode),
+    completedHours,
     attemptedCodes: [...new Set(record.entries.map((e) => e.courseCode))],
     currentCodes: currentCourses.map((c) => c.courseCode),
   };
