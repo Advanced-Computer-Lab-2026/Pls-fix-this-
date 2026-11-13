@@ -1,4 +1,4 @@
-/* Req 103: graduation plan tab on the advising details page */
+/* Reqs 103-107: graduation plan tab on the advising details page */
 .gplan {
   display: grid;
   gap: var(--space-6);
@@ -51,6 +51,26 @@
   border-color: var(--tone-danger-fg);
   background: var(--tone-danger-bg);
   color: var(--tone-danger-fg);
+}
+
+/* A term after semester 10: the student is not graduating on time if it is used */
+.gplan-limit.is-late:not(.is-over) {
+  border-style: dashed;
+  border-color: var(--tone-warning-fg);
+}
+
+/* Add / remove semester controls */
+.gplan-semesters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.gplan-semesters > .muted {
+  margin-right: auto;
 }
 
 .gplan-limit-name {

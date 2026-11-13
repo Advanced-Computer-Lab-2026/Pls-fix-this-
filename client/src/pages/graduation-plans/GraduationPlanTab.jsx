@@ -1,8 +1,10 @@
-// Reqs 103-107: an Advisor creates an advising student's graduation plan by assigning every
-// remaining course to the next Winter, Spring or Summer term, keeps editing it as a private draft,
-// may delete it, and submits it when finished (then it is read-only). A tab on the advising
-// details page. The checks shown here are hints while choosing; the server re-checks everything.
-import { useEffect, useMemo, useState } from 'react';
+// Reqs 103-107: the student's assigned Advisor builds their graduation plan: every remaining course
+// assigned to a term from the next one until semester 10 (a Summer after each Spring), adding
+// semesters when the courses do not fit by then (the student then does not graduate on time).
+// The plan is kept as a private draft, can be deleted, and is submitted when finished (then it is
+// read-only). A tab on the advising details page. The checks shown here are hints while choosing;
+// the server re-checks everything.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, ConfirmDialog, DataTable, Spinner, StatusBadge, useToast } from '../../components/ui';
 import './graduationPlans.css';
@@ -15,6 +17,15 @@ const PLAN_TONES = { Draft: 'info', Submitted: 'warning', Accepted: 'success' };
 export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
   const [planning, setPlanning] = useState(null);
   const [error, setError] = useState('');
+
+  // extraSemesters: the plan's terms with that many semesters added (left out: the saved plan's)
+  const load = useCallback(
+    (extraSemesters) =>
+      api
+        .get(`/graduation-plans/students/${studentId}/planning`, extraSemesters != null ? { extraSemesters } : undefined)
+        .then((data) => setPlanning(data.planning)),
+    [studentId]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -38,98 +49,89 @@ export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
   }
   if (!planning) return <Spinner label="Loading graduation plan" />;
 
-  const saved = (graduationPlan) => setPlanning({ ...planning, hasPlan: true, graduationPlan });
-  const deleted = () => setPlanning({ ...planning, hasPlan: false, graduationPlan: null });
-  const plan = planning.graduationPlan;
-
-  // Req 104: the creating Advisor keeps editing their plan while it is a draft
-  if (plan?.status === 'Draft') {
+  // Only the student's assigned Advisor works on the plan; a draft stays private to them
+  if (!planning.assignedToYou) {
     return (
-      <PlanBuilder
-        key={plan.updatedAt}
-        planning={planning}
-        plan={plan}
-        studentId={studentId}
-        testId={testId}
-        onSaved={saved}
-        onDeleted={deleted}
-      />
-    );
-  }
-  if (plan) return <PlanView plan={plan} testId={testId} />;
-  if (planning.hasPlan) {
-    return (
-      <p className="notice" data-testid={`${testId}-private`}>
-        Another Advisor has already started a graduation plan for this student. It stays private to them
-        until it is submitted.
+      <p className="notice" data-testid={`${testId}-not-assigned`}>
+        {planning.assignedAdvisor
+          ? `Only ${planning.assignedAdvisor.fullName}, this student's assigned Advisor, can create and edit their graduation plan.`
+          : 'This student has no assigned Advisor, so no graduation plan can be created yet.'}
+        {planning.hasPlan ? ' A plan already exists; it is visible to you only once it is submitted.' : ''}
       </p>
     );
   }
-  // Plans are only for students who can finish in the next two semesters and Summer
-  if (!planning.graduatingWithinYear.eligible) {
-    return (
-      <div className="notice" data-testid={`${testId}-not-eligible`}>
-        <p className="gplan-errors-title">
-          This student cannot finish their remaining courses in the next two semesters and Summer, so no
-          graduation plan can be created:
-        </p>
-        <ul className="gplan-errors">
-          {planning.graduatingWithinYear.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-  return <PlanBuilder planning={planning} studentId={studentId} testId={testId} onSaved={saved} />;
+
+  const saved = (graduationPlan) => setPlanning({ ...planning, hasPlan: true, graduationPlan });
+  const plan = planning.graduationPlan;
+  const builder = (
+    <PlanBuilder
+      key={plan?.id ?? 'new'}
+      planning={planning}
+      plan={plan?.status === 'Draft' ? plan : null}
+      studentId={studentId}
+      testId={testId}
+      onSaved={saved}
+      onDeleted={() => load(0)}
+      onChangeExtraSemesters={load}
+    />
+  );
+
+  // Req 104: the assigned Advisor keeps editing the plan while it is a draft
+  if (!plan || plan.status === 'Draft') return builder;
+  return <PlanView plan={plan} testId={testId} />;
 }
 
-// courseCode -> season, from a saved plan
+// courseCode -> term name ("Spring 2026/2027"), from a saved plan
 function choicesOf(plan) {
   const choices = {};
   for (const term of plan?.terms ?? []) {
-    for (const course of term.courses) choices[course.courseCode] = term.season;
+    for (const course of term.courses) choices[course.courseCode] = term.name;
   }
   return choices;
 }
 
 const sameChoices = (a, b) => {
-  const set = (c) => Object.entries(c).filter(([, season]) => season).sort().join('|');
+  const set = (c) => Object.entries(c).filter(([, term]) => term).sort().join('|');
   return set(a) === set(b);
 };
 
-// --- Building a new plan (103) or editing a draft (104) ------------------------------
+// --- Building a new plan (103) or editing a draft (104-107) ----------------------------
 
-function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) {
+function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, onChangeExtraSemesters }) {
   const toast = useToast();
-  const { terms, hourLimits, remainingCourses, electives } = planning;
+  const { terms, hourLimits, remainingCourses, electives, extraSemesters, graduationSemester } = planning;
   const initialChoices = useMemo(() => choicesOf(plan), [plan]);
-  // courseCode -> season ('' = not assigned)
+  // courseCode -> term name ('' = not assigned)
   const [choices, setChoices] = useState(initialChoices);
-  const unchanged = Boolean(plan) && sameChoices(choices, initialChoices);
   const [saving, setSaving] = useState(false);
+  const [changingTerms, setChangingTerms] = useState(false);
   const [saveErrors, setSaveErrors] = useState([]);
   const [errorTitle, setErrorTitle] = useState('');
   // 'submit' | 'delete' | null: the confirm dialog that is open
   const [confirming, setConfirming] = useState(null);
 
-  const assignments = Object.entries(choices)
-    .filter(([, season]) => season)
-    .map(([courseCode, season]) => ({ courseCode, season }));
-
+  const termByName = useMemo(() => new Map(terms.map((t) => [t.name, t])), [terms]);
+  const termIndex = useMemo(() => new Map(terms.map((t, i) => [t.name, i])), [terms]);
   const byCode = useMemo(() => new Map(remainingCourses.map((c) => [c.courseCode, c])), [remainingCourses]);
-  const termIndex = useMemo(() => new Map(terms.map((t, i) => [t.season, i])), [terms]);
-  const termName = (season) => terms.find((t) => t.season === season)?.name ?? season;
+
+  const assignments = Object.entries(choices)
+    .filter(([, name]) => name && termByName.has(name))
+    .map(([courseCode, name]) => {
+      const { academicYear, season } = termByName.get(name);
+      return { courseCode, academicYear, season };
+    });
+  const unchanged =
+    Boolean(plan) && sameChoices(choices, initialChoices) && extraSemesters === (plan.extraSemesters ?? 0);
 
   // A prerequisite that is not a remaining course is passed or being taken now
   function prerequisiteIssues(course) {
-    const season = choices[course.courseCode];
-    if (!season) return [];
+    const name = choices[course.courseCode];
+    if (!name) return [];
     return course.prerequisites
       .filter((p) => byCode.has(p.courseCode))
       .filter((p) => {
         const at = choices[p.courseCode];
-        return !at || termIndex.get(at) >= termIndex.get(season);
+        return !at || termIndex.get(at) >= termIndex.get(name);
       })
       .map((p) => `Needs ${p.courseCode} in an earlier term`);
   }
@@ -137,7 +139,9 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
   const limits = hourLimits.map((limit) => ({
     ...limit,
     assignedHours: sumHours(
-      assignments.filter((a) => limit.seasons.includes(a.season)).map((a) => byCode.get(a.courseCode))
+      assignments
+        .filter((a) => limit.places.includes(`${a.season} ${a.academicYear}`))
+        .map((a) => byCode.get(a.courseCode))
     ),
   }));
 
@@ -146,14 +150,31 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
   const electivesNeeded = Math.max(electives.required - electives.passed, 0);
   const electivesChosen = electivePool.filter((c) => choices[c.courseCode]).length;
   const unassignedRequired = required.filter((c) => !choices[c.courseCode]).length;
+  const onTime = Object.values(choices).every((name) => !name || !termByName.get(name)?.afterGraduation);
+
+  // The last semester (and the Summer after it) can be removed only if it was added and is empty
+  const lastSemester = Math.max(...terms.map((t) => t.semester));
+  const lastTerms = new Set(terms.filter((t) => t.semester === lastSemester).map((t) => t.name));
+  const canRemoveSemester = extraSemesters > 0 && !Object.values(choices).some((name) => lastTerms.has(name));
 
   const hasIssues =
     limits.some((l) => l.assignedHours > l.maxHours) ||
     remainingCourses.some((c) => prerequisiteIssues(c).length > 0);
 
-  function choose(courseCode, season) {
-    setChoices((current) => ({ ...current, [courseCode]: season }));
+  function choose(courseCode, name) {
+    setChoices((current) => ({ ...current, [courseCode]: name }));
     setSaveErrors([]);
+  }
+
+  async function changeSemesters(count) {
+    setChangingTerms(true);
+    try {
+      await onChangeExtraSemesters(count);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setChangingTerms(false);
+    }
   }
 
   // Runs one action; on failure shows the server's problems (it lists them separated by "; ")
@@ -174,8 +195,8 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
   const save = () =>
     run('The plan could not be saved:', async () => {
       const data = plan
-        ? await api.patch(`/graduation-plans/${plan.id}`, { assignments })
-        : await api.post('/graduation-plans', { studentId, assignments });
+        ? await api.patch(`/graduation-plans/${plan.id}`, { assignments, extraSemesters })
+        : await api.post('/graduation-plans', { studentId, assignments, extraSemesters });
       toast.success(plan ? 'Graduation plan updated' : 'Graduation plan saved as a private draft');
       onSaved(data.graduationPlan);
     });
@@ -183,7 +204,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
   // Req 107: unsaved changes are saved first, then the plan is submitted
   const submit = () =>
     run('The plan could not be submitted:', async () => {
-      if (!unchanged) await api.patch(`/graduation-plans/${plan.id}`, { assignments });
+      if (!unchanged) await api.patch(`/graduation-plans/${plan.id}`, { assignments, extraSemesters });
       const data = await api.post(`/graduation-plans/${plan.id}/submit`);
       toast.success('Graduation plan submitted to the Coordinator');
       onSaved(data.graduationPlan);
@@ -194,7 +215,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
     run('The plan could not be deleted:', async () => {
       await api.del(`/graduation-plans/${plan.id}`);
       toast.success('Graduation plan deleted');
-      onDeleted();
+      await onDeleted();
     });
 
   const columns = (selectLabel) => [
@@ -217,7 +238,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
           value={choices[course.courseCode] ?? ''}
           emptyLabel={selectLabel}
           issues={prerequisiteIssues(course)}
-          onChange={(season) => choose(course.courseCode, season)}
+          onChange={(name) => choose(course.courseCode, name)}
           testId={`${testId}-term-${course.courseCode}`}
         />
       ),
@@ -226,21 +247,55 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
 
   return (
     <div className="gplan" data-testid={`${testId}-builder`}>
-      {plan && (
-        <div className="gplan-head">
-          <StatusBadge status={plan.status} tone="info" testId={`${testId}-status`} />
+      <div className="gplan-head">
+        {plan && <StatusBadge status={plan.status} tone="info" testId={`${testId}-status`} />}
+        <StatusBadge
+          status={onTime ? 'Graduating on time' : 'Not graduating on time'}
+          tone={onTime ? 'success' : 'danger'}
+          testId={`${testId}-on-time`}
+        />
+        {plan && (
           <span className="muted">
-            Private draft by {plan.createdBy.fullName} · last saved {new Date(plan.updatedAt).toLocaleString()}
+            Private draft · last saved {new Date(plan.updatedAt).toLocaleString()}
           </span>
-        </div>
-      )}
+        )}
+      </div>
       <p className="muted gplan-intro">
-        Assign every remaining course to one of the next terms. Each course can only go in a season it is
-        offered in, after its prerequisites, and each term must stay within its credit-hour limit. An
-        unfinished plan is saved as a private draft that only you can see.
+        Assign every remaining course to a term until semester {graduationSemester}. Each course can only go in a
+        season it is offered in, after its prerequisites, and each term must stay within its credit-hour limit. If
+        the courses do not fit, add semesters: a course placed after semester {graduationSemester} means the student
+        does not graduate on time. An unfinished plan is saved as a private draft that only you can see.
       </p>
 
-      <HourLimits limits={limits} testId={testId} />
+      <HourLimits limits={limits} graduationSemester={graduationSemester} testId={testId} />
+
+      <div className="gplan-semesters">
+        <span className="muted" data-testid={`${testId}-extra-count`}>
+          {extraSemesters
+            ? `${extraSemesters} semester${extraSemesters === 1 ? '' : 's'} added after semester ${graduationSemester}`
+            : `The plan ends at semester ${graduationSemester}`}
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => changeSemesters(extraSemesters - 1)}
+          disabled={!canRemoveSemester || changingTerms || saving}
+          title={extraSemesters > 0 && !canRemoveSemester ? 'Empty the last semester first' : undefined}
+          testId={`${testId}-remove-semester`}
+        >
+          Remove last semester
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => changeSemesters(extraSemesters + 1)}
+          loading={changingTerms}
+          disabled={saving}
+          testId={`${testId}-add-semester`}
+        >
+          Add semester
+        </Button>
+      </div>
 
       <section className="gplan-section">
         <h3>
@@ -289,11 +344,6 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
       )}
 
       <div className="gplan-actions">
-        {hasIssues && (
-          <span className="gplan-hint" data-testid={`${testId}-issues`}>
-            Fix the highlighted problems before saving.
-          </span>
-        )}
         {plan && (
           <Button
             variant="danger"
@@ -305,12 +355,18 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
             Delete plan
           </Button>
         )}
+        {hasIssues && (
+          <span className="gplan-hint" data-testid={`${testId}-issues`}>
+            Fix the highlighted problems before saving.
+          </span>
+        )}
         {plan && (
           <Button
             variant="secondary"
             onClick={() => {
               setChoices(initialChoices);
               setSaveErrors([]);
+              if (extraSemesters !== (plan.extraSemesters ?? 0)) changeSemesters(plan.extraSemesters ?? 0);
             }}
             disabled={unchanged || saving}
             testId={`${testId}-discard`}
@@ -322,7 +378,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
           variant={plan ? 'secondary' : 'primary'}
           onClick={save}
           loading={saving && !confirming}
-          disabled={hasIssues || unchanged || saving}
+          disabled={hasIssues || unchanged || saving || changingTerms}
           testId={plan ? `${testId}-save` : `${testId}-create`}
         >
           {plan ? 'Save changes' : 'Create plan'}
@@ -330,7 +386,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
         {plan && (
           <Button
             onClick={() => setConfirming('submit')}
-            disabled={hasIssues || saving}
+            disabled={hasIssues || saving || changingTerms}
             testId={`${testId}-submit`}
           >
             Submit plan
@@ -369,9 +425,6 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted }) 
         onCancel={() => setConfirming(null)}
         testId={`${testId}-confirm-delete`}
       />
-      <p className="muted gplan-note">
-        Plan terms: {terms.map((t) => termName(t.season)).join(' → ')}
-      </p>
     </div>
   );
 }
@@ -391,8 +444,9 @@ function TermSelect({ course, terms, value, emptyLabel, issues, onChange, testId
       >
         <option value="">{allowed.length ? emptyLabel : 'Not offered in the plan terms'}</option>
         {allowed.map((t) => (
-          <option key={t.season} value={t.season}>
-            {t.name}
+          <option key={t.name} value={t.name}>
+            {t.name} · semester {t.semester}
+            {t.afterGraduation ? ' (after graduation)' : ''}
           </option>
         ))}
       </select>
@@ -405,21 +459,26 @@ function TermSelect({ course, terms, value, emptyLabel, issues, onChange, testId
   );
 }
 
-function HourLimits({ limits, testId }) {
+function HourLimits({ limits, graduationSemester, testId }) {
   return (
     <ul className="gplan-limits" data-testid={`${testId}-limits`}>
       {limits.map((limit) => {
         const over = limit.assignedHours > limit.maxHours;
+        const late = limit.semester > graduationSemester;
         return (
-          <li key={limit.name} className={`gplan-limit ${over ? 'is-over' : ''}`} data-testid={`${testId}-limit`}>
+          <li
+            key={limit.name}
+            className={`gplan-limit ${over ? 'is-over' : ''} ${late ? 'is-late' : ''}`}
+            data-testid={`${testId}-limit`}
+          >
             <span className="gplan-limit-name">{limit.name}</span>
             <span className="gplan-limit-hours">
               {limit.assignedHours} / {limit.maxHours} hours
             </span>
             <span className="muted gplan-limit-detail">
-              Semester {limit.semester} allowance {limit.standardAllowance}
-              {limit.approvedExtraHours > 0 ? ` + ${limit.approvedExtraHours} approved` : ''}
-              {limit.seasons.length > 1 ? ' · both rounds together' : ''}
+              {limit.places.length > 1 ? `After semester ${limit.semester} · both rounds together` : `Semester ${limit.semester}`}
+              {late ? ' · after graduation' : ''}
+              {limit.approvedExtraHours > 0 ? ` · ${limit.approvedExtraHours} extra hours approved` : ''}
             </span>
           </li>
         );
@@ -428,13 +487,20 @@ function HourLimits({ limits, testId }) {
   );
 }
 
-// --- An existing plan (read-only until reqs 104-107) ---------------------------------
+// --- A submitted or accepted plan (read-only) -----------------------------------------
 
 function PlanView({ plan, testId }) {
+  const used = plan.terms.filter((term) => term.courses.length > 0);
+  const empty = plan.terms.filter((term) => term.courses.length === 0);
   return (
     <div className="gplan" data-testid={`${testId}-view`}>
       <div className="gplan-head">
         <StatusBadge status={plan.status} tone={PLAN_TONES[plan.status]} testId={`${testId}-status`} />
+        <StatusBadge
+          status={plan.graduatesOnTime ? 'Graduating on time' : 'Not graduating on time'}
+          tone={plan.graduatesOnTime ? 'success' : 'danger'}
+          testId={`${testId}-on-time`}
+        />
         <span className="muted">
           Created by {plan.createdBy.fullName}
           {plan.submittedAt ? ` · submitted ${new Date(plan.submittedAt).toLocaleString()}` : ''}
@@ -446,12 +512,14 @@ function PlanView({ plan, testId }) {
         </p>
       )}
 
-      <HourLimits limits={plan.hourLimits} testId={testId} />
-
-      {plan.terms.map((term) => (
-        <section key={term.season} className="gplan-section">
+      {used.map((term) => (
+        <section key={term.name} className="gplan-section">
           <h3>
-            {term.name} <span className="muted gplan-count">{term.creditHours} hours</span>
+            {term.name}{' '}
+            <span className="muted gplan-count">
+              semester {term.semester ?? '—'}
+              {term.afterGraduation ? ' (after graduation)' : ''} · {term.creditHours} hours
+            </span>
           </h3>
           <DataTable
             columns={[
@@ -468,6 +536,11 @@ function PlanView({ plan, testId }) {
           />
         </section>
       ))}
+      {empty.length > 0 && (
+        <p className="muted gplan-note" data-testid={`${testId}-empty-terms`}>
+          No courses in: {empty.map((term) => term.name).join(', ')}
+        </p>
+      )}
 
       <section className="gplan-section">
         <h3>Still to assign</h3>

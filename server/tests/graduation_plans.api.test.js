@@ -1,10 +1,15 @@
-// API tests for req 103 (an Advisor creates a graduation plan), run against Timeplex_test with
-// the shared Team 5 world. Expected values are written out from the requirements.
-//   Omar 58-1001: CSEN semester 5, probation. Passed MATH 101 and PHYS 101.
-//   Remaining (CSEN): CSEN 102, CSEN 201, DMET 501, NETW 501, GERM 101 (huma, Summer only), and the
-//   electives CSEN 301 + ELEC 901-904 (added below so a plan can reach 4 electives).
-//   Running term: Winter 2026/2027, so the plan is Spring 26/27, Summer 26/27 (2 rounds), Winter 27/28.
-//   Limits (req 59): Spring = semester 6 -> ceil(30 x 0.75) = 23; Summer shares 23; Winter = semester 7 -> 21.
+// API tests for graduation plans (reqs 103-107), run against Timeplex_test with the shared Team 5
+// world. Expected values are written out from the requirements.
+//   Omar 58-1001: CSEN semester 5, probation, assigned to Hoda (advisor). Passed MATH 101, PHYS 101;
+//     failed CSEN 102 (FA) and NETW 501 (FF).
+//   Remaining (CSEN): CSEN 102, CSEN 201 (needs CSEN 102), DMET 501, NETW 501, GERM 101 (huma,
+//     Summer only), and the electives CSEN 301 + ELEC 901-904 (added below so a plan can reach 4).
+//   Nour 58-1002: DMET semester 4, good standing, assigned below to otherAdvisor.
+//   Running term: Winter 2026/2027. Omar's plan runs until semester 10, a Summer after each Spring:
+//     Spring 26/27 (6), Summer 26/27, Winter 27/28 (7), Spring 27/28 (8), Summer 27/28,
+//     Winter 28/29 (9), Spring 28/29 (10), Summer 28/29.
+//   Limits (req 59, probation = ceil(standard x 0.75)): semester 6 -> 23, 7 -> 21, 8-10 -> 18;
+//     each Summer has the limit of the Spring before it.
 import 'dotenv/config';
 import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +18,7 @@ import { api, assertError } from './helpers/authFixtures.js';
 import { mockResend } from './helpers/emailFixtures.js';
 import { buildTeam5World } from './helpers/team5Fixtures.js';
 import Course from '../src/modules/courses/courses.model.js';
+import User from '../src/modules/users/user.model.js';
 import GraduationPlan from '../src/modules/graduation_plans/graduation_plans.model.js';
 
 const SLOW = { timeout: 60_000 };
@@ -21,15 +27,42 @@ const PLANS = '/api/graduation-plans';
 
 let world;
 
-const post = (body, who) => {
-  const request = api().post(PLANS).send(body);
-  return who ? request.set('Authorization', `Bearer ${world.tokens[who]}`) : request;
-};
-const omar = (assignments) => ({ studentId: '58-1001', assignments });
-const planning = (studentId, who) => {
-  const request = api().get(`${PLANS}/students/${studentId}/planning`);
-  return who ? request.set('Authorization', `Bearer ${world.tokens[who]}`) : request;
-};
+const as = (request, who) => (who ? request.set('Authorization', `Bearer ${world.tokens[who]}`) : request);
+const post = (body, who) => as(api().post(PLANS).send(body), who);
+const planning = (studentId, who, query = '') => as(api().get(`${PLANS}/students/${studentId}/planning${query}`), who);
+const patch = (id, body, who) => as(api().patch(`${PLANS}/${id}`).send(body), who);
+const submit = (id, who) => as(api().post(`${PLANS}/${id}/submit`), who);
+const view = (id, who) => as(api().get(`${PLANS}/${id}`), who);
+const remove = (id, who) => as(api().delete(`${PLANS}/${id}`), who);
+const planOf = async (studentId) => String((await GraduationPlan.findOne({ studentId }))._id);
+
+// A placement: { courseCode, academicYear, season }
+const a = (courseCode, season, academicYear) => ({ courseCode, academicYear, season });
+const omar = (assignments, extra = {}) => ({ studentId: '58-1001', assignments, ...extra });
+
+const OMAR_TERMS = [
+  ['Spring 2026/2027', 6],
+  ['Summer Round 1 2026/2027', 6],
+  ['Summer Round 2 2026/2027', 6],
+  ['Winter 2027/2028', 7],
+  ['Spring 2027/2028', 8],
+  ['Summer Round 1 2027/2028', 8],
+  ['Summer Round 2 2027/2028', 8],
+  ['Winter 2028/2029', 9],
+  ['Spring 2028/2029', 10],
+  ['Summer Round 1 2028/2029', 10],
+  ['Summer Round 2 2028/2029', 10],
+];
+const OMAR_LIMITS = [
+  ['Spring 2026/2027', 6, 23],
+  ['Summer 2026/2027', 6, 23],
+  ['Winter 2027/2028', 7, 21],
+  ['Spring 2027/2028', 8, 18],
+  ['Summer 2027/2028', 8, 18],
+  ['Winter 2028/2029', 9, 18],
+  ['Spring 2028/2029', 10, 18],
+  ['Summer 2028/2029', 10, 18],
+];
 
 before(async () => {
   mockResend();
@@ -40,7 +73,7 @@ before(async () => {
   // CSEN 201 needs CSEN 102; GERM 101 is only offered in Summer
   await Course.updateOne({ code: 'CSEN 201' }, { prerequisites: [world.courses['CSEN 102']._id] });
   await Course.updateOne({ code: 'GERM 101' }, { offeringSeasons: ['Summer'] });
-  // Enough electives (4, for both majors) for a student to be able to graduate within the year
+  // Enough electives (4, for both majors) for a plan to reach the minimum of 4
   for (const code of ['ELEC 901', 'ELEC 902', 'ELEC 903', 'ELEC 904']) {
     await Course.create({
       code,
@@ -54,6 +87,8 @@ before(async () => {
       offeringSeasons: ['Winter', 'Spring'],
     });
   }
+  // Nour has no Advisor in the shared world: otherAdvisor is hers here
+  await User.updateOne({ _id: world.users.nour._id }, { advisorId: world.users.otherAdvisor._id });
 }, VERY_SLOW);
 
 after(async () => {
@@ -61,6 +96,8 @@ after(async () => {
   const result = await dropTestDb();
   if (result) console.log(`${TEST_DB_NAME} dropped (${result.method}), connected via ${result.source}`);
 }, VERY_SLOW);
+
+// --- Req 103 ---------------------------------------------------------------------------
 
 describe('Req 103: access', () => {
   it('needs a login', SLOW, async () => {
@@ -73,6 +110,10 @@ describe('Req 103: access', () => {
     }
   });
 
+  it("only the student's assigned Advisor can create their plan", SLOW, async () => {
+    assertError(await post(omar([]), 'otherAdvisor'), 403, "Only the student's assigned Advisor can work on their graduation plan");
+  });
+
   it('only works for an active advising student', SLOW, async () => {
     assertError(await post({ studentId: '61-1004', assignments: [] }, 'advisor'), 404); // normal
     assertError(await post({ studentId: '58-1003', assignments: [] }, 'advisor'), 404); // deactivated
@@ -81,28 +122,22 @@ describe('Req 103: access', () => {
 
   it('rejects a badly shaped body', SLOW, async () => {
     assertError(await post({ studentId: 'TEST001' }, 'advisor'), 400, /XX-XXXX/);
-    assertError(await post(omar([{ courseCode: 'CSEN 102', season: 'Autumn' }]), 'advisor'), 400);
-    assertError(await post(omar([{ season: 'Spring' }]), 'advisor'), 400);
+    assertError(await post(omar([a('CSEN 102', 'Autumn', '2026/2027')]), 'advisor'), 400);
+    assertError(await post(omar([{ courseCode: 'CSEN 102', season: 'Spring' }]), 'advisor'), 400, /academicYear/);
+    assertError(await post(omar([a('CSEN 102', 'Spring', '2026-2027')]), 'advisor'), 400, /2026\/2027/);
+    assertError(await post(omar([], { extraSemesters: -1 }), 'advisor'), 400, /extraSemesters/);
   });
 });
 
 describe('Req 103: planning options (before a plan exists)', () => {
-  it('gives the terms, limits, remaining courses and electives to plan with', SLOW, async () => {
+  it('gives every term until semester 10, with limits, remaining courses and electives', SLOW, async () => {
     const res = await planning('58-1001', 'advisor');
     assert.equal(res.status, 200, res.text);
     assert.deepEqual(Object.keys(res.body), ['planning']);
-    const { planning: p } = res.body;
-    assert.deepEqual(p.terms.map((t) => t.name), [
-      'Spring 2026/2027',
-      'Summer Round 1 2026/2027',
-      'Summer Round 2 2026/2027',
-      'Winter 2027/2028',
-    ]);
-    assert.deepEqual(p.hourLimits.map((l) => [l.name, l.maxHours]), [
-      ['Spring 2026/2027', 23],
-      ['Summer 2026/2027', 23],
-      ['Winter 2027/2028', 21],
-    ]);
+    const p = res.body.planning;
+    assert.deepEqual(p.terms.map((t) => [t.name, t.semester]), OMAR_TERMS);
+    assert.ok(p.terms.every((t) => t.afterGraduation === false));
+    assert.deepEqual(p.hourLimits.map((l) => [l.name, l.semester, l.maxHours]), OMAR_LIMITS);
     assert.deepEqual(p.remainingCourses.map((c) => c.courseCode).sort(), [
       'CSEN 102',
       'CSEN 201',
@@ -115,30 +150,30 @@ describe('Req 103: planning options (before a plan exists)', () => {
       'GERM 101',
       'NETW 501',
     ]);
-    assert.deepEqual(p.graduatingWithinYear, { eligible: true, reasons: [] });
     const csen201 = p.remainingCourses.find((c) => c.courseCode === 'CSEN 201');
     assert.deepEqual(csen201.prerequisites, [{ courseCode: 'CSEN 102', courseName: 'Introduction to Computer Science' }]);
     assert.deepEqual(p.electives, { required: 4, passed: 0 });
+    assert.equal(p.graduationSemester, 10);
+    assert.equal(p.extraSemesters, 0);
+    assert.equal(p.assignedToYou, true);
+    assert.deepEqual(p.assignedAdvisor, { fullName: 'Hoda Samir', gucEmail: 'hoda.samir@guc.edu.eg' });
     assert.equal(p.hasPlan, false);
     assert.equal(p.graduationPlan, null);
   });
 
-  it('refuses a student who cannot finish in the next two semesters and Summer', SLOW, async () => {
-    // DMET 101 (Nour's, DMET only) offered in no season: it can never be placed
-    await Course.updateOne({ code: 'DMET 101' }, { offeringSeasons: [] });
-    try {
-      const options = await planning('58-1002', 'advisor');
-      assert.equal(options.status, 200, options.text);
-      assert.equal(options.body.planning.graduatingWithinYear.eligible, false);
-      assert.deepEqual(options.body.planning.graduatingWithinYear.reasons, [
-        "DMET 101 not offered in any of the plan's terms",
-      ]);
-      const res = await post({ studentId: '58-1002', assignments: [] }, 'advisor');
-      assertError(res, 409, /only for a student who can finish in the next two semesters and Summer: DMET 101/);
-      assert.equal(await GraduationPlan.countDocuments({ studentId: '58-1002' }), 0);
-    } finally {
-      await Course.updateOne({ code: 'DMET 101' }, { offeringSeasons: ['Winter', 'Spring'] });
-    }
+  it('adds terms after semester 10 for added semesters', SLOW, async () => {
+    const res = await planning('58-1001', 'advisor', '?extraSemesters=1');
+    assert.equal(res.status, 200, res.text);
+    const last = res.body.planning.terms.at(-1);
+    assert.deepEqual([last.name, last.semester, last.afterGraduation], ['Winter 2029/2030', 11, true]);
+    assert.equal(res.body.planning.extraSemesters, 1);
+  });
+
+  it("tells another Advisor who the student's Advisor is", SLOW, async () => {
+    const res = await planning('58-1001', 'otherAdvisor');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.planning.assignedToYou, false);
+    assert.equal(res.body.planning.assignedAdvisor.fullName, 'Hoda Samir');
   });
 
   it('is for Advisors only, for active advising students', SLOW, async () => {
@@ -146,35 +181,30 @@ describe('Req 103: planning options (before a plan exists)', () => {
     assertError(await planning('58-1001', 'coordinator'), 403);
     assertError(await planning('61-1004', 'advisor'), 404);
     assertError(await planning('TEST001', 'advisor'), 400, /XX-XXXX/);
+    assertError(await planning('58-1001', 'advisor', '?extraSemesters=abc'), 400);
   });
 });
 
 describe('Req 103: placement rules', () => {
   it('rejects a course outside its offering season', SLOW, async () => {
-    const res = await post(omar([{ courseCode: 'GERM 101', season: 'Spring' }]), 'advisor');
+    const res = await post(omar([a('GERM 101', 'Spring', '2026/2027')]), 'advisor');
     assertError(res, 400, /GERM 101 is not offered in Spring 2026\/2027/);
   });
 
-  it('rejects a course placed before (or with) its prerequisite', SLOW, async () => {
+  it('rejects a course placed before its prerequisite', SLOW, async () => {
     const res = await post(
-      omar([
-        { courseCode: 'CSEN 102', season: 'Winter' },
-        { courseCode: 'CSEN 201', season: 'Spring' },
-      ]),
+      omar([a('CSEN 102', 'Winter', '2027/2028'), a('CSEN 201', 'Spring', '2026/2027')]),
       'advisor'
     );
     assertError(res, 400, /CSEN 201 in Spring 2026\/2027 must come after its prerequisite CSEN 102/);
   });
 
-  it('rejects a term above its credit-hour limit (23 in Spring on probation)', SLOW, async () => {
-    // DMET 501 made 20 hours for this test: 4 + 20 = 24 > 23, while 20 alone fits
+  it('rejects a term above its credit-hour limit (23 in Spring 26/27 on probation)', SLOW, async () => {
+    // DMET 501 made 20 hours for this test: 4 + 20 = 24 > 23
     await Course.updateOne({ code: 'DMET 501' }, { creditHours: 20 });
     try {
       const res = await post(
-        omar([
-          { courseCode: 'CSEN 102', season: 'Spring' },
-          { courseCode: 'DMET 501', season: 'Spring' },
-        ]),
+        omar([a('CSEN 102', 'Spring', '2026/2027'), a('DMET 501', 'Spring', '2026/2027')]),
         'advisor'
       );
       assertError(res, 400, 'Spring 2026/2027 has 24 credit hours, above its limit of 23');
@@ -183,19 +213,17 @@ describe('Req 103: placement rules', () => {
     }
   });
 
-  it('rejects passed courses as not remaining', SLOW, async () => {
-    const res = await post(omar([{ courseCode: 'MATH 101', season: 'Spring' }]), 'advisor');
-    assertError(res, 400, /MATH 101 is not a remaining course/);
+  it("rejects passed courses and terms outside the plan", SLOW, async () => {
+    assertError(await post(omar([a('MATH 101', 'Spring', '2026/2027')]), 'advisor'), 400, /MATH 101 is not a remaining course/);
+    assertError(
+      await post(omar([a('CSEN 102', 'Winter', '2029/2030')]), 'advisor'),
+      400,
+      "CSEN 102 is assigned to Winter 2029/2030, which is not one of the plan's terms"
+    );
   });
 
-  it('reports every problem at once', SLOW, async () => {
-    const res = await post(
-      omar([
-        { courseCode: 'MATH 101', season: 'Spring' },
-        { courseCode: 'GERM 101', season: 'Winter' },
-      ]),
-      'advisor'
-    );
+  it('reports every problem at once and saves nothing', SLOW, async () => {
+    const res = await post(omar([a('MATH 101', 'Spring', '2026/2027'), a('GERM 101', 'Winter', '2027/2028')]), 'advisor');
     assertError(res, 400);
     assert.match(res.body.message, /MATH 101/);
     assert.match(res.body.message, /GERM 101/);
@@ -206,13 +234,13 @@ describe('Req 103: placement rules', () => {
 describe('Req 103: creating a plan', () => {
   let created;
 
-  it('creates a private draft with the next Spring, Summer rounds and Winter', SLOW, async () => {
+  it('creates a private draft covering every term until semester 10', SLOW, async () => {
     const res = await post(
       omar([
-        { courseCode: 'CSEN 102', season: 'Spring' },
-        { courseCode: 'NETW 501', season: 'Spring' },
-        { courseCode: 'GERM 101', season: 'Summer Round 1' },
-        { courseCode: 'CSEN 201', season: 'Winter' },
+        a('CSEN 102', 'Spring', '2026/2027'),
+        a('NETW 501', 'Spring', '2026/2027'),
+        a('GERM 101', 'Summer Round 1', '2026/2027'),
+        a('CSEN 201', 'Winter', '2027/2028'),
       ]),
       'advisor'
     );
@@ -227,32 +255,36 @@ describe('Req 103: creating a plan', () => {
       fullName: 'Hoda Samir',
       gucEmail: 'hoda.samir@guc.edu.eg',
     });
+    assert.deepEqual(created.terms.map((t) => [t.name, t.semester]), OMAR_TERMS);
     assert.deepEqual(
-      created.terms.map((t) => [t.name, t.creditHours, t.courses.map((c) => c.courseCode)]),
+      created.terms.slice(0, 4).map((t) => [t.creditHours, t.courses.map((c) => c.courseCode)]),
       [
-        ['Spring 2026/2027', 8, ['CSEN 102', 'NETW 501']],
-        ['Summer Round 1 2026/2027', 4, ['GERM 101']],
-        ['Summer Round 2 2026/2027', 0, []],
-        ['Winter 2027/2028', 4, ['CSEN 201']],
+        [8, ['CSEN 102', 'NETW 501']],
+        [4, ['GERM 101']],
+        [0, []],
+        [4, ['CSEN 201']],
       ]
     );
     assert.deepEqual(
-      created.hourLimits.map((l) => [l.name, l.semester, l.maxHours, l.assignedHours]),
+      created.hourLimits.slice(0, 3).map((l) => [l.name, l.maxHours, l.assignedHours]),
       [
-        ['Spring 2026/2027', 6, 23, 8],
-        ['Summer 2026/2027', 6, 23, 4],
-        ['Winter 2027/2028', 7, 21, 4],
+        ['Spring 2026/2027', 23, 8],
+        ['Summer 2026/2027', 23, 4],
+        ['Winter 2027/2028', 21, 4],
       ]
     );
-    // Unfinished is fine for a draft: DMET 501 is still to place, and one elective chosen of 4
     assert.deepEqual(created.unassignedCourses.map((c) => c.courseCode), ['DMET 501']);
     assert.deepEqual(created.electives, { required: 4, passed: 0, assigned: 0, stillNeeded: 4 });
+    assert.equal(created.extraSemesters, 0);
+    assert.equal(created.graduatesOnTime, true);
+    assert.equal(created.submittedAt, null);
   });
 
   it('saves who created it and the course details', SLOW, async () => {
     const stored = await GraduationPlan.findById(created.id).lean();
     assert.equal(String(stored.createdBy), String(world.users.advisor._id));
     assert.equal(stored.studentId, '58-1001');
+    assert.equal(stored.extraSemesters, 0);
     assert.deepEqual(stored.terms[0].courses[0], {
       courseCode: 'CSEN 102',
       courseName: 'Introduction to Computer Science',
@@ -261,45 +293,42 @@ describe('Req 103: creating a plan', () => {
     });
   });
 
-  it('allows only one plan per student, whoever the Advisor is', SLOW, async () => {
-    assertError(await post(omar([]), 'otherAdvisor'), 409, /already has a graduation plan/);
+  it('allows only one plan per student', SLOW, async () => {
+    assertError(await post(omar([]), 'advisor'), 409, /already has a graduation plan/);
   });
 
-  it('accepts an empty plan as a draft for another student', SLOW, async () => {
+  it("lets another student's Advisor create an empty draft", SLOW, async () => {
     const res = await post({ studentId: '58-1002' }, 'otherAdvisor');
     assert.equal(res.status, 201, res.text);
-    assert.equal(res.body.graduationPlan.terms.every((t) => t.courses.length === 0), true);
-    // Nour: DMET semester 4, good standing -> Spring = sem 5 (30), Winter = sem 6 (30)
-    assert.deepEqual(res.body.graduationPlan.hourLimits.map((l) => l.maxHours), [30, 30, 30]);
+    assert.ok(res.body.graduationPlan.terms.every((t) => t.courses.length === 0));
+    // Nour: DMET semester 4, good standing -> Spring 26/27 = semester 5 (30)
+    assert.deepEqual(res.body.graduationPlan.hourLimits[0], {
+      name: 'Spring 2026/2027',
+      places: ['Spring 2026/2027'],
+      semester: 5,
+      standardAllowance: 30,
+      approvedExtraHours: 0,
+      maxHours: 30,
+      assignedHours: 0,
+    });
+  });
+
+  it('shows the assigned Advisor their plan, and only that it exists to others', SLOW, async () => {
+    const own = await planning('58-1001', 'advisor');
+    assert.equal(own.body.planning.hasPlan, true);
+    assert.equal(own.body.planning.graduationPlan.id, created.id);
+    const other = await planning('58-1001', 'otherAdvisor');
+    assert.equal(other.body.planning.hasPlan, true);
+    assert.equal(other.body.planning.graduationPlan, null);
   });
 });
 
-describe('Req 103: planning options (after a plan exists)', () => {
-  it('shows the creating Advisor their plan', SLOW, async () => {
-    const res = await planning('58-1001', 'advisor');
-    assert.equal(res.status, 200, res.text);
-    assert.equal(res.body.planning.hasPlan, true);
-    assert.equal(res.body.planning.graduationPlan.status, 'Draft');
-    assert.equal(res.body.planning.graduationPlan.createdBy.fullName, 'Hoda Samir');
-  });
+// --- Req 104 ---------------------------------------------------------------------------
 
-  it('keeps the draft private from other Advisors (106)', SLOW, async () => {
-    const res = await planning('58-1001', 'otherAdvisor');
-    assert.equal(res.status, 200, res.text);
-    assert.equal(res.body.planning.hasPlan, true);
-    assert.equal(res.body.planning.graduationPlan, null);
-  });
-});
-
-describe('Req 104: the creating Advisor updates a draft plan', () => {
+describe('Req 104: the assigned Advisor updates a draft plan', () => {
   let planId;
-  const patch = (id, body, who) => {
-    const request = api().patch(`${PLANS}/${id}`).send(body);
-    return who ? request.set('Authorization', `Bearer ${world.tokens[who]}`) : request;
-  };
-
   before(async () => {
-    planId = String((await GraduationPlan.findOne({ studentId: '58-1001' }))._id);
+    planId = await planOf('58-1001');
   });
 
   it('replaces the assignments and keeps it a draft', SLOW, async () => {
@@ -308,51 +337,81 @@ describe('Req 104: the creating Advisor updates a draft plan', () => {
       planId,
       {
         assignments: [
-          { courseCode: 'CSEN 102', season: 'Spring' },
-          { courseCode: 'DMET 501', season: 'Spring' },
-          { courseCode: 'CSEN 301', season: 'Winter' },
-          { courseCode: 'CSEN 201', season: 'Winter' },
+          a('CSEN 102', 'Spring', '2026/2027'),
+          a('DMET 501', 'Spring', '2026/2027'),
+          a('CSEN 301', 'Winter', '2027/2028'),
+          a('CSEN 201', 'Winter', '2027/2028'),
         ],
       },
       'advisor'
     );
     assert.equal(res.status, 200, res.text);
-    assert.deepEqual(Object.keys(res.body), ['graduationPlan']);
     const plan = res.body.graduationPlan;
     assert.equal(plan.id, planId);
     assert.equal(plan.status, 'Draft');
-    assert.deepEqual(
-      plan.terms.map((t) => [t.season, t.courses.map((c) => c.courseCode)]),
-      [
-        ['Spring', ['CSEN 102', 'DMET 501']],
-        ['Summer Round 1', []],
-        ['Summer Round 2', []],
-        ['Winter', ['CSEN 301', 'CSEN 201']],
-      ]
-    );
-    // NETW 501 and GERM 101 were taken out, so they are unassigned again
+    assert.deepEqual(plan.terms[0].courses.map((c) => c.courseCode), ['CSEN 102', 'DMET 501']);
+    assert.deepEqual(plan.terms[3].courses.map((c) => c.courseCode), ['CSEN 301', 'CSEN 201']);
     assert.deepEqual(plan.unassignedCourses.map((c) => c.courseCode).sort(), ['GERM 101', 'NETW 501']);
     assert.deepEqual(plan.electives, { required: 4, passed: 0, assigned: 1, stillNeeded: 3 });
     const after = await GraduationPlan.findById(planId).lean();
     assert.ok(after.updatedAt > before.updatedAt);
   });
 
-  it('can clear every assignment', SLOW, async () => {
-    const res = await patch(planId, { assignments: [] }, 'advisor');
+  it('adds a semester after semester 10: a course there means not graduating on time', SLOW, async () => {
+    const res = await patch(
+      planId,
+      { assignments: [a('CSEN 102', 'Spring', '2026/2027'), a('DMET 501', 'Winter', '2029/2030')], extraSemesters: 1 },
+      'advisor'
+    );
     assert.equal(res.status, 200, res.text);
-    assert.ok(res.body.graduationPlan.terms.every((t) => t.courses.length === 0));
+    const plan = res.body.graduationPlan;
+    assert.equal(plan.extraSemesters, 1);
+    assert.equal(plan.graduatesOnTime, false);
+    const last = plan.terms.at(-1);
+    assert.deepEqual([last.name, last.semester, last.afterGraduation], ['Winter 2029/2030', 11, true]);
+    assert.deepEqual(last.courses.map((c) => c.courseCode), ['DMET 501']);
+    // Semester 11 on probation: ceil(24 x 0.75) = 18
+    assert.deepEqual(plan.hourLimits.at(-1), {
+      name: 'Winter 2029/2030',
+      places: ['Winter 2029/2030'],
+      semester: 11,
+      standardAllowance: 18,
+      approvedExtraHours: 0,
+      maxHours: 18,
+      assignedHours: 4,
+    });
+  });
+
+  it('cannot remove an added semester that still has courses', SLOW, async () => {
+    const res = await patch(
+      planId,
+      { assignments: [a('CSEN 102', 'Spring', '2026/2027'), a('DMET 501', 'Winter', '2029/2030')], extraSemesters: 0 },
+      'advisor'
+    );
+    assertError(res, 400, "DMET 501 is assigned to Winter 2029/2030, which is not one of the plan's terms");
+    assert.equal((await GraduationPlan.findById(planId)).extraSemesters, 1);
+  });
+
+  it('removes an empty added semester, and the plan is on time again', SLOW, async () => {
+    const res = await patch(planId, { assignments: [a('CSEN 102', 'Spring', '2026/2027')], extraSemesters: 0 }, 'advisor');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.graduationPlan.extraSemesters, 0);
+    assert.equal(res.body.graduationPlan.graduatesOnTime, true);
+    assert.equal(res.body.graduationPlan.terms.length, 11);
+  });
+
+  it('keeps the added semesters when the update leaves them out', SLOW, async () => {
+    await patch(planId, { assignments: [], extraSemesters: 2 }, 'advisor');
+    const res = await patch(planId, { assignments: [] }, 'advisor');
+    assert.equal(res.body.graduationPlan.extraSemesters, 2);
+    await patch(planId, { assignments: [], extraSemesters: 0 }, 'advisor');
   });
 
   it('runs the same checks as creating and leaves the plan unchanged on failure', SLOW, async () => {
-    await patch(planId, { assignments: [{ courseCode: 'CSEN 102', season: 'Spring' }] }, 'advisor');
+    await patch(planId, { assignments: [a('CSEN 102', 'Spring', '2026/2027')] }, 'advisor');
     const res = await patch(
       planId,
-      {
-        assignments: [
-          { courseCode: 'CSEN 201', season: 'Spring' },
-          { courseCode: 'GERM 101', season: 'Winter' },
-        ],
-      },
+      { assignments: [a('CSEN 201', 'Spring', '2026/2027'), a('GERM 101', 'Winter', '2027/2028')] },
       'advisor'
     );
     assertError(res, 400);
@@ -362,10 +421,22 @@ describe('Req 104: the creating Advisor updates a draft plan', () => {
     assert.deepEqual(stored.terms.flatMap((t) => t.courses.map((c) => c.courseCode)), ['CSEN 102']);
   });
 
-  it('is only for the Advisor who created the plan', SLOW, async () => {
+  it("is only for the student's assigned Advisor", SLOW, async () => {
     assertError(await patch(planId, { assignments: [] }), 401);
-    assertError(await patch(planId, { assignments: [] }, 'otherAdvisor'), 403, /Only the Advisor who created/);
+    assertError(await patch(planId, { assignments: [] }, 'otherAdvisor'), 403, /assigned Advisor/);
     assertError(await patch(planId, { assignments: [] }, 'coordinator'), 403);
+  });
+
+  it('follows the student to a newly assigned Advisor', SLOW, async () => {
+    await User.updateOne({ _id: world.users.omar._id }, { advisorId: world.users.otherAdvisor._id });
+    try {
+      const res = await patch(planId, { assignments: [a('CSEN 102', 'Spring', '2026/2027')] }, 'otherAdvisor');
+      assert.equal(res.status, 200, res.text);
+      assertError(await patch(planId, { assignments: [] }, 'advisor'), 403);
+      assertError(await view(planId, 'advisor'), 404);
+    } finally {
+      await User.updateOne({ _id: world.users.omar._id }, { advisorId: world.users.advisor._id });
+    }
   });
 
   it('needs a valid plan id and a list of assignments', SLOW, async () => {
@@ -386,23 +457,25 @@ describe('Req 104: the creating Advisor updates a draft plan', () => {
   });
 });
 
-// From here: Omar has an empty draft by Hoda (advisor); Nour has an empty draft by otherAdvisor.
-const as = (request, who) => (who ? request.set('Authorization', `Bearer ${world.tokens[who]}`) : request);
-const planOf = async (studentId) => String((await GraduationPlan.findOne({ studentId }))._id);
-const save = (id, assignments) => as(api().patch(`${PLANS}/${id}`).send({ assignments }), 'advisor');
-const submit = (id, who) => as(api().post(`${PLANS}/${id}/submit`), who);
-const view = (id, who) => as(api().get(`${PLANS}/${id}`), who);
-const remove = (id, who) => as(api().delete(`${PLANS}/${id}`), who);
+// From here: Omar has an empty draft (Hoda); Nour has an empty draft (otherAdvisor).
 
-// Omar's complete plan: every core / huma course and 4 electives, within the limits (23 / 23 / 21)
+// Omar's complete plan: every core / huma course and 4 electives, within the limits
 const OMAR_COMPLETE = [
-  ...['CSEN 102', 'DMET 501', 'NETW 501', 'ELEC 901', 'ELEC 902'].map((courseCode) => ({ courseCode, season: 'Spring' })),
-  { courseCode: 'GERM 101', season: 'Summer Round 1' },
-  ...['CSEN 201', 'ELEC 903', 'ELEC 904'].map((courseCode) => ({ courseCode, season: 'Winter' })),
+  a('CSEN 102', 'Spring', '2026/2027'),
+  a('NETW 501', 'Spring', '2026/2027'),
+  a('DMET 501', 'Spring', '2026/2027'),
+  a('ELEC 901', 'Spring', '2026/2027'),
+  a('GERM 101', 'Summer Round 1', '2026/2027'),
+  a('CSEN 201', 'Winter', '2027/2028'),
+  a('ELEC 902', 'Winter', '2027/2028'),
+  a('ELEC 903', 'Winter', '2027/2028'),
+  a('ELEC 904', 'Spring', '2027/2028'),
 ];
 
-describe('Req 106: a draft is private to the Advisor who created it', () => {
-  it('only the creating Advisor can open a draft; everyone else gets 404', SLOW, async () => {
+// --- Req 106 ---------------------------------------------------------------------------
+
+describe("Req 106: a draft is private to the student's assigned Advisor", () => {
+  it('only that Advisor can open a draft; everyone else gets 404', SLOW, async () => {
     const nourPlan = await planOf('58-1002');
     const res = await view(nourPlan, 'otherAdvisor');
     assert.equal(res.status, 200, res.text);
@@ -421,7 +494,9 @@ describe('Req 106: a draft is private to the Advisor who created it', () => {
   });
 });
 
-describe('Req 107: the creating Advisor submits a finished plan', () => {
+// --- Req 107 ---------------------------------------------------------------------------
+
+describe('Req 107: the assigned Advisor submits a finished plan', () => {
   let omarPlan;
   before(async () => {
     omarPlan = await planOf('58-1001');
@@ -435,19 +510,21 @@ describe('Req 107: the creating Advisor submits a finished plan', () => {
   });
 
   it('refuses a plan missing one failed course without an approved exit exam', SLOW, async () => {
-    await save(omarPlan, OMAR_COMPLETE.filter((a) => a.courseCode !== 'NETW 501'));
+    const res = await patch(omarPlan, { assignments: OMAR_COMPLETE.filter((x) => x.courseCode !== 'NETW 501') }, 'advisor');
+    assert.equal(res.status, 200, res.text);
     assertError(await submit(omarPlan, 'advisor'), 400, /not assigned: NETW 501$/);
     assert.equal((await GraduationPlan.findById(omarPlan)).status, 'Draft');
   });
 
-  it('only the creating Advisor can submit', SLOW, async () => {
+  it("only the student's assigned Advisor can submit", SLOW, async () => {
     assertError(await submit(omarPlan, 'otherAdvisor'), 403);
     assertError(await submit(omarPlan, 'coordinator'), 403);
     assertError(await submit('0123456789abcdef01234567', 'advisor'), 404);
   });
 
   it('submits a complete plan, which becomes read-only', SLOW, async () => {
-    await save(omarPlan, OMAR_COMPLETE);
+    const saved = await patch(omarPlan, { assignments: OMAR_COMPLETE }, 'advisor');
+    assert.equal(saved.status, 200, saved.text);
     const res = await submit(omarPlan, 'advisor');
     assert.equal(res.status, 200, res.text);
     const plan = res.body.graduationPlan;
@@ -455,13 +532,14 @@ describe('Req 107: the creating Advisor submits a finished plan', () => {
     assert.ok(Date.now() - new Date(plan.submittedAt).getTime() < 60_000);
     assert.deepEqual(plan.unassignedCourses, []);
     assert.deepEqual(plan.electives, { required: 4, passed: 0, assigned: 4, stillNeeded: 0 });
+    assert.equal(plan.graduatesOnTime, true);
 
-    assertError(await save(omarPlan, []), 409, /cannot be changed/);
+    assertError(await patch(omarPlan, { assignments: [] }, 'advisor'), 409, /cannot be changed/);
     assertError(await remove(omarPlan, 'advisor'), 409, /cannot be deleted/);
     assertError(await submit(omarPlan, 'advisor'), 409, /already been submitted/);
   });
 
-  it('a submitted plan is visible to its Advisor and the Coordinator, not other Advisors or the student', SLOW, async () => {
+  it('a submitted plan is visible to the assigned Advisor and the Coordinator only', SLOW, async () => {
     for (const who of ['advisor', 'coordinator']) {
       const res = await view(omarPlan, who);
       assert.equal(res.status, 200, res.text);
@@ -486,10 +564,12 @@ describe('Req 107: the creating Advisor submits a finished plan', () => {
   });
 });
 
-describe('Req 105: the creating Advisor deletes a draft', () => {
-  it('only the creating Advisor can delete it', SLOW, async () => {
+// --- Req 105 ---------------------------------------------------------------------------
+
+describe('Req 105: the assigned Advisor deletes a draft', () => {
+  it("only the student's assigned Advisor can delete it", SLOW, async () => {
     const nourPlan = await planOf('58-1002');
-    assertError(await remove(nourPlan, 'advisor'), 403, /Only the Advisor who created/);
+    assertError(await remove(nourPlan, 'advisor'), 403, /assigned Advisor/);
     assertError(await remove(nourPlan, 'coordinator'), 403);
     assertError(await remove('not-an-id', 'otherAdvisor'), 400, /planId/);
   });
@@ -501,7 +581,7 @@ describe('Req 105: the creating Advisor deletes a draft', () => {
     assert.equal(res.text, '');
     assert.equal(await GraduationPlan.countDocuments({ studentId: '58-1002' }), 0);
     assertError(await remove(nourPlan, 'otherAdvisor'), 404);
-    const again = await post({ studentId: '58-1002', assignments: [] }, 'advisor');
+    const again = await post({ studentId: '58-1002', assignments: [] }, 'otherAdvisor');
     assert.equal(again.status, 201, again.text);
   });
 });

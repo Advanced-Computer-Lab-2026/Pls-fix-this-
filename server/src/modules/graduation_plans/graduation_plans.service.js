@@ -7,17 +7,19 @@ import { listTerms } from '../academicTerms/academicTerms.service.js';
 import { getRemainingCourseContext } from '../academic-records/academic-records.service.js';
 import { calcAllowance, canIncreaseAllowance } from '../advising/advising.rules.js';
 import {
+  GRADUATION_SEMESTER,
   REQUIRED_ELECTIVES,
   canViewPlan,
   checkComplete,
-  checkGraduatingWithinYear,
   checkPlacements,
   electivesStillNeeded,
   exitExamCandidate,
+  graduatesOnTime,
+  isAssignedAdvisor,
   isDraft,
-  nextPlanTerms,
   pickCurrentTerm,
   planHourTerms,
+  planPlaces,
   seasonLabel,
   sumHours,
 } from './graduation_plans.rules.js';
@@ -49,22 +51,33 @@ async function findAdvisingStudent(studentId) {
   return student;
 }
 
-// The plan's places (next Winter, Spring and Summer after the current term)
-async function findPlanPlaces() {
+// The student's Advisor now (users.service populates advisorId with the Advisor's name and email)
+const assignedAdvisorOf = (student) => student.advisorId ?? null;
+const assignedAdvisorIdOf = (student) => assignedAdvisorOf(student)?._id ?? null;
+
+function assertAssignedAdvisor(advisor, student) {
+  if (!isAssignedAdvisor(advisor, assignedAdvisorIdOf(student))) {
+    throw new ForbiddenError("Only the student's assigned Advisor can work on their graduation plan");
+  }
+}
+
+// The plan's places: from the next term until semester 10, plus the semesters the Advisor added
+async function findPlanPlaces(student, extraSemesters) {
   const current = pickCurrentTerm(await listTerms());
   if (!current) {
     throw new AppError(409, 'No academic term has started yet, so the graduation plan terms cannot be worked out');
   }
-  return nextPlanTerms(current);
+  return planPlaces({ current, currentSemester: student.currentSemester, extraSemesters });
 }
 
 // Everything a plan is checked against: its places, each term's credit-hour limit and the
 // student's passed, current and remaining courses
-async function loadPlanningContext(student, places) {
+async function loadPlanningContext(student, extraSemesters) {
+  const places = await findPlanPlaces(student, extraSemesters);
   const [courses, hourLimits] = await Promise.all([
     getRemainingCourseContext(student._id, student.major),
     Promise.all(
-      planHourTerms(places, student.currentSemester).map(async (term) => {
+      planHourTerms(places).map(async (term) => {
         const standardAllowance = calcAllowance(term.semester, student.academicStanding);
         if (standardAllowance == null) {
           throw new AppError(409, `No credit-hour allowance is defined for semester ${term.semester} (${term.name})`);
@@ -75,7 +88,7 @@ async function loadPlanningContext(student, places) {
           : 0;
         return {
           name: term.name,
-          seasons: term.seasons,
+          places: term.places,
           semester: term.semester,
           standardAllowance,
           approvedExtraHours,
@@ -84,7 +97,7 @@ async function loadPlanningContext(student, places) {
       })
     ),
   ]);
-  return { places, hourLimits, ...courses };
+  return { places, hourLimits, extraSemesters, ...courses };
 }
 
 // Throws 400 with every problem found, or returns the plan's terms with their courses
@@ -93,10 +106,11 @@ function buildTerms(assignments, context) {
   if (errors.length) throw new AppError(400, errors.join('; '));
 
   const remaining = new Map(context.remainingCourses.map((course) => [course.code, course]));
-  return context.places.map((place) => ({
-    ...place,
+  return context.places.map(({ academicYear, season }) => ({
+    academicYear,
+    season,
     courses: assignments
-      .filter((a) => a.season === place.season)
+      .filter((a) => a.academicYear === academicYear && a.season === season)
       .map(({ courseCode }) => {
         const course = remaining.get(courseCode);
         return {
@@ -109,27 +123,45 @@ function buildTerms(assignments, context) {
   }));
 }
 
+// The plan's saved assignments in the same shape the Advisor sends them
+const assignmentsOf = (plan) =>
+  plan.terms.flatMap((term) =>
+    term.courses.map((course) => ({
+      courseCode: course.courseCode,
+      academicYear: term.academicYear,
+      season: term.season,
+    }))
+  );
+
+// The plan with its student, for the student's assigned Advisor only (404 / 403 otherwise)
+async function findPlanForAdvisor(advisor, planId) {
+  const plan = await GraduationPlan.findById(planId);
+  if (!plan) throw new NotFoundError('Graduation plan not found');
+  const student = await findAdvisingStudent(plan.studentId);
+  assertAssignedAdvisor(advisor, student);
+  return { plan, student };
+}
+
+const NOT_DRAFT = 'A submitted graduation plan cannot be changed';
+
 // --- Req 103: create ---------------------------------------------------------
 
-// An Advisor creates a student's graduation plan as a private draft. Every placed course is
-// checked now; whether every remaining course is placed is checked on submission (107).
-export async function createPlan(advisor, { studentId, assignments }) {
+// The student's assigned Advisor creates their graduation plan as a private draft: every term from
+// the next one until semester 10, plus any semesters added because the courses do not fit by then.
+// Every placed course is checked now; completeness is checked on submission (107).
+export async function createPlan(advisor, { studentId, assignments, extraSemesters }) {
   const student = await findAdvisingStudent(studentId);
+  assertAssignedAdvisor(advisor, student);
   if (await GraduationPlan.exists({ student: student._id })) {
     throw new ConflictError(`Student ${studentId} already has a graduation plan`);
   }
 
-  const context = await loadPlanningContext(student, await findPlanPlaces());
-  const reasons = checkGraduatingWithinYear(context);
-  if (reasons.length) {
-    throw new ConflictError(
-      `A graduation plan is only for a student who can finish in the next two semesters and Summer: ${reasons.join('; ')}`
-    );
-  }
+  const context = await loadPlanningContext(student, extraSemesters);
   const plan = await GraduationPlan.create({
     student: student._id,
     studentId: student.studentId,
     createdBy: advisor.id,
+    extraSemesters,
     terms: buildTerms(assignments, context),
   });
   return toPlanResponse(plan, { student, createdBy: advisor, context });
@@ -137,46 +169,31 @@ export async function createPlan(advisor, { studentId, assignments }) {
 
 // --- Req 104: update a draft -------------------------------------------------
 
-// A plan the Advisor created, or 404 / 403
-async function findOwnPlan(advisor, planId) {
-  const plan = await GraduationPlan.findById(planId);
-  if (!plan) throw new NotFoundError('Graduation plan not found');
-  if (String(plan.createdBy) !== String(advisor.id)) {
-    throw new ForbiddenError('Only the Advisor who created this graduation plan can change it');
-  }
-  return plan;
-}
-
-const NOT_DRAFT = 'A submitted graduation plan cannot be changed';
-
-// The plan's saved assignments in the same shape the Advisor sends them
-const assignmentsOf = (plan) =>
-  plan.terms.flatMap((term) => term.courses.map((course) => ({ courseCode: course.courseCode, season: term.season })));
-
-// The creating Advisor replaces a draft plan's course assignments. The same checks as creating
-// run again, and the plan's terms move on to the next three terms if a term has started since.
-export async function updatePlan(advisor, planId, { assignments }) {
-  const plan = await findOwnPlan(advisor, planId);
+// The assigned Advisor replaces a draft's course assignments and, optionally, its number of added
+// semesters (removing a semester that still has courses fails: they are not in the plan's terms).
+// The same checks as creating run again, and the terms move on if a term has started since.
+export async function updatePlan(advisor, planId, { assignments, extraSemesters }) {
+  const { plan, student } = await findPlanForAdvisor(advisor, planId);
   if (!isDraft(plan)) throw new ConflictError(NOT_DRAFT);
 
-  const student = await findAdvisingStudent(plan.studentId);
-  const context = await loadPlanningContext(student, await findPlanPlaces());
+  const extra = extraSemesters ?? plan.extraSemesters ?? 0;
+  const context = await loadPlanningContext(student, extra);
   const terms = buildTerms(assignments, context);
 
   // Only while still a draft: a submission between the check above and now must win
   const updated = await GraduationPlan.findOneAndUpdate(
     { _id: plan._id, status: 'Draft' },
-    { terms },
+    { terms, extraSemesters: extra },
     { new: true, runValidators: true }
   );
   if (!updated) throw new ConflictError(NOT_DRAFT);
-  return toPlanResponse(updated, { student, createdBy: advisor, context });
+  return toPlanResponse(updated, { student, createdBy: await creatorOf(updated), context });
 }
 
 // --- Req 105: delete a draft -------------------------------------------------
 
 export async function deletePlan(advisor, planId) {
-  const plan = await findOwnPlan(advisor, planId);
+  const { plan } = await findPlanForAdvisor(advisor, planId);
   if (!isDraft(plan)) throw new ConflictError('A submitted graduation plan cannot be deleted');
   // Only while still a draft, in case it was submitted in the meantime
   const { deletedCount } = await GraduationPlan.deleteOne({ _id: plan._id, status: 'Draft' });
@@ -185,15 +202,14 @@ export async function deletePlan(advisor, planId) {
 
 // --- Req 107: submit ---------------------------------------------------------
 
-// The creating Advisor submits a finished draft for the Coordinator's decision. Every check runs
+// The assigned Advisor submits a finished draft for the Coordinator's decision. Every check runs
 // again on the saved plan (the student's record or the terms may have changed since it was saved),
 // then the plan must be complete. It becomes read-only while awaiting the decision (113).
 export async function submitPlan(advisor, planId) {
-  const plan = await findOwnPlan(advisor, planId);
+  const { plan, student } = await findPlanForAdvisor(advisor, planId);
   if (!isDraft(plan)) throw new ConflictError('This graduation plan has already been submitted');
 
-  const student = await findAdvisingStudent(plan.studentId);
-  const context = await loadPlanningContext(student, await findPlanPlaces());
+  const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
   const assignments = assignmentsOf(plan);
   const terms = buildTerms(assignments, context); // 400 if a placement is no longer valid
 
@@ -209,26 +225,62 @@ export async function submitPlan(advisor, planId) {
     { new: true, runValidators: true }
   );
   if (!submitted) throw new ConflictError('This graduation plan has already been submitted');
-  return toPlanResponse(submitted, { student, createdBy: advisor, context });
+  return toPlanResponse(submitted, { student, createdBy: await creatorOf(submitted), context });
 }
 
 // --- Req 106: view one plan --------------------------------------------------
 
-// A draft is visible only to its creating Advisor; anyone else gets 404, as if it did not exist
+// A draft is visible only to the student's assigned Advisor; anyone else gets 404, as if it did
+// not exist. Submitted: also Coordinators. Accepted: also the student (114).
 export async function getPlan(viewer, planId) {
   const plan = await GraduationPlan.findById(planId);
-  if (!plan || !canViewPlan(viewer, plan)) throw new NotFoundError('Graduation plan not found');
+  if (!plan) throw new NotFoundError('Graduation plan not found');
+  const student = await findStudentByStudentId(plan.studentId);
+  if (!student || !canViewPlan(viewer, plan, assignedAdvisorIdOf(student))) {
+    throw new NotFoundError('Graduation plan not found');
+  }
+  const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
+  return toPlanResponse(plan, { student, createdBy: await creatorOf(plan), context });
+}
 
-  const [student, creator] = await Promise.all([
-    findStudentByStudentId(plan.studentId),
-    findUserById(plan.createdBy),
-  ]);
-  if (!student) throw new NotFoundError('Graduation plan not found');
-  const context = await loadPlanningContext(student, await findPlanPlaces());
-  const createdBy = creator
-    ? { id: String(creator._id), name: creator.fullName, email: creator.gucEmail }
-    : { id: String(plan.createdBy), name: null, email: null };
-  return toPlanResponse(plan, { student, createdBy, context });
+// --- Req 103: what the Advisor plans with ------------------------------------
+
+// The plan's terms (from the next one until semester 10, plus extraSemesters added ones), each
+// term's credit-hour limit and the student's remaining courses, so the Advisor can build a plan.
+// extraSemesters defaults to the saved plan's. The plan itself is only shown to the student's
+// assigned Advisor: other Advisors only learn whether one exists.
+export async function getPlanningOptions(advisor, studentId, { extraSemesters } = {}) {
+  const student = await findAdvisingStudent(studentId);
+  const plan = await GraduationPlan.findOne({ student: student._id });
+  // From the query string: validated as a whole number, but Express 5 hands the query over as text
+  const extra = extraSemesters != null ? Number(extraSemesters) : (plan?.extraSemesters ?? 0);
+  const context = await loadPlanningContext(student, extra);
+  const assignedToYou = isAssignedAdvisor(advisor, assignedAdvisorIdOf(student));
+  const assigned = assignedAdvisorOf(student);
+
+  return {
+    student: toStudentSummary(student),
+    assignedAdvisor: assigned ? { fullName: assigned.fullName, gucEmail: assigned.gucEmail } : null,
+    assignedToYou,
+    graduationSemester: GRADUATION_SEMESTER,
+    extraSemesters: extra,
+    terms: context.places.map(toPlace),
+    hourLimits: context.hourLimits.map(toHourLimit),
+    remainingCourses: context.remainingCourses.map(
+      ({ code, name, creditHours, courseType, offeringSeasons, prerequisites }) => ({
+        courseCode: code,
+        courseName: name,
+        creditHours,
+        courseType,
+        offeringSeasons,
+        prerequisites: prerequisites.map((p) => ({ courseCode: p.code, courseName: p.name })),
+      })
+    ),
+    electives: { required: REQUIRED_ELECTIVES, passed: context.passedElectives },
+    hasPlan: Boolean(plan),
+    graduationPlan:
+      plan && assignedToYou ? toPlanResponse(plan, { student, createdBy: await creatorOf(plan), context }) : null,
+  };
 }
 
 // --- For other modules -------------------------------------------------------
@@ -242,43 +294,15 @@ export async function findStudentsWithSubmittedPlans(studentObjectIds) {
   return new Set(plans.map((plan) => String(plan.student)));
 }
 
-// --- Req 103: what the Advisor plans with ------------------------------------
-
-// The plan's terms, each term's credit-hour limit and the student's remaining courses, so the
-// Advisor can build a plan before creating it. Also the student's existing plan, but only its
-// creator sees its content: a draft is private to the Advisor who created it (106).
-export async function getPlanningOptions(advisor, studentId) {
-  const student = await findAdvisingStudent(studentId);
-  const [context, plan] = await Promise.all([
-    findPlanPlaces().then((places) => loadPlanningContext(student, places)),
-    GraduationPlan.findOne({ student: student._id }),
-  ]);
-  const ownPlan = plan && String(plan.createdBy) === String(advisor.id);
-  const reasons = checkGraduatingWithinYear(context);
-
-  return {
-    student: toStudentSummary(student),
-    terms: context.places.map((place) => ({ ...place, name: seasonLabel(place) })),
-    hourLimits: context.hourLimits.map(toHourLimit),
-    remainingCourses: context.remainingCourses.map(
-      ({ code, name, creditHours, courseType, offeringSeasons, prerequisites }) => ({
-        courseCode: code,
-        courseName: name,
-        creditHours,
-        courseType,
-        offeringSeasons,
-        prerequisites: prerequisites.map((p) => ({ courseCode: p.code, courseName: p.name })),
-      })
-    ),
-    electives: { required: REQUIRED_ELECTIVES, passed: context.passedElectives },
-    // Whether a plan can be created: the remaining courses must fit in the plan's terms
-    graduatingWithinYear: { eligible: reasons.length === 0, reasons },
-    hasPlan: Boolean(plan),
-    graduationPlan: ownPlan ? toPlanResponse(plan, { student, createdBy: advisor, context }) : null,
-  };
-}
-
 // --- Response ----------------------------------------------------------------
+
+// The Advisor who created the plan, as { id, name, email } (the shape of req.user)
+async function creatorOf(plan) {
+  const creator = await findUserById(plan.createdBy);
+  return creator
+    ? { id: String(creator._id), name: creator.fullName, email: creator.gucEmail }
+    : { id: String(plan.createdBy), name: null, email: null };
+}
 
 const toStudentSummary = (student) => ({
   studentId: student.studentId,
@@ -288,43 +312,60 @@ const toStudentSummary = (student) => ({
   academicStanding: student.academicStanding,
 });
 
-const toHourLimit = ({ name, seasons, semester, standardAllowance, approvedExtraHours, maxHours }) => ({
+const toPlace = ({ academicYear, season, semester }) => ({
+  academicYear,
+  season,
+  name: seasonLabel({ academicYear, season }),
+  semester,
+  afterGraduation: semester > GRADUATION_SEMESTER,
+});
+
+const toHourLimit = ({ name, places, semester, standardAllowance, approvedExtraHours, maxHours }) => ({
   name,
-  seasons,
+  places,
   semester,
   standardAllowance,
   approvedExtraHours,
   maxHours,
 });
 
-// One shape for every graduation-plan response. Totals, limits and unassigned courses are
-// calculated here, never stored.
+// One shape for every graduation-plan response. Semesters, limits, unassigned courses and whether
+// the student graduates on time are calculated here, never stored.
 function toPlanResponse(plan, { student, createdBy, context }) {
-  const placed = new Set(plan.terms.flatMap((t) => t.courses.map((c) => c.courseCode)));
+  const assignments = assignmentsOf(plan);
+  const placed = new Set(assignments.map((a) => a.courseCode));
   const unassigned = context.remainingCourses.filter((c) => !placed.has(c.code));
   const assignedElectives = plan.terms.flatMap((t) => t.courses).filter((c) => c.courseType === 'elective');
+  const semesterOf = new Map(context.places.map((place) => [seasonLabel(place), place.semester]));
 
   return {
     id: plan._id,
     status: plan.status,
     student: { studentId: student.studentId, fullName: student.fullName, major: student.major },
     createdBy: { id: createdBy.id, fullName: createdBy.name, gucEmail: createdBy.email },
-    terms: plan.terms.map((term) => ({
-      academicYear: term.academicYear,
-      season: term.season,
-      name: seasonLabel(term),
-      creditHours: sumHours(term.courses),
-      courses: term.courses.map(({ courseCode, courseName, creditHours, courseType }) => ({
-        courseCode,
-        courseName,
-        creditHours,
-        courseType,
-      })),
-    })),
+    extraSemesters: plan.extraSemesters ?? 0,
+    graduatesOnTime: graduatesOnTime({ assignments, places: context.places }),
+    terms: plan.terms.map((term) => {
+      const semester = semesterOf.get(seasonLabel(term)) ?? null;
+      return {
+        academicYear: term.academicYear,
+        season: term.season,
+        name: seasonLabel(term),
+        semester,
+        afterGraduation: semester != null && semester > GRADUATION_SEMESTER,
+        creditHours: sumHours(term.courses),
+        courses: term.courses.map(({ courseCode, courseName, creditHours, courseType }) => ({
+          courseCode,
+          courseName,
+          creditHours,
+          courseType,
+        })),
+      };
+    }),
     hourLimits: context.hourLimits.map((limit) => ({
       ...toHourLimit(limit),
       assignedHours: sumHours(
-        plan.terms.filter((t) => limit.seasons.includes(t.season)).flatMap((t) => t.courses)
+        plan.terms.filter((t) => limit.places.includes(seasonLabel(t))).flatMap((t) => t.courses)
       ),
     })),
     // Core and huma courses still to place (all of them must be placed before submission)

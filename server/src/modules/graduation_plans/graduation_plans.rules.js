@@ -1,27 +1,35 @@
 // Rules: pure graduation-plan rules, no database access
 
-// Draft: private to the creating Advisor (106). Submitted: read-only, awaiting the Coordinator (107).
-// Accepted: visible to the student (113-114). A rejected plan goes back to Draft (113).
+// Draft: private to the student's assigned Advisor (106). Submitted: read-only, awaiting the
+// Coordinator (107). Accepted: visible to the student (113-114). A rejected plan goes back to Draft (113).
 export const PLAN_STATUSES = ['Draft', 'Submitted', 'Accepted'];
 
-// Only a draft can be changed by its Advisor (104, 105); a submitted plan is read-only (107)
+// Only a draft can be changed (104, 105); a submitted plan is read-only (107)
 export const isDraft = (plan) => plan.status === 'Draft';
 
 // Every student must complete at least this many electives in total, chosen from the catalogue's
 // electives (the pool can change). Taking more is allowed.
 export const REQUIRED_ELECTIVES = 4;
 
-// Seasons inside one academic year, in date order. Summer is one term split into two rounds;
-// a student may take courses in either or both rounds.
-export const PLAN_SEASONS = ['Winter', 'Spring', 'Summer Round 1', 'Summer Round 2'];
+// Students graduate after 10 semesters (Winters and Springs; Summers are additional terms).
+// A plan normally runs until this semester; a course placed later means not graduating on time.
+export const GRADUATION_SEMESTER = 10;
 
-// How many terms (Winter, Spring, Summer) a plan covers: the next three after the current one
-const PLAN_TERM_COUNT = 3;
+// How many semesters an Advisor may add after the normal plan
+export const MAX_EXTRA_SEMESTERS = 10;
+
+// Seasons inside one academic year, in date order. Summer comes after Spring and is one term split
+// into two rounds; a student may take courses in either or both rounds.
+export const PLAN_SEASONS = ['Winter', 'Spring', 'Summer Round 1', 'Summer Round 2'];
 
 // "Summer Round 1" -> "Summer"; the course catalogue only knows Winter, Spring and Summer
 export const termOf = (season) => (season.startsWith('Summer') ? 'Summer' : season);
+const isSummer = (season) => termOf(season) === 'Summer';
 
+// "Spring 2026/2027", "Summer Round 1 2026/2027": one place in a plan
 export const seasonLabel = ({ season, academicYear }) => `${season} ${academicYear}`;
+// "Summer 2026/2027": the term a place belongs to (both Summer rounds are one term)
+export const termName = ({ season, academicYear }) => `${termOf(season)} ${academicYear}`;
 
 function nextAcademicYear(academicYear) {
   const [first, second] = academicYear.split('/').map(Number);
@@ -36,16 +44,11 @@ export function pickCurrentTerm(terms, now = new Date()) {
   return started[0] ?? null;
 }
 
-// The plan's places, in date order: the next Winter, Spring and Summer after the current term,
-// with Summer as its two rounds. e.g. during Winter 2026/2027:
-// Spring 2026/2027, Summer Round 1 2026/2027, Summer Round 2 2026/2027, Winter 2027/2028
-export function nextPlanTerms(current) {
-  const currentTerm = termOf(current.season);
-  const places = [];
-  const terms = new Set();
+// Every place after the current term, in date order (Winter, Spring, Summer R1, Summer R2, ...).
+// During Summer Round 1, Round 2 still belongs to the running Summer, so it is skipped.
+function* placesAfter(current) {
   let academicYear = current.academicYear;
   let index = PLAN_SEASONS.indexOf(current.season);
-
   for (;;) {
     index += 1;
     if (index === PLAN_SEASONS.length) {
@@ -53,34 +56,55 @@ export function nextPlanTerms(current) {
       academicYear = nextAcademicYear(academicYear);
     }
     const season = PLAN_SEASONS[index];
-    // During Summer Round 1, Round 2 is still the running Summer, not a next term
-    if (academicYear === current.academicYear && termOf(season) === currentTerm) continue;
-
-    const term = `${termOf(season)} ${academicYear}`;
-    if (!terms.has(term)) {
-      if (terms.size === PLAN_TERM_COUNT) return places;
-      terms.add(term);
-    }
-    places.push({ academicYear, season });
+    if (academicYear === current.academicYear && isSummer(season) && isSummer(current.season)) continue;
+    yield { academicYear, season };
   }
 }
 
-// The plan's terms for the credit-hour limit (both Summer rounds share one limit), each with the
-// semester the student will be in. Winter and Spring each move the student up one semester;
-// Summer keeps the semester of the regular term before it. Each term's hours then come from
-// req 59's calcAllowance (advising.rules.js) for that semester.
-export function planHourTerms(places, currentSemester) {
-  const terms = [];
+// The plan's places in date order, each with the semester the student will be in. The plan starts
+// at the next term and runs until GRADUATION_SEMESTER: every Winter and Spring is one semester and
+// every Spring is followed by its Summer (which keeps that Spring's semester). A student already
+// at semester 10 or later gets at least the next semester (or, after a Spring, the Summer that
+// follows it). extraSemesters: semesters the Advisor added after that.
+// e.g. semester 5 during Winter 2026/2027: Spring 26/27 (6), Summer 26/27 (6), Winter 27/28 (7),
+// Spring 27/28 (8), Summer 27/28 (8), Winter 28/29 (9), Spring 28/29 (10), Summer 28/29 (10)
+export function planPlaces({ current, currentSemester, extraSemesters = 0 }) {
+  // Guards the loop below: a non-number (e.g. "1" from a query string) would never reach its target
+  if (!Number.isInteger(currentSemester) || !Number.isInteger(extraSemesters) || extraSemesters < 0) {
+    throw new TypeError('currentSemester and extraSemesters must be whole numbers');
+  }
+  const places = [];
   let semester = currentSemester;
+  let semesters = 0;
+  let target = null;
+  for (const place of placesAfter(current)) {
+    if (target === null) {
+      // A plan that starts with a regular term always has at least that semester
+      const minimum = isSummer(place.season) ? 0 : 1;
+      target = Math.max(GRADUATION_SEMESTER - currentSemester, minimum) + extraSemesters;
+    }
+    if (!isSummer(place.season)) {
+      if (semesters === target) return places;
+      semesters += 1;
+      semester += 1;
+    }
+    places.push({ ...place, semester });
+  }
+  return places; // never reached: the generator does not end
+}
+
+// The plan's terms for the credit-hour limit (both Summer rounds share one limit), each with its
+// semester. Each term's hours then come from req 59's calcAllowance (advising.rules.js).
+export function planHourTerms(places) {
+  const terms = [];
   for (const place of places) {
-    const name = `${termOf(place.season)} ${place.academicYear}`;
+    const name = termName(place);
     let term = terms.find((t) => t.name === name);
     if (!term) {
-      if (termOf(place.season) !== 'Summer') semester += 1;
-      term = { name, academicYear: place.academicYear, seasons: [], semester };
+      term = { name, academicYear: place.academicYear, places: [], semester: place.semester };
       terms.push(term);
     }
-    term.seasons.push(place.season);
+    term.places.push(seasonLabel(place));
   }
   return terms;
 }
@@ -91,37 +115,34 @@ export const isOfferedIn = (course, season) => course.offeringSeasons.includes(t
 // Electives the plan still has to place to reach the REQUIRED_ELECTIVES minimum
 export const electivesStillNeeded = (passedElectives) => Math.max(REQUIRED_ELECTIVES - passedElectives, 0);
 
+export const sumHours = (courses) => courses.reduce((sum, course) => sum + course.creditHours, 0);
+
 // Checks every placed course (reqs 103-104). Completeness is NOT checked here: an unfinished plan
 // is a valid draft, and submission (107) checks that every remaining course is placed.
-//   assignments:      [{ courseCode, season }] from the Advisor
-//   places:           nextPlanTerms(), in date order
+//   assignments:      [{ courseCode, academicYear, season }] from the Advisor
+//   places:           planPlaces(), in date order
 //   remainingCourses: [{ code, creditHours, courseType, offeringSeasons, prerequisites: [{ code }] }]
 //   passedCodes / currentCodes: courses passed, and registered in the running term (count as passed)
-//   hourLimits:       [{ name, seasons, maxHours }], one per planHourTerms() term
+//   hourLimits:       [{ name, places, maxHours }], one per planHourTerms() term
 // Returns a list of error messages; empty means the placements are valid.
-export function checkPlacements({
-  assignments,
-  places,
-  remainingCourses,
-  passedCodes,
-  currentCodes,
-  hourLimits,
-}) {
+export function checkPlacements({ assignments, places, remainingCourses, passedCodes, currentCodes, hourLimits }) {
   const errors = [];
   const remaining = new Map(remainingCourses.map((course) => [course.code, course]));
-  const placeIndex = new Map(places.map((place, i) => [place.season, i]));
+  const placeIndex = new Map(places.map((place, i) => [seasonLabel(place), i]));
   const done = new Set([...passedCodes, ...currentCodes]);
   const placedAt = new Map(); // courseCode -> index in places
 
-  for (const { courseCode, season } of assignments) {
+  for (const assignment of assignments) {
+    const { courseCode } = assignment;
+    const label = seasonLabel(assignment);
     if (placedAt.has(courseCode)) {
       errors.push(`${courseCode} is assigned more than once`);
     } else if (!remaining.has(courseCode)) {
       errors.push(`${courseCode} is not a remaining course for this student`);
-    } else if (!placeIndex.has(season)) {
-      errors.push(`${season} is not one of the plan's terms`);
+    } else if (!placeIndex.has(label)) {
+      errors.push(`${courseCode} is assigned to ${label}, which is not one of the plan's terms`);
     } else {
-      placedAt.set(courseCode, placeIndex.get(season));
+      placedAt.set(courseCode, placeIndex.get(label));
     }
   }
 
@@ -143,17 +164,24 @@ export function checkPlacements({
     }
   }
 
-  for (const { name, seasons, maxHours } of hourLimits) {
+  for (const limit of hourLimits) {
     const hours = sumHours(
-      [...placedAt].filter(([, index]) => seasons.includes(places[index].season)).map(([code]) => remaining.get(code))
+      [...placedAt]
+        .filter(([, index]) => limit.places.includes(seasonLabel(places[index])))
+        .map(([code]) => remaining.get(code))
     );
-    if (hours > maxHours) errors.push(`${name} has ${hours} credit hours, above its limit of ${maxHours}`);
+    if (hours > limit.maxHours) errors.push(`${limit.name} has ${hours} credit hours, above its limit of ${limit.maxHours}`);
   }
 
   return errors;
 }
 
-export const sumHours = (courses) => courses.reduce((sum, course) => sum + course.creditHours, 0);
+// Graduating on time: no course is placed after GRADUATION_SEMESTER. Calculated, never stored.
+//   assignments: [{ academicYear, season }]; places: planPlaces()
+export function graduatesOnTime({ assignments, places }) {
+  const semesterOf = new Map(places.map((place) => [seasonLabel(place), place.semester]));
+  return assignments.every((a) => (semesterOf.get(seasonLabel(a)) ?? 0) <= GRADUATION_SEMESTER);
+}
 
 // Req 107: whether a plan is complete enough to submit (placements are checked separately).
 // Every remaining core / huma course must be assigned, and the student must reach
@@ -192,55 +220,17 @@ export function exitExamCandidate({ assignments, remainingCourses, failedCodes }
   return unassigned.length === 1 && failedCodes.includes(unassigned[0].code) ? unassigned[0].code : null;
 }
 
-// Req 106: who may see a plan. A draft is private to the Advisor who created it. Once submitted,
-// that Advisor and every Coordinator see it (110); once accepted, the student too (114).
-//   viewer: { id, role }; plan: { createdBy, student, status }
-export function canViewPlan(viewer, plan) {
-  if (viewer.role === 'advisor' && String(plan.createdBy) === String(viewer.id)) return true;
+// Only the student's currently assigned Advisor works on their plan (creates, edits, deletes,
+// submits). If the student is reassigned, the plan follows to the new Advisor.
+export const isAssignedAdvisor = (user, assignedAdvisorId) =>
+  user.role === 'advisor' && assignedAdvisorId != null && String(assignedAdvisorId) === String(user.id);
+
+// Req 106: who may see a plan. A draft is private to the student's assigned Advisor. Once
+// submitted, that Advisor and every Coordinator see it (110); once accepted, the student too (114).
+//   viewer: { id, role }; plan: { student, status }; assignedAdvisorId: the student's Advisor now
+export function canViewPlan(viewer, plan, assignedAdvisorId) {
+  if (isAssignedAdvisor(viewer, assignedAdvisorId)) return true;
   if (isDraft(plan)) return false;
   if (viewer.role === 'coordinator') return true;
   return viewer.role === 'student' && plan.status === 'Accepted' && String(plan.student) === String(viewer.id);
-}
-
-// Graduation plans are for students with two semesters and one Summer left: their remaining
-// courses must be able to fit in the plan's terms. These are the checks a plan can never get
-// around (not a full search of every arrangement; prerequisites are checked when courses are placed):
-//   - every remaining core / huma course is offered in at least one plan term
-//   - enough electives are offered in the plan terms to reach REQUIRED_ELECTIVES
-//   - courses that fit only one term stay within that term's credit-hour limit
-//   - all remaining hours (plus the electives still needed) stay within the terms' total limit
-// Same inputs as checkPlacements. Returns the reasons the student cannot; empty means they can.
-export function checkGraduatingWithinYear({ remainingCourses, passedElectives, hourLimits }) {
-  const reasons = [];
-  // The credit-hour terms a course could be placed in
-  const termsFor = (course) => hourLimits.filter((limit) => limit.seasons.some((s) => isOfferedIn(course, s)));
-  const required = remainingCourses.filter((c) => c.courseType !== 'elective');
-  const placeable = required.filter((c) => termsFor(c).length > 0);
-  const offeredElectives = remainingCourses.filter((c) => c.courseType === 'elective' && termsFor(c).length > 0);
-  const needed = electivesStillNeeded(passedElectives);
-
-  const notOffered = required.filter((c) => termsFor(c).length === 0);
-  if (notOffered.length) {
-    reasons.push(`${notOffered.map((c) => c.code).join(', ')} not offered in any of the plan's terms`);
-  }
-  if (offeredElectives.length < needed) {
-    reasons.push(`${needed} more elective(s) are needed but only ${offeredElectives.length} are offered in the plan's terms`);
-  }
-  for (const limit of hourLimits) {
-    const onlyHere = placeable.filter((c) => {
-      const terms = termsFor(c);
-      return terms.length === 1 && terms[0].name === limit.name;
-    });
-    const hours = sumHours(onlyHere);
-    if (hours > limit.maxHours) {
-      reasons.push(`${limit.name} needs ${hours} credit hours of courses offered only then, above its limit of ${limit.maxHours}`);
-    }
-  }
-  const cheapestElectives = [...offeredElectives].sort((a, b) => a.creditHours - b.creditHours).slice(0, needed);
-  const total = sumHours(placeable) + sumHours(cheapestElectives);
-  const capacity = hourLimits.reduce((sum, limit) => sum + limit.maxHours, 0);
-  if (total > capacity) {
-    reasons.push(`The remaining courses need at least ${total} credit hours, more than the ${capacity} allowed in the plan's terms`);
-  }
-  return reasons;
 }

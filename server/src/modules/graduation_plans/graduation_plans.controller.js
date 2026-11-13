@@ -4,7 +4,7 @@ import * as graduationPlansService from './graduation_plans.service.js';
 
 // Req 103: the terms, limits and remaining courses the Advisor plans with
 export const getPlanningOptions = asyncHandler(async (req, res) => {
-  const planning = await graduationPlansService.getPlanningOptions(req.user, req.params.studentId);
+  const planning = await graduationPlansService.getPlanningOptions(req.user, req.params.studentId, req.query);
   res.json({ planning });
 });
 

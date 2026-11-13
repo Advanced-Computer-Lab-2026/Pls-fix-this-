@@ -1,4 +1,4 @@
-// Model: one graduation plan per advising student.
+// Model: one graduation plan per advising student (all the terms until graduation).
 // Only stored facts live here. Credit-hour limits, unassigned courses and term totals are
 // worked out on every read, so they are never stored.
 import mongoose from 'mongoose';
@@ -36,8 +36,11 @@ const graduationPlanSchema = new mongoose.Schema(
     student: { type: ObjectId, ref: USER_MODEL, required: true, unique: true },
     // Copy of the student's university ID (e.g. 64-12345), used by searches
     studentId: { type: String, required: true, trim: true },
-    // The Advisor who created the plan and owns it while it is a draft
+    // The Advisor who created the plan (a record only: the student's assigned Advisor works on it)
     createdBy: { type: ObjectId, ref: USER_MODEL, required: true },
+    // Semesters the Advisor added after the normal plan (up to semester 10) because the remaining
+    // courses do not fit by then; their terms are worked out from this number
+    extraSemesters: integer({ min: 0, default: 0 }),
     status: { type: String, enum: PLAN_STATUSES, default: 'Draft' },
     // When the Advisor submitted it for the Coordinator's decision (107); null while a draft
     submittedAt: { type: Date, default: null },

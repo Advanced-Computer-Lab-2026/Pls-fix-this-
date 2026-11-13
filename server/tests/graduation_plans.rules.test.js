@@ -5,14 +5,18 @@ import assert from 'node:assert/strict';
 import {
   canViewPlan,
   checkComplete,
-  checkGraduatingWithinYear,
-  exitExamCandidate,
   checkPlacements,
   electivesStillNeeded,
-  nextPlanTerms,
+  exitExamCandidate,
+  graduatesOnTime,
   pickCurrentTerm,
   planHourTerms,
+  planPlaces,
 } from '../src/modules/graduation_plans/graduation_plans.rules.js';
+
+const WINTER = { academicYear: '2026/2027', season: 'Winter' };
+const SPRING = { academicYear: '2026/2027', season: 'Spring' };
+const short = (places) => places.map((p) => `${p.season} ${p.academicYear} (${p.semester})`);
 
 const course = (code, extra = {}) => ({
   code,
@@ -24,52 +28,69 @@ const course = (code, extra = {}) => ({
   ...extra,
 });
 
-// Plan made during Winter 2026/2027
-const PLACES = nextPlanTerms({ academicYear: '2026/2027', season: 'Winter' });
-const LIMITS = [
-  { name: 'Spring 2026/2027', seasons: ['Spring'], maxHours: 30 },
-  { name: 'Summer 2026/2027', seasons: ['Summer Round 1', 'Summer Round 2'], maxHours: 30 },
-  { name: 'Winter 2027/2028', seasons: ['Winter'], maxHours: 30 },
-];
+// --- Plan terms: every term until semester 10 --------------------------------------
 
-const check = (assignments, overrides = {}) =>
-  checkPlacements({
-    assignments,
-    places: PLACES,
-    remainingCourses: [course('CSEN 701'), course('CSEN 702', { prerequisites: [{ code: 'CSEN 701' }] })],
-    passedCodes: [],
-    currentCodes: [],
-    hourLimits: LIMITS,
-    ...overrides,
-  });
-
-// --- Plan terms ----------------------------------------------------------------
-
-test('during Winter the plan is Spring, both Summer rounds, then next Winter', () => {
-  assert.deepEqual(PLACES, [
-    { academicYear: '2026/2027', season: 'Spring' },
-    { academicYear: '2026/2027', season: 'Summer Round 1' },
-    { academicYear: '2026/2027', season: 'Summer Round 2' },
-    { academicYear: '2027/2028', season: 'Winter' },
+test('semester 5 during Winter: every term until semester 10, a Summer after each Spring', () => {
+  assert.deepEqual(short(planPlaces({ current: WINTER, currentSemester: 5 })), [
+    'Spring 2026/2027 (6)',
+    'Summer Round 1 2026/2027 (6)',
+    'Summer Round 2 2026/2027 (6)',
+    'Winter 2027/2028 (7)',
+    'Spring 2027/2028 (8)',
+    'Summer Round 1 2027/2028 (8)',
+    'Summer Round 2 2027/2028 (8)',
+    'Winter 2028/2029 (9)',
+    'Spring 2028/2029 (10)',
+    'Summer Round 1 2028/2029 (10)',
+    'Summer Round 2 2028/2029 (10)',
   ]);
 });
 
-test('during Spring the plan is Summer, then next Winter and Spring', () => {
-  assert.deepEqual(nextPlanTerms({ academicYear: '2026/2027', season: 'Spring' }), [
-    { academicYear: '2026/2027', season: 'Summer Round 1' },
-    { academicYear: '2026/2027', season: 'Summer Round 2' },
-    { academicYear: '2027/2028', season: 'Winter' },
-    { academicYear: '2027/2028', season: 'Spring' },
+test('a plan whose semester 10 is a Winter ends there: Summers only follow a Spring', () => {
+  assert.deepEqual(short(planPlaces({ current: WINTER, currentSemester: 8 })), [
+    'Spring 2026/2027 (9)',
+    'Summer Round 1 2026/2027 (9)',
+    'Summer Round 2 2026/2027 (9)',
+    'Winter 2027/2028 (10)',
+  ]);
+});
+
+test('during Spring the plan starts with the Summer after it', () => {
+  assert.deepEqual(short(planPlaces({ current: SPRING, currentSemester: 9 })), [
+    'Summer Round 1 2026/2027 (9)',
+    'Summer Round 2 2026/2027 (9)',
+    'Winter 2027/2028 (10)',
+  ]);
+});
+
+test('semester 10 or later starts at the next term only', () => {
+  // During Winter: the next semester (11) and its Summer
+  assert.deepEqual(short(planPlaces({ current: WINTER, currentSemester: 10 })), [
+    'Spring 2026/2027 (11)',
+    'Summer Round 1 2026/2027 (11)',
+    'Summer Round 2 2026/2027 (11)',
+  ]);
+  // During Spring of semester 10: only the Summer after it
+  assert.deepEqual(short(planPlaces({ current: SPRING, currentSemester: 10 })), [
+    'Summer Round 1 2026/2027 (10)',
+    'Summer Round 2 2026/2027 (10)',
+  ]);
+});
+
+test('each added semester adds the next term (and the Summer after a Spring)', () => {
+  assert.deepEqual(short(planPlaces({ current: WINTER, currentSemester: 8, extraSemesters: 1 })).slice(4), [
+    'Spring 2027/2028 (11)',
+    'Summer Round 1 2027/2028 (11)',
+    'Summer Round 2 2027/2028 (11)',
+  ]);
+  assert.deepEqual(short(planPlaces({ current: WINTER, currentSemester: 8, extraSemesters: 2 })).slice(7), [
+    'Winter 2028/2029 (12)',
   ]);
 });
 
 test('during Summer Round 1 the running Summer is skipped', () => {
-  assert.deepEqual(nextPlanTerms({ academicYear: '2026/2027', season: 'Summer Round 1' }), [
-    { academicYear: '2027/2028', season: 'Winter' },
-    { academicYear: '2027/2028', season: 'Spring' },
-    { academicYear: '2027/2028', season: 'Summer Round 1' },
-    { academicYear: '2027/2028', season: 'Summer Round 2' },
-  ]);
+  const places = planPlaces({ current: { academicYear: '2026/2027', season: 'Summer Round 1' }, currentSemester: 9 });
+  assert.deepEqual(short(places), ['Winter 2027/2028 (10)']);
 });
 
 test('the current term is the newest one that has started, even between terms', () => {
@@ -83,45 +104,73 @@ test('the current term is the newest one that has started, even between terms', 
   assert.equal(pickCurrentTerm(terms, new Date('2020-01-01')), null);
 });
 
-// --- Credit-hour limits ----------------------------------------------------------
+// --- Credit-hour limits ------------------------------------------------------------
 
-test('both Summer rounds share one limit; Winter and Spring advance the semester', () => {
-  assert.deepEqual(
-    planHourTerms(PLACES, 7).map(({ name, seasons, semester }) => ({ name, seasons, semester })),
-    [
-      { name: 'Spring 2026/2027', seasons: ['Spring'], semester: 8 },
-      { name: 'Summer 2026/2027', seasons: ['Summer Round 1', 'Summer Round 2'], semester: 8 },
-      { name: 'Winter 2027/2028', seasons: ['Winter'], semester: 9 },
-    ]
-  );
+test('both Summer rounds share one limit, with the semester of the Spring before them', () => {
+  assert.deepEqual(planHourTerms(planPlaces({ current: WINTER, currentSemester: 8 })), [
+    { name: 'Spring 2026/2027', academicYear: '2026/2027', places: ['Spring 2026/2027'], semester: 9 },
+    {
+      name: 'Summer 2026/2027',
+      academicYear: '2026/2027',
+      places: ['Summer Round 1 2026/2027', 'Summer Round 2 2026/2027'],
+      semester: 9,
+    },
+    { name: 'Winter 2027/2028', academicYear: '2027/2028', places: ['Winter 2027/2028'], semester: 10 },
+  ]);
 });
 
-// --- Placements ------------------------------------------------------------------
+// --- Placements --------------------------------------------------------------------
+
+// Semester 8 during Winter 2026/2027: Spring 26/27, Summer 26/27 (2 rounds), Winter 27/28
+const PLACES = planPlaces({ current: WINTER, currentSemester: 8 });
+const LIMITS = planHourTerms(PLACES).map((term) => ({ ...term, maxHours: 30 }));
+const at = (courseCode, season, academicYear = season === 'Winter' ? '2027/2028' : '2026/2027') => ({
+  courseCode,
+  academicYear,
+  season,
+});
+
+const check = (assignments, overrides = {}) =>
+  checkPlacements({
+    assignments,
+    places: PLACES,
+    remainingCourses: [course('CSEN 701'), course('CSEN 702', { prerequisites: [{ code: 'CSEN 701' }] })],
+    passedCodes: [],
+    currentCodes: [],
+    hourLimits: LIMITS,
+    ...overrides,
+  });
 
 test('valid placements in order give no errors, and an empty plan is a valid draft', () => {
-  assert.deepEqual(check([{ courseCode: 'CSEN 701', season: 'Spring' }, { courseCode: 'CSEN 702', season: 'Winter' }]), []);
+  assert.deepEqual(check([at('CSEN 701', 'Spring'), at('CSEN 702', 'Winter')]), []);
   assert.deepEqual(check([]), []);
 });
 
 test('a course outside its offering season is rejected', () => {
-  const [error] = check([{ courseCode: 'CSEN 701', season: 'Summer Round 1' }]);
+  const [error] = check([at('CSEN 701', 'Summer Round 1')]);
   assert.match(error, /CSEN 701 is not offered in Summer Round 1 2026\/2027/);
+});
+
+test('a placement in a term that is not in the plan is rejected', () => {
+  assert.deepEqual(check([at('CSEN 701', 'Spring', '2027/2028')]), [
+    "CSEN 701 is assigned to Spring 2027/2028, which is not one of the plan's terms",
+  ]);
 });
 
 test('a Summer course may go in either round', () => {
   const summer = { remainingCourses: [course('HUMA 1', { offeringSeasons: ['Summer'] })] };
-  assert.deepEqual(check([{ courseCode: 'HUMA 1', season: 'Summer Round 1' }], summer), []);
-  assert.deepEqual(check([{ courseCode: 'HUMA 1', season: 'Summer Round 2' }], summer), []);
+  assert.deepEqual(check([at('HUMA 1', 'Summer Round 1')], summer), []);
+  assert.deepEqual(check([at('HUMA 1', 'Summer Round 2')], summer), []);
 });
 
 test('a prerequisite must be passed, current, or in an earlier term', () => {
-  assert.match(check([{ courseCode: 'CSEN 702', season: 'Spring' }])[0], /requires CSEN 701/);
+  assert.match(check([at('CSEN 702', 'Spring')])[0], /requires CSEN 701/);
   assert.match(
-    check([{ courseCode: 'CSEN 701', season: 'Spring' }, { courseCode: 'CSEN 702', season: 'Spring' }])[0],
+    check([at('CSEN 701', 'Spring'), at('CSEN 702', 'Spring')])[0],
     /must come after its prerequisite CSEN 701/
   );
-  assert.deepEqual(check([{ courseCode: 'CSEN 702', season: 'Spring' }], { passedCodes: ['CSEN 701'] }), []);
-  assert.deepEqual(check([{ courseCode: 'CSEN 702', season: 'Spring' }], { currentCodes: ['CSEN 701'] }), []);
+  assert.deepEqual(check([at('CSEN 702', 'Spring')], { passedCodes: ['CSEN 701'] }), []);
+  assert.deepEqual(check([at('CSEN 702', 'Spring')], { currentCodes: ['CSEN 701'] }), []);
 });
 
 test('Summer Round 1 counts as earlier than Round 2 for prerequisites', () => {
@@ -131,30 +180,20 @@ test('Summer Round 1 counts as earlier than Round 2 for prerequisites', () => {
       course('A 2', { offeringSeasons: ['Summer'], prerequisites: [{ code: 'A 1' }] }),
     ],
   };
-  assert.deepEqual(
-    check([{ courseCode: 'A 1', season: 'Summer Round 1' }, { courseCode: 'A 2', season: 'Summer Round 2' }], summer),
-    []
-  );
+  assert.deepEqual(check([at('A 1', 'Summer Round 1'), at('A 2', 'Summer Round 2')], summer), []);
 });
 
 test('passed, unknown and repeated courses are rejected', () => {
-  assert.match(check([{ courseCode: 'MATH 101', season: 'Spring' }])[0], /not a remaining course/);
-  assert.match(
-    check([{ courseCode: 'CSEN 701', season: 'Spring' }, { courseCode: 'CSEN 701', season: 'Winter' }])[0],
-    /assigned more than once/
-  );
+  assert.match(check([at('MATH 101', 'Spring')])[0], /not a remaining course/);
+  assert.match(check([at('CSEN 701', 'Spring'), at('CSEN 701', 'Winter')])[0], /assigned more than once/);
 });
 
 test('a term above its credit-hour limit is rejected; both Summer rounds count together', () => {
   const remainingCourses = ['S 1', 'S 2', 'S 3'].map((code) => course(code, { offeringSeasons: ['Summer'] }));
-  const limits = [{ name: 'Summer 2026/2027', seasons: ['Summer Round 1', 'Summer Round 2'], maxHours: 8 }];
+  const hourLimits = LIMITS.map((l) => (l.name.startsWith('Summer') ? { ...l, maxHours: 8 } : l));
   const errors = check(
-    [
-      { courseCode: 'S 1', season: 'Summer Round 1' },
-      { courseCode: 'S 2', season: 'Summer Round 2' },
-      { courseCode: 'S 3', season: 'Summer Round 2' },
-    ],
-    { remainingCourses, hourLimits: limits }
+    [at('S 1', 'Summer Round 1'), at('S 2', 'Summer Round 2'), at('S 3', 'Summer Round 2')],
+    { remainingCourses, hourLimits }
   );
   assert.deepEqual(errors, ['Summer 2026/2027 has 12 credit hours, above its limit of 8']);
 });
@@ -162,43 +201,8 @@ test('a term above its credit-hour limit is rejected; both Summer rounds count t
 test('4 electives is a minimum: placing more than needed is allowed', () => {
   const codes = ['E 1', 'E 2', 'E 3', 'E 4', 'E 5'];
   const remainingCourses = codes.map((code) => course(code, { courseType: 'elective' }));
-  const assignments = codes.map((courseCode, i) => ({ courseCode, season: i < 3 ? 'Spring' : 'Winter' }));
+  const assignments = codes.map((code, i) => at(code, i < 3 ? 'Spring' : 'Winter'));
   assert.deepEqual(check(assignments, { remainingCourses }), []);
-});
-
-// --- Graduating within one year (two semesters and one Summer) ----------------------
-
-const ELECTIVES = ['E 1', 'E 2', 'E 3', 'E 4'].map((code) => course(code, { courseType: 'elective' }));
-const within = (remainingCourses, extra = {}) =>
-  checkGraduatingWithinYear({ remainingCourses, passedElectives: 0, hourLimits: LIMITS, ...extra });
-
-test('a student whose remaining courses fit the plan terms can get a plan', () => {
-  assert.deepEqual(within([course('A 1'), course('A 2'), ...ELECTIVES]), []);
-});
-
-test('a course offered in none of the plan terms makes a plan impossible', () => {
-  assert.deepEqual(within([course('A 1', { offeringSeasons: [] }), ...ELECTIVES]), [
-    "A 1 not offered in any of the plan's terms",
-  ]);
-});
-
-test('too few electives offered to reach 4 makes a plan impossible', () => {
-  assert.deepEqual(within(ELECTIVES.slice(0, 2)), ["4 more elective(s) are needed but only 2 are offered in the plan's terms"]);
-  assert.deepEqual(within(ELECTIVES.slice(0, 2), { passedElectives: 2 }), []);
-});
-
-test('courses that fit only one term must fit its limit', () => {
-  const springOnly = ['S 1', 'S 2'].map((code) => course(code, { offeringSeasons: ['Spring'], creditHours: 16 }));
-  assert.deepEqual(within([...springOnly, ...ELECTIVES]), [
-    'Spring 2026/2027 needs 32 credit hours of courses offered only then, above its limit of 30',
-  ]);
-});
-
-test('all remaining hours must fit the terms together', () => {
-  const big = ['B 1', 'B 2', 'B 3', 'B 4'].map((code) => course(code, { creditHours: 20 }));
-  assert.deepEqual(within([...big, ...ELECTIVES]), [
-    "The remaining courses need at least 96 credit hours, more than the 90 allowed in the plan's terms",
-  ]);
 });
 
 test('electives still needed to reach the minimum of 4', () => {
@@ -207,8 +211,18 @@ test('electives still needed to reach the minimum of 4', () => {
   assert.equal(electivesStillNeeded(6), 0);
 });
 
-// --- Req 107: complete enough to submit ----------------------------------------------
+// --- Graduating on time ------------------------------------------------------------
 
+test('a course placed after semester 10 means not graduating on time', () => {
+  const places = planPlaces({ current: WINTER, currentSemester: 8, extraSemesters: 1 });
+  assert.equal(graduatesOnTime({ assignments: [at('A', 'Winter')], places }), true); // semester 10
+  assert.equal(graduatesOnTime({ assignments: [at('A', 'Spring', '2027/2028')], places }), false); // 11
+  assert.equal(graduatesOnTime({ assignments: [], places }), true);
+});
+
+// --- Req 107: complete enough to submit --------------------------------------------
+
+const ELECTIVES = ['E 1', 'E 2', 'E 3', 'E 4'].map((code) => course(code, { courseType: 'elective' }));
 const complete = (assignments, extra = {}) =>
   checkComplete({
     assignments,
@@ -218,7 +232,7 @@ const complete = (assignments, extra = {}) =>
     approvedExitExamCodes: [],
     ...extra,
   });
-const ALL = ['C 1', 'C 2', 'E 1', 'E 2', 'E 3', 'E 4'].map((courseCode) => ({ courseCode, season: 'Spring' }));
+const ALL = ['C 1', 'C 2', 'E 1', 'E 2', 'E 3', 'E 4'].map((code) => at(code, 'Spring'));
 
 test('a plan with every course and 4 electives can be submitted', () => {
   assert.deepEqual(complete(ALL), []);
@@ -246,29 +260,30 @@ test('the only unassigned course may be a failed one with an approved exit exam'
 
 test('the exit-exam candidate is the single unassigned failed course', () => {
   const remainingCourses = [course('C 1'), course('C 2')];
-  const one = [{ courseCode: 'C 1', season: 'Spring' }];
+  const one = [at('C 1', 'Spring')];
   assert.equal(exitExamCandidate({ assignments: one, remainingCourses, failedCodes: ['C 2'] }), 'C 2');
   assert.equal(exitExamCandidate({ assignments: one, remainingCourses, failedCodes: [] }), null);
   assert.equal(exitExamCandidate({ assignments: [], remainingCourses, failedCodes: ['C 1', 'C 2'] }), null);
 });
 
-// --- Req 106: who sees a plan --------------------------------------------------------
+// --- Req 106: who sees a plan (the student's assigned Advisor, not the creator) ----
 
-test('a draft is visible only to its creating Advisor', () => {
-  const plan = { createdBy: 'a1', student: 's1', status: 'Draft' };
-  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan), true);
-  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, plan), false);
-  assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, plan), false);
-  assert.equal(canViewPlan({ id: 's1', role: 'student' }, plan), false);
+test("a draft is visible only to the student's assigned Advisor", () => {
+  const plan = { student: 's1', status: 'Draft' };
+  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, 'a1'), true);
+  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, plan, 'a1'), false);
+  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, null), false); // no Advisor assigned
+  assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, plan, 'a1'), false);
+  assert.equal(canViewPlan({ id: 's1', role: 'student' }, plan, 'a1'), false);
 });
 
-test('a submitted plan is visible to its Advisor and Coordinators; an accepted one to the student too', () => {
-  const submitted = { createdBy: 'a1', student: 's1', status: 'Submitted' };
-  assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, submitted), true);
-  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, submitted), false);
-  assert.equal(canViewPlan({ id: 's1', role: 'student' }, submitted), false);
+test('a submitted plan is visible to the assigned Advisor and Coordinators; an accepted one to the student too', () => {
+  const submitted = { student: 's1', status: 'Submitted' };
+  assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, submitted, 'a1'), true);
+  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, submitted, 'a1'), false);
+  assert.equal(canViewPlan({ id: 's1', role: 'student' }, submitted, 'a1'), false);
   const accepted = { ...submitted, status: 'Accepted' };
-  assert.equal(canViewPlan({ id: 's1', role: 'student' }, accepted), true);
-  assert.equal(canViewPlan({ id: 's2', role: 'student' }, accepted), false);
-  assert.equal(canViewPlan({ id: 'x', role: 'administrator' }, accepted), false);
+  assert.equal(canViewPlan({ id: 's1', role: 'student' }, accepted, 'a1'), true);
+  assert.equal(canViewPlan({ id: 's2', role: 'student' }, accepted, 'a1'), false);
+  assert.equal(canViewPlan({ id: 'x', role: 'administrator' }, accepted, 'a1'), false);
 });

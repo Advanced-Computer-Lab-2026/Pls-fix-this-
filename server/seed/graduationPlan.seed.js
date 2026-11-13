@@ -1,5 +1,5 @@
 // Adds one advising student who CAN be given a complete graduation plan (reqs 103-107), to try the
-// Graduation plan tab: a student with two semesters and one Summer left. Run after
+// Graduation plan tab: semester 8, so semesters 9 and 10 are left. Run after
 // npm run seed:evaluation (needs the curriculum, the terms and the Test Advisor).
 // Only touches this student: if they already exist, their profile and transcript are reset and
 // any graduation plan of theirs is deleted, so it can be tried again from the start.
@@ -12,7 +12,8 @@
 // HUMA 1002, CSEN 1001, CSEN 1002, CSEN 1003: Spring only, 18 h) + 4 electives.
 // During Winter 2026/2027 her plan terms are Spring 2026/2027 (semester 9 -> 24 h),
 // Summer 2026/2027 (24 h) and Winter 2027/2028 (semester 10 -> 24 h).
-// One complete plan that passes every check:
+// Assigned to Test Advisor (advisor@guc.edu.eg), the only Advisor who can work on her plan.
+// One complete plan that passes every check (on time: nothing after semester 10):
 //   Spring 2026/2027: HUMA 1001, HUMA 1002, CSEN 1001, CSEN 1002, CSEN 1003, CSEN 906  (22 h)
 //   Winter 2027/2028: DMET 901, CSEN 901, CSEN 903, CSEN 905, CSEN 907, CSEN 909       (24 h)
 import dotenv from 'dotenv';
@@ -96,6 +97,10 @@ async function seed() {
     // Only this student's own data; the password is left as it is
     const { password, ...profile } = STUDENT; // eslint-disable-line no-unused-vars
     user.set({ ...profile, ...fields });
+    // Only the student's assigned Advisor can work on their graduation plan
+    if (advisor && String(user.advisorId) !== String(advisor._id)) {
+      user.set({ advisorId: advisor._id, advisorHistory: [{ advisor: advisor._id, to: null }] });
+    }
     await user.save();
     await AcademicRecord.deleteOne({ student: user._id });
     const { deletedCount } = await GraduationPlan.deleteMany({ student: user._id });

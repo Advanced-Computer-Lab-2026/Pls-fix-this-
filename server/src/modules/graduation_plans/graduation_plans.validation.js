@@ -1,28 +1,40 @@
 // Validation: Joi schemas for graduation-plan requests (shape only, no database)
 import Joi from 'joi';
-import { PLAN_SEASONS } from './graduation_plans.rules.js';
+import { MAX_EXTRA_SEMESTERS, PLAN_SEASONS } from './graduation_plans.rules.js';
 
 // The university ID, e.g. 58-1001 or 64-12345 (same format as Team 5's advising routes)
 const studentId = Joi.string()
   .pattern(/^\d{2}-\d{4,5}$/)
   .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' });
 
-// One remaining course placed in one of the plan's terms
+// One remaining course placed in one of the plan's terms, e.g.
+// { courseCode: 'CSEN 701', academicYear: '2027/2028', season: 'Winter' }
 const assignment = Joi.object({
   courseCode: Joi.string().trim().min(1).max(20).required(),
+  academicYear: Joi.string()
+    .pattern(/^\d{4}\/\d{4}$/)
+    .required()
+    .messages({ 'string.pattern.base': 'academicYear must look like 2026/2027' }),
   season: Joi.string()
     .valid(...PLAN_SEASONS)
     .required(),
 });
 
+// Semesters the Advisor added after semester 10 (Add semester / Remove last semester)
+const extraSemesters = Joi.number().integer().min(0).max(MAX_EXTRA_SEMESTERS);
+
 const fields = {
   studentId,
   // Empty or partial is fine: an unfinished plan is saved as a private draft (106)
-  assignments: Joi.array().items(assignment).max(100),
+  assignments: Joi.array().items(assignment).max(150),
+  extraSemesters,
 };
 
 // Routes that take the student in the URL, e.g. /students/58-1001/planning
 export const studentIdParamsSchema = Joi.object({ studentId: studentId.required() });
+
+// GET .../planning?extraSemesters=2: the plan's terms with that many added semesters
+export const planningQuerySchema = Joi.object({ extraSemesters });
 
 // Routes that take a plan in the URL, e.g. PATCH /graduation-plans/:planId
 export const planIdParamsSchema = Joi.object({
@@ -37,10 +49,12 @@ export const createPlanSchema = Joi.object({
   ...fields,
   studentId: fields.studentId.required(),
   assignments: fields.assignments.default([]),
+  extraSemesters: fields.extraSemesters.default(0),
 });
 
-// Req 104: the full new list of assignments (it replaces the old one; [] clears the plan).
-// The student cannot change: a plan always belongs to the student it was created for.
+// Req 104: the full new list of assignments (it replaces the old one; [] clears the plan), and
+// optionally a new number of added semesters (left out: unchanged). The student cannot change.
 export const updatePlanSchema = Joi.object({
   assignments: fields.assignments.required(),
+  extraSemesters: fields.extraSemesters,
 });
