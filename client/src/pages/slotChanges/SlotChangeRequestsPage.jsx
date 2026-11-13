@@ -1,27 +1,22 @@
-// Reqs 43-45: advising students' slot-change requests. An Advisor sees the requests of the advising
+// Reqs 43-46: advising students' slot-change requests; a row opens the request (req 46). An Advisor sees the requests of the advising
 // students assigned to them; a Coordinator sees every advising student's request. The server decides
 // who sees what. Req 44: search by student ID, student name or course code. Req 45: filter by status,
 // Advisor (Coordinators only: an Advisor only has their own students), course and submission date.
 // Search and filters live in the URL, so Back and reload keep them.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { usePagedRows } from '../../hooks/usePagedRows.js';
 import { DataTable, Field, FilterPanel, SearchBar, StatusBadge } from '../../components/ui';
+import { STATUS_TONES, slotText } from './slotChangeFormat.js';
 import './slotChanges.css';
 
-const STATUS_TONES = { Pending: 'warning', Approved: 'success', Rejected: 'danger', Withdrawn: 'neutral' };
 // The select filters (in the filter panel) and the date range; all are sent to the server as they are
 const FILTER_KEYS = ['status', 'termId', 'advisorId', 'courseCode'];
 const DATE_KEYS = ['from', 'to'];
-
-// "Tutorial 3 · Sun 10:00-11:30 · C7.203", or a note when the slot was deleted since
-function slotText(slot) {
-  if (slot.removed) return 'Slot no longer exists';
-  return `${slot.type} ${slot.groupNumber} · ${slot.day} ${slot.startTime}-${slot.endTime} · ${slot.room}`;
-}
 
 // The filter panel's selects. The Advisor filter is for Coordinators only.
 function buildFilterDefinitions({ terms, advisors, courses, isCoordinator }) {
@@ -76,6 +71,8 @@ function buildColumns(isCoordinator) {
 
 export function SlotChangeRequestsPage() {
   const { user } = useSession();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [query, setQuery, clearQuery] = useQueryState();
   const [requests, setRequests] = useState([]);
   const [terms, setTerms] = useState([]);
@@ -204,6 +201,10 @@ export function SlotChangeRequestsPage() {
         loading={loading}
         pagination={pagination}
         onPageChange={(page) => setQuery({ page })}
+        // Req 46: a row opens the request; its page's Back returns here with the same search and filters
+        onRowClick={(request) =>
+          navigate(`/slot-change-requests/${request.requestId}`, { state: { fromList: location.search } })
+        }
         emptyMessage={
           hasCriteria
             ? 'No slot-change requests match this search and these filters.'

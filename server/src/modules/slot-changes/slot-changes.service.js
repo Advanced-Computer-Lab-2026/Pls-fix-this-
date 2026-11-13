@@ -14,6 +14,10 @@ import { findStudents } from '../users/users.service.js';
 import { textPattern, codePattern, buildListFilter } from './slot-changes.rules.js';
 import { listSlotChangesQuerySchema } from './slot-changes.validation.js';
 import { findCourseIdsByCode } from '../courses/courses.service.js';
+// req 46 (one request's details)
+import { canViewSlotChange } from './slot-changes.rules.js';
+import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { getScheduleView } from '../schedules/schedules.service.js';
 
 // A slot as the student sees it (or just its id, if Team 3 has deleted it since)
 function slotView(slot, slotId) {
@@ -224,6 +228,68 @@ export async function withdrawSlotChange(user, requestId) {
   const updated = await SlotChangeRequest.findById(requestId).lean();
   const [slot] = await findSlotsByIds([updated.currentSlotId]);
   return toRequestView(updated, slot);
+}
+
+// req 46 — one request, opened from the Advisor's or Coordinator's list (reqs 43-45), with
+// everything about it: the student (with their Advisor, major and semester), the term, the slot
+// they want to change, their preference note, the student's schedule status, and the response once
+// there is one (who answered, when, the note and the approved replacement slot). Read-only.
+export async function getSlotChangeRequest(user, requestId) {
+  // 1. The request (404)
+  const request = await SlotChangeRequest.findById(requestId).lean();
+  if (!request) throw new NotFoundError('Slot-change request not found');
+
+  // 2. The student (Team 2's users service) and whether this user may open it (403): the same
+  //    people who see it in the list
+  const [student] = await findStudents({ _id: request.student });
+  if (!canViewSlotChange(user, student)) {
+    throw new ForbiddenError(`This request is from a student who is not one of your advising students`);
+  }
+
+  // 3. The slots (Team 3), who answered, the term, and the student's schedule for the term
+  //    (Team 4; it may have been removed since, so a missing one is not an error)
+  const slotIds = [request.currentSlotId, request.approvedSlotId].filter(Boolean);
+  const [slots, responder, term, schedule] = await Promise.all([
+    findSlotsByIds(slotIds),
+    request.respondedBy ? findUserById(request.respondedBy) : null,
+    getTermById(request.termId).catch((err) => {
+      if (err instanceof NotFoundError) return null;
+      throw err;
+    }),
+    getScheduleView(request.student, request.termId, user).catch((err) => {
+      if (err instanceof NotFoundError) return null;
+      throw err;
+    }),
+  ]);
+  const slotOf = new Map(slots.map((slot) => [String(slot._id), slot]));
+  const currentSlot = slotOf.get(String(request.currentSlotId));
+
+  // 4. The same view as the list and the student's own page, with the full details added
+  return {
+    ...toRequestView(request, currentSlot, {
+      approvedSlot: request.approvedSlotId && slotOf.get(String(request.approvedSlotId)),
+      responder,
+    }),
+    course: currentSlot?.course
+      ? { code: currentSlot.course.code, name: currentSlot.course.name, creditHours: currentSlot.course.creditHours }
+      : null,
+    student: student
+      ? {
+          _id: student._id,
+          fullName: student.fullName,
+          studentId: student.studentId,
+          gucEmail: student.gucEmail,
+          major: student.major,
+          currentSemester: student.currentSemester,
+          advisor: student.advisorId
+            ? { _id: student.advisorId._id, fullName: student.advisorId.fullName, gucEmail: student.advisorId.gucEmail }
+            : null,
+        }
+      : { _id: request.student },
+    term: term ? { _id: term._id, name: term.name } : { _id: request.termId },
+    schedule: schedule ? { scheduleId: schedule.scheduleId, status: schedule.status } : null,
+    updatedAt: request.updatedAt,
+  };
 }
 
 // ---------- Used by other modules ----------

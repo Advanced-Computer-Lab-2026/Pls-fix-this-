@@ -1,4 +1,4 @@
-// Reqs 44-45: unit tests for searching and filtering slot-change requests (no database)
+// Reqs 44-46: unit tests for searching, filtering and opening slot-change requests (no database)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -70,4 +70,24 @@ test('every search and filter is combined with AND; the search matches the stude
 test('a search that matches nothing still filters (and finds nothing)', () => {
   const filter = buildListFilter({ search: { studentIds: [], courseIds: [] } });
   assert.deepEqual(filter, { $and: [{ $or: [{ student: { $in: [] } }, { courseId: { $in: [] } }] }] });
+});
+
+// --- Req 46: who may open one request ---
+import { canViewSlotChange } from '../src/modules/slot-changes/slot-changes.rules.js';
+
+test('a Coordinator may open any request', () => {
+  assert.equal(canViewSlotChange({ id: 'c1', role: 'coordinator' }, { advisorId: 'a1' }), true);
+});
+
+test("an Advisor may open only their own students' requests (advisorId bare or populated)", () => {
+  const advisor = { id: 'a1', role: 'advisor' };
+  assert.equal(canViewSlotChange(advisor, { advisorId: 'a1' }), true);
+  assert.equal(canViewSlotChange(advisor, { advisorId: { _id: 'a1', fullName: 'A' } }), true);
+  assert.equal(canViewSlotChange(advisor, { advisorId: 'a2' }), false);
+  assert.equal(canViewSlotChange(advisor, { advisorId: null }), false);
+  assert.equal(canViewSlotChange(advisor, undefined), false);
+});
+
+test('other roles may not open requests', () => {
+  assert.equal(canViewSlotChange({ id: 'a1', role: 'administrator' }, { advisorId: 'a1' }), false);
 });

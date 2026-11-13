@@ -38,6 +38,15 @@ export const canWithdrawSlotChange = (request) => request.status === 'Pending';
 // advising students assigned to them
 export const seesAllSlotChanges = (role) => role === 'coordinator';
 
+// req 46 — may this Advisor or Coordinator open one request? The same people who see it in the
+// list (req 43): a Coordinator always; an Advisor only for a student currently assigned to them.
+// student.advisorId may be populated ({ _id, ... }) or a bare id.
+export function canViewSlotChange(viewer, student) {
+  if (seesAllSlotChanges(viewer.role)) return true;
+  const advisorId = student?.advisorId?._id ?? student?.advisorId;
+  return viewer.role === 'advisor' && advisorId != null && String(advisorId) === String(viewer.id);
+}
+
 // --- Reqs 44-45: search and filter the Advisor / Coordinator list ---
 
 // req 44 — search text matched literally (any case) anywhere in a student ID or name
