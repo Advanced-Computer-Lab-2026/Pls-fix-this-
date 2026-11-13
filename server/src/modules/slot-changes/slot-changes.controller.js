@@ -13,3 +13,14 @@ export const listSlotChangeRequests = asyncHandler(async (req, res) => {
   const requests = await service.listSlotChangeRequests(req.user, req.query);
   res.json({ requests });
 });
+
+// Req 41
+export const listMySlotChangeRequests = asyncHandler(async (req, res) => {
+  res.json(await service.listMySlotChangeRequests(req.user));
+});
+
+// Req 42
+export const withdrawSlotChange = asyncHandler(async (req, res) => {
+  const request = await service.withdrawSlotChange(req.user, req.params.id);
+  res.json({ request });
+});

@@ -19,3 +19,8 @@ export const listSlotChangesQuerySchema = Joi.object({
   status: Joi.string().valid(...SLOT_CHANGE_STATUSES),
   termId: objectId.messages({ 'string.hex': 'termId must be a valid id', 'string.length': 'termId must be a valid id' }),
 });
+
+// :id of a slot-change request (req 42)
+export const slotChangeIdParamSchema = Joi.object({
+  id: objectId.required(),
+});

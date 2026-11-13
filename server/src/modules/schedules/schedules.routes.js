@@ -19,7 +19,9 @@ import {
   getMyCourseDetails,
   getMySwapGroups,
   downloadMySchedulePdf,
+  openDraftSchedule,
   processSchedule,
+  reopenSchedule,
 } from './schedules.controller.js';
 import {
   studentIdParamSchema,
@@ -34,6 +36,8 @@ import {
   createTutorialGroupSchema,
   updateTutorialGroupSchema,
   assignStudentsSchema,
+  openDraftScheduleSchema,
+  reopenScheduleSchema
 } from './schedules.validation.js';
 
 const router = Router();
@@ -44,6 +48,7 @@ const student = [auth, requireRole('student')];
 const coordinator = [auth, requireRole('coordinator')];
 const staff = [auth, requireRole('advisor', 'coordinator', 'administrator')];
 const planner = [auth, requireRole('coordinator', 'administrator')];
+const advisingStaff = [auth, requireRole('advisor', 'coordinator')];
 const advisorOrCoordinator = [auth, requireRole('advisor', 'coordinator')];
 
 // Reqs 28, 29 (Coordinator)
@@ -75,7 +80,13 @@ router.get('/schedules/me/pdf', student, validate(termQuerySchema, 'query'), dow
 // Req 81 (Advisor / Coordinator): process an advising schedule (no body -> only the :id is validated)
 router.patch('/schedules/:id/process', advisorOrCoordinator, validate(idParamSchema, 'params'), processSchedule);
 
+// Req 82 (Advisor / Coordinator): reopen a processed advising schedule, with a reason
+router.patch('/schedules/:id/reopen', advisorOrCoordinator, validate(idParamSchema, 'params'), validate(reopenScheduleSchema), reopenSchedule);
+
 // Req 31 (Advisor / Coordinator / Administrator)
 router.get('/students/:studentId/schedule', staff, validate(studentIdParamSchema, 'params'), validate(termQuerySchema, 'query'), getStudentSchedule);
+
+// Req 62 (Advisor / Coordinator)
+router.post('/students/:studentId/draft-schedule',advisingStaff,validate(studentIdParamSchema, 'params'),validate(openDraftScheduleSchema),openDraftSchedule);
 
 export default router;

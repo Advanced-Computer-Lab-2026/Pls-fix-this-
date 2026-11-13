@@ -1,6 +1,6 @@
 // Service: loads data, applies the rules, throws errors (slot-change requests, reqs 40-42)
 import { SlotChangeRequest } from './slot-changes.model.js';
-import { slotChangeBlockers } from './slot-changes.rules.js';
+import { slotChangeBlockers, canWithdrawSlotChange } from './slot-changes.rules.js';
 // Other modules are used only through their services (guide convention 2)
 import { findLatestSchedule, scheduleHasSlot } from '../schedules/schedules.service.js';
 import { findSlotsByIds } from '../courseOfferings/courseOfferings.service.js';
@@ -11,19 +11,40 @@ import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/
 import { seesAllSlotChanges } from './slot-changes.rules.js';
 import { findStudents } from '../users/users.service.js';
 
-// A request as the student sees it, with the slot it is about
-function toRequestView(request, slot) {
+// A slot as the student sees it (or just its id, if Team 3 has deleted it since)
+function slotView(slot, slotId) {
+  if (!slot) return { slotId, removed: true };
+  return {
+    slotId: slot._id, type: slot.type, groupNumber: slot.groupNumber, day: slot.day,
+    startTime: slot.startTime, endTime: slot.endTime, room: slot.room,
+    instructor: slot.instructor?.name ?? null,
+  };
+}
+
+// A request as the student sees it, with the slot it is about.
+// answer (req 41): { approvedSlot, responder } once an Advisor or Coordinator has responded
+function toRequestView(request, slot, answer = {}) {
+  const responded = Boolean(request.respondedAt || request.respondedBy);
   return {
     requestId: request._id,
     status: request.status,
     course: slot?.course ? { code: slot.course.code, name: slot.course.name } : null,
     componentType: request.componentType,
-    currentSlot: slot
-      ? { slotId: slot._id, type: slot.type, groupNumber: slot.groupNumber, day: slot.day,
-          startTime: slot.startTime, endTime: slot.endTime, room: slot.room }
-      : { slotId: request.currentSlotId, removed: true },
+    currentSlot: slotView(slot, request.currentSlotId),
     preferenceNote: request.preferenceNote ?? '',
     createdAt: request.createdAt,
+    // the Advisor's or Coordinator's response; the approved replacement slot when Approved
+    response: responded
+      ? {
+          respondedBy: answer.responder
+            ? { name: answer.responder.fullName, role: answer.responder.role }
+            : null,
+          respondedAt: request.respondedAt ?? null,
+          note: request.responseNote ?? '',
+          approvedSlot: request.approvedSlotId ? slotView(answer.approvedSlot, request.approvedSlotId) : null,
+        }
+      : null,
+    withdrawnAt: request.withdrawnAt ?? null,
   };
 }
 
@@ -117,6 +138,57 @@ export async function listSlotChangeRequests(user, { status, termId } = {}) {
       withdrawnAt: request.withdrawnAt ?? null,
     };
   });
+}
+
+// req 41 — my slot-change requests, newest first: status (Pending, Approved, Rejected, Withdrawn),
+// the slot each is about, and the Advisor's or Coordinator's response with any approved slot
+export async function listMySlotChangeRequests(user) {
+  const account = await findUserById(user.id);
+  if (account?.studentType !== 'advising') throw new ForbiddenError('Only advising students have slot-change requests');
+
+  const requests = await SlotChangeRequest.find({ student: user.id }).sort({ createdAt: -1 }).lean();
+
+  // every slot (current and approved) in one call to Team 3, not one call per request
+  const slotIds = [...new Set(requests.flatMap((r) => [r.currentSlotId, r.approvedSlotId]).filter(Boolean).map(String))];
+  const slotById = new Map((await findSlotsByIds(slotIds)).map((slot) => [String(slot._id), slot]));
+
+  // who responded: each Advisor or Coordinator looked up once
+  const responderIds = [...new Set(requests.map((r) => r.respondedBy).filter(Boolean).map(String))];
+  const responders = new Map(
+    (await Promise.all(responderIds.map((id) => findUserById(id)))).filter(Boolean).map((u) => [String(u._id), u])
+  );
+
+  return {
+    requests: requests.map((request) => toRequestView(request, slotById.get(String(request.currentSlotId)), {
+      approvedSlot: request.approvedSlotId && slotById.get(String(request.approvedSlotId)),
+      responder: request.respondedBy && responders.get(String(request.respondedBy)),
+    })),
+  };
+}
+
+// req 42 — withdraw my own pending request (an approved, rejected or withdrawn one cannot be).
+// No deadline check: withdrawing only takes back a request, it changes nothing in the schedule.
+export async function withdrawSlotChange(user, requestId) {
+  // 1. only my own request; someone else's looks the same as one that doesn't exist (404)
+  const request = await SlotChangeRequest.findOne({ _id: requestId, student: user.id }).lean();
+  if (!request) throw new NotFoundError('Slot-change request not found');
+
+  // 2. only while it is Pending (409)
+  if (!canWithdrawSlotChange(request)) {
+    throw new ConflictError(`Only a pending request can be withdrawn; this one is ${request.status}`);
+  }
+
+  // 3. save only if it is still Pending at this moment (an Advisor may be answering it right now)
+  const { modifiedCount } = await SlotChangeRequest.updateOne(
+    { _id: requestId, student: user.id, status: 'Pending' },
+    { status: 'Withdrawn', withdrawnAt: new Date() }
+  );
+  if (!modifiedCount) throw new ConflictError('The request was answered meanwhile; reload your requests');
+
+  // 4. the withdrawn request, as req 41 shows it
+  const updated = await SlotChangeRequest.findById(requestId).lean();
+  const [slot] = await findSlotsByIds([updated.currentSlotId]);
+  return toRequestView(updated, slot);
 }
 
 // ---------- Used by other modules ----------

@@ -2,11 +2,8 @@
 import { Router } from 'express';
 import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';
-import { requestSlotChange } from './slot-changes.controller.js';
-import { createSlotChangeSchema } from './slot-changes.validation.js';
-// Req 43
-import { listSlotChangeRequests } from './slot-changes.controller.js';
-import { listSlotChangesQuerySchema } from './slot-changes.validation.js';
+import { requestSlotChange, listSlotChangeRequests, listMySlotChangeRequests, withdrawSlotChange } from './slot-changes.controller.js';
+import { createSlotChangeSchema, listSlotChangesQuerySchema, slotChangeIdParamSchema } from './slot-changes.validation.js';
 
 const router = Router();
 const student = [auth, requireRole('student')];
@@ -16,5 +13,10 @@ router.post('/', student, validate(createSlotChangeSchema), requestSlotChange);
 
 // Req 43 (Advisor / Coordinator): an Advisor sees their assigned students' requests, a Coordinator all
 router.get('/', auth, requireRole('advisor', 'coordinator'), validate(listSlotChangesQuerySchema, 'query'), listSlotChangeRequests);
+// Req 41 (Advising Student): no body or params, so nothing to validate
+router.get('/me', student, listMySlotChangeRequests);
+
+// Req 42 (Advising Student): no body, only the :id is validated
+router.patch('/:id/withdraw', student, validate(slotChangeIdParamSchema, 'params'), withdrawSlotChange);
 
 export default router;
