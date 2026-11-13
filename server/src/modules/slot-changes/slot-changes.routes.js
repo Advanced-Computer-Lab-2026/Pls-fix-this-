@@ -11,7 +11,8 @@ const student = [auth, requireRole('student')];
 // Req 40 (Advising Student)
 router.post('/', student, validate(createSlotChangeSchema), requestSlotChange);
 
-// Req 43 (Advisor / Coordinator): an Advisor sees their assigned students' requests, a Coordinator all
+// Reqs 43-45 (Advisor / Coordinator): an Advisor sees their assigned students' requests, a Coordinator all;
+// ?search= (student ID, name or course code) and ?status=&termId=&advisorId=&courseCode=&from=&to=
 router.get('/', auth, requireRole('advisor', 'coordinator'), validate(listSlotChangesQuerySchema, 'query'), listSlotChangeRequests);
 // Req 41 (Advising Student): no body or params, so nothing to validate
 router.get('/me', student, listMySlotChangeRequests);

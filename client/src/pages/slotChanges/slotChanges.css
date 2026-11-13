@@ -1,0 +1,21 @@
+/* Reqs 44-45: the slot-change requests list's submission-date range, beside the search and filters */
+.slot-change-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.slot-change-dates .field {
+  min-width: 10rem;
+}
+
+.slot-change-link {
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
