@@ -9,6 +9,7 @@ import { api, assertError, createUser, login } from './helpers/authFixtures.js';
 import { mockResend } from './helpers/emailFixtures.js';
 import Course from '../src/modules/courses/courses.model.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
+import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -17,9 +18,11 @@ const URL = '/api/extra-hours-requests';
 const users = {};
 const tokens = {};
 const courses = {};
+const terms = {};
 
+// termId is the current term unless the body names one (or sets it to undefined)
 const post = (body, who = 'advisor') => {
-  const req = api().post(URL).send(body);
+  const req = api().post(URL).send({ termId: String(terms.current._id), ...body });
   return who ? req.set('Authorization', `Bearer ${tokens[who]}`) : req;
 };
 const ids = (...codes) => codes.map((code) => String(courses[code]._id));
@@ -49,6 +52,18 @@ before(async () => {
   users.coordinator = await createUser('coordinator');
   users.advisor = await createUser('advisor', { fullName: 'Hoda Advisor', inAdvisingSystem: true });
   users.otherAdvisor = await createUser('advisor', { inAdvisingSystem: true });
+
+  // A term running now and one that ended last year
+  const DAY = 24 * 60 * 60 * 1000;
+  const termDates = (startOffset) => {
+    const at = (days) => new Date(Date.now() + (startOffset + days) * DAY);
+    return {
+      startDate: at(0), endDate: at(120), teachingStartDate: at(7), teachingEndDate: at(110),
+      registrationStartDate: at(-14), registrationEndDate: at(5), advisingDeadline: at(10), swapDeadline: at(14),
+    };
+  };
+  terms.current = await AcademicTerm.create({ academicYear: '2026/2027', season: 'Winter', ...termDates(-30) });
+  terms.ended = await AcademicTerm.create({ academicYear: '2025/2026', season: 'Winter', ...termDates(-400) });
 
   // The CSEN curriculum ends in semester 10, so semesters 9 and later are "graduating within one year"
   await createCourse('CSEN 102', 2, 1);
@@ -98,6 +113,7 @@ describe('req 83: an Advisor requests extra hours', () => {
     const request = res.body.data;
     assert.equal(request.student.studentId, '58-1001');
     assert.equal(request.requestedBy.fullName, 'Hoda Advisor');
+    assert.deepEqual(request.term, { id: String(terms.current._id), name: 'Winter 2026/2027' });
     assert.deepEqual(request.courses.map((c) => [c.courseCode, c.creditHours, c.isRepeated]), [
       ['CSEN 401', 2, true],
       ['MATH 203', 1, false],
@@ -169,5 +185,26 @@ describe('req 83: an Advisor requests extra hours', () => {
     assertError(await post({ studentId: '58-1005', courses: ids('MATH 203', 'MATH 203'), requestedHours: 2 }), 400);
     assertError(await post({ studentId: 'abc', courses: ids('MATH 203'), requestedHours: 1 }), 400);
     assertError(await post({ studentId: '58-1005', courses: ids('MATH 203') }), 400);
+    assertError(await post({ studentId: '58-1005', termId: undefined, courses: ids('MATH 203'), requestedHours: 1 }), 400, /termId/);
+    assertError(await post({ studentId: '58-1005', termId: 'abc', courses: ids('MATH 203'), requestedHours: 1 }), 400, /termId/);
+  });
+});
+
+describe('req 83: the academic term of the request', () => {
+  it('refuses an unknown term or one that has ended', SLOW, async () => {
+    assertError(await post({ studentId: '58-1005', termId: String(new mongoose.Types.ObjectId()), courses: ids('MATH 203'), requestedHours: 1 }),
+      404, 'Academic term not found');
+    assertError(await post({ studentId: '58-1005', termId: String(terms.ended._id), courses: ids('MATH 203'), requestedHours: 1 }),
+      400, 'Winter 2025/2026 has ended; extra hours can only be requested for a current or upcoming term');
+  });
+
+  it('lets the Coordinator list the requests of one term', SLOW, async () => {
+    const get = (termId) => api().get(`${URL}?termId=${termId}`).set('Authorization', `Bearer ${tokens.coordinator}`);
+    const current = await get(terms.current._id);
+    assert.equal(current.status, 200);
+    assert.ok(current.body.data.length > 0);
+    assert.ok(current.body.data.every((row) => row.term.name === 'Winter 2026/2027'));
+    assert.equal((await get(terms.ended._id)).body.data.length, 0);
+    assertError(await get('abc'), 400);
   });
 });

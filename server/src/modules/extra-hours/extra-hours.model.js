@@ -7,6 +7,7 @@ import {
   actorSnapshotSchema,
   USER_MODEL,
   COURSE_MODEL,
+  ACADEMIC_TERM_MODEL,
   EXTRA_HOURS_REQUEST_MODEL,
 } from '../../core/utils/schemaHelpers.js';
 import { DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES } from './extra-hours.rules.js';
@@ -52,6 +53,8 @@ const extraHoursRequestSchema = new mongoose.Schema(
   {
     student: { type: ObjectId, ref: USER_MODEL, required: true },
     requestedBy: { type: ObjectId, ref: USER_MODEL, required: true },
+    // The academic term the extra hours are for (read by schedule validation, req 79)
+    term: { type: ObjectId, ref: ACADEMIC_TERM_MODEL, required: true },
     courses: {
       type: [requestedCourseSchema],
       validate: { validator: (list) => list.length > 0, message: 'At least one course is required' },
@@ -77,5 +80,7 @@ const extraHoursRequestSchema = new mongoose.Schema(
 extraHoursRequestSchema.index({ createdAt: -1 });
 extraHoursRequestSchema.index({ student: 1, updatedAt: -1 });
 extraHoursRequestSchema.index({ requestedBy: 1, decision: 1 });
+// getApprovedExtraHours / getActiveExtraHours: one student's requests in one term
+extraHoursRequestSchema.index({ student: 1, term: 1, decision: 1 });
 
 export default mongoose.model(EXTRA_HOURS_REQUEST_MODEL, extraHoursRequestSchema);

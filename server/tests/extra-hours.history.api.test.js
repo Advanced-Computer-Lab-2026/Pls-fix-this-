@@ -31,6 +31,7 @@ async function pending(student, advisor) {
   return ExtraHoursRequest.create({
     student: student._id,
     requestedBy: advisor._id,
+    term: new mongoose.Types.ObjectId(),
     courses: [{ course: new mongoose.Types.ObjectId(), courseCode: 'MATH 203', courseName: 'Maths', creditHours: 2, isRepeated: false }],
     eligibilitySnapshot: { academicStanding: 'good_standing', standardAllowance: 30, graduatingWithinYear: false },
     statusHistory: [{ status: 'Pending', actor: { userId: advisor._id, name: advisor.fullName, email: advisor.gucEmail, role: 'advisor' } }],

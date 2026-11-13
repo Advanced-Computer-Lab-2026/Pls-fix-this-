@@ -42,6 +42,7 @@ before(async () => {
     await ExtraHoursRequest.create({
       student: student._id,
       requestedBy: advisor._id,
+      term: new mongoose.Types.ObjectId(),
       courses: [{ course: new mongoose.Types.ObjectId(), courseCode: 'MATH 203', creditHours: 2, isRepeated: false }],
       eligibilitySnapshot: { academicStanding: 'good_standing', standardAllowance: 30, graduatingWithinYear: false },
       ...fields,
