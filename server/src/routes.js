@@ -16,6 +16,7 @@ import userRoutes from './modules/users/users.routes.js';
 import academicTermsRoutes from './modules/academicTerms/academicTerms.routes.js';
 import courseOfferingRoutes from './modules/courseOfferings/courseOfferings.routes.js';
 import eligibleCourseRoutes from './modules/eligible-courses/eligible-courses.routes.js';
+import advisingScheduleRoutes from './modules/advisingSchedules/advisingSchedules.routes.js';
 
 import walletRoutes from './modules/wallet/wallet.routes.js';
 
@@ -27,6 +28,9 @@ router.use('/notifications', notificationRoutes);
 // Schedules and publishing use full paths (/schedules, /lecture-groups, /offerings/:id/status, ...),
 // so they are mounted without a prefix; schedules must come before /students so its route matches first
 router.use(scheduleRoutes);
+// Advising draft schedules keep their full path (/students/:studentId/draft-schedule), so they
+// are mounted without a prefix too, before /students
+router.use(advisingScheduleRoutes);
 router.use(publishingRoutes);
 router.use('/slot-change-requests', slotChangeRoutes);
 router.use('/swap-requests', swapRoutes);

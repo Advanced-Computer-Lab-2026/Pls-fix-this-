@@ -292,21 +292,6 @@ export const weekGrid = (slots, periods) => {
 // reqs 31, 34 — the group label, e.g. "L1/T8"
 export const groupLabel = (lectureGroupNum, tutorialNum) => `L${lectureGroupNum}/T${tutorialNum}`;
 
-// req 62 — why a draft schedule can't be opened for this student, or null when it can
-export const draftBlocker = (student, schedule) => {
-  if (!student || student.role !== 'student') return 'not a student';
-  if (student.studentType !== 'advising') return 'is not an advising student';
-  if (!student.isActive) return 'has a deactivated account';
-  if (schedule && schedule.status !== 'Draft') return `already has a schedule in status ${schedule.status}`;
-  return null;
-};
-
-// req 62 — may this user open a draft for this student? A coordinator may for any advising
-// student; an advisor only for the students assigned to them
-export const canOpenDraft = (viewer, student) => {
-  if (viewer.role === 'coordinator') return true;
-  return viewer.role === 'advisor' && String(student.advisorId) === String(viewer.id);
-};
 // req 81 — why this advising schedule cannot be processed yet; [] when it can.
 // facts: { pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemovals }
 export function processBlockers(schedule, facts = {}) {

@@ -19,7 +19,6 @@ import {
   getMyCourseDetails,
   getMySwapGroups,
   downloadMySchedulePdf,
-  openDraftSchedule,
   processSchedule,
   reopenSchedule,
 } from './schedules.controller.js';
@@ -36,7 +35,6 @@ import {
   createTutorialGroupSchema,
   updateTutorialGroupSchema,
   assignStudentsSchema,
-  openDraftScheduleSchema,
   reopenScheduleSchema
 } from './schedules.validation.js';
 
@@ -48,7 +46,6 @@ const student = [auth, requireRole('student')];
 const coordinator = [auth, requireRole('coordinator')];
 const staff = [auth, requireRole('advisor', 'coordinator', 'administrator')];
 const planner = [auth, requireRole('coordinator', 'administrator')];
-const advisingStaff = [auth, requireRole('advisor', 'coordinator')];
 const advisorOrCoordinator = [auth, requireRole('advisor', 'coordinator')];
 
 // Reqs 28, 29 (Coordinator)
@@ -85,8 +82,5 @@ router.patch('/schedules/:id/reopen', advisorOrCoordinator, validate(idParamSche
 
 // Req 31 (Advisor / Coordinator / Administrator)
 router.get('/students/:studentId/schedule', staff, validate(studentIdParamSchema, 'params'), validate(termQuerySchema, 'query'), getStudentSchedule);
-
-// Req 62 (Advisor / Coordinator)
-router.post('/students/:studentId/draft-schedule',advisingStaff,validate(studentIdParamSchema, 'params'),validate(openDraftScheduleSchema),openDraftSchedule);
 
 export default router;

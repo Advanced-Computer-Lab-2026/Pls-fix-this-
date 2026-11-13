@@ -105,10 +105,6 @@ export const downloadMySchedulePdf = asyncHandler(async (req, res) => {
 });
 
 
-// Req 62
-export const openDraftSchedule = asyncHandler(async (req, res) => {
-  const result = await service.openDraftSchedule(req.params.studentId, req.body.termId, req.user);
-  res.status(result.created ? 201 : 200).json(result)});
 // Req 81
 export const processSchedule = asyncHandler(async (req, res) => {
   const schedule = await service.processSchedule(req.params.id, req.user);

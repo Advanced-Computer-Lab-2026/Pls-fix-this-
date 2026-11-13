@@ -108,12 +108,6 @@ export const assignStudentsSchema = Joi.object({
 });
 
 
-
-// POST /students/:studentId/draft-schedule — req 62
-export const openDraftScheduleSchema = Joi.object({
-  termId: objectId.required(),
-});
-
 // ---------- Req 82: reopen a processed schedule ----------
 
 // PATCH /schedules/:id/reopen — a reason is required (spaces only count as empty)

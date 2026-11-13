@@ -8,8 +8,8 @@ import {
   slotsForCourse, sortCourseSlots, normalizeCourseCode, courseCodeSet, sameCourseSet,
   LECTURE_GROUP_TYPES, TUTORIAL_GROUP_TYPES, allOfType, findClashes, slotLabel, templateBlocker,
   missingMeetings, duplicateGroups, missingLectures, wrongLectureGroup,
-  freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,draftBlocker,
-  canOpenDraft, processBlockers, reopenBlockers,
+  freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,
+  processBlockers, reopenBlockers,
 } from './schedules.rules.js';
 import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
@@ -18,7 +18,6 @@ import {
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { findUserById, findStudents } from '../users/users.service.js';
-import { getStudentPreferences } from '../schedule-preferences/schedule-preferences.service.js';
 // req 81: pending slot-change requests (the slot-changes module also imports this service; that's fine
 // because each only calls the other inside functions, never while the files are loading)
 import { countPendingSlotChanges } from '../slot-changes/slot-changes.service.js';
@@ -1251,44 +1250,29 @@ export async function reopenSchedule(scheduleId, reason, staff) {
   return { ...view, reopenReason: reason, reopenedAt: now };
 }
 
-// req 62 — open (or reopen) an advising student's Draft for a term, with their preferences
-export async function openDraftSchedule(studentId, termId, user) {
-  // 1. the student and the term must exist (404)
-  const student = await findUserById(studentId);
-  if (!student) throw new NotFoundError('Student not found');
-  if (!canOpenDraft(user, student)) {
-    throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
-  }
-  const term = await getTermById(termId);
+// ---------- Used by the advisingSchedules module (req 62) ----------
 
-  // 2. one schedule per student per term: the existing one, if any
-  let schedule = await Schedule.findOne({ student: student._id, termId: term._id });
+// The student's schedule in a term, or null (one schedule per student per term)
+export async function findStudentSchedule(studentId, termId) {
+  return Schedule.findOne({ student: studentId, termId }).lean();
+}
 
-  // 3. may a draft be opened? (400 for the wrong student, 409 for a schedule past Draft)
-  const blocked = draftBlocker(student, schedule);
-  if (blocked && schedule) throw new ConflictError(`${student.fullName} ${blocked}`);
-  if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
+// A new, empty Draft schedule for an advising student
+export async function createDraftSchedule(studentId, termId, userId) {
+  const schedule = await Schedule.create({
+    student: studentId, termId, studentType: 'advising', status: 'Draft',
+    createdBy: userId, updatedBy: userId,
+  });
+  return schedule.toObject();
+}
 
-  // 4. create it if it does not exist yet
-  const created = !schedule;
-  if (created) {
-    schedule = await Schedule.create({
-      student: student._id, termId: term._id, studentType: 'advising', status: 'Draft',
-      createdBy: user.id, updatedBy: user.id,
-    });
-  }
+// Records who changed the schedule last (updatedAt is set with it), e.g. a course added (req 71)
+export async function touchSchedule(scheduleId, userId) {
+  await Schedule.updateOne({ _id: scheduleId }, { $set: { updatedBy: userId } });
+}
 
-  // 5. its slots (none for a new draft) and the student's preferences (Team 5).
-  //    No preferences is not an error: their function returns a message instead
-  const slots = await loadScheduleSlots(schedule._id);
-  const preferences = await getStudentPreferences(user, student.studentId, term._id);
-
-  return {
-    created,
-    schedule: {
-      scheduleId: schedule._id, studentId: student._id, termId: term._id,
-      status: schedule.status, slots, week: buildWeek(slots), daysOff: daysOff(slots),
-    },
-    preferences,
-  };
+// A schedule's slots, with its weekly calendar and days off
+export async function getScheduleWeek(scheduleId) {
+  const slots = await loadScheduleSlots(scheduleId);
+  return { slots, week: buildWeek(slots), daysOff: daysOff(slots) };
 }
