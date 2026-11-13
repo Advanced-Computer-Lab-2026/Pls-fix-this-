@@ -12,11 +12,13 @@ import { StudentSchedule } from '../schedule/ScheduleView.jsx';
 import { MandatoryCandidates } from './MandatoryCandidates.jsx';
 // Team 3, req 70
 import { EligibleCourses } from '../eligibleCourses/EligibleCourses.jsx';
+import { AdvisingSummary } from './AdvisingSummary.jsx';
 import '../students/students.css';
 import './advising.css';
 
 // render: the tab's content for a student. Sprint 2 tabs (draft schedule, requests) join here.
 const TABS = [
+  { id: 'summary', label: 'Advising summary', render: (s) => <AdvisingSummary studentId={s.studentId} /> }, // req 59
   { id: 'history', label: 'Academic history', render: (s) => <AcademicHistory studentId={s.studentId} summary={false} /> }, // req 54
   { id: 'transcript', label: 'Transcript', render: (s) => <Transcript studentId={s.studentId} /> }, // reqs 55, 56
   { id: 'preferences', label: 'Preferences', render: (s) => <StudentPreferences studentId={s.studentId} /> }, // req 58
