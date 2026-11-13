@@ -31,6 +31,7 @@ async function pendingRequest(student, extra = {}) {
   return ExtraHoursRequest.create({
     student: student._id,
     requestedBy: users.advisor._id,
+    term: new mongoose.Types.ObjectId(),
     courses: [
       { course: new mongoose.Types.ObjectId(), courseCode: 'CSEN 401', courseName: 'Algorithms', creditHours: 2, isRepeated: true },
       { course: new mongoose.Types.ObjectId(), courseCode: 'MATH 203', courseName: 'Maths', creditHours: 1, isRepeated: false },

@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "c0bf85ab-2c24-42cf-9c2d-487ea2b0d4dc",
+    "_postman_id": "99892c30-11c7-4aa2-83a1-59e0d6c394b6",
     "name": "ACL Team 2 - Extra-hours requests (reqs 83-87, 95, 96)",
     "description": "Uses the accounts and courses of the evaluation seed (npm run seed:evaluation).\n1. Start the server (npm run dev). baseUrl is http://localhost:5000/api (collection variable).\n2. Run the folders in order (Run collection works): 0. Login, 1. Setup, then the requirement folders.\n3. Running it again works: both requests it creates end up decided (one approved, one rejected), and a\n   student is only blocked by a PENDING request. If a run stops halfway, reject the leftover pending request\n   with \"Req 87 > Reject Lilian's request\" before running again.\nReq 86 runs after req 87 so the list holds pending, approved and rejected requests to filter.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -250,6 +250,47 @@
       "name": "1. Setup: find course ids",
       "item": [
         {
+          "name": "Find the term id (Winter 2026/2027)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const term = pm.response.json().terms.find((t) => t.academicYear === \"2026/2027\" && t.season === \"Winter\");",
+                  "pm.test(\"found Winter 2026/2027\", () => pm.expect(term).to.be.an(\"object\"));",
+                  "pm.collectionVariables.set(\"termId\", term._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms"
+              ]
+            },
+            "description": "Saves the id of the running term, Winter 2026/2027 (npm run seed:evaluation creates it). Every request is for this term.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Find course ids by code",
           "event": [
             {
@@ -346,7 +387,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{huma1002Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{huma1002Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -403,7 +444,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"52-0961\",\n  \"courses\": [\n    \"{{csen702Id}}\",\n    \"{{csen901Id}}\"\n  ],\n  \"requestedHours\": 9\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"52-0961\",\n  \"courses\": [\n    \"{{csen702Id}}\",\n    \"{{csen901Id}}\"\n  ],\n  \"requestedHours\": 9\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -456,7 +497,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -509,7 +550,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"52-2000\",\n  \"courses\": [\n    \"{{csen901Id}}\"\n  ],\n  \"requestedHours\": 4\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"52-2000\",\n  \"courses\": [\n    \"{{csen901Id}}\"\n  ],\n  \"requestedHours\": 4\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -562,7 +603,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-1001\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-1001\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -615,7 +656,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-1003\",\n  \"courses\": [\n    \"{{csen202Id}}\"\n  ],\n  \"requestedHours\": 6\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-1003\",\n  \"courses\": [\n    \"{{csen202Id}}\"\n  ],\n  \"requestedHours\": 6\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -668,7 +709,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-1003\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 3\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-1003\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 3\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -720,7 +761,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"52-0961\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"52-0961\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -772,7 +813,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -824,7 +865,113 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-3012\",\n  \"courses\": [],\n  \"requestedHours\": 2\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-3012\",\n  \"courses\": [],\n  \"requestedHours\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400: termId is missing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"message mentions: termId\", () => pm.expect(pm.response.json().message).to.match(/termId/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "404: unknown term",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"message mentions: Academic term not found\", () => pm.expect(pm.response.json().message).to.match(/Academic term not found/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/extra-hours-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "extra-hours-requests"
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"000000000000000000000000\",\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{mngt601Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2139,7 +2286,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{huma1002Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
+              "raw": "{\n  \"termId\": \"{{termId}}\",\n  \"studentId\": \"58-3012\",\n  \"courses\": [\n    \"{{huma1002Id}}\"\n  ],\n  \"requestedHours\": 2\n}",
               "options": {
                 "raw": {
                   "language": "json"

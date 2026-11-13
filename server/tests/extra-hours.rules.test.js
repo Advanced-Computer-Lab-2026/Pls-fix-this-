@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse, buildRequestFilter,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
+  sumRequestedHours, approvedInTermFilter, paidInTermFilter,
 } from '../src/modules/extra-hours/extra-hours.rules.js';
 import { calcAllowance, isGraduatingWithinYear } from '../src/modules/advising/advising.rules.js';
 
@@ -152,5 +153,25 @@ describe('withdrawal helpers (req 96)', () => {
     assert.equal(canWithdrawRequest('a1', { requestedBy: 'a1' }, 'a2'), true);
     assert.equal(canWithdrawRequest('a2', { requestedBy: 'a1' }, 'a2'), true);
     assert.equal(canWithdrawRequest('a3', { requestedBy: 'a1' }, 'a2'), false);
+  });
+});
+
+describe('extra hours in a term (used by req 79)', () => {
+  const request = (...hours) => ({ courses: hours.map((creditHours) => ({ creditHours })) });
+
+  it('sums the hours of several requests', () => {
+    assert.equal(sumRequestedHours([request(2, 1), request(3)]), 6);
+    assert.equal(sumRequestedHours([]), 0);
+  });
+
+  it('counts approved requests unless refunded or cancelled, and paid ones for active hours', () => {
+    assert.deepEqual(approvedInTermFilter('s', 't'), {
+      student: 's', term: 't', decision: 'Approved', settlementStatus: { $nin: ['refunded', 'deferred_cancelled'] },
+    });
+    assert.deepEqual(paidInTermFilter('s', 't'), { student: 's', term: 't', decision: 'Approved', settlementStatus: 'paid' });
+  });
+
+  it('filters the Coordinator list by term', () => {
+    assert.deepEqual(buildRequestFilter({ termId: 't', decision: 'Pending' }), { term: 't', decision: 'Pending' });
   });
 });

@@ -1,6 +1,7 @@
 // Service: creates extra-hours requests (req 83), lists them for the Coordinator (reqs 84-86),
 // records the Coordinator's decision (req 87), shows the status history (req 95) and
-// lets the Advisor withdraw a pending request (req 96)
+// lets the Advisor withdraw a pending request (req 96). Other teams read a student's extra hours
+// in a term through getApprovedExtraHours and getActiveExtraHours (e.g. schedule validation, req 79).
 import ExtraHoursRequest from './extra-hours.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
@@ -9,17 +10,25 @@ import { notifyUser } from '../notifications/notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
 import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
+import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { getTermPhase } from '../academicTerms/academicTerms.rules.js';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
+  approvedInTermFilter, paidInTermFilter, sumRequestedHours,
 } from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
 const PERSON_FIELDS = 'fullName gucEmail studentId';
+const TERM_FIELDS = 'academicYear season';
 
 const person = (user) =>
   user ? { id: user._id, fullName: user.fullName, gucEmail: user.gucEmail } : null;
+
+// The populated term as { id, name }, e.g. { id, name: 'Winter 2026/2027' }
+const termOf = (term) =>
+  term?._id ? { id: term._id, name: `${term.season} ${term.academicYear}` } : null;
 
 // Everything req 84 asks each request to show
 function toRow(request) {
@@ -30,6 +39,7 @@ function toRow(request) {
       ? { ...person(request.student), studentId: request.student.studentId }
       : null,
     requestedBy: person(request.requestedBy),
+    term: termOf(request.term),
     courses: request.courses.map((c) => ({
       id: c.course,
       courseCode: c.courseCode,
@@ -68,6 +78,8 @@ export async function listRequests({ studentId, page, limit, ...filters } = {}) 
       .limit(pageSize)
       .populate('student', PERSON_FIELDS)
       .populate('requestedBy', PERSON_FIELDS)
+    .populate('term', TERM_FIELDS)
+      .populate('term', TERM_FIELDS)
       .lean(),
     ExtraHoursRequest.countDocuments(filter),
   ]);
@@ -83,6 +95,7 @@ export async function getRequest(id) {
   const request = await ExtraHoursRequest.findById(id)
     .populate('student', PERSON_FIELDS)
     .populate('requestedBy', PERSON_FIELDS)
+    .populate('term', TERM_FIELDS)
     .lean();
   if (!request) throw new NotFoundError('Extra-hours request not found');
 
@@ -128,9 +141,14 @@ async function findOwnAdvisingStudent(studentId, advisorId) {
 }
 
 // advisor = the logged-in user { id, name, email, role }
-// body = { studentId: '58-1001', courses: [courseId, ...], requestedHours }
-export async function createRequest(advisor, { studentId, courses: courseIds, requestedHours }) {
+// body = { studentId: '58-1001', termId, courses: [courseId, ...], requestedHours }
+export async function createRequest(advisor, { studentId, termId, courses: courseIds, requestedHours }) {
   const student = await findOwnAdvisingStudent(studentId, advisor.id);
+
+  const term = await getTermById(termId);
+  if (getTermPhase(term) === 'ended') {
+    throw new AppError(400, `${term.name} has ended; extra hours can only be requested for a current or upcoming term`);
+  }
 
   // One open request at a time: the Coordinator decides on it (or the Advisor withdraws it) first
   if (await ExtraHoursRequest.exists({ student: student._id, decision: 'Pending' })) {
@@ -159,6 +177,7 @@ export async function createRequest(advisor, { studentId, courses: courseIds, re
   const request = await ExtraHoursRequest.create({
     student: student._id,
     requestedBy: advisor.id,
+    term: term._id,
     courses: courses.map((course) => ({
       course: course._id,
       courseCode: course.code,
@@ -246,6 +265,7 @@ async function loadWithStudent(id) {
   const request = await ExtraHoursRequest.findById(id)
     .populate('student', PERSON_FIELDS + ' advisorId')
     .populate('requestedBy', PERSON_FIELDS)
+    .populate('term', TERM_FIELDS)
     .lean();
   if (!request) throw new NotFoundError('Extra-hours request not found');
   return request;
@@ -261,6 +281,7 @@ function toHistory(request) {
       ? { studentId: request.student.studentId, fullName: request.student.fullName }
       : null,
     requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
+    term: termOf(request.term),
     courses: request.courses.map((c) => ({ courseCode: c.courseCode, courseName: c.courseName, creditHours: c.creditHours })),
     requestedHours: totalRequestedHours(request.courses),
     decision: request.decision,
@@ -305,11 +326,13 @@ export async function listMyRequests(user) {
     .sort({ createdAt: -1, _id: -1 })
     .populate('student', PERSON_FIELDS)
     .populate('requestedBy', PERSON_FIELDS)
+    .populate('term', TERM_FIELDS)
     .lean();
   return requests.map((request) => ({
     id: request._id,
     student: request.student ? { studentId: request.student.studentId, fullName: request.student.fullName } : null,
     requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
+    term: termOf(request.term),
     requestedHours: totalRequestedHours(request.courses),
     decision: request.decision,
     currentStatus: currentStatus(request),
@@ -339,4 +362,20 @@ export async function withdrawRequest(advisor, id) {
   if (!saved) throw new ConflictError('This request was decided in the meantime and cannot be withdrawn');
 
   return toHistory(await loadWithStudent(id));
+}
+
+// --- Used by other modules: a student's extra hours in one term ---------------------------------
+// studentId = the student's user id (_id), termId = the academic term's id. Both return a number.
+
+// Approved extra hours, paid or not yet (refunded or cancelled settlements do not count).
+// Schedule validation (req 79): credit-hour limit = allowance + this.
+export async function getApprovedExtraHours(studentId, termId) {
+  const requests = await ExtraHoursRequest.find(approvedInTermFilter(studentId, termId)).select('courses.creditHours').lean();
+  return sumRequestedHours(requests);
+}
+
+// Approved extra hours that are already paid for (settlement status "paid")
+export async function getActiveExtraHours(studentId, termId) {
+  const requests = await ExtraHoursRequest.find(paidInTermFilter(studentId, termId)).select('courses.creditHours').lean();
+  return sumRequestedHours(requests);
 }

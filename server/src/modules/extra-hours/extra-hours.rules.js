@@ -120,9 +120,10 @@ export function buildDecisionNotification(decision, requestedHours, note) {
 export const NOT_SET = 'none';
 
 // Req 86: the database filter for the chosen filters; each one is optional and they combine with AND
-export function buildRequestFilter({ advisor, decision, settlementOption, settlementStatus } = {}) {
+export function buildRequestFilter({ termId, advisor, decision, settlementOption, settlementStatus } = {}) {
   const filter = {};
   const orNull = (value) => (value === NOT_SET ? null : value);
+  if (termId) filter.term = termId;
   if (advisor) filter.requestedBy = advisor;
   if (decision) filter.decision = decision;
   if (settlementOption) filter.settlementOption = orNull(settlementOption);
@@ -176,3 +177,23 @@ export function withdrawRefusal(decision) {
   }
   return `This request is already ${decision.toLowerCase()} and cannot be withdrawn`;
 }
+
+// --- Extra hours in a term (used by other teams, e.g. schedule validation, req 79) -----------------
+
+// Settlement statuses that undo an approval, so its hours no longer count
+export const VOIDED_SETTLEMENT_STATUSES = ['refunded', 'deferred_cancelled'];
+
+// Approved requests of one student in one term, whether or not they are paid yet
+export const approvedInTermFilter = (student, term) => ({
+  student,
+  term,
+  decision: 'Approved',
+  settlementStatus: { $nin: VOIDED_SETTLEMENT_STATUSES },
+});
+
+// Approved requests of one student in one term that are already paid for
+export const paidInTermFilter = (student, term) => ({ student, term, decision: 'Approved', settlementStatus: 'paid' });
+
+// Total credit hours of several requests ([] gives 0)
+export const sumRequestedHours = (requests) =>
+  requests.reduce((sum, request) => sum + totalRequestedHours(request.courses), 0);

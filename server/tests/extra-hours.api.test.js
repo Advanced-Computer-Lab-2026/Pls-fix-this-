@@ -48,7 +48,7 @@ before(async () => {
   users.sara = await createUser('student', { ...advising, fullName: 'Sara', studentId: '58-1002' });
   users.ali = await createUser('student', { ...advising, fullName: 'Ali', studentId: '61-2001' });
 
-  const base = { requestedBy: users.advisor._id, eligibilitySnapshot: snapshot };
+  const base = { requestedBy: users.advisor._id, term: new mongoose.Types.ObjectId(), eligibilitySnapshot: snapshot };
   requests.omar = await ExtraHoursRequest.create({
     ...base,
     student: users.omar._id,
