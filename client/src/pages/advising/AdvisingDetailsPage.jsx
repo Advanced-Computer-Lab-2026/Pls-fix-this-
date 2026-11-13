@@ -10,6 +10,8 @@ import { Transcript } from '../academic/Transcript.jsx';
 import { StudentPreferences } from '../preferences/StudentPreferences.jsx';
 import { StudentSchedule } from '../schedule/ScheduleView.jsx';
 import { MandatoryCandidates } from './MandatoryCandidates.jsx';
+// Team 3, req 70
+import { EligibleCourses } from '../eligibleCourses/EligibleCourses.jsx';
 import '../students/students.css';
 import './advising.css';
 
@@ -19,6 +21,7 @@ const TABS = [
   { id: 'transcript', label: 'Transcript', render: (s) => <Transcript studentId={s.studentId} /> }, // reqs 55, 56
   { id: 'preferences', label: 'Preferences', render: (s) => <StudentPreferences studentId={s.studentId} /> }, // req 58
   { id: 'mandatory', label: 'Mandatory candidates', render: (s) => <MandatoryCandidates studentId={s.studentId} /> }, // req 61
+  { id: 'eligible', label: 'Eligible courses', render: (s) => <EligibleCourses studentId={s.studentId} /> }, // req 70
   // Team 4's schedule route takes the database id, not the university ID
   { id: 'schedule', label: 'Schedule', render: (s) => <StudentSchedule studentId={s.id} /> }, // req 31
 ];

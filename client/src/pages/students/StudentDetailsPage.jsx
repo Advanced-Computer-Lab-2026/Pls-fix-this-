@@ -13,6 +13,8 @@ import { AcademicHistory } from '../academic/AcademicHistory.jsx';
 import { Transcript } from '../academic/Transcript.jsx';
 import { StudentPreferences } from '../preferences/StudentPreferences.jsx';
 import { MandatoryCandidates } from '../advising/MandatoryCandidates.jsx';
+// Team 3, req 70
+import { EligibleCourses } from '../eligibleCourses/EligibleCourses.jsx';
 import { accountLabel, formatDateTime, standingLabel, studentTypeLabel } from './studentFormat.js';
 import './students.css';
 
@@ -30,6 +32,7 @@ const ADVISING_TABS = [
   { id: 'transcript', label: 'Transcript' },
   { id: 'preferences', label: 'Preferences' },
   { id: 'mandatory', label: 'Mandatory candidates' },
+  { id: 'eligible', label: 'Eligible courses' }, // Team 3, req 70
 ];
 
 function fieldsOf(student) {
@@ -188,6 +191,8 @@ export function StudentDetailsPage() {
           <StudentPreferences studentId={student.studentId} />
         ) : tab === 'mandatory' ? (
           <MandatoryCandidates studentId={student.studentId} />
+        ) : tab === 'eligible' ? (
+          <EligibleCourses studentId={student.studentId} />
         ) : (
           <p className="muted">This section arrives in Sprint 2.</p>
         )}

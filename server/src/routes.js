@@ -15,6 +15,7 @@ import advisorRoutes from './modules/advisors/routes.js';
 import userRoutes from './modules/users/users.routes.js';
 import academicTermsRoutes from './modules/academicTerms/academicTerms.routes.js';
 import courseOfferingRoutes from './modules/courseOfferings/courseOfferings.routes.js';
+import eligibleCourseRoutes from './modules/eligible-courses/eligible-courses.routes.js';
 
 import walletRoutes from './modules/wallet/wallet.routes.js';
 
@@ -39,5 +40,6 @@ router.use('/users', userRoutes);
 router.use('/courses', courseRoutes);
 router.use('/academic-terms', academicTermsRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
+router.use('/eligible-courses', eligibleCourseRoutes);
 
 export default router;
