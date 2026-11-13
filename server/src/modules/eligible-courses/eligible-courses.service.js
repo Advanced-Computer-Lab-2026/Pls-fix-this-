@@ -28,6 +28,11 @@ import { replaceScheduleSlots } from '../schedules/schedules.service.js';
 import { checkChange } from './eligible-courses.rules.js';
 // Req 78 (remove a student's slots)
 import { checkRemoval } from './eligible-courses.rules.js';
+// Req 79 (a draft schedule's validation issues): the allowance rule (Team 5) and the courses'
+// prerequisites (Team 3's catalogue)
+import { calcAllowance } from '../advising/advising.rules.js';
+import { getCoursesByIds } from '../courses/courses.service.js';
+import { validateSchedule } from './eligible-courses.rules.js';
 
 // Req 70: the other courses (besides req 61's mandatory candidates) an advising student may take
 // in a term. user: the logged-in Advisor (only the student's own) or Coordinator.
@@ -331,5 +336,83 @@ export async function removeCourseSlots(
       endTime: slot.endTime, room: slot.room, maxCapacity: slot.maxCapacity, remainingCapacity: slot.remainingCapacity,
     })),
     warnings,
+  };
+}
+
+// --- Req 79: every validation issue in an advising student's draft schedule ---
+
+// TODO (Team 2, extra-hours): the credit hours of this student's approved extra-hours request for
+// the term. 0 until their module is merged.
+async function getApprovedExtraHours(studentObjectId, termId) {
+  return 0;
+}
+
+// TODO (Team 5, mandatory-removals): codes of mandatory courses whose removal was approved for the
+// term, so they are not reported as missing. None until their module is merged.
+async function getApprovedRemovalCodes(studentObjectId, termId) {
+  return [];
+}
+
+// Each course's prerequisite codes: { 'CSEN 401': ['CSEN 301'] }. Two catalogue lookups: the
+// schedule's courses, then their prerequisites (deleted prerequisites still count, by their code).
+async function loadPrerequisites(courseIds) {
+  const courses = await getCoursesByIds(courseIds);
+  const prerequisiteIds = [...new Set(courses.flatMap((c) => c.prerequisites.map(String)))];
+  const prerequisites = prerequisiteIds.length ? await getCoursesByIds(prerequisiteIds) : [];
+  const codeOf = new Map(prerequisites.map((p) => [String(p._id), p.code]));
+  return Object.fromEntries(
+    courses.map((c) => [c.code, c.prerequisites.map((id) => codeOf.get(String(id))).filter(Boolean)])
+  );
+}
+
+// Req 79: every issue in an advising student's schedule for a term, for the student's own Advisor or
+// a Coordinator, before it is marked Ready for Student Review (req 80) and processed (req 81):
+// missing mandatory courses, missing lecture/tutorial/lab slots, prerequisites, unpublished offerings,
+// clashes, capacity and credit hours. Read-only: works in any status, nothing is saved.
+export async function getScheduleValidation(user, studentId, termId) {
+  // 1. The student (404), who may plan for them (403) and the term (404)
+  const student = await findStudentByStudentId(studentId);
+  if (!isPlannableStudent(student)) throw new NotFoundError('Advising student not found');
+  if (!canPlanForStudent(user, student)) {
+    throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
+  }
+  const term = await getTermById(termId);
+
+  // 2. The student's schedule for the term (Team 4): it must exist (404)
+  const schedule = await getScheduleView(student._id, term._id, user).catch((err) => {
+    if (err instanceof NotFoundError) {
+      throw new NotFoundError(`${student.fullName} has no schedule in ${term.name} yet: open the draft first`);
+    }
+    throw err;
+  });
+
+  // 3. Its slots in full (Team 3), the transcript and mandatory courses (Team 5), and the
+  //    approved extra hours and removals (Teams 2 and 5) — all at once
+  const [slots, outcomes, mandatoryCandidates, approvedExtraHours, exemptCodes] = await Promise.all([
+    findSlotsByIds(schedule.slots.map((s) => s.slotId)),
+    getCourseOutcomes(student._id),
+    getMandatoryCandidates(student.studentId),
+    getApprovedExtraHours(student._id, term._id),
+    getApprovedRemovalCodes(student._id, term._id),
+  ]);
+  const courseIds = [...new Set(slots.map((s) => String(s.course?._id ?? s.course)))];
+  const prerequisitesByCode = courseIds.length ? await loadPrerequisites(courseIds) : {};
+
+  // 4. The rules decide
+  const result = validateSchedule({
+    slots,
+    mandatoryCandidates,
+    exemptCodes,
+    prerequisitesByCode,
+    passedCodes: completedCodes(outcomes.attemptedCodes, outcomes.failed),
+    allowance: calcAllowance(student.currentSemester, student.academicStanding),
+    approvedExtraHours,
+  });
+
+  return {
+    student: { id: student._id, studentId: student.studentId, fullName: student.fullName, major: student.major },
+    term: { _id: term._id, name: term.name, season: term.season },
+    schedule: { scheduleId: schedule.scheduleId, status: schedule.status },
+    ...result,
   };
 }

@@ -17,6 +17,8 @@ import { changeSlotsSchema } from './eligible-courses.validation.js';
 // Req 78
 import { removeCourseSlots } from './eligible-courses.controller.js';
 import { removeSlotsSchema } from './eligible-courses.validation.js';
+// Req 79
+import { getScheduleValidation } from './eligible-courses.controller.js';
 
 const router = Router();
 
@@ -29,6 +31,17 @@ router.get(
   validate(studentIdParamsSchema, 'params'),
   validate(courseSlotsQuerySchema, 'query'),
   getCourseSlots
+);
+
+// Req 79 (Advisor / Coordinator): every validation issue in the student's schedule for the term
+// (read-only, no body)
+router.get(
+  '/:studentId/validation',
+  auth,
+  requireRole('advisor', 'coordinator'),
+  validate(studentIdParamsSchema, 'params'),
+  validate(eligibleCoursesQuerySchema, 'query'),
+  getScheduleValidation
 );
 
 // Req 70 (Advisor / Coordinator): the student's own Advisor (checked in the service) or any Coordinator

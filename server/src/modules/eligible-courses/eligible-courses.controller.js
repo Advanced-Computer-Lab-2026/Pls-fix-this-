@@ -22,6 +22,11 @@ export const changeCourseSlots = asyncHandler(async (req, res) => {
   res.json(await service.changeCourseSlots(req.user, req.params.studentId, req.body));
 });
 
+// GET /api/eligible-courses/:studentId/validation?termId= (req 79)
+export const getScheduleValidation = asyncHandler(async (req, res) => {
+  res.json(await service.getScheduleValidation(req.user, req.params.studentId, req.query.termId));
+});
+
 // POST /api/eligible-courses/:studentId/assignments/remove (req 78)
 export const removeCourseSlots = asyncHandler(async (req, res) => {
   res.json(await service.removeCourseSlots(req.user, req.params.studentId, req.body));

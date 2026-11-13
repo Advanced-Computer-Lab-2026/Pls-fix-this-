@@ -379,3 +379,156 @@ export function checkRemoval({ course, slotIds, courseSlots }) {
   }
   return { problems, removeIds, warnings };
 }
+
+// --- Req 79: every validation issue in an advising student's draft schedule ---
+
+// Blocking issues stop the schedule from being marked Ready for Student Review (Team 4's req 80);
+// warnings are shown but allowed
+export const ISSUE_SEVERITIES = { BLOCKING: 'blocking', WARNING: 'warning' };
+
+// The kinds of issue, in the order they are listed
+export const ISSUE_TYPES = [
+  'emptySchedule',
+  'missingMandatory',
+  'missingSlot',
+  'duplicateGroup',
+  'prerequisite',
+  'unpublishedOffering',
+  'clash',
+  'overCapacity',
+  'creditHours',
+  'lectureGroupMismatch',
+];
+
+// Course codes compared ignoring case and spaces ("CSEN401" = "csen 401")
+const codeKey = (code) => String(code ?? '').replace(/\s+/g, '').toUpperCase();
+
+// 2 hours = 1 weekly meeting, odd hours rounded up (the same as the offerings module)
+const HOURS_OF_TYPE = { Lecture: 'lectureHours', Tutorial: 'tutorialHours', Lab: 'labHours' };
+const meetingsNeeded = (course, type) => Math.ceil((course?.[HOURS_OF_TYPE[type]] ?? 0) / 2);
+
+// Req 79: every issue in a schedule, blocking first. Pure: everything it needs is passed in.
+//   slots: the schedule's slots, populated (course { code, name, creditHours, lectureHours,
+//     tutorialHours, labHours }, offering { status }, type, groupNumber, lectureGroup, day, startTime,
+//     endTime, maxCapacity, assignedCount);
+//   mandatoryCandidates: req 61's list ([{ courseCode, courseName, reason }]);
+//   exemptCodes: mandatory courses whose removal was approved (Team 5, Sprint 2), not reported;
+//   prerequisitesByCode: { 'CSEN 401': ['CSEN 301'] } for the courses in the schedule;
+//   passedCodes: the courses the student has completed;
+//   allowance: calcAllowance's credit hours; approvedExtraHours: approved extra hours (Team 2).
+// Returns { creditHours, issues: [{ type, severity, courseCode, message }], summary: { blocking, warnings, valid } }.
+export function validateSchedule({
+  slots,
+  mandatoryCandidates = [],
+  exemptCodes = [],
+  prerequisitesByCode = {},
+  passedCodes = [],
+  allowance,
+  approvedExtraHours = 0,
+}) {
+  const issues = [];
+  const add = (type, severity, courseCode, message) => issues.push({ type, severity, courseCode, message });
+  const { BLOCKING, WARNING } = ISSUE_SEVERITIES;
+
+  // The schedule's courses, each with its slots
+  const courses = new Map();
+  for (const slot of slots) {
+    const key = codeKey(slot.course?.code);
+    if (!courses.has(key)) courses.set(key, { course: slot.course, slots: [] });
+    courses.get(key).slots.push(slot);
+  }
+
+  // 1. Nothing assigned yet
+  if (!slots.length) add('emptySchedule', BLOCKING, null, 'The schedule has no courses yet');
+
+  // 2. Mandatory courses (failed or unattended) that are not in the schedule
+  const exempt = new Set(exemptCodes.map(codeKey));
+  for (const candidate of mandatoryCandidates) {
+    const key = codeKey(candidate.courseCode);
+    if (courses.has(key) || exempt.has(key)) continue;
+    add('missingMandatory', BLOCKING, candidate.courseCode,
+      `${candidate.courseCode} ${candidate.courseName ?? ''} is mandatory (${candidate.reason}) but is not in the schedule`.replace(/\s+/g, ' '));
+  }
+
+  for (const { course, slots: courseSlots } of courses.values()) {
+    const code = course?.code;
+
+    // 3. Required lecture, tutorial and lab slots: one group of each type with hours, with all its meetings
+    for (const type of Object.keys(HOURS_OF_TYPE)) {
+      const needed = meetingsNeeded(course, type);
+      const ofType = courseSlots.filter((s) => s.type === type);
+      const groups = [...new Set(ofType.map((s) => s.groupNumber))].sort((a, b) => a - b);
+      if (groups.length > 1) {
+        add('duplicateGroup', BLOCKING, code, `${code} has ${groups.map((n) => `${type} ${n}`).join(' and ')}: keep one ${type} group`);
+      } else if (needed > 0 && !ofType.length) {
+        add('missingSlot', BLOCKING, code, `${code} has no ${type} assigned`);
+      } else if (needed > 0 && ofType.length < needed) {
+        add('missingSlot', BLOCKING, code, `${code} ${type} ${groups[0]} has ${ofType.length} of its ${needed} weekly meetings assigned`);
+      }
+    }
+
+    // 4. Prerequisites not completed
+    const passed = new Set(passedCodes.map(codeKey));
+    const missing = (prerequisitesByCode[code] ?? []).filter((p) => !passed.has(codeKey(p)));
+    if (missing.length) {
+      add('prerequisite', BLOCKING, code, `${code} needs ${missing.join(', ')} completed first`);
+    }
+
+    // 5. Slots of an offering that is no longer published
+    if (courseSlots.some((s) => s.offering?.status !== 'published')) {
+      add('unpublishedOffering', BLOCKING, code, `${code}'s offering is not published`);
+    }
+
+    // 6. Warning: a tutorial or lab under another lecture group than the student's lecture
+    const lecture = courseSlots.find((s) => s.type === 'Lecture');
+    if (lecture) {
+      const reported = new Set();
+      for (const s of courseSlots.filter((x) => x.type !== 'Lecture' && x.lectureGroup != null)) {
+        const key = `${s.type} ${s.groupNumber}`;
+        if (s.lectureGroup !== lecture.groupNumber && !reported.has(key)) {
+          add('lectureGroupMismatch', WARNING, code, `${code} ${key} belongs to Lecture ${s.lectureGroup}, not the student's Lecture ${lecture.groupNumber}`);
+          reported.add(key);
+        }
+      }
+    }
+  }
+
+  // 7. Timetable clashes between any two slots
+  slots.forEach((slot, i) => {
+    for (const other of slots.slice(i + 1)) {
+      if (timesOverlap(slot, other)) {
+        add('clash', BLOCKING, slot.course?.code, `${slotLabel(slot)} overlaps ${slotLabel(other)}`);
+      }
+    }
+  });
+
+  // 8. Slots holding more students than their capacity (e.g. the capacity was lowered afterwards)
+  for (const slot of slots) {
+    if ((slot.assignedCount ?? 0) > slot.maxCapacity) {
+      add('overCapacity', BLOCKING, slot.course?.code,
+        `${slotLabel(slot)} has ${slot.assignedCount} students for ${slot.maxCapacity} seats`);
+    }
+  }
+
+  // 9. Credit hours over the allowance plus approved extra hours
+  const selected = [...courses.values()].reduce((sum, { course }) => sum + (course?.creditHours ?? 0), 0);
+  const allowed = allowance + approvedExtraHours;
+  if (selected > allowed) {
+    add('creditHours', BLOCKING, null,
+      `${selected} credit hours selected, but only ${allowed} are allowed (${allowance} allowance + ${approvedExtraHours} approved extra): ${selected - allowed} over`);
+  }
+
+  // Blocking first, then by kind of issue, then by course
+  const rank = (issue) => (issue.severity === BLOCKING ? 0 : 1);
+  issues.sort((a, b) =>
+    rank(a) - rank(b) ||
+    ISSUE_TYPES.indexOf(a.type) - ISSUE_TYPES.indexOf(b.type) ||
+    String(a.courseCode ?? '').localeCompare(String(b.courseCode ?? '')));
+
+  const blocking = issues.filter((issue) => issue.severity === BLOCKING).length;
+  return {
+    creditHours: { selected, allowance, approvedExtra: approvedExtraHours, allowed, remaining: Math.max(0, allowed - selected) },
+    issues,
+    summary: { blocking, warnings: issues.length - blocking, valid: blocking === 0 },
+  };
+}
