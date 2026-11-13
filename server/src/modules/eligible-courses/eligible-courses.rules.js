@@ -411,16 +411,15 @@ const meetingsNeeded = (course, type) => Math.ceil((course?.[HOURS_OF_TYPE[type]
 //   slots: the schedule's slots, populated (course { code, name, creditHours, lectureHours,
 //     tutorialHours, labHours }, offering { status }, type, groupNumber, lectureGroup, day, startTime,
 //     endTime, maxCapacity, assignedCount);
-//   mandatoryCandidates: req 61's list ([{ courseCode, courseName, reason }]);
-//   exemptCodes: mandatory courses whose removal was approved (Team 5, Sprint 2), not reported;
+//   mandatoryCandidates: req 61's list without approved removals ([{ courseCode, courseName, reason }]);
 //   prerequisitesByCode: { 'CSEN 401': ['CSEN 301'] } for the courses in the schedule;
 //   passedCodes: the courses the student has completed;
-//   allowance: calcAllowance's credit hours; approvedExtraHours: approved extra hours (Team 2).
+//   allowance: calcAllowance's credit hours (null when the semester has none: not checked);
+//   approvedExtraHours: the extra hours approved for the term (Team 2).
 // Returns { creditHours, issues: [{ type, severity, courseCode, message }], summary: { blocking, warnings, valid } }.
 export function validateSchedule({
   slots,
   mandatoryCandidates = [],
-  exemptCodes = [],
   prerequisitesByCode = {},
   passedCodes = [],
   allowance,
@@ -442,10 +441,8 @@ export function validateSchedule({
   if (!slots.length) add('emptySchedule', BLOCKING, null, 'The schedule has no courses yet');
 
   // 2. Mandatory courses (failed or unattended) that are not in the schedule
-  const exempt = new Set(exemptCodes.map(codeKey));
   for (const candidate of mandatoryCandidates) {
-    const key = codeKey(candidate.courseCode);
-    if (courses.has(key) || exempt.has(key)) continue;
+    if (courses.has(codeKey(candidate.courseCode))) continue;
     add('missingMandatory', BLOCKING, candidate.courseCode,
       `${candidate.courseCode} ${candidate.courseName ?? ''} is mandatory (${candidate.reason}) but is not in the schedule`.replace(/\s+/g, ' '));
   }
@@ -510,10 +507,13 @@ export function validateSchedule({
     }
   }
 
-  // 9. Credit hours over the allowance plus approved extra hours
+  // 9. Credit hours over the allowance plus approved extra hours (not checked when the student's
+  //    semester has no allowance, e.g. semesters 1-2: said as a warning)
   const selected = [...courses.values()].reduce((sum, { course }) => sum + (course?.creditHours ?? 0), 0);
-  const allowed = allowance + approvedExtraHours;
-  if (selected > allowed) {
+  const allowed = allowance == null ? null : allowance + approvedExtraHours;
+  if (allowed == null) {
+    add('creditHours', WARNING, null, `No credit-hour allowance for the student's semester, so the ${selected} selected credit hours were not checked`);
+  } else if (selected > allowed) {
     add('creditHours', BLOCKING, null,
       `${selected} credit hours selected, but only ${allowed} are allowed (${allowance} allowance + ${approvedExtraHours} approved extra): ${selected - allowed} over`);
   }
@@ -527,7 +527,13 @@ export function validateSchedule({
 
   const blocking = issues.filter((issue) => issue.severity === BLOCKING).length;
   return {
-    creditHours: { selected, allowance, approvedExtra: approvedExtraHours, allowed, remaining: Math.max(0, allowed - selected) },
+    creditHours: {
+      selected,
+      allowance,
+      approvedExtra: approvedExtraHours,
+      allowed,
+      remaining: allowed == null ? null : Math.max(0, allowed - selected),
+    },
     issues,
     summary: { blocking, warnings: issues.length - blocking, valid: blocking === 0 },
   };

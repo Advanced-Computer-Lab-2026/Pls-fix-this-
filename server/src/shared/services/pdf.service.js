@@ -14,9 +14,10 @@ const MARGIN = 50;
  * @param {Array<{heading?: string, columns: Array<{header: string, key: string, width: number}>,
  *   rows: object[], footer?: string}>} [doc.tables]
  * @param {Array<[string, string]>} [doc.summary]  label/value pairs at the end
+ * @param {boolean} [doc.landscape]  true for wide tables (742pt of columns instead of 495pt)
  */
-export function renderTablesPdf(stream, { title, subtitle, details = [], tables = [], summary = [] }) {
-  const pdf = new PDFDocument({ size: 'A4', margin: MARGIN });
+export function renderTablesPdf(stream, { title, subtitle, details = [], tables = [], summary = [], landscape = false }) {
+  const pdf = new PDFDocument({ size: 'A4', margin: MARGIN, layout: landscape ? 'landscape' : 'portrait' });
   pdf.pipe(stream);
 
   pdf.font('Helvetica-Bold').fontSize(18).text(title, { align: 'center' });
@@ -190,7 +191,11 @@ function writeTable(pdf, { columns, rows }) {
     let x = MARGIN;
     pdf.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9);
     cells.forEach((cell, i) => {
-      pdf.text(String(cell ?? ''), x + 2, y + 4, { width: columns[i].width - 4, lineBreak: false, ellipsis: true });
+      // height keeps the cell to one line: pdfkit wraps within `width` even with lineBreak: false,
+      // which overlapped the next row; with a height it cuts the text and ends it with "…" instead
+      pdf.text(String(cell ?? ''), x + 2, y + 4, {
+        width: columns[i].width - 4, height: rowHeight - 6, lineBreak: false, ellipsis: true,
+      });
       x += columns[i].width;
     });
     pdf.moveTo(MARGIN, y + rowHeight).lineTo(x, y + rowHeight).lineWidth(0.5).strokeColor('#bbbbbb').stroke();

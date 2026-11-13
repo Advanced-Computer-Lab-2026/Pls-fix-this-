@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateSchedule } from '../src/modules/eligible-courses/eligible-courses.rules.js';
-import { calcAllowance } from '../src/modules/advising/advising.rules.js';
 
 // CSEN 401: 4 lecture hours (2 meetings), 2 tutorial hours (1), no lab; 6 credit hours
 const csen401 = { _id: 'c1', code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 6, lectureHours: 4, tutorialHours: 2, labHours: 0 };
@@ -48,7 +47,7 @@ test('an empty schedule is blocking', () => {
   assert.equal(result.summary.valid, false);
 });
 
-test('a mandatory course not in the schedule is reported, unless its removal was approved', () => {
+test('a mandatory course not in the schedule is reported', () => {
   const mandatoryCandidates = [
     { courseCode: 'PHYS 101', courseName: 'Physics', reason: 'failed' },
     { courseCode: 'csen401', courseName: 'Computer Programming Lab', reason: 'unattended' }, // in the schedule
@@ -56,9 +55,6 @@ test('a mandatory course not in the schedule is reported, unless its removal was
   const result = validateSchedule({ ...base, slots: validSlots(), mandatoryCandidates });
   assert.deepEqual(types(result), ['missingMandatory']);
   assert.equal(result.issues[0].courseCode, 'PHYS 101');
-
-  const exempt = validateSchedule({ ...base, slots: validSlots(), mandatoryCandidates, exemptCodes: ['PHYS101'] });
-  assert.deepEqual(exempt.issues, []);
 });
 
 test('a course with tutorial hours but no tutorial is missing a slot', () => {
@@ -135,11 +131,10 @@ test('blocking issues are listed before warnings', () => {
   assert.deepEqual(types(result), ['creditHours', 'lectureGroupMismatch']);
 });
 
-test('calcAllowance: 34 / 30 / 28 / 24 by semester, a quarter less on probation', () => {
-  assert.equal(calcAllowance(3, 'good_standing'), 34);
-  assert.equal(calcAllowance(6, 'good_standing'), 30);
-  assert.equal(calcAllowance(7, 'good_standing'), 28);
-  assert.equal(calcAllowance(9, 'good_standing'), 24);
-  assert.equal(calcAllowance(3, 'probation'), 25);
-  assert.equal(calcAllowance(5, 'probation'), 22);
+test('with no allowance for the semester, credit hours are not checked (warning only)', () => {
+  const result = validateSchedule({ slots: validSlots(), allowance: null });
+  assert.deepEqual(types(result), ['creditHours']);
+  assert.deepEqual(result.summary, { blocking: 0, warnings: 1, valid: true });
+  assert.equal(result.creditHours.allowed, null);
+  assert.equal(result.creditHours.remaining, null);
 });

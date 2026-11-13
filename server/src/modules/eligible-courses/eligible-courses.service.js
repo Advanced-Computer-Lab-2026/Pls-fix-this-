@@ -28,10 +28,11 @@ import { replaceScheduleSlots } from '../schedules/schedules.service.js';
 import { checkChange } from './eligible-courses.rules.js';
 // Req 78 (remove a student's slots)
 import { checkRemoval } from './eligible-courses.rules.js';
-// Req 79 (a draft schedule's validation issues): the allowance rule (Team 5) and the courses'
-// prerequisites (Team 3's catalogue)
+// Req 79 (a draft schedule's validation issues): the allowance rule (Team 5), the courses'
+// prerequisites (Team 3's catalogue) and the approved extra hours (Team 2)
 import { calcAllowance } from '../advising/advising.rules.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
+import { getApprovedExtraHours } from '../extra-hours/extra-hours.service.js';
 import { validateSchedule } from './eligible-courses.rules.js';
 
 // Req 70: the other courses (besides req 61's mandatory candidates) an advising student may take
@@ -341,18 +342,6 @@ export async function removeCourseSlots(
 
 // --- Req 79: every validation issue in an advising student's draft schedule ---
 
-// TODO (Team 2, extra-hours): the credit hours of this student's approved extra-hours request for
-// the term. 0 until their module is merged.
-async function getApprovedExtraHours(studentObjectId, termId) {
-  return 0;
-}
-
-// TODO (Team 5, mandatory-removals): codes of mandatory courses whose removal was approved for the
-// term, so they are not reported as missing. None until their module is merged.
-async function getApprovedRemovalCodes(studentObjectId, termId) {
-  return [];
-}
-
 // Each course's prerequisite codes: { 'CSEN 401': ['CSEN 301'] }. Two catalogue lookups: the
 // schedule's courses, then their prerequisites (deleted prerequisites still count, by their code).
 async function loadPrerequisites(courseIds) {
@@ -386,14 +375,14 @@ export async function getScheduleValidation(user, studentId, termId) {
     throw err;
   });
 
-  // 3. Its slots in full (Team 3), the transcript and mandatory courses (Team 5), and the
-  //    approved extra hours and removals (Teams 2 and 5) — all at once
-  const [slots, outcomes, mandatoryCandidates, approvedExtraHours, exemptCodes] = await Promise.all([
+  // 3. Its slots in full (Team 3), the transcript and the mandatory courses (Team 5; courses whose
+  //    removal the Coordinator approved are already left out), and the extra hours approved for
+  //    the term (Team 2) — all at once
+  const [slots, outcomes, mandatoryCandidates, approvedExtraHours] = await Promise.all([
     findSlotsByIds(schedule.slots.map((s) => s.slotId)),
     getCourseOutcomes(student._id),
     getMandatoryCandidates(student.studentId),
     getApprovedExtraHours(student._id, term._id),
-    getApprovedRemovalCodes(student._id, term._id),
   ]);
   const courseIds = [...new Set(slots.map((s) => String(s.course?._id ?? s.course)))];
   const prerequisitesByCode = courseIds.length ? await loadPrerequisites(courseIds) : {};
@@ -402,7 +391,6 @@ export async function getScheduleValidation(user, studentId, termId) {
   const result = validateSchedule({
     slots,
     mandatoryCandidates,
-    exemptCodes,
     prerequisitesByCode,
     passedCodes: completedCodes(outcomes.attemptedCodes, outcomes.failed),
     allowance: calcAllowance(student.currentSemester, student.academicStanding),
