@@ -86,7 +86,7 @@ before(async () => {
   });
   users.normal = await createUser('student', { studentId: '58-3001' });
 
-  for (const who of ['coordinator', 'advisor', 'otherAdvisor']) tokens[who] = (await login(users[who])).accessToken;
+  for (const who of ['coordinator', 'advisor', 'otherAdvisor', 'omar', 'nour', 'ali']) tokens[who] = (await login(users[who])).accessToken;
 }, VERY_SLOW);
 
 after(async () => {
@@ -222,5 +222,51 @@ describe('req 109: the Coordinator approves or rejects', () => {
     assertError(await decide(created.omar, { decision: 'Pending', note: 'x' }), 400, /decision/);
     assertError(await decide(created.omar, { decision: 'Approved' }), 400, /note/);
     assertError(await decide('abc', { decision: 'Approved', note: 'x' }), 400);
+  });
+});
+
+describe('req 115: the advising student sees the status and the Coordinator response', () => {
+  const mine = (who) => as(api().get(`${URL}/mine`), who);
+
+  it('shows an approved request with the Coordinator response and history', SLOW, async () => {
+    const res = await mine('omar');
+    assertStatus(res, 200);
+    assert.equal(res.body.data.length, 1);
+    const [request] = res.body.data;
+    assert.equal(request.status, 'Approved');
+    assert.deepEqual(request.course, { courseCode: 'CSEN 401', courseName: 'CSEN 401 name', creditHours: 4 });
+    assert.deepEqual(request.requestedBy, { fullName: 'Hoda Advisor' });
+    assert.equal(request.reasonLabel, 'The course is not offered in the next Winter, Spring or Summer term');
+    assert.equal(request.coordinatorResponse.decision, 'Approved');
+    assert.equal(request.coordinatorResponse.note, 'Not offered before graduation');
+    assert.deepEqual(request.coordinatorResponse.decidedBy, { fullName: 'Mona Coordinator', role: 'coordinator' });
+    assert.ok(request.coordinatorResponse.decidedAt);
+    assert.deepEqual(request.history.map((h) => [h.status, h.by.fullName, h.by.role]), [
+      ['Pending', 'Hoda Advisor', 'advisor'],
+      ['Approved', 'Mona Coordinator', 'coordinator'],
+    ]);
+    assert.equal(request.history[1].note, 'Not offered before graduation');
+    // Staff emails are not shown to students
+    assert.doesNotMatch(JSON.stringify(request), /@/);
+  });
+
+  it('lists every request for the student, newest first; a pending one has no response yet', SLOW, async () => {
+    const res = await mine('nour');
+    assertStatus(res, 200);
+    assert.deepEqual(res.body.data.map((r) => r.status), ['Pending', 'Rejected']);
+    assert.equal(res.body.data[0].coordinatorResponse, null);
+    assert.equal(res.body.data[1].coordinatorResponse.note, 'CSEN 501 is offered in Spring');
+  });
+
+  it("shows only the student's own requests", SLOW, async () => {
+    const res = await mine('ali');
+    assertStatus(res, 200);
+    assert.deepEqual(res.body.data, []);
+  });
+
+  it('is only for students', SLOW, async () => {
+    assertError(await mine('advisor'), 403);
+    assertError(await mine('coordinator'), 403);
+    assertError(await mine(null), 401);
   });
 });

@@ -184,6 +184,47 @@ export async function decideRequest(coordinator, id, { decision, note }) {
   return getRequest(id);
 }
 
+// --- Req 115: the advising student sees the requests submitted for them -------------------------
+
+// What the student sees: the status and the Coordinator's response. Staff appear by name and
+// role only (no emails); the Advisor's explanation is shown so the student knows why.
+function toStudentView(request) {
+  return {
+    id: request._id,
+    course: { courseCode: request.courseCode, courseName: request.courseName ?? null, creditHours: request.creditHours ?? null },
+    requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
+    reason: request.reason,
+    reasonLabel: reasonLabel(request.reason),
+    explanation: request.explanation,
+    status: request.decision,
+    coordinatorResponse: request.decision === 'Pending'
+      ? null
+      : {
+        decision: request.decision,
+        note: request.decisionNote ?? null,
+        decidedBy: request.decidedBy ? { fullName: request.decidedBy.name, role: request.decidedBy.role } : null,
+        decidedAt: request.decidedAt ?? null,
+      },
+    submittedAt: request.createdAt,
+    // Oldest first: the order things happened in
+    history: request.statusHistory.map((entry) => ({
+      status: entry.status,
+      at: entry.at,
+      by: entry.actor ? { fullName: entry.actor.name, role: entry.actor.role } : null,
+      note: entry.note ?? null,
+    })),
+  };
+}
+
+// student = the logged-in user { id }; newest first
+export async function listMyRequests(student) {
+  const requests = await ExitExamRequest.find({ student: student.id })
+    .sort({ createdAt: -1, _id: -1 })
+    .populate('requestedBy', 'fullName')
+    .lean();
+  return requests.map(toStudentView);
+}
+
 // --- Used by other modules -------------------------------------------------------------------
 
 // Team 5, graduation-plan submission (req 107): true when the student has an APPROVED exit-exam

@@ -14,6 +14,11 @@ export const listRequests = asyncHandler(async (req, res) => {
   res.json({ success: true, data: rows, pagination });
 });
 
+// GET /api/exit-exam-requests/mine  (req 115: the student's requests, status and Coordinator response)
+export const listMyRequests = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.listMyRequests(req.user) });
+});
+
 // GET /api/exit-exam-requests/:id
 export const getRequest = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await service.getRequest(req.params.id) });
@@ -23,4 +28,4 @@ export const getRequest = asyncHandler(async (req, res) => {
 export const decideRequest = asyncHandler(async (req, res) => {
   const request = await service.decideRequest(req.user, req.params.id, req.body);
   res.json({ success: true, data: request });
-});
+});g
