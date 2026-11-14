@@ -4,6 +4,8 @@ dotenv.config();
 import app from './src/app.js';
 import { connectDB } from './src/config/db.js';
 import { assertAuthConfig } from './src/config/auth.js';
+import { startScheduledJobs, DAY } from './src/shared/services/scheduler.service.js';
+import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -16,5 +18,7 @@ async function bootstrap() {
   app.listen(PORT, () => {
     console.log(`API listening on http://localhost:${PORT}`);
   });
+  // Daily jobs (req 118 probation warnings; req 121 reminders join here)
+  startScheduledJobs([{ name: 'probation-warnings', everyMs: DAY, run: probationWarningJob }]);
 }
 bootstrap();
