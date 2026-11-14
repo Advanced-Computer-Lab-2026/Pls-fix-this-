@@ -6,6 +6,7 @@ export const USER_MODEL = 'User';
 export const COURSE_MODEL = 'Course';
 export const ACADEMIC_TERM_MODEL = 'AcademicTerm';
 export const EXTRA_HOURS_REQUEST_MODEL = 'ExtraHoursRequest';
+export const EXIT_EXAM_REQUEST_MODEL = 'ExitExamRequest';
 
 export const integer = (options = {}) => ({
   type: Number,
