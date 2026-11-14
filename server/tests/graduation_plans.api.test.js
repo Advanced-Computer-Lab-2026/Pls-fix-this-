@@ -585,3 +585,184 @@ describe('Req 105: the assigned Advisor deletes a draft', () => {
     assert.equal(again.status, 201, again.text);
   });
 });
+
+// --- Req 110 ---------------------------------------------------------------------------
+// From here: Omar's plan is Accepted (submitted by Hoda); Nour has an empty draft (otherAdvisor).
+
+describe('Req 110: view submitted graduation plans and their statuses', () => {
+  const list = (who) => as(api().get(PLANS), who);
+  const ids = (res) => res.body.graduationPlans.map((p) => p.student.studentId);
+
+  it('the Coordinator sees every submitted plan, never a private draft', SLOW, async () => {
+    const res = await list('coordinator');
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(Object.keys(res.body), ['graduationPlans']);
+    assert.deepEqual(res.body.graduationPlans.length, 1);
+    const [row] = res.body.graduationPlans;
+    assert.deepEqual(Object.keys(row).sort(), [
+      'graduatesOnTime',
+      'id',
+      'lastSemester',
+      'status',
+      'student',
+      'submittedAt',
+      'submittedBy',
+    ]);
+    assert.deepEqual(row.student, { studentId: '58-1001', fullName: 'Omar Hassan' });
+    assert.deepEqual(row.submittedBy, { fullName: 'Hoda Samir', gucEmail: 'hoda.samir@guc.edu.eg' });
+    assert.equal(row.status, 'Accepted');
+    assert.ok(row.submittedAt);
+    // OMAR_COMPLETE ends with ELEC 904 in Spring 2027/2028: semester 8, on time
+    assert.equal(row.graduatesOnTime, true);
+    assert.equal(row.lastSemester, 8);
+  });
+
+  it('an Advisor sees the plans they submitted and those of their students; not other drafts', SLOW, async () => {
+    assert.deepEqual(ids(await list('advisor')), ['58-1001']);
+    assert.deepEqual(ids(await list('otherAdvisor')), []); // Nour's plan is still a private draft
+  });
+
+  it('after a reassignment, both the submitting and the new Advisor see it', SLOW, async () => {
+    await User.updateOne({ _id: world.users.omar._id }, { advisorId: world.users.otherAdvisor._id });
+    try {
+      assert.deepEqual(ids(await list('otherAdvisor')), ['58-1001']);
+      assert.deepEqual(ids(await list('advisor')), ['58-1001']);
+      const omarPlan = await planOf('58-1001');
+      assert.equal((await view(omarPlan, 'advisor')).status, 200); // the Advisor who submitted it
+    } finally {
+      await User.updateOne({ _id: world.users.omar._id }, { advisorId: world.users.advisor._id });
+    }
+  });
+
+  it('shows a plan after semester 10 as not graduating on time', SLOW, async () => {
+    // Nour (DMET semester 4): semester 10 is Winter 2029/2030; one added semester is Spring 2029/2030 (11)
+    const nourPlan = await planOf('58-1002');
+    await GraduationPlan.updateOne(
+      { _id: nourPlan },
+      {
+        status: 'Submitted',
+        submittedAt: new Date(),
+        submittedBy: world.users.otherAdvisor._id,
+        extraSemesters: 1,
+        terms: [
+          {
+            academicYear: '2029/2030',
+            season: 'Spring',
+            courses: [{ courseCode: 'DMET 101', courseName: 'Media Basics', creditHours: 4, courseType: 'core' }],
+          },
+        ],
+      }
+    );
+    const res = await list('coordinator');
+    const nour = res.body.graduationPlans.find((p) => p.student.studentId === '58-1002');
+    assert.equal(nour.status, 'Submitted');
+    assert.equal(nour.graduatesOnTime, false);
+    assert.equal(nour.lastSemester, 11);
+    assert.deepEqual(nour.submittedBy.fullName, world.users.otherAdvisor.fullName);
+    // Newest submission first
+    assert.deepEqual(ids(res), ['58-1002', '58-1001']);
+    assert.deepEqual(ids(await list('otherAdvisor')), ['58-1002']);
+  });
+
+  it('a rejected plan stays in the lists, and its Advisor can correct and resubmit it (113)', SLOW, async () => {
+    const omarPlan = await planOf('58-1001');
+    await GraduationPlan.updateOne({ _id: omarPlan }, { status: 'Rejected' });
+    const row = (await list('coordinator')).body.graduationPlans.find((p) => p.student.studentId === '58-1001');
+    assert.equal(row.status, 'Rejected');
+
+    const edited = await patch(omarPlan, { assignments: OMAR_COMPLETE }, 'advisor');
+    assert.equal(edited.status, 200, edited.text);
+    assert.equal(edited.body.graduationPlan.status, 'Rejected'); // still listed until resubmitted
+    const resubmitted = await submit(omarPlan, 'advisor');
+    assert.equal(resubmitted.status, 200, resubmitted.text);
+    assert.equal(resubmitted.body.graduationPlan.status, 'Submitted');
+    assert.deepEqual(resubmitted.body.graduationPlan.submittedBy, {
+      fullName: 'Hoda Samir',
+      gucEmail: 'hoda.samir@guc.edu.eg',
+    });
+  });
+
+  it('is for Advisors and Coordinators only', SLOW, async () => {
+    assertError(await list(), 401);
+    assertError(await list('omar'), 403);
+    assertError(await list('administrator'), 403);
+  });
+});
+
+// --- Reqs 111-113 (minimal) --------------------------------------------------------------
+// From here: Omar's and Nour's plans are both Submitted (Omar by Hoda, Nour by otherAdvisor).
+
+describe('Reqs 111-112: filter and search the submitted plans', () => {
+  const list = (query) => as(api().get(`${PLANS}${query}`), 'coordinator');
+  const ids = (res) => res.body.graduationPlans.map((p) => p.student.studentId).sort();
+  // Today in Cairo (the day the plans were submitted), as YYYY-MM-DD
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+
+  it('filters by Advisor, status and submission date', SLOW, async () => {
+    assert.deepEqual(ids(await list(`?advisor=${world.users.advisor._id}`)), ['58-1001']);
+    assert.deepEqual(ids(await list('?status=Submitted')), ['58-1001', '58-1002']);
+    assert.deepEqual(ids(await list('?status=Accepted')), []);
+    assert.deepEqual(ids(await list(`?submittedOn=${today}`)), ['58-1001', '58-1002']);
+    assert.deepEqual(ids(await list('?submittedOn=2020-01-01')), []);
+    assertError(await list('?submittedOn=2026-02-30'), 400, /YYYY-MM-DD/);
+  });
+
+  it("searches by student ID or the Advisor's name or GUC email", SLOW, async () => {
+    assert.deepEqual(ids(await list('?search=58-1002')), ['58-1002']);
+    assert.deepEqual(ids(await list('?search=hoda.samir@guc')), ['58-1001']);
+    assert.deepEqual(ids(await list('?search=Samir')), ['58-1001']);
+    assert.deepEqual(ids(await list('?search=nobody')), []);
+  });
+});
+
+describe('Req 113: the Coordinator accepts or rejects a submitted plan', () => {
+  const decide = (id, body, who = 'coordinator') => as(api().post(`${PLANS}/${id}/decision`).send(body), who);
+
+  it('rejects with a note: the plan goes back to the Advisor, who sees the note', SLOW, async () => {
+    const nourPlan = await planOf('58-1002');
+    const res = await decide(nourPlan, { decision: 'Rejected', responseNote: 'Spread the courses more evenly' });
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.graduationPlan.status, 'Rejected');
+    assert.equal(res.body.graduationPlan.decision.responseNote, 'Spread the courses more evenly');
+    const advisorView = await view(nourPlan, 'otherAdvisor');
+    assert.equal(advisorView.body.graduationPlan.decision.decidedBy.fullName, world.users.coordinator.fullName);
+  });
+
+  it('accepts with a note: the student can now see the plan (114)', SLOW, async () => {
+    const omarPlan = await planOf('58-1001');
+    const res = await decide(omarPlan, { decision: 'Accepted', responseNote: 'Approved' });
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.graduationPlan.status, 'Accepted');
+    assert.equal((await view(omarPlan, 'omar')).status, 200);
+  });
+
+  it('only a submitted plan, only a Coordinator, and always a note', SLOW, async () => {
+    const omarPlan = await planOf('58-1001');
+    assertError(await decide(omarPlan, { decision: 'Rejected', responseNote: 'x' }), 409, /Only a submitted/);
+    assertError(await decide(omarPlan, { decision: 'Accepted', responseNote: 'x' }, 'advisor'), 403);
+    assertError(await decide(omarPlan, { decision: 'Accepted' }), 400, /responseNote/);
+    assertError(await decide(omarPlan, { decision: 'Maybe', responseNote: 'x' }), 400, /decision/);
+  });
+});
+
+// --- Req 114 (minimal) -------------------------------------------------------------------
+// From here: Omar's plan is Accepted, Nour's is Rejected.
+
+describe('Req 114: the advising student views their accepted plan', () => {
+  const mine = (who) => as(api().get(`${PLANS}/mine`), who);
+
+  it('shows the plan once the Coordinator accepted it', SLOW, async () => {
+    const res = await mine('omar');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.graduationPlan.status, 'Accepted');
+    assert.equal(res.body.graduationPlan.student.studentId, '58-1001');
+  });
+
+  it('shows nothing before acceptance, and only to students', SLOW, async () => {
+    const res = await mine('nour'); // rejected
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(res.body, { graduationPlan: null });
+    assertError(await mine('advisor'), 403);
+    assertError(await mine(), 401);
+  });
+});

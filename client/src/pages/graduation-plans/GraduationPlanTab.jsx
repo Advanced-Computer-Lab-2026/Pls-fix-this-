@@ -12,7 +12,23 @@ import './graduationPlans.css';
 // "Summer Round 1" -> "Summer": the catalogue's offering seasons are Winter, Spring and Summer
 const termOf = (season) => (season.startsWith('Summer') ? 'Summer' : season);
 const sumHours = (courses) => courses.reduce((sum, c) => sum + c.creditHours, 0);
-const PLAN_TONES = { Draft: 'info', Submitted: 'warning', Accepted: 'success' };
+export const PLAN_TONES = { Draft: 'info', Submitted: 'warning', Accepted: 'success', Rejected: 'danger' };
+// A draft or a plan the Coordinator rejected can still be changed by the Advisor (104, 113)
+const isEditable = (plan) => plan.status === 'Draft' || plan.status === 'Rejected';
+
+// Req 113: the Coordinator's response note on an accepted or rejected plan
+function DecisionNote({ plan, testId }) {
+  if (!plan?.decision) return null;
+  const { decidedBy, decidedAt, responseNote } = plan.decision;
+  return (
+    <div className={`notice ${plan.status === 'Rejected' ? 'notice-danger' : 'notice-success'}`} data-testid={`${testId}-decision`}>
+      <p className="gplan-errors-title">
+        {plan.status} by {decidedBy?.fullName ?? 'the Coordinator'} · {new Date(decidedAt).toLocaleString()}
+      </p>
+      <p className="gplan-decision-note">{responseNote}</p>
+    </div>
+  );
+}
 
 export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
   const [planning, setPlanning] = useState(null);
@@ -67,7 +83,7 @@ export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
     <PlanBuilder
       key={plan?.id ?? 'new'}
       planning={planning}
-      plan={plan?.status === 'Draft' ? plan : null}
+      plan={plan && isEditable(plan) ? plan : null}
       studentId={studentId}
       testId={testId}
       onSaved={saved}
@@ -76,8 +92,8 @@ export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
     />
   );
 
-  // Req 104: the assigned Advisor keeps editing the plan while it is a draft
-  if (!plan || plan.status === 'Draft') return builder;
+  // Req 104: the assigned Advisor keeps editing the plan while it is a draft (or was rejected)
+  if (!plan || isEditable(plan)) return builder;
   return <PlanView plan={plan} testId={testId} />;
 }
 
@@ -248,7 +264,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   return (
     <div className="gplan" data-testid={`${testId}-builder`}>
       <div className="gplan-head">
-        {plan && <StatusBadge status={plan.status} tone="info" testId={`${testId}-status`} />}
+        {plan && <StatusBadge status={plan.status} tone={PLAN_TONES[plan.status]} testId={`${testId}-status`} />}
         <StatusBadge
           status={onTime ? 'Graduating on time' : 'Not graduating on time'}
           tone={onTime ? 'success' : 'danger'}
@@ -256,10 +272,14 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         />
         {plan && (
           <span className="muted">
-            Private draft · last saved {new Date(plan.updatedAt).toLocaleString()}
+            {plan.status === 'Rejected'
+              ? 'Rejected by the Coordinator: correct it and submit it again'
+              : 'Private draft'}{' '}
+            · last saved {new Date(plan.updatedAt).toLocaleString()}
           </span>
         )}
       </div>
+      <DecisionNote plan={plan} testId={testId} />
       <p className="muted gplan-intro">
         Assign every remaining course to a term until semester {graduationSemester}. Each course can only go in a
         season it is offered in, after its prerequisites, and each term must stay within its credit-hour limit. If
@@ -489,7 +509,7 @@ function HourLimits({ limits, graduationSemester, testId }) {
 
 // --- A submitted or accepted plan (read-only) -----------------------------------------
 
-function PlanView({ plan, testId }) {
+export function PlanView({ plan, testId }) {
   const used = plan.terms.filter((term) => term.courses.length > 0);
   const empty = plan.terms.filter((term) => term.courses.length === 0);
   return (
@@ -503,9 +523,14 @@ function PlanView({ plan, testId }) {
         />
         <span className="muted">
           Created by {plan.createdBy.fullName}
-          {plan.submittedAt ? ` · submitted ${new Date(plan.submittedAt).toLocaleString()}` : ''}
+          {plan.submittedAt
+            ? ` · submitted ${new Date(plan.submittedAt).toLocaleString()}${
+                plan.submittedBy ? ` by ${plan.submittedBy.fullName}` : ''
+              }`
+            : ''}
         </span>
       </div>
+      <DecisionNote plan={plan} testId={testId} />
       {plan.status === 'Submitted' && (
         <p className="notice" data-testid={`${testId}-awaiting`}>
           Submitted and awaiting the Coordinator&apos;s decision. The plan is read-only until then.

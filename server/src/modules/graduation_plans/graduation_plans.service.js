@@ -2,7 +2,9 @@
 // Reads other modules only through their services (and the shared allowance rule).
 import GraduationPlan from './graduation_plans.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
-import { findStudentByStudentId, findUserById } from '../users/users.service.js';
+import { escapeRegex } from '../../core/utils/escapeRegex.js';
+import { startOfCairoDay, startOfNextCairoDay } from '../../core/utils/cairoDate.js';
+import { findStudentByStudentId, findStudents, findUserById } from '../users/users.service.js';
 import { listTerms } from '../academicTerms/academicTerms.service.js';
 import { getRemainingCourseContext } from '../academic-records/academic-records.service.js';
 import { calcAllowance, canIncreaseAllowance } from '../advising/advising.rules.js';
@@ -16,7 +18,9 @@ import {
   exitExamCandidate,
   graduatesOnTime,
   isAssignedAdvisor,
-  isDraft,
+  EDITABLE_STATUSES,
+  isEditable,
+  lastPlannedSemester,
   pickCurrentTerm,
   planHourTerms,
   planPlaces,
@@ -174,7 +178,7 @@ export async function createPlan(advisor, { studentId, assignments, extraSemeste
 // The same checks as creating run again, and the terms move on if a term has started since.
 export async function updatePlan(advisor, planId, { assignments, extraSemesters }) {
   const { plan, student } = await findPlanForAdvisor(advisor, planId);
-  if (!isDraft(plan)) throw new ConflictError(NOT_DRAFT);
+  if (!isEditable(plan)) throw new ConflictError(NOT_DRAFT);
 
   const extra = extraSemesters ?? plan.extraSemesters ?? 0;
   const context = await loadPlanningContext(student, extra);
@@ -182,7 +186,7 @@ export async function updatePlan(advisor, planId, { assignments, extraSemesters 
 
   // Only while still a draft: a submission between the check above and now must win
   const updated = await GraduationPlan.findOneAndUpdate(
-    { _id: plan._id, status: 'Draft' },
+    { _id: plan._id, status: { $in: EDITABLE_STATUSES } },
     { terms, extraSemesters: extra },
     { new: true, runValidators: true }
   );
@@ -194,9 +198,9 @@ export async function updatePlan(advisor, planId, { assignments, extraSemesters 
 
 export async function deletePlan(advisor, planId) {
   const { plan } = await findPlanForAdvisor(advisor, planId);
-  if (!isDraft(plan)) throw new ConflictError('A submitted graduation plan cannot be deleted');
+  if (!isEditable(plan)) throw new ConflictError('A submitted graduation plan cannot be deleted');
   // Only while still a draft, in case it was submitted in the meantime
-  const { deletedCount } = await GraduationPlan.deleteOne({ _id: plan._id, status: 'Draft' });
+  const { deletedCount } = await GraduationPlan.deleteOne({ _id: plan._id, status: { $in: EDITABLE_STATUSES } });
   if (!deletedCount) throw new ConflictError('A submitted graduation plan cannot be deleted');
 }
 
@@ -207,7 +211,7 @@ export async function deletePlan(advisor, planId) {
 // then the plan must be complete. It becomes read-only while awaiting the decision (113).
 export async function submitPlan(advisor, planId) {
   const { plan, student } = await findPlanForAdvisor(advisor, planId);
-  if (!isDraft(plan)) throw new ConflictError('This graduation plan has already been submitted');
+  if (!isEditable(plan)) throw new ConflictError('This graduation plan has already been submitted');
 
   const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
   const assignments = assignmentsOf(plan);
@@ -220,8 +224,8 @@ export async function submitPlan(advisor, planId) {
   if (errors.length) throw new AppError(400, `The plan cannot be submitted: ${errors.join('; ')}`);
 
   const submitted = await GraduationPlan.findOneAndUpdate(
-    { _id: plan._id, status: 'Draft' },
-    { terms, status: 'Submitted', submittedAt: new Date() },
+    { _id: plan._id, status: { $in: EDITABLE_STATUSES } },
+    { terms, status: 'Submitted', submittedAt: new Date(), submittedBy: advisor.id, decision: null },
     { new: true, runValidators: true }
   );
   if (!submitted) throw new ConflictError('This graduation plan has already been submitted');
@@ -241,6 +245,15 @@ export async function getPlan(viewer, planId) {
   }
   const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
   return toPlanResponse(plan, { student, createdBy: await creatorOf(plan), context });
+}
+
+// --- Req 114: the student's own accepted plan -------------------------------
+
+// The student's graduation plan once the Coordinator accepted it, or null. Before acceptance
+// nothing is shown, not even whether a plan exists.
+export async function getMyAcceptedPlan(student) {
+  const plan = await GraduationPlan.findOne({ student: student.id, status: 'Accepted' }).select('_id').lean();
+  return plan ? getPlan(student, plan._id) : null;
 }
 
 // --- Req 103: what the Advisor plans with ------------------------------------
@@ -283,6 +296,85 @@ export async function getPlanningOptions(advisor, studentId, { extraSemesters } 
   };
 }
 
+// --- Req 110: the list of submitted plans ------------------------------------
+
+// Every plan that is not a private draft (Submitted, Accepted or Rejected), newest submission first.
+// A Coordinator sees all of them; an Advisor the ones they submitted and the ones of the students
+// assigned to them now. Each row says whether the student graduates on time and in which semester.
+// Reqs 111-112: optionally filtered by status, submitting Advisor and submission date (a Cairo
+// calendar day), and searched by student ID or the submitting Advisor's name or GUC email.
+export async function listPlans(viewer, { search, status, advisor, submittedOn } = {}) {
+  const filter = { status: status ?? { $ne: 'Draft' } };
+  if (advisor) filter.submittedBy = advisor;
+  if (submittedOn) {
+    filter.submittedAt = { $gte: startOfCairoDay(submittedOn), $lt: startOfNextCairoDay(submittedOn) };
+  }
+  if (viewer.role === 'advisor') {
+    const myStudents = await findStudents({ advisorId: viewer.id });
+    filter.$or = [{ submittedBy: viewer.id }, { student: { $in: myStudents.map((s) => s._id) } }];
+  }
+  const plans = await GraduationPlan.find(filter).sort({ submittedAt: -1, _id: -1 }).lean();
+  if (!plans.length) return [];
+
+  const submitterIds = [...new Set(plans.map((p) => p.submittedBy).filter(Boolean).map(String))];
+  const [students, submitters, terms] = await Promise.all([
+    findStudents({ _id: { $in: plans.map((p) => p.student) } }),
+    Promise.all(submitterIds.map((id) => findUserById(id))),
+    listTerms(),
+  ]);
+  const studentById = new Map(students.map((s) => [String(s._id), s]));
+  const submitterById = new Map(submitters.filter(Boolean).map((u) => [String(u._id), u]));
+  const current = pickCurrentTerm(terms);
+
+  const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'i') : null;
+  const matches = (row) =>
+    !pattern ||
+    [row.student.studentId, row.submittedBy?.fullName, row.submittedBy?.gucEmail].some(
+      (text) => text && pattern.test(text)
+    );
+
+  const rows = plans.map((plan) => {
+    const student = studentById.get(String(plan.student));
+    const submitter = plan.submittedBy ? submitterById.get(String(plan.submittedBy)) : null;
+    const places =
+      current && Number.isInteger(student?.currentSemester)
+        ? planPlaces({ current, currentSemester: student.currentSemester, extraSemesters: plan.extraSemesters ?? 0 })
+        : [];
+    const assignments = assignmentsOf(plan);
+    return {
+      id: plan._id,
+      student: { studentId: plan.studentId, fullName: student?.fullName ?? null },
+      submittedBy: submitter ? { fullName: submitter.fullName, gucEmail: submitter.gucEmail } : null,
+      status: plan.status,
+      submittedAt: plan.submittedAt,
+      graduatesOnTime: graduatesOnTime({ assignments, places }),
+      lastSemester: lastPlannedSemester({ assignments, places }),
+    };
+  });
+  return rows.filter(matches);
+}
+
+// --- Req 113: the Coordinator accepts or rejects a submitted plan ------------
+
+// Accepting confirms the student can complete the remaining requirements as planned; the plan
+// then becomes visible to the student (114). Rejecting returns it to the student's assigned
+// Advisor to correct and resubmit (it stays in the lists as Rejected). Both need a response note.
+export async function decidePlan(coordinator, planId, { decision, responseNote }) {
+  const plan = await GraduationPlan.findById(planId);
+  if (!plan) throw new NotFoundError('Graduation plan not found');
+  if (plan.status !== 'Submitted') {
+    throw new ConflictError('Only a submitted graduation plan can be accepted or rejected');
+  }
+  // Only while still submitted: two Coordinators deciding at once cannot both win
+  const decided = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, status: 'Submitted' },
+    { status: decision, decision: { decidedBy: coordinator.id, decidedAt: new Date(), responseNote } },
+    { new: true, runValidators: true }
+  );
+  if (!decided) throw new ConflictError('Only a submitted graduation plan can be accepted or rejected');
+  return getPlan(coordinator, planId);
+}
+
 // --- For other modules -------------------------------------------------------
 
 // Students (database ids, as strings) whose plan is waiting on the Coordinator's decision:
@@ -296,12 +388,21 @@ export async function findStudentsWithSubmittedPlans(studentObjectIds) {
 
 // --- Response ----------------------------------------------------------------
 
-// The Advisor who created the plan, as { id, name, email } (the shape of req.user)
+// The Advisor who created the plan, as { id, name, email } (the shape of req.user), plus the one
+// who last submitted it (submitter, or null while it was never submitted)
 async function creatorOf(plan) {
-  const creator = await findUserById(plan.createdBy);
-  return creator
-    ? { id: String(creator._id), name: creator.fullName, email: creator.gucEmail }
-    : { id: String(plan.createdBy), name: null, email: null };
+  const [creator, submitter, decider] = await Promise.all([
+    findUserById(plan.createdBy),
+    plan.submittedBy ? findUserById(plan.submittedBy) : null,
+    plan.decision?.decidedBy ? findUserById(plan.decision.decidedBy) : null,
+  ]);
+  return {
+    decider: decider ? { fullName: decider.fullName, gucEmail: decider.gucEmail } : null,
+    ...(creator
+      ? { id: String(creator._id), name: creator.fullName, email: creator.gucEmail }
+      : { id: String(plan.createdBy), name: null, email: null }),
+    submitter: submitter ? { fullName: submitter.fullName, gucEmail: submitter.gucEmail } : null,
+  };
 }
 
 const toStudentSummary = (student) => ({
@@ -385,6 +486,15 @@ function toPlanResponse(plan, { student, createdBy, context }) {
       stillNeeded: Math.max(electivesStillNeeded(context.passedElectives) - assignedElectives.length, 0),
     },
     submittedAt: plan.submittedAt ?? null,
+    submittedBy: createdBy.submitter ?? null,
+    // The Coordinator's last decision (113); null when none was made since the last submission
+    decision: plan.decision
+      ? {
+          decidedBy: createdBy.decider ?? null,
+          decidedAt: plan.decision.decidedAt,
+          responseNote: plan.decision.responseNote,
+        }
+      : null,
     createdAt: plan.createdAt,
     updatedAt: plan.updatedAt,
   };

@@ -42,8 +42,23 @@ const graduationPlanSchema = new mongoose.Schema(
     // courses do not fit by then; their terms are worked out from this number
     extraSemesters: integer({ min: 0, default: 0 }),
     status: { type: String, enum: PLAN_STATUSES, default: 'Draft' },
-    // When the Advisor submitted it for the Coordinator's decision (107); null while a draft
+    // When and by whom it was last submitted for the Coordinator's decision (107); null while a draft.
+    // The submitting Advisor keeps seeing the plan in their list (110) even after a reassignment.
     submittedAt: { type: Date, default: null },
+    submittedBy: { type: ObjectId, ref: USER_MODEL, default: null },
+    // The Coordinator's last decision (113): kept while the plan is Accepted or Rejected, so the
+    // Advisor can read the note; cleared when the plan is submitted again
+    decision: {
+      type: new mongoose.Schema(
+        {
+          decidedBy: { type: ObjectId, ref: USER_MODEL, required: true },
+          decidedAt: { type: Date, required: true },
+          responseNote: { type: String, required: true, trim: true },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     // The plan's places in date order, fixed when the plan is created
     terms: { type: [planTermSchema], default: [] },
   },

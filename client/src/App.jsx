@@ -40,6 +40,9 @@ import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcad
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
 import { RemovalRequestsPage } from './pages/mandatory-removals/RemovalRequestsPage.jsx';
 import { RemovalRequestDetailsPage } from './pages/mandatory-removals/RemovalRequestDetailsPage.jsx';
+import { GraduationPlansPage } from './pages/graduation-plans/GraduationPlansPage.jsx';
+import { GraduationPlanDetailsPage } from './pages/graduation-plans/GraduationPlanDetailsPage.jsx';
+import { MyGraduationPlanPage } from './pages/graduation-plans/MyGraduationPlanPage.jsx';
 
 // Component gallery for checking the design system; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -88,6 +91,8 @@ export default function App() {
             <Route path="/academic-history" element={<MyAcademicHistoryPage />} />
             <Route path="/transcript" element={<MyTranscriptPage />} />
             <Route path="/preferences" element={<MyPreferencesPage />} />
+            {/* Team 5: the student's accepted graduation plan (req 114) */}
+            <Route path="/my-graduation-plan" element={<MyGraduationPlanPage />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={STAFF} />}>
@@ -106,6 +111,11 @@ export default function App() {
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             <Route path="/mandatory-removals" element={<RemovalRequestsPage />} />
             <Route path="/mandatory-removals/:id" element={<RemovalRequestDetailsPage />} />
+          </Route>
+          {/* Team 5: submitted graduation plans (req 110) */}
+          <Route element={<ProtectedRoute roles={['advisor', 'coordinator']} />}>
+            <Route path="/graduation-plans" element={<GraduationPlansPage />} />
+            <Route path="/graduation-plans/:id" element={<GraduationPlanDetailsPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['administrator']} />}>
             <Route path="/admin/accounts" element={<AccountsPage />} />

@@ -5,6 +5,8 @@ import { validate } from '../../core/middleware/validate.js';
 import * as graduationPlansController from './graduation_plans.controller.js';
 import {
   createPlanSchema,
+  decisionSchema,
+  listQuerySchema,
   planIdParamsSchema,
   planningQuerySchema,
   studentIdParamsSchema,
@@ -25,6 +27,25 @@ router.get(
 );
 // Req 103: the student's assigned Advisor creates their graduation plan (saved as a private draft)
 router.post('/', requireRole('advisor'), validate(createPlanSchema), graduationPlansController.createPlan);
+// Req 110: submitted plans (never private drafts). Coordinator: all of them. Advisor: the ones
+// they submitted and the ones of the students assigned to them.
+// Reqs 111-112: ?search=&status=&advisor=&from=&to=
+router.get(
+  '/',
+  requireRole('advisor', 'coordinator'),
+  validate(listQuerySchema, 'query'),
+  graduationPlansController.listPlans
+);
+// Req 114: the logged-in student's accepted plan (before /:planId, so "mine" is not read as an id)
+router.get('/mine', requireRole('student'), graduationPlansController.getMyPlan);
+// Req 113: the Coordinator accepts or rejects a submitted plan, with a response note
+router.post(
+  '/:planId/decision',
+  requireRole('coordinator'),
+  validate(planIdParamsSchema, 'params'),
+  validate(decisionSchema),
+  graduationPlansController.decidePlan
+);
 // Req 104: the assigned Advisor updates the plan (and its added semesters) while it is a draft
 router.patch(
   '/:planId',

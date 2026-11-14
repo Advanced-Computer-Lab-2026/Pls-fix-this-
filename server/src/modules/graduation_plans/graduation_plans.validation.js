@@ -1,6 +1,13 @@
 // Validation: Joi schemas for graduation-plan requests (shape only, no database)
 import Joi from 'joi';
-import { MAX_EXTRA_SEMESTERS, PLAN_SEASONS } from './graduation_plans.rules.js';
+import { isCalendarDate } from '../../core/utils/cairoDate.js';
+import {
+  DECISIONS,
+  LISTED_STATUSES,
+  MAX_EXTRA_SEMESTERS,
+  NOTE_MAX_LENGTH,
+  PLAN_SEASONS,
+} from './graduation_plans.rules.js';
 
 // The university ID, e.g. 58-1001 or 64-12345 (same format as Team 5's advising routes)
 const studentId = Joi.string()
@@ -42,6 +49,32 @@ export const planIdParamsSchema = Joi.object({
     'string.hex': 'planId must be a valid id',
     'string.length': 'planId must be a valid id',
   }),
+});
+
+// A calendar day such as 2026-11-12 (the same as the mandatory-removal filters)
+const calendarDate = Joi.string()
+  .trim()
+  .custom((value, helpers) => (isCalendarDate(value) ? value : helpers.error('any.invalid')))
+  .messages({ 'any.invalid': '{#label} must be a date in the YYYY-MM-DD format' });
+
+// Reqs 111-112: search (student ID, Advisor name or GUC email), and filters by status, the
+// submitting Advisor and the submission date (one calendar day)
+export const listQuerySchema = Joi.object({
+  search: Joi.string().trim().allow('').max(100),
+  status: Joi.string().valid(...LISTED_STATUSES),
+  advisor: Joi.string().hex().length(24).messages({
+    'string.hex': 'advisor must be a valid id',
+    'string.length': 'advisor must be a valid id',
+  }),
+  submittedOn: calendarDate,
+});
+
+// Req 113: accept or reject, always with a response note
+export const decisionSchema = Joi.object({
+  decision: Joi.string()
+    .valid(...DECISIONS)
+    .required(),
+  responseNote: Joi.string().trim().min(1).max(NOTE_MAX_LENGTH).required(),
 });
 
 // Req 103

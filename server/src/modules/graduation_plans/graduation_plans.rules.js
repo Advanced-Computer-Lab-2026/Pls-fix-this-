@@ -1,11 +1,24 @@
 // Rules: pure graduation-plan rules, no database access
 
 // Draft: private to the student's assigned Advisor (106). Submitted: read-only, awaiting the
-// Coordinator (107). Accepted: visible to the student (113-114). A rejected plan goes back to Draft (113).
-export const PLAN_STATUSES = ['Draft', 'Submitted', 'Accepted'];
+// Coordinator (107). Accepted: visible to the student (113-114). Rejected: returned to the Advisor
+// to correct and resubmit (113); it stays in the lists (110) until it is resubmitted.
+export const PLAN_STATUSES = ['Draft', 'Submitted', 'Accepted', 'Rejected'];
 
-// Only a draft can be changed (104, 105); a submitted plan is read-only (107)
+// The statuses the lists show and filter by (110-111): everything but a private draft
+export const LISTED_STATUSES = ['Submitted', 'Accepted', 'Rejected'];
+
+// Req 113: the Coordinator's decisions on a submitted plan, and the longest response note
+export const DECISIONS = ['Accepted', 'Rejected'];
+export const NOTE_MAX_LENGTH = 1000;
+
+// A draft is private to the student's assigned Advisor; every other status is in the lists (110)
 export const isDraft = (plan) => plan.status === 'Draft';
+
+// The Advisor can change, delete and submit a draft or a rejected plan (104, 105, 107, 113);
+// a submitted or accepted plan is read-only
+export const EDITABLE_STATUSES = ['Draft', 'Rejected'];
+export const isEditable = (plan) => EDITABLE_STATUSES.includes(plan.status);
 
 // Every student must complete at least this many electives in total, chosen from the catalogue's
 // electives (the pool can change). Taking more is allowed.
@@ -176,6 +189,13 @@ export function checkPlacements({ assignments, places, remainingCourses, passedC
   return errors;
 }
 
+// The latest semester the plan has a course in (null for an empty plan): when the student graduates
+export function lastPlannedSemester({ assignments, places }) {
+  const semesterOf = new Map(places.map((place) => [seasonLabel(place), place.semester]));
+  const semesters = assignments.map((a) => semesterOf.get(seasonLabel(a))).filter((s) => s != null);
+  return semesters.length ? Math.max(...semesters) : null;
+}
+
 // Graduating on time: no course is placed after GRADUATION_SEMESTER. Calculated, never stored.
 //   assignments: [{ academicYear, season }]; places: planPlaces()
 export function graduatesOnTime({ assignments, places }) {
@@ -225,12 +245,14 @@ export function exitExamCandidate({ assignments, remainingCourses, failedCodes }
 export const isAssignedAdvisor = (user, assignedAdvisorId) =>
   user.role === 'advisor' && assignedAdvisorId != null && String(assignedAdvisorId) === String(user.id);
 
-// Req 106: who may see a plan. A draft is private to the student's assigned Advisor. Once
-// submitted, that Advisor and every Coordinator see it (110); once accepted, the student too (114).
-//   viewer: { id, role }; plan: { student, status }; assignedAdvisorId: the student's Advisor now
+// Reqs 106, 110: who may see a plan. A draft is private to the student's assigned Advisor. Once
+// submitted, that Advisor, the Advisor who submitted it and every Coordinator see it; once
+// accepted, the student too (114).
+//   viewer: { id, role }; plan: { student, status, submittedBy }; assignedAdvisorId: the student's Advisor now
 export function canViewPlan(viewer, plan, assignedAdvisorId) {
   if (isAssignedAdvisor(viewer, assignedAdvisorId)) return true;
   if (isDraft(plan)) return false;
   if (viewer.role === 'coordinator') return true;
+  if (viewer.role === 'advisor' && plan.submittedBy != null && String(plan.submittedBy) === String(viewer.id)) return true;
   return viewer.role === 'student' && plan.status === 'Accepted' && String(plan.student) === String(viewer.id);
 }

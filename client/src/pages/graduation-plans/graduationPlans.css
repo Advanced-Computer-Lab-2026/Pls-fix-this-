@@ -138,3 +138,35 @@
 .gplan-list {
   margin-bottom: var(--space-3);
 }
+
+/* Req 110: the second line of a list cell (student name, Advisor email, end semester) */
+.gplan-sub {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+/* Req 113: the Coordinator's decision panel and response note */
+.gplan-decision {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.gplan-decision h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.gplan-note-input {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+
+.gplan-decision-note {
+  margin: 0;
+  white-space: pre-wrap;
+}

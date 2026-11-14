@@ -24,6 +24,8 @@ const ITEMS = {
   transcript: { to: '/transcript', label: 'Transcript', icon: 'transcript' },
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
   removals: { to: '/mandatory-removals', label: 'Mandatory removals', icon: 'transcript' },
+  graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'history' },
+  myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'history' },
 };
 
 // Team 4's student entries come after the existing ones, so a student still lands on the same
@@ -39,10 +41,12 @@ const MENUS = {
     'academicHistory',
     'transcript',
     'preferences',
+    'myGraduationPlan',
   ],
-  advisor: ['advising', 'profile'],
+  // Team 5's 'graduationPlans' (req 110) after the advising list, so the Advisor still lands there
+  advisor: ['advising', 'graduationPlans', 'profile'],
   // Team 5's 'removals' (reqs 65-68) after the advisors, so the coordinator still lands on Students
-  coordinator: ['students', 'advisors', 'removals', 'templates', 'assign', 'profile'],
+  coordinator: ['students', 'advisors', 'removals', 'graduationPlans', 'templates', 'assign', 'profile'],
   administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
 };
 

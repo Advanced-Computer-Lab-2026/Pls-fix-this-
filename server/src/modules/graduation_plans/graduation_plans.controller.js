@@ -8,6 +8,24 @@ export const getPlanningOptions = asyncHandler(async (req, res) => {
   res.json({ planning });
 });
 
+// Req 110: the submitted plans the user may see
+export const listPlans = asyncHandler(async (req, res) => {
+  const graduationPlans = await graduationPlansService.listPlans(req.user, req.query);
+  res.json({ graduationPlans });
+});
+
+// Req 114: { graduationPlan: null } until the plan is accepted
+export const getMyPlan = asyncHandler(async (req, res) => {
+  const graduationPlan = await graduationPlansService.getMyAcceptedPlan(req.user);
+  res.json({ graduationPlan });
+});
+
+// Req 113
+export const decidePlan = asyncHandler(async (req, res) => {
+  const graduationPlan = await graduationPlansService.decidePlan(req.user, req.params.planId, req.body);
+  res.json({ graduationPlan });
+});
+
 // Req 103
 export const createPlan = asyncHandler(async (req, res) => {
   const graduationPlan = await graduationPlansService.createPlan(req.user, req.body);

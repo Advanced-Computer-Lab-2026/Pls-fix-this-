@@ -9,6 +9,8 @@ import {
   electivesStillNeeded,
   exitExamCandidate,
   graduatesOnTime,
+  isEditable,
+  lastPlannedSemester,
   pickCurrentTerm,
   planHourTerms,
   planPlaces,
@@ -286,4 +288,28 @@ test('a submitted plan is visible to the assigned Advisor and Coordinators; an a
   assert.equal(canViewPlan({ id: 's1', role: 'student' }, accepted, 'a1'), true);
   assert.equal(canViewPlan({ id: 's2', role: 'student' }, accepted, 'a1'), false);
   assert.equal(canViewPlan({ id: 'x', role: 'administrator' }, accepted, 'a1'), false);
+});
+
+// --- Req 110: the lists ------------------------------------------------------------
+
+test('the Advisor who submitted a plan keeps seeing it; never while it is a draft', () => {
+  const submitted = { student: 's1', status: 'Submitted', submittedBy: 'a2' };
+  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, submitted, 'a1'), true);
+  assert.equal(canViewPlan({ id: 'a3', role: 'advisor' }, submitted, 'a1'), false);
+  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, { ...submitted, status: 'Draft' }, 'a1'), false);
+  assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, { ...submitted, status: 'Rejected' }, 'a1'), true);
+});
+
+test('drafts and rejected plans can be changed; submitted and accepted ones cannot', () => {
+  assert.deepEqual(
+    ['Draft', 'Rejected', 'Submitted', 'Accepted'].map((status) => isEditable({ status })),
+    [true, true, false, false]
+  );
+});
+
+test('the last planned semester is the latest one with a course', () => {
+  const places = planPlaces({ current: WINTER, currentSemester: 8, extraSemesters: 1 });
+  assert.equal(lastPlannedSemester({ assignments: [at('A', 'Spring'), at('B', 'Winter')], places }), 10);
+  assert.equal(lastPlannedSemester({ assignments: [at('A', 'Spring', '2027/2028')], places }), 11);
+  assert.equal(lastPlannedSemester({ assignments: [], places }), null);
 });
