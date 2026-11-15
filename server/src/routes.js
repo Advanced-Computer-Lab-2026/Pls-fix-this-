@@ -20,6 +20,7 @@ import activityHistoryRoutes from './modules/activity-history/activity-history.r
 import exitExamRoutes from './modules/exit-exams/exit-exams.routes.js';
 import probationWarningRoutes from './modules/probation-warnings/probation-warnings.routes.js';
 import deadlineReminderRoutes from './modules/deadline-reminders/deadline-reminders.routes.js';
+import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 
 const router = Router();
 
@@ -45,5 +46,6 @@ router.use('/activity-history', activityHistoryRoutes);
 router.use('/exit-exam-requests', exitExamRoutes);
 router.use('/probation-warnings', probationWarningRoutes);
 router.use('/deadline-reminders', deadlineReminderRoutes);
+router.use('/dashboard', dashboardRoutes);
 
 export default router;
