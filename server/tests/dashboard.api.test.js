@@ -23,6 +23,13 @@ const MandatoryRemovalRequest = standIn('MandatoryRemovalRequest', { status: Str
 const ExitExamRequest = standIn('ExitExamRequest', { decision: String });
 const GraduationPlan = standIn('GraduationPlan', { status: String });
 
+// Written straight to the collection: when the real model is registered (once the other modules are
+// merged), its required fields do not matter here, because the dashboard only reads these fields
+const insert = (Model, doc) => {
+  const now = new Date();
+  return Model.collection.insertOne({ createdAt: now, updatedAt: now, ...doc });
+};
+
 const users = {};
 const tokens = {};
 const get = (query = '', who = 'coordinator') => {
@@ -45,8 +52,8 @@ before(async () => {
   users.n2 = await createUser('student', { studentId: '58-5002' });
   users.n3 = await createUser('student', { studentId: '58-5003' });
   users.n4 = await createUser('student', { studentId: '58-5004' });
-  await SwapRequest.create({ student: users.n1._id, status: 'Open' });
-  await SwapRequest.create({ student: users.n2._id, status: 'Completed', completedBy: users.n3._id, completedAt: new Date() });
+  await insert(SwapRequest, { student: users.n1._id, status: 'Open' });
+  await insert(SwapRequest, { student: users.n2._id, status: 'Completed', completedBy: users.n3._id, completedAt: new Date() });
 
   // Advising students
   const advising = (studentId, advisor) =>
@@ -63,11 +70,11 @@ before(async () => {
     courses: [{ course: new mongoose.Types.ObjectId(), courseCode: 'CSEN 401', creditHours: 2, isRepeated: false }],
     eligibilitySnapshot: { academicStanding: 'good_standing', standardAllowance: 30, graduatingWithinYear: false },
   });
-  await MandatoryRemovalRequest.create({ student: users.a2._id, status: 'Pending' });
-  await MandatoryRemovalRequest.create({ student: users.a4._id, status: 'Approved' }); // decided: not waiting
-  await ExitExamRequest.create({ student: users.a2._id, decision: 'Pending' });
-  await GraduationPlan.create({ student: users.a3._id, status: 'Submitted' });
-  await GraduationPlan.create({ student: users.a4._id, status: 'Draft' }); // private draft: not waiting
+  await insert(MandatoryRemovalRequest, { student: users.a2._id, status: 'Pending' });
+  await insert(MandatoryRemovalRequest, { student: users.a4._id, status: 'Approved' }); // decided: not waiting
+  await insert(ExitExamRequest, { student: users.a2._id, decision: 'Pending' });
+  await insert(GraduationPlan, { student: users.a3._id, status: 'Submitted' });
+  await insert(GraduationPlan, { student: users.a4._id, status: 'Draft' }); // private draft: not waiting
 
   for (const who of ['coordinator', 'hoda']) tokens[who] = (await login(users[who])).accessToken;
 }, VERY_SLOW);

@@ -28,4 +28,4 @@ export const getRequest = asyncHandler(async (req, res) => {
 export const decideRequest = asyncHandler(async (req, res) => {
   const request = await service.decideRequest(req.user, req.params.id, req.body);
   res.json({ success: true, data: request });
-});g
+});

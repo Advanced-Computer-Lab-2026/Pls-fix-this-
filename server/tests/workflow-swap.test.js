@@ -29,6 +29,13 @@ const SwapRequest = mongoose.models.SwapRequest ?? mongoose.model('SwapRequest',
 
 const at = (iso) => new Date(iso);
 
+// Written straight to the collection, so the test also works with Team 4's real model (which has
+// more required fields) once the swaps module is merged; the workflow status only reads these fields
+const insert = (doc) => {
+  const now = new Date();
+  return SwapRequest.collection.insertOne({ createdAt: now, updatedAt: now, ...doc });
+};
+
 describe('pickSwapRequest', () => {
   const completed = { status: 'Completed', completedAt: at('2026-11-10T10:00:00Z'), updatedAt: at('2026-11-10T10:00:00Z') };
 
@@ -69,13 +76,13 @@ describe('req 37: both students in a completed swap show Swap Completed', () => 
     users.d = await createUser('student', { studentId: '58-4004' });
 
     // B had an open request of their own, closed automatically when B completed A's request
-    const bOwn = await SwapRequest.create({ student: users.b._id });
+    const { insertedId: bOwnId } = await insert({ student: users.b._id, status: 'Open' });
     const now = new Date();
-    await SwapRequest.create({ student: users.a._id, status: 'Completed', completedBy: users.b._id, completedAt: now });
-    await SwapRequest.updateOne({ _id: bOwn._id }, { status: 'Withdrawn', withdrawnAt: now });
+    await insert({ student: users.a._id, status: 'Completed', completedBy: users.b._id, completedAt: now });
+    await SwapRequest.collection.updateOne({ _id: bOwnId }, { $set: { status: 'Withdrawn', withdrawnAt: now, updatedAt: new Date(now.getTime() + 50) } });
 
     // C completed D's request and had no request of their own
-    await SwapRequest.create({ student: users.d._id, status: 'Completed', completedBy: users.c._id, completedAt: new Date() });
+    await insert({ student: users.d._id, status: 'Completed', completedBy: users.c._id, completedAt: new Date() });
   }, VERY_SLOW);
 
   after(async () => {
@@ -97,7 +104,7 @@ describe('req 37: both students in a completed swap show Swap Completed', () => 
   });
 
   it('a new request created after the swap shows again', SLOW, async () => {
-    await SwapRequest.create({ student: users.b._id });
+    await insert({ student: users.b._id, status: 'Open' });
     assert.equal(await statusOf(users.b), 'Swap Request Open');
   });
 });
