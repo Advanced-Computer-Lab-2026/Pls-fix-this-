@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse, buildRequestFilter,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
-  sumRequestedHours, approvedInTermFilter, paidInTermFilter,
+  sumRequestedHours, approvedInTermFilter, activeInTermFilter,
 } from '../src/modules/extra-hours/extra-hours.rules.js';
 import { calcAllowance, isGraduatingWithinYear } from '../src/modules/advising/advising.rules.js';
 
@@ -164,11 +164,13 @@ describe('extra hours in a term (used by req 79)', () => {
     assert.equal(sumRequestedHours([]), 0);
   });
 
-  it('counts approved requests unless refunded or cancelled, and paid ones for active hours', () => {
+  it('counts approved requests unless refunded or cancelled, and paid or deferred ones for active hours', () => {
     assert.deepEqual(approvedInTermFilter('s', 't'), {
       student: 's', term: 't', decision: 'Approved', settlementStatus: { $nin: ['refunded', 'deferred_cancelled'] },
     });
-    assert.deepEqual(paidInTermFilter('s', 't'), { student: 's', term: 't', decision: 'Approved', settlementStatus: 'paid' });
+    assert.deepEqual(activeInTermFilter('s', 't'), {
+      student: 's', term: 't', decision: 'Approved', settlementStatus: { $in: ['paid', 'deferred'] },
+    });
   });
 
   it('filters the Coordinator list by term', () => {

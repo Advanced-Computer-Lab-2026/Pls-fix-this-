@@ -16,7 +16,7 @@ import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
-  approvedInTermFilter, paidInTermFilter, sumRequestedHours,
+  approvedInTermFilter, activeInTermFilter, sumRequestedHours,
 } from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -374,8 +374,9 @@ export async function getApprovedExtraHours(studentId, termId) {
   return sumRequestedHours(requests);
 }
 
-// Approved extra hours that are already paid for (settlement status "paid")
+// Activated extra hours: approved and paid (req 91) or added to the next installment (req 92).
+// Team 4's credit hours (reqs 71, 73, 80) use this.
 export async function getActiveExtraHours(studentId, termId) {
-  const requests = await ExtraHoursRequest.find(paidInTermFilter(studentId, termId)).select('courses.creditHours').lean();
+  const requests = await ExtraHoursRequest.find(activeInTermFilter(studentId, termId)).select('courses.creditHours').lean();
   return sumRequestedHours(requests);
 }

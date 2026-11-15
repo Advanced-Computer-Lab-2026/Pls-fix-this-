@@ -191,8 +191,17 @@ export const approvedInTermFilter = (student, term) => ({
   settlementStatus: { $nin: VOIDED_SETTLEMENT_STATUSES },
 });
 
-// Approved requests of one student in one term that are already paid for
-export const paidInTermFilter = (student, term) => ({ student, term, decision: 'Approved', settlementStatus: 'paid' });
+// Settlement statuses whose hours are activated: paid now (req 91, after a successful payment) or
+// added to the next installment (req 92, which activates the hours immediately)
+export const ACTIVE_SETTLEMENT_STATUSES = ['paid', 'deferred'];
+
+// Approved requests of one student in one term whose hours are activated
+export const activeInTermFilter = (student, term) => ({
+  student,
+  term,
+  decision: 'Approved',
+  settlementStatus: { $in: ACTIVE_SETTLEMENT_STATUSES },
+});
 
 // Total credit hours of several requests ([] gives 0)
 export const sumRequestedHours = (requests) =>
