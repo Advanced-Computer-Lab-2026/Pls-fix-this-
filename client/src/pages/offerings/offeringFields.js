@@ -1,0 +1,214 @@
+// What the offering screens know about an offering: allowed values, how it is shown, and how the
+// form's rows become the body the API takes. Pure data and helpers, no React.
+import { DAYS, PERIODS } from '../../components/schedule/WeeklySchedule.jsx';
+
+export { DAYS, PERIODS };
+export const MAJORS = ['CSEN', 'DMET'];
+export const SEMESTERS = Array.from({ length: 10 }, (_, index) => index + 1);
+export const SLOT_TYPES = ['Lecture', 'Tutorial', 'Lab'];
+
+export const STATUSES = {
+  draft: { label: 'Draft', tone: 'neutral' },
+  published: { label: 'Published', tone: 'success' },
+};
+
+export const termName = (term) => term?.name ?? (term ? `${term.season} ${term.academicYear}` : '—');
+
+// "CSEN semester 5, DMET semester 5"
+export const groupsText = (eligibleGroups = []) =>
+  eligibleGroups.map(({ major, semester }) => `${major} semester ${semester}`).join(', ') || '—';
+
+// "2 lecture, 14 tutorial, 14 lab groups" from { Lecture: 2, Tutorial: 14, Lab: 14 }
+export const groupCountsText = (counts = {}) =>
+  SLOT_TYPES.filter((type) => counts[type])
+    .map((type) => `${counts[type]} ${type.toLowerCase()}`)
+    .join(', ') || '—';
+
+export const periodOf = (slot) => PERIODS.find((period) => period.startTime === slot.startTime && period.endTime === slot.endTime);
+export const timeText = (slot) => `${slot.startTime}–${slot.endTime}`;
+export const dayLabel = (key) => DAYS.find((day) => day.key === key)?.label ?? key;
+
+// "Tutorial 2", as a slot is named in buttons and dialogs
+export const slotName = (slot) => `${slot.type} ${slot.groupNumber}`;
+
+// One entry of changes-needed as a sentence: "Lecture 1 meets once a week and needs 1 more meeting"
+export function changeText({ type, groupNumber, meetings, expected, change, count }) {
+  const times = (n) => (n === 1 ? 'once' : `${n} times`);
+  const need = change === 'add' ? `needs ${count} more meeting${count === 1 ? '' : 's'}` : `has ${count} meeting${count === 1 ? '' : 's'} too many`;
+  return `${type} ${groupNumber} meets ${meetings === 0 ? 'never' : times(meetings)} a week instead of ${times(expected)}: it ${need}.`;
+}
+
+// Week order, then start time, then group: how slots are listed
+const dayIndex = (slot) => DAYS.findIndex((day) => day.key === slot.day);
+export const bySchedule = (a, b) =>
+  a.groupNumber - b.groupNumber || dayIndex(a) - dayIndex(b) || a.startTime.localeCompare(b.startTime);
+
+// 2 hours = 1 weekly meeting (odd hours round up): what each group of a course usually needs
+export function meetingsText(course) {
+  if (!course) return '';
+  const parts = [
+    ['lectureHours', 'lecture'],
+    ['tutorialHours', 'tutorial'],
+    ['labHours', 'lab'],
+  ]
+    .filter(([key]) => course[key] > 0)
+    .map(([key, label]) => {
+      const meetings = Math.ceil(course[key] / 2);
+      return `${meetings} ${label}${meetings === 1 ? '' : 's'}`;
+    });
+  return parts.length ? `Each group usually meets for ${parts.join(', ')} a week.` : '';
+}
+
+// ---------- the form ----------
+
+let nextKey = 0;
+export const newSlotRow = (overrides = {}) => ({
+  key: `slot-${(nextKey += 1)}`,
+  type: 'Lecture',
+  groupNumber: '1',
+  lectureGroup: '1',
+  day: 'Sat',
+  period: '1',
+  room: '',
+  instructorId: '',
+  maxCapacity: '25',
+  major: '', // tutorials and labs of an offering for several majors: the major the section is for
+  ...overrides,
+});
+export const newGroupRow = (overrides = {}) => ({ key: `group-${(nextKey += 1)}`, major: 'CSEN', semester: '1', ...overrides });
+
+// An offering open to CSEN and DMET shares its lectures, but each tutorial and lab section is for
+// one of the majors. majors: the offering's majors, in the order of its eligible groups.
+export const majorsOf = (groups) => [...new Set(groups.map((group) => group.major))];
+// The major a row's section is for: its own choice while that is one of the offering's majors,
+// otherwise the first of them (so a new row is never left without one)
+export const majorOf = (row, majors) => (row.type === 'Lecture' ? '' : majors.includes(row.major) ? row.major : majors[0] ?? '');
+
+// "Lecture group 1 has 10 tutorial groups": makes the rows say exactly that, and leaves every other
+// lecture group and every row already there as it is.
+//   - the lecture group gets its lecture rows if it has none yet (one per weekly lecture);
+//   - it has fewer groups than asked: the missing ones are added, numbered after the highest group
+//     number of the whole offering, one row per weekly tutorial and lab (2 hours = 1 meeting);
+//   - it has more: its highest-numbered groups are removed.
+// Only the single empty row a new form starts with is dropped.
+// major (with the offering's majors): count and add only that major's groups under the lecture
+// group, e.g. "lecture group 1 has 3 DMET tutorial groups"; left out, every group counts.
+export function generateSlotRows(rows, course, lectureGroup, count, major = '', majors = []) {
+  const meetings = (key, fallback) => (course ? Math.ceil((course[key] ?? 0) / 2) : fallback);
+  const repeat = (n, make) => Array.from({ length: n }, make);
+  let next = rows.length === 1 && rows[0].room.trim() === '' ? [] : [...rows];
+
+  if (!next.some((row) => row.type === 'Lecture' && Number(row.groupNumber) === lectureGroup)) {
+    next.push(...repeat(meetings('lectureHours', 1), () => newSlotRow({ type: 'Lecture', groupNumber: String(lectureGroup), maxCapacity: '200' })));
+  }
+
+  const under = (row) => row.type !== 'Lecture' && Number(row.lectureGroup) === lectureGroup && (!major || majorOf(row, majors) === major);
+  const mine = [...new Set(next.filter(under).map((row) => Number(row.groupNumber)))].sort((a, b) => a - b);
+  if (mine.length > count) {
+    const surplus = mine.slice(count);
+    next = next.filter((row) => !(under(row) && surplus.includes(Number(row.groupNumber))));
+  } else {
+    const first = Math.max(0, ...next.filter((row) => row.type !== 'Lecture').map((row) => Number(row.groupNumber) || 0)) + 1;
+    for (let group = first; group < first + count - mine.length; group += 1) {
+      for (const [type, key, fallback] of [['Tutorial', 'tutorialHours', 1], ['Lab', 'labHours', 0]]) {
+        next.push(...repeat(meetings(key, fallback), () => newSlotRow({ type, groupNumber: String(group), lectureGroup: String(lectureGroup), major })));
+      }
+    }
+  }
+
+  // Lectures first, then the groups of each lecture group in order (rows that tie keep their order)
+  const rank = (row) =>
+    row.type === 'Lecture'
+      ? [0, Number(row.groupNumber) || 0, 0, 0]
+      : [1, Number(row.lectureGroup) || 0, Number(row.groupNumber) || 0, row.type === 'Tutorial' ? 0 : 1];
+  return next
+    .map((row, index) => ({ row, index, rank: rank(row) }))
+    .sort((a, b) => a.rank.reduce((diff, value, i) => diff || value - b.rank[i], 0) || a.index - b.index)
+    .map((entry) => entry.row);
+}
+
+// How many tutorial/lab groups a lecture group has in the rows so far
+export const groupsUnder = (rows, lectureGroup, major = '', majors = []) =>
+  new Set(
+    rows
+      .filter((row) => row.type !== 'Lecture' && Number(row.lectureGroup) === Number(lectureGroup) && (!major || majorOf(row, majors) === major))
+      .map((row) => Number(row.groupNumber))
+  ).size;
+
+// Rows for a new offering with the same lecture groups and tutorial/lab groups as an offering the
+// study group already has (referenceSlots): the same group numbers under the same lecture groups,
+// with as many weekly meetings as this course's hours call for. Times and rooms are left to fill in.
+export function rowsLike(referenceSlots, course) {
+  const meetings = (key) => Math.ceil((course?.[key] ?? 0) / 2);
+  const repeat = (n, make) => Array.from({ length: n }, make);
+  const lectureGroups = [...new Set(referenceSlots.filter((slot) => slot.type === 'Lecture').map((slot) => slot.groupNumber))].sort((a, b) => a - b);
+  const groups = new Map();
+  const majorOfGroup = new Map();
+  for (const slot of referenceSlots) {
+    if (slot.type === 'Lecture') continue;
+    if (!groups.has(slot.groupNumber)) groups.set(slot.groupNumber, slot.lectureGroup);
+    if (slot.major) majorOfGroup.set(slot.groupNumber, slot.major);
+  }
+
+  const rows = lectureGroups.flatMap((number) => repeat(meetings('lectureHours'), () => newSlotRow({ type: 'Lecture', groupNumber: String(number), maxCapacity: '200' })));
+  for (const [number, lectureGroup] of [...groups].sort((a, b) => a[0] - b[0])) {
+    for (const [type, key] of [['Tutorial', 'tutorialHours'], ['Lab', 'labHours']]) {
+      rows.push(...repeat(meetings(key), () => newSlotRow({ type, groupNumber: String(number), lectureGroup: String(lectureGroup), major: majorOfGroup.get(number) ?? '' })));
+    }
+  }
+  return { rows, lectureGroups: lectureGroups.length, groups: groups.size };
+}
+
+// One entry of missing-groups as text: "Tutorial 3 and Lab 3"
+export const missingText = (missing) => {
+  const names = missing.map((group) => `${group.type} ${group.groupNumber}`);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '';
+};
+
+// The eligible groups a course suggests: its recommended majors that share one semester
+// (an offering serves one semester)
+export function suggestedGroups(course) {
+  const withSemester = (course?.recommendedFor ?? []).filter((entry) => entry.semester);
+  const semester = withSemester[0]?.semester;
+  return withSemester.filter((entry) => entry.semester === semester).map((entry) => newGroupRow({ major: entry.major, semester: String(semester) }));
+}
+
+// One row of the slots editor as the API's slot
+// majors: the offering's majors. The major of a section is only sent when there is a choice;
+// with one major the server fills it in.
+export function slotBody(row, majors = []) {
+  const period = PERIODS.find((entry) => String(entry.number) === String(row.period));
+  return {
+    type: row.type,
+    groupNumber: Number(row.groupNumber),
+    // tutorials and labs name the lecture group they belong to; lectures must not
+    ...(row.type === 'Lecture' ? {} : { lectureGroup: Number(row.lectureGroup) }),
+    day: row.day,
+    startTime: period.startTime,
+    endTime: period.endTime,
+    room: row.room.trim(),
+    ...(row.instructorId ? { instructorId: row.instructorId } : {}),
+    maxCapacity: Number(row.maxCapacity),
+    ...(row.type !== 'Lecture' && majors.length > 1 ? { major: majorOf(row, majors) } : {}),
+  };
+}
+
+export function offeringBody({ courseCode, termId, instructorIds, groups, slots }) {
+  return {
+    courseCode,
+    termId,
+    instructorIds,
+    eligibleGroups: groups.map(({ major, semester }) => ({ major, semester: Number(semester) })),
+    slots: slots.map((row) => slotBody(row, majorsOf(groups))),
+  };
+}
+
+// The rows being edited as slots the weekly grid can show
+export function previewSlots(rows, course) {
+  return rows
+    .filter((row) => row.room.trim() !== '' || rows.length === 1)
+    .map((row) => {
+      const slot = slotBody(row);
+      return { ...slot, slotId: row.key, courseCode: course?.code ?? 'Course', courseName: course?.name ?? '' };
+    });
+}

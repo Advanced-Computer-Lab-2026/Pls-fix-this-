@@ -1,0 +1,84 @@
+/* A lecture group's courses, as chips under its header */
+.template-lectures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.template-groups {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-3);
+  list-style: none;
+}
+
+.template-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.template-group-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  transition: background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .template-group-open:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.template-group-open:active {
+  background: var(--color-accent-soft);
+  transition-duration: 0s;
+}
+
+/* ---------- Builder: the group's fields beside the slots to pick ---------- */
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.builder-slots {
+  max-height: 32rem;
+}
+
+.builder-slots > div {
+  overflow-y: auto;
+}
+
+.builder-course {
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.builder-course:last-child {
+  border-bottom: 0;
+}
+
+.builder-course-title {
+  margin-bottom: var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 900px) {
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

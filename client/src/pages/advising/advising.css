@@ -1,0 +1,130 @@
+/* ---------- Draft builder: the course list ---------- */
+.draft-courses {
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+.draft-course {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.draft-course:last-child {
+  border-bottom: 0;
+}
+
+.draft-course-mark {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+}
+
+.draft-course.is-added .draft-course-mark {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* ---------- Validation issues ---------- */
+.issue {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.issue svg {
+  margin-top: 0.15em;
+}
+
+.issue.is-blocking svg {
+  color: var(--tone-danger-fg);
+}
+
+.issue.is-warning svg {
+  color: var(--tone-warning-fg);
+}
+
+/* ---------- Picking a course's groups ---------- */
+.slot-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-2);
+}
+
+.slot-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.slot-option:active {
+  transform: scale(0.985);
+  transition-duration: 0s;
+}
+
+.slot-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.slot-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.slot-option.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.slot-option.is-full {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.slot-option-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.slot-option-clash {
+  color: var(--tone-danger-fg);
+}
+
+/* ---------- Student header (advising details) ---------- */
+.student-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.workspace-tabs {
+  margin-bottom: var(--space-6);
+}
+
+.issue.is-ok svg {
+  color: var(--tone-success-fg);
+}

@@ -52,7 +52,7 @@ export function ConfirmDialog({
             {title}
           </h2>
         </div>
-        {message && <p className="dialog-message text-callout">{message}</p>}
+        {message && <div className="dialog-message text-callout">{message}</div>}
         <div className="dialog-actions">
           <Button variant="secondary" onClick={onCancel} disabled={loading} autoFocus>
             {cancelLabel}

@@ -1,0 +1,143 @@
+.week-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+}
+
+.week-table {
+  width: 100%;
+  min-width: 48rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.week-table th,
+.week-table td {
+  border-bottom: 1px solid var(--color-separator);
+  border-right: 1px solid var(--color-separator);
+  vertical-align: top;
+}
+
+.week-table tr > :last-child {
+  border-right: 0;
+}
+
+.week-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.week-table thead th {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-sunken);
+  text-align: left;
+}
+
+.week-corner {
+  width: 7.5rem;
+}
+
+.week-period-name {
+  display: block;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.week-period-time {
+  display: block;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+
+.week-table tbody th {
+  padding: var(--space-3);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  background: var(--color-surface);
+}
+
+.week-table td {
+  padding: var(--space-1);
+  height: 4.75rem;
+}
+
+.week-day-off {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-footnote-size);
+  text-align: center;
+  vertical-align: middle !important;
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 6px,
+    var(--color-surface-sunken) 6px 7px
+  );
+}
+
+/* A class: tinted by its kind, so lectures, tutorials and labs read apart at a glance */
+.week-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--color-separator-strong);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-leading);
+  animation: fade-in var(--duration-fast) ease;
+}
+
+.week-slot + .week-slot {
+  margin-top: var(--space-1);
+}
+
+.week-slot-lecture {
+  border-left-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.week-slot-tutorial {
+  border-left-color: var(--green-600);
+  background: var(--green-50);
+}
+
+.week-slot-lab {
+  border-left-color: var(--amber-700);
+  background: var(--amber-50);
+}
+
+.week-slot.is-highlighted {
+  box-shadow: 0 0 0 2px var(--color-text);
+}
+
+.week-slot-code {
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-footnote-size);
+}
+
+.week-slot-name {
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-slot-meta {
+  color: var(--color-text-secondary);
+}
+
+.week-other {
+  margin-top: var(--space-4);
+}
+
+.week-other ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+  color: var(--color-text-secondary);
+}
+
+.week-empty {
+  padding: var(--space-6) 0;
+  text-align: center;
+}

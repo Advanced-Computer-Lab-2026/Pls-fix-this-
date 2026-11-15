@@ -2,8 +2,12 @@
 export { Button } from './Button.jsx';
 export { ConfirmDialog } from './ConfirmDialog.jsx';
 export { DataTable } from './DataTable.jsx';
+export { DescriptionList, Notice, StatusBadge, statusTone } from './Details.jsx';
+export { Dialog } from './Dialog.jsx';
 export { Field, Input, Select, TextArea } from './Field.jsx';
 export { Icon } from './Icon.jsx';
 export { Badge, EmptyState, Panel } from './Panel.jsx';
 export { Skeleton, Spinner } from './Spinner.jsx';
+export { Tabs } from './Tabs.jsx';
 export { ToastProvider, useToast } from './Toast.jsx';
+export { ClearFilters, FilterDate, FilterSelect, Pagination, SearchField, Toolbar } from './Toolbar.jsx';

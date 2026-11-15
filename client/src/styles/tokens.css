@@ -18,11 +18,13 @@
   --neutral-900: #1c1c1e;
   --neutral-950: #0f0f10;
 
-  --accent-50: #eaf2ff;
-  --accent-100: #d3e4ff;
-  --accent-500: #0a6cf0;
-  --accent-600: #0059cc;
-  --accent-700: #0049a8;
+  /* Accent: a warm, burnt orange. 500 keeps white text at 5.1:1 and works as link text on the
+     page (4.7:1); 700 on the soft tint is 6.8:1 */
+  --accent-50: #fff1e6;
+  --accent-100: #ffe0c7;
+  --accent-500: #b84d0c;
+  --accent-600: #a8450a;
+  --accent-700: #8f3a06;
 
   --red-50: #fdecec;
   --red-500: #d1242f;
@@ -57,7 +59,7 @@
   --color-toast: var(--neutral-900);
   --color-on-toast: var(--neutral-0);
   --color-on-toast-secondary: var(--neutral-300);
-  --color-toast-action: #7fb4ff;
+  --color-toast-action: #ffb070;
   --color-toast-success: #5ad17a;
   --color-toast-error: #ff7b72;
 

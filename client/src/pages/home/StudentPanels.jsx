@@ -228,7 +228,7 @@ export function NotificationsPanel({ limit = 4 }) {
 }
 
 // One notification, opened: who it's from, its subject, when, and the whole message
-function NotificationView({ note, onBack }) {
+export function NotificationView({ note, onBack }) {
   const backRef = useRef(null);
   // Focus moves to Back, so keyboard users land in the opened notification and can return
   useEffect(() => {

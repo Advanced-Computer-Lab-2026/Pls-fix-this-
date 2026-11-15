@@ -25,6 +25,11 @@ const ITEMS = {
   academicHistory: { to: '/academic-history', label: 'Academic history', icon: 'history' },
   transcript: { to: '/transcript', label: 'Transcript', icon: 'transcript' },
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
+  // Sprint 2: the requests staff answer, and the schedule history
+  slotChanges: { to: '/slot-change-requests', label: 'Slot changes', icon: 'swap' },
+  removals: { to: '/mandatory-removals', label: 'Removals', icon: 'requests' },
+  extraHours: { to: '/extra-hours', label: 'Extra hours', icon: 'hours' },
+  activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
@@ -41,9 +46,9 @@ const MENUS = {
     'transcript',
     'preferences',
   ],
-  advisor: ['home', 'advising', 'profile'],
-  coordinator: ['home', 'students', 'advisors', 'templates', 'assign', 'profile'],
-  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
+  advisor: ['home', 'advising', 'slotChanges', 'profile'],
+  coordinator: ['home', 'students', 'advisors', 'templates', 'assign', 'slotChanges', 'removals', 'extraHours', 'activity', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'profile'],
 };
 
 export function menuFor(role, studentType) {
