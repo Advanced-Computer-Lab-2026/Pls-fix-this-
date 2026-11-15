@@ -17,11 +17,20 @@ export async function listFinancialRecords(req, res) {
 }
 
 export async function getFinancialRecordDetails(req, res) {
-  const record = await paymentsService.getFinancialRecordDetails(req.params.id);
+  const record = await paymentsService.getFinancialRecordDetails(req.params.id, req.user);
   res.json({
     success: true,
     data: record,
     financialRecord: record,
+  });
+}
+
+export async function getMyApprovedRecords(req, res) {
+  const records = await paymentsService.getMyApprovedRecords(req.user);
+  res.json({
+    success: true,
+    data: records,
+    records,
   });
 }
 

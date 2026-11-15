@@ -4,8 +4,9 @@ import FinancialRecord from './financialRecord.model.js';
 import Payment from './payment.model.js';
 import DeferredCharge from './deferredCharge.model.js';
 import User from '../users/user.model.js';
-import { NotFoundError } from '../../core/errors/AppError.js';
+import { NotFoundError, ForbiddenError } from '../../core/errors/AppError.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
+import { getNextReference } from '../counters/counters.service.js';
 import {
   buildDateBounds,
   statusLabel,
@@ -199,21 +200,164 @@ export async function listFinancialRecords(queryParams = {}) {
 }
 
 /**
- * Req 101: View and select an extra-hours financial record to open its details
+ * Helper: Creates a financial record (the bill) for an approved extra-hours request
  */
-export async function getFinancialRecordDetails(idOrRef) {
-  const query = mongoose.Types.ObjectId.isValid(idOrRef)
-    ? { _id: idOrRef }
-    : { reference: idOrRef };
+export async function createFinancialRecordForApprovedRequest(extraHoursRequestOrId, actor = null) {
+  let request = extraHoursRequestOrId;
+  if (typeof request === 'string' || request instanceof mongoose.Types.ObjectId) {
+    const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
+    if (ExtraHoursModel) {
+      request = await ExtraHoursModel.findById(request).populate('courses.course').lean();
+    }
+  }
 
-  const record = await FinancialRecord.findOne(query)
+  if (!request) {
+    throw new NotFoundError('Extra-hours request not found');
+  }
+
+  const existing = await FinancialRecord.findOne({ extraHoursRequest: request._id });
+  if (existing) {
+    return existing;
+  }
+
+  const reference = await getNextReference('FIN');
+
+  // Build items in piasters (1 EGP = 100 piasters)
+  const items = (request.courses || []).map((c) => {
+    const isRepeated = Boolean(c.isRepeated);
+    const priceEGP = isRepeated ? 1000 : 800;
+    const pricePerHour = priceEGP * 100;
+    const creditHours = c.creditHours || 1;
+    const subtotal = creditHours * pricePerHour;
+    return {
+      course: c.course?._id || c.course,
+      courseCode: c.courseCode || c.course?.code || '—',
+      creditHours,
+      pricePerHour,
+      subtotal,
+    };
+  });
+
+  const totalAmount = items.reduce((sum, it) => sum + it.subtotal, 0);
+
+  const initialStatus = 'awaiting_payment_choice';
+  const statusHistory = [
+    {
+      from: null,
+      to: initialStatus,
+      at: new Date(),
+      actor: actor || (request.decidedBy ? {
+        userId: request.decidedBy.userId,
+        name: request.decidedBy.name,
+        email: request.decidedBy.email,
+        role: request.decidedBy.role,
+      } : undefined),
+      note: request.decisionNote || 'Created upon Coordinator approval',
+    },
+  ];
+
+  const financialRecord = await FinancialRecord.create({
+    reference,
+    extraHoursRequest: request._id,
+    student: request.student?._id || request.student,
+    items,
+    totalAmount,
+    settlementOption: null,
+    status: initialStatus,
+    statusHistory,
+  });
+
+  return financialRecord;
+}
+
+/**
+ * Req 88: List Coordinator-approved extra-hours requests / bills for an advising student
+ */
+export async function getMyApprovedRecords(currentUser) {
+  if (!currentUser || currentUser.role !== 'student') {
+    throw new ForbiddenError('Only students can view their approved extra-hours requests');
+  }
+
+  const userId = currentUser._id || currentUser.id;
+  const rawRecords = await FinancialRecord.find({ student: userId })
     .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
     .populate('items.course', 'code name creditHours')
-    .populate('extraHoursRequest', 'reference requestedHours status')
+    .populate('extraHoursRequest', 'reference requestedHours status decision decisionNote')
+    .sort({ createdAt: -1, _id: -1 })
     .lean();
+
+  const records = await attachRelatedReferences(rawRecords);
+
+  return records.map((record) => ({
+    ...record,
+    statusLabel: statusLabel(record.status),
+    settlementLabel: settlementLabel(record.settlementOption),
+    totalEGP: toEGP(record.totalAmount),
+    formattedTotal: formatEGP(record.totalAmount),
+    items: (record.items || []).map((item) => ({
+      ...item,
+      pricePerHourEGP: toEGP(item.pricePerHour),
+      subtotalEGP: toEGP(item.subtotal),
+      formattedPricePerHour: formatEGP(item.pricePerHour),
+      formattedSubtotal: formatEGP(item.subtotal),
+    })),
+  }));
+}
+
+/**
+ * Req 101 & Req 88: View extra-hours financial record details
+ * - Staff (Coordinator/Administrator) can view any record (Req 101)
+ * - Advising Student can view their own record (Req 88)
+ */
+export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
+  const isObjectId = mongoose.Types.ObjectId.isValid(idOrRef);
+  const query = isObjectId ? { _id: idOrRef } : { reference: idOrRef };
+
+  let record = await FinancialRecord.findOne(query)
+    .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
+    .populate('items.course', 'code name creditHours')
+    .populate('extraHoursRequest', 'reference requestedHours status decision decisionNote')
+    .lean();
+
+  if (!record && isObjectId) {
+    // Check if idOrRef is the extraHoursRequest ObjectId
+    record = await FinancialRecord.findOne({ extraHoursRequest: idOrRef })
+      .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
+      .populate('items.course', 'code name creditHours')
+      .populate('extraHoursRequest', 'reference requestedHours status decision decisionNote')
+      .lean();
+
+    // If still not found, check if an approved ExtraHoursRequest exists with this ID
+    if (!record) {
+      const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
+      if (ExtraHoursModel) {
+        const approvedReq = await ExtraHoursModel.findById(idOrRef).lean();
+        if (approvedReq && (approvedReq.decision === 'Approved' || approvedReq.status === 'Approved')) {
+          const created = await createFinancialRecordForApprovedRequest(approvedReq);
+          return getFinancialRecordDetails(created._id, currentUser);
+        }
+      }
+    }
+  }
 
   if (!record) {
     throw new NotFoundError('Financial record not found');
+  }
+
+  // Access control check (Req 88 & Req 101)
+  if (currentUser) {
+    const isStaff = ['coordinator', 'administrator'].includes(currentUser.role);
+    if (!isStaff) {
+      if (currentUser.role === 'student') {
+        const studentRecordId = String(record.student?._id || record.student);
+        const currentUserId = String(currentUser._id || currentUser.id);
+        if (studentRecordId !== currentUserId) {
+          throw new ForbiddenError('You can only view your own extra-hours requests');
+        }
+      } else {
+        throw new ForbiddenError('Access denied');
+      }
+    }
   }
 
   // Load related payments and deferred charges
@@ -228,8 +372,17 @@ export async function getFinancialRecordDetails(idOrRef) {
   const latestPayment = payments[0] || null;
   const paidPayment = payments.find((p) => p.status === 'paid') || null;
 
+  const formattedItems = (record.items || []).map((item) => ({
+    ...item,
+    pricePerHourEGP: toEGP(item.pricePerHour),
+    subtotalEGP: toEGP(item.subtotal),
+    formattedPricePerHour: formatEGP(item.pricePerHour),
+    formattedSubtotal: formatEGP(item.subtotal),
+  }));
+
   return {
     ...record,
+    items: formattedItems,
     statusLabel: statusLabel(record.status),
     settlementLabel: settlementLabel(record.settlementOption),
     totalEGP: toEGP(record.totalAmount),

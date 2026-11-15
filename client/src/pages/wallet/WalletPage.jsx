@@ -1,6 +1,7 @@
 // Req 89: an advising student's wallet balance and every credit and debit. Amounts are stored in
 // piasters. Normal students may open this page, but the API refuses them, so they see a notice.
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { DataTable, Spinner, StatusBadge } from '../../components/ui';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
@@ -40,6 +41,7 @@ function columns(currency) {
 
 export function WalletPage() {
   const [wallet, setWallet] = useState(null);
+  const [approvedRequests, setApprovedRequests] = useState([]);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -48,6 +50,17 @@ export function WalletPage() {
       .get('/wallets/me')
       .then((data) => !cancelled && setWallet(data))
       .catch((err) => !cancelled && setError(err));
+
+    api
+      .get('/financial-records/my-approved')
+      .then((res) => {
+        if (!cancelled) {
+          const list = res?.data ?? res?.records ?? [];
+          setApprovedRequests(list);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       cancelled = true;
     };
@@ -94,6 +107,48 @@ export function WalletPage() {
         </span>
         {wallet.status === 'frozen' && <StatusBadge status="Frozen" tone="warning" testId="wallet-status" />}
       </section>
+
+      {approvedRequests && approvedRequests.length > 0 && (
+        <section className="stack" aria-labelledby="approved-extra-hours-title">
+          <h2 id="approved-extra-hours-title">Approved Extra-Hours Requests</h2>
+          <div className="grid-cards" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {approvedRequests.map((req) => (
+              <div
+                key={req._id}
+                className="panel"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '1rem',
+                  padding: '1rem 1.25rem',
+                }}
+                data-testid={`approved-extra-hours-${req.reference}`}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                    <strong style={{ fontSize: '1.05rem' }}>{req.reference}</strong>
+                    <StatusBadge status={req.statusLabel || req.status} />
+                  </div>
+                  <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
+                    {req.items?.length || 0} course(s) · {req.items?.reduce((sum, it) => sum + (it.creditHours || 0), 0)} credit hours · Total:{' '}
+                    <strong>{req.formattedTotal || formatMoney(req.totalAmount)}</strong>
+                  </p>
+                </div>
+                <Link
+                  to={`/financial-records/${req._id}`}
+                  state={{ from: '/wallet' }}
+                  className="btn btn-secondary"
+                  data-testid="view-extra-hours-btn"
+                >
+                  View Cost Breakdown & Details →
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="stack" aria-labelledby="wallet-history-title">
         <h2 id="wallet-history-title">History</h2>

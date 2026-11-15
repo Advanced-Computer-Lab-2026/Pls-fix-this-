@@ -12,13 +12,33 @@ import {
 
 const router = Router();
 
-// Financial records management (Coordinator & Administrator)
-// Reqs 98, 99, 100, 101, 127
 router.use(auth);
-router.use(requireRole('coordinator', 'administrator'));
 
-router.get('/export', validate(exportFinancialRecordsQuerySchema, 'query'), controller.exportFinancialRecords);
-router.get('/', validate(listFinancialRecordsQuerySchema, 'query'), controller.listFinancialRecords);
-router.get('/:id', validate(recordIdParamSchema, 'params'), controller.getFinancialRecordDetails);
+// Student extra-hours approved records (Req 88)
+router.get('/my-approved', controller.getMyApprovedRecords);
+
+// Financial records management (Coordinator & Administrator) (Reqs 98, 99, 100, 127)
+router.get(
+  '/export',
+  requireRole('coordinator', 'administrator'),
+  validate(exportFinancialRecordsQuerySchema, 'query'),
+  controller.exportFinancialRecords
+);
+
+router.get(
+  '/',
+  requireRole('coordinator', 'administrator'),
+  validate(listFinancialRecordsQuerySchema, 'query'),
+  controller.listFinancialRecords
+);
+
+// Extra-hours / financial record details:
+// - Req 101: Coordinator & Administrator can view any record
+// - Req 88: Advising Student can view their own approved extra-hours request details
+router.get(
+  '/:id',
+  validate(recordIdParamSchema, 'params'),
+  controller.getFinancialRecordDetails
+);
 
 export default router;

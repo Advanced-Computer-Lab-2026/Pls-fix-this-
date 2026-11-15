@@ -27,6 +27,7 @@ describe('Financial Records API (Reqs 100, 101, 127)', () => {
   before(async () => {
     await connectTestDb();
     await buildIndexes();
+    await clearTestDb();
 
     const [coordinator, admin, student, advisor] = await Promise.all([
       createUser('coordinator'),
@@ -84,7 +85,9 @@ describe('Financial Records API (Reqs 100, 101, 127)', () => {
   });
 
   beforeEach(async () => {
-    await clearTestDb();
+    await FinancialRecord.deleteMany({});
+    await Payment.deleteMany({});
+    await DeferredCharge.deleteMany({});
 
     // Seed test records with distinct dates, settlement options, and statuses
     // Record 1: Paid via wallet, pay_now, older date
@@ -364,6 +367,78 @@ describe('Financial Records API (Reqs 100, 101, 127)', () => {
         .get(`/api/financial-records/${fakeId}`)
         .set('Authorization', `Bearer ${coordinatorToken}`);
       assertError(res, 404, 'Financial record not found');
+    });
+  });
+
+  describe('Req 88: Advising Student Views Coordinator-Approved Extra-Hours Request Details', () => {
+    let otherStudent;
+    let otherStudentToken;
+
+    before(async () => {
+      otherStudent = await createUser('student', { studentId: '62-1111', fullName: 'Other Student' });
+      const res = await login(otherStudent);
+      otherStudentToken = res.accessToken;
+    });
+
+    it('allows student to view their own approved extra-hours request details by financial record ID', async () => {
+      const res = await api()
+        .get(`/api/financial-records/${record1._id}`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.success, true);
+
+      const data = res.body.data;
+      assert.equal(data.reference, 'FIN-000001');
+      assert.equal(data.totalAmount, 300000);
+      assert.equal(data.totalEGP, 3000);
+      assert.equal(data.formattedTotal, '3,000.00 EGP');
+
+      // Check itemized courses breakdown
+      assert.ok(Array.isArray(data.items));
+      assert.equal(data.items.length, 1);
+      const item = data.items[0];
+      assert.equal(item.courseCode, 'CSEN 801');
+      assert.equal(item.creditHours, 3);
+      assert.equal(item.pricePerHour, 100000);
+      assert.equal(item.pricePerHourEGP, 1000);
+      assert.equal(item.formattedPricePerHour, '1,000.00 EGP');
+      assert.equal(item.subtotal, 300000);
+      assert.equal(item.subtotalEGP, 3000);
+      assert.equal(item.formattedSubtotal, '3,000.00 EGP');
+    });
+
+    it('allows student to view their own record by human-readable reference (FIN-000001)', async () => {
+      const res = await api()
+        .get('/api/financial-records/FIN-000001')
+        .set('Authorization', `Bearer ${studentToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.data.reference, 'FIN-000001');
+    });
+
+    it('allows student to view their own record by extraHoursRequest ID', async () => {
+      const res = await api()
+        .get(`/api/financial-records/${sampleExtraHoursRequestId1}`)
+        .set('Authorization', `Bearer ${studentToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.data.reference, 'FIN-000001');
+    });
+
+    it('forbids a student from viewing another student extra-hours request', async () => {
+      const res = await api()
+        .get(`/api/financial-records/${record1._id}`)
+        .set('Authorization', `Bearer ${otherStudentToken}`);
+      assertError(res, 403, 'You can only view your own extra-hours requests');
+    });
+
+    it('allows student to list their approved extra-hours requests via /my-approved', async () => {
+      const res = await api()
+        .get('/api/financial-records/my-approved')
+        .set('Authorization', `Bearer ${studentToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.body.success, true);
+      assert.ok(Array.isArray(res.body.data));
+      assert.equal(res.body.data.length, 3);
+      assert.ok(res.body.data[0].items.length > 0);
     });
   });
 

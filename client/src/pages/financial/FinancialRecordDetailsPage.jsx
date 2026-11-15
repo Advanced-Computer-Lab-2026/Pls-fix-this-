@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Icon, Spinner, StatusBadge } from '../../components/ui';
+import { useSession } from '../../session/SessionContext.jsx';
 import {
   financialStatusLabel,
   formatDateTime,
@@ -16,12 +17,18 @@ import './financial.css';
 export function FinancialRecordDetailsPage() {
   const { id } = useParams();
   const location = useLocation();
+  const { user } = useSession();
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Preserve the search and filter query when clicking in-app back button
-  const [backTo] = useState(() => `/financial-records${location.state?.fromList ?? ''}`);
+  // Preserve search & filter state for staff, or route back to student's wallet
+  const isStudent = user?.role === 'student';
+  const defaultBack = isStudent ? '/wallet' : '/financial-records';
+  const [backTo] = useState(
+    () => location.state?.from || (location.state?.fromList ? `/financial-records${location.state.fromList}` : defaultBack)
+  );
+  const backLabel = isStudent ? 'Back to wallet' : 'Back to financial records';
 
   useEffect(() => {
     setLoading(true);
@@ -48,7 +55,7 @@ export function FinancialRecordDetailsPage() {
     return (
       <div className="page financial-details-page">
         <Link to={backTo} className="back-link" data-testid="financial-back-link">
-          <Icon name="arrowLeft" size={16} /> Back to financial records
+          <Icon name="arrowLeft" size={16} /> {backLabel}
         </Link>
         <div className="banner banner-danger" style={{ marginTop: '1rem' }}>
           {error || 'Financial record not found'}
@@ -65,13 +72,21 @@ export function FinancialRecordDetailsPage() {
     <div className="page financial-details-page" data-testid="financial-details-page">
       {/* In-app back navigation preserving filter and search criteria */}
       <Link to={backTo} className="back-link" data-testid="financial-back-link">
-        <Icon name="arrowLeft" size={16} /> Back to financial records
+        <Icon name="arrowLeft" size={16} /> {backLabel}
       </Link>
+
+      {isStudent && record.status === 'awaiting_payment_choice' && (
+        <div className="banner banner-info" style={{ marginTop: '1rem' }} data-testid="awaiting-payment-banner">
+          <strong>Coordinator Approved:</strong> This extra-hours request has been approved by the Coordinator. Review the itemized credit hours, rates, and total cost below.
+        </div>
+      )}
 
       <header className="page-header" style={{ marginTop: '1rem' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h1 data-testid="financial-record-reference">{record.reference}</h1>
+            <h1 data-testid="financial-record-reference">
+              {isStudent ? `Extra-Hours Request: ${record.reference}` : record.reference}
+            </h1>
             <StatusBadge
               status={financialStatusLabel(record.status)}
               testId="financial-record-status"

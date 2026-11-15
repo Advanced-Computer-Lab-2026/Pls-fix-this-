@@ -96,14 +96,20 @@ export default function App() {
             <Route path="/preferences" element={<MyPreferencesPage />} />
             {/* Team 4: slot-change requests (reqs 40-42) */}
             <Route path="/schedule/change-requests" element={<MySlotChangeRequestsPage />} />
+            {/* Team 1: Req 88 - Advising student views Coordinator-approved extra-hours request & bill */}
+            <Route path="/extra-hours/:id" element={<FinancialRecordDetailsPage />} />
+          </Route>
+
+          {/* Team 1: Financial record / extra-hours details (Req 101 for STAFF, Req 88 for Advising Students) */}
+          <Route element={<ProtectedRoute roles={['coordinator', 'administrator', 'student']} />}>
+            <Route path="/financial-records/:id" element={<FinancialRecordDetailsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={STAFF} />}>
             <Route path="/students" element={<StudentsPage />} />
             <Route path="/students/:id" element={<StudentDetailsPage />} />
-            {/* Team 1: Financial records (reqs 98-101, 127) */}
+            {/* Team 1: Financial records (reqs 98-100, 127) */}
             <Route path="/financial-records" element={<FinancialRecordsPage />} />
-            <Route path="/financial-records/:id" element={<FinancialRecordDetailsPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             <Route path="/advisors" element={<AdvisorsPage />} />
