@@ -17,18 +17,35 @@ import {
 } from './payments.rules.js';
 import { EXTRA_HOURS_REQUEST_MODEL } from '../../core/utils/schemaHelpers.js';
 
-// Ensure ExtraHoursRequest model is registered to prevent MissingSchemaError if Team 2 hasn't loaded yet
+// Ensure ExtraHoursRequest model is registered to prevent MissingSchemaError if Team 2 hasn't loaded yet.
+// The subdocument shape matches extra-hours.model.js exactly so createFinancialRecordForApprovedRequest
+// can read courseCode, creditHours, and isRepeated from each course entry.
 if (!mongoose.models[EXTRA_HOURS_REQUEST_MODEL]) {
+  const requestedCourseStub = new mongoose.Schema(
+    {
+      course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
+      courseCode: String,
+      courseName: String,
+      creditHours: Number,
+      isRepeated: Boolean,
+    },
+    { _id: false }
+  );
   mongoose.model(
     EXTRA_HOURS_REQUEST_MODEL,
     new mongoose.Schema(
       {
         reference: String,
         student: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-        advisor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-        requestedHours: Number,
-        courses: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Course' }],
-        status: { type: String, default: 'Pending' },
+        requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm' },
+        courses: { type: [requestedCourseStub], default: [] },
+        decision: { type: String, default: 'Pending' },
+        decisionNote: String,
+        decidedBy: { type: mongoose.Schema.Types.Mixed },
+        decidedAt: Date,
+        settlementOption: { type: String, default: null },
+        settlementStatus: { type: String, default: null },
       },
       { timestamps: true }
     )
@@ -279,6 +296,27 @@ export async function getMyApprovedRecords(currentUser) {
   }
 
   const userId = currentUser._id || currentUser.id;
+
+  // Auto-sync: if any ExtraHoursRequest is approved for this student but lacks a FinancialRecord, create it
+  const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
+  if (ExtraHoursModel) {
+    const approvedRequests = await ExtraHoursModel.find({
+      student: userId,
+      decision: 'Approved',
+    }).lean();
+
+    for (const req of approvedRequests) {
+      const existing = await FinancialRecord.findOne({ extraHoursRequest: req._id });
+      if (!existing) {
+        try {
+          await createFinancialRecordForApprovedRequest(req);
+        } catch (err) {
+          console.error(`Failed to create financial record for request ${req._id}:`, err);
+        }
+      }
+    }
+  }
+
   const rawRecords = await FinancialRecord.find({ student: userId })
     .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
     .populate('items.course', 'code name creditHours')
