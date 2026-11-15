@@ -26,6 +26,7 @@ const ITEMS = {
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
   // Team 1: Financial records (reqs 98-101, 127)
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
+  paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'wallet' },
   removals: { to: '/mandatory-removals', label: 'Mandatory removals', icon: 'transcript' },
 };
 
@@ -36,6 +37,7 @@ const MENUS = {
   advisingStudent: [
     'profile',
     'wallet',
+    'paymentHistory',
     'myAdvisor',
     'schedule',
     'myCourses',

@@ -41,6 +41,7 @@ import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcad
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
 import { FinancialRecordsPage } from './pages/financial/FinancialRecordsPage.jsx';
 import { FinancialRecordDetailsPage } from './pages/financial/FinancialRecordDetailsPage.jsx';
+import { PaymentHistoryPage } from './pages/financial/PaymentHistoryPage.jsx';
 // Team 3, req 43
 import { SlotChangeRequestsPage } from './pages/slotChanges/SlotChangeRequestsPage.jsx';
 import { SlotChangeRequestDetailsPage } from './pages/slotChanges/SlotChangeRequestDetailsPage.jsx';
@@ -98,6 +99,8 @@ export default function App() {
             <Route path="/schedule/change-requests" element={<MySlotChangeRequestsPage />} />
             {/* Team 1: Req 88 - Advising student views Coordinator-approved extra-hours request & bill */}
             <Route path="/extra-hours/:id" element={<FinancialRecordDetailsPage />} />
+            {/* Team 1: Req 97 - Advising student views payment & deferred-charge history */}
+            <Route path="/payment-history" element={<PaymentHistoryPage />} />
           </Route>
 
           {/* Team 1: Financial record / extra-hours details (Req 101 for STAFF, Req 88 for Advising Students) */}

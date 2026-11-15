@@ -101,11 +101,23 @@ export function WalletPage() {
       {header}
 
       <section className="panel wallet-balance" aria-label="Balance">
-        <span className="wallet-balance-label">Current balance</span>
-        <span className="wallet-balance-amount tabular" data-testid="wallet-balance">
-          {formatMoney(wallet.balance, wallet.currency)}
-        </span>
-        {wallet.status === 'frozen' && <StatusBadge status="Frozen" tone="warning" testId="wallet-status" />}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+          <div>
+            <span className="wallet-balance-label">Current balance</span>
+            <span className="wallet-balance-amount tabular" data-testid="wallet-balance">
+              {formatMoney(wallet.balance, wallet.currency)}
+            </span>
+            {wallet.status === 'frozen' && <StatusBadge status="Frozen" tone="warning" testId="wallet-status" />}
+          </div>
+          <Link
+            to="/payment-history"
+            className="btn btn-secondary"
+            style={{ alignSelf: 'center' }}
+            data-testid="view-payment-history-link"
+          >
+            View Payment & Deferred-Charge History →
+          </Link>
+        </div>
       </section>
 
       {approvedRequests && approvedRequests.length > 0 && (

@@ -18,6 +18,9 @@ router.use(auth);
 // Student extra-hours approved records (Req 88)
 router.get('/my-approved', controller.getMyApprovedRecords);
 
+// Req 97: Advising student views combined payment and deferred-charge history
+router.get('/my-history', requireRole('student'), controller.getStudentPaymentHistory);
+
 // Financial records management (Coordinator & Administrator) (Reqs 98, 99, 100, 127)
 router.get(
   '/export',
