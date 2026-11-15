@@ -18,7 +18,7 @@ const ITEMS = {
   schedule: { to: '/schedule', label: 'My schedule', icon: 'terms' },
   myCourses: { to: '/schedule/courses', label: 'My courses', icon: 'courses' },
   swapGroups: { to: '/schedule/swap-groups', label: 'Swap groups', icon: 'swap' },
-  slotChanges: { to: '/schedule/change-requests', label: 'Change requests', icon: 'swap' },
+  mySlotChanges: { to: '/schedule/change-requests', label: 'Change requests', icon: 'swap' },
   // Team 5 (docs/UI_PLAN_TEAM_5.md, "Menu additions")
   advising: { to: '/advising', label: 'Advising students', icon: 'students' },
   academicHistory: { to: '/academic-history', label: 'Academic history', icon: 'history' },
@@ -37,7 +37,7 @@ const MENUS = {
     'myAdvisor',
     'schedule',
     'myCourses',
-    'slotChanges',
+    'mySlotChanges',
     'academicHistory',
     'transcript',
     'preferences',

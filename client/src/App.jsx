@@ -34,7 +34,7 @@ import { AssignStudentsPage } from './pages/templates/AssignStudentsPage.jsx';
 import { MySchedulePage } from './pages/schedule/MySchedulePage.jsx';
 import { MyCourseDetailsPage, MyCoursesPage } from './pages/schedule/MyCoursesPage.jsx';
 import { SwapGroupsPage } from './pages/schedule/SwapGroupsPage.jsx';
-import { SlotChangeRequestsPage } from './pages/schedule/SlotChangeRequestsPage.jsx';
+import { SlotChangeRequestsPage as MySlotChangeRequestsPage } from './pages/schedule/SlotChangeRequestsPage.jsx';
 import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
 import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
@@ -93,7 +93,7 @@ export default function App() {
             <Route path="/transcript" element={<MyTranscriptPage />} />
             <Route path="/preferences" element={<MyPreferencesPage />} />
             {/* Team 4: slot-change requests (reqs 40-42) */}
-            <Route path="/schedule/change-requests" element={<SlotChangeRequestsPage />} />
+            <Route path="/schedule/change-requests" element={<MySlotChangeRequestsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={STAFF} />}>
