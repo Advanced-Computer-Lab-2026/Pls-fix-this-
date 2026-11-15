@@ -54,7 +54,7 @@ const ADVISING_STUDENTS = [
   {
     fullName: 'Omar Hassan', gucEmail: 'omar.hassan@student.guc.edu.eg', studentId: '58-1001',
     major: 'CSEN', currentSemester: 5, academicStanding: 'probation', advisingReasons: ['probation'],
-    advisor: 'test', grades: 'weak',
+    advisor: 'test', grades: 'probation',
     overrides: { 'PHYS 101': [['F', 'Regular'], ['D', 'First Makeup']] },
   },
   {
@@ -66,12 +66,12 @@ const ADVISING_STUDENTS = [
   {
     fullName: 'Mariam Khaled', gucEmail: 'mariam.khaled@student.guc.edu.eg', studentId: '55-2041',
     major: 'CSEN', currentSemester: 7, academicStanding: 'probation', advisingReasons: ['probation', 'failed_courses'],
-    advisor: 'two', grades: 'weak',
+    advisor: 'two', grades: 'probation',
     overrides: { 'CSEN 403': [['F', 'Regular']] },
   },
   {
     fullName: 'Ahmed Tarek', gucEmail: 'ahmed.tarek@student.guc.edu.eg', studentId: '61-0874',
-    major: 'CSEN', currentSemester: 2, academicStanding: 'good_standing', advisingReasons: ['undeclared_major'],
+    major: 'CSEN', currentSemester: 3, academicStanding: 'good_standing', advisingReasons: ['undeclared_major'],
     advisor: 'sara', grades: 'strong',
   },
   {
@@ -83,7 +83,7 @@ const ADVISING_STUDENTS = [
   {
     fullName: 'Karim Mostafa', gucEmail: 'karim.mostafa@student.guc.edu.eg', studentId: '55-3307',
     major: 'DMET', currentSemester: 6, academicStanding: 'probation', advisingReasons: ['probation', 'unattended_courses'],
-    advisor: 'hossam', grades: 'weak',
+    advisor: 'hossam', grades: 'probation',
     overrides: { 'DMET 501': [['FA', 'Regular'], ['FA', 'First Makeup']] },
   },
   {
@@ -108,6 +108,8 @@ const GRADE_CYCLES = {
   strong: ['A', 'A-', 'B+', 'A+', 'B', 'A-'],
   average: ['B', 'C+', 'B-', 'B+', 'C', 'B'],
   weak: ['D', 'C-', 'D+', 'D', 'C', 'D+'],
+  // Passing grades whose GPA stays at 3.70 or above: the GUC probation line (req 59)
+  probation: ['D', 'D+', 'D', 'C-', 'D', 'D+'],
 };
 
 // Language courses (no recommended semester in the curriculum): taken in semesters 1-4

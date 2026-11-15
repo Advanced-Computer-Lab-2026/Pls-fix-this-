@@ -10,6 +10,7 @@ import notificationRoutes from './modules/notifications/notifications.routes.js'
 import advisingRoutes from './modules/advising/advising.routes.js';
 import academicRecordRoutes from './modules/academic-records/academic-records.routes.js';
 import schedulePreferenceRoutes from './modules/schedule-preferences/schedule-preferences.routes.js';
+import mandatoryRemovalRoutes from './modules/mandatory-removals/mandatory-removals.routes.js';
 import studentListRoutes from './modules/student_list/index.js';
 import advisorRoutes from './modules/advisors/routes.js';
 import userRoutes from './modules/users/users.routes.js';
@@ -17,6 +18,8 @@ import academicTermsRoutes from './modules/academicTerms/academicTerms.routes.js
 import courseOfferingRoutes from './modules/courseOfferings/courseOfferings.routes.js';
 
 import walletRoutes from './modules/wallet/wallet.routes.js';
+import extraHoursRoutes from './modules/extra-hours/extra-hours.routes.js';
+import activityHistoryRoutes from './modules/activity-history/activity-history.routes.js';
 
 const router = Router();
 
@@ -32,6 +35,7 @@ router.use('/swap-requests', swapRoutes);
 router.use('/advising', advisingRoutes);
 router.use('/academic-records', academicRecordRoutes);
 router.use('/schedule-preferences', schedulePreferenceRoutes);
+router.use('/mandatory-removals', mandatoryRemovalRoutes);
 router.use('/students', studentListRoutes);
 router.use('/advisors', advisorRoutes);
 router.use('/wallets', walletRoutes);
@@ -39,5 +43,7 @@ router.use('/users', userRoutes);
 router.use('/courses', courseRoutes);
 router.use('/academic-terms', academicTermsRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
+router.use('/extra-hours-requests', extraHoursRoutes);
+router.use('/activity-history', activityHistoryRoutes);
 
 export default router;

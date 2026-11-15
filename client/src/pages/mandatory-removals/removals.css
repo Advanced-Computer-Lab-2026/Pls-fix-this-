@@ -1,0 +1,99 @@
+/* Mandatory-course removal requests (reqs 64-68) */
+
+/* A second, quieter line in a table cell: the name under an ID, the email under a name */
+.removal-sub {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.removal-reason {
+  display: inline-block;
+  max-width: 14rem;
+  font-size: var(--text-sm);
+}
+
+/* Submission date range (req 67), next to the search and the filters */
+.removal-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.removal-dates .field {
+  min-width: 10rem;
+}
+
+.removal-link {
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.removal-error {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+  font-size: var(--text-sm);
+}
+
+.removal-block {
+  margin-top: var(--space-4);
+}
+
+.removal-block h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.removal-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The request form in the Mandatory candidates tab (req 64) */
+.removal-form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: min(28rem, 100%);
+}
+
+.removal-form textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+
+.removal-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.removal-cell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Courses approved for removal, under the Mandatory candidates table (req 69) */
+.removal-removed-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.removal-removed {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.removal-removed li + li {
+  margin-top: var(--space-3);
+}
