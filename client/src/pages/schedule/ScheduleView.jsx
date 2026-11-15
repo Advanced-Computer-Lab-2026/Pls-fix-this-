@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Spinner, StatusBadge } from '../../components/ui';
+import { ScheduleActions } from './ScheduleActions.jsx';
 import { DAYS, WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import './schedule.css';
 
@@ -31,7 +32,8 @@ export function ScheduleView({ schedule, testId = 'schedule' }) {
   );
 }
 
-// Staff: a student's schedule on their details page (GET /students/:studentId/schedule)
+// Staff: a student's schedule on their details page (GET /students/:studentId/schedule).
+// An Advisor or Coordinator can also process (req 81) or reopen (req 82) an advising schedule here.
 export function StudentSchedule({ studentId }) {
   const [schedule, setSchedule] = useState(null);
   const [message, setMessage] = useState('');
@@ -58,5 +60,10 @@ export function StudentSchedule({ studentId }) {
     );
   }
   if (!schedule) return <Spinner />;
-  return <ScheduleView schedule={schedule} testId="student-schedule" />;
+  return (
+    <div className="stack">
+      <ScheduleActions schedule={schedule} onChanged={setSchedule} />
+      <ScheduleView schedule={schedule} testId="student-schedule" />
+    </div>
+  );
 }

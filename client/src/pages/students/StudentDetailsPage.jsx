@@ -13,6 +13,9 @@ import { AcademicHistory } from '../academic/AcademicHistory.jsx';
 import { Transcript } from '../academic/Transcript.jsx';
 import { StudentPreferences } from '../preferences/StudentPreferences.jsx';
 import { MandatoryCandidates } from '../advising/MandatoryCandidates.jsx';
+// Team 3, req 70
+import { EligibleCourses } from '../eligibleCourses/EligibleCourses.jsx';
+import { AdvisingSummary } from '../advising/AdvisingSummary.jsx';
 import { accountLabel, formatDateTime, standingLabel, studentTypeLabel } from './studentFormat.js';
 import './students.css';
 
@@ -30,7 +33,16 @@ const ADVISING_TABS = [
   { id: 'transcript', label: 'Transcript' },
   { id: 'preferences', label: 'Preferences' },
   { id: 'mandatory', label: 'Mandatory candidates' },
+  { id: 'eligible', label: 'Eligible courses' }, // Team 3, req 70
 ];
+// Team 5 (req 59): the advising summary, for the coordinator and the administrator alike
+const ADVISING_SUMMARY_TAB = { id: 'advisingSummary', label: 'Advising summary' };
+
+function advisingTabsFor(role) {
+  if (role === 'coordinator') return [ADVISING_SUMMARY_TAB, ...ADVISING_TABS];
+  if (role === 'administrator') return [ADVISING_SUMMARY_TAB];
+  return [];
+}
 
 function fieldsOf(student) {
   return [
@@ -117,8 +129,7 @@ export function StudentDetailsPage() {
 
   if (!student) return <Spinner fullPage label="Loading student" />;
 
-  const tabs =
-    user.role === 'coordinator' && student.studentType === 'advising' ? [...TABS, ...ADVISING_TABS] : TABS;
+  const tabs = student.studentType === 'advising' ? [...TABS, ...advisingTabsFor(user.role)] : TABS;
 
   return (
     <div className="page" data-testid="student-page">
@@ -180,6 +191,8 @@ export function StudentDetailsPage() {
           </dl>
         ) : tab === 'schedule' ? (
           <StudentSchedule studentId={student.id} />
+        ) : tab === 'advisingSummary' ? (
+          <AdvisingSummary studentId={student.studentId} />
         ) : tab === 'academicHistory' ? (
           <AcademicHistory studentId={student.studentId} />
         ) : tab === 'transcript' ? (
@@ -188,6 +201,8 @@ export function StudentDetailsPage() {
           <StudentPreferences studentId={student.studentId} />
         ) : tab === 'mandatory' ? (
           <MandatoryCandidates studentId={student.studentId} />
+        ) : tab === 'eligible' ? (
+          <EligibleCourses studentId={student.studentId} />
         ) : (
           <p className="muted">This section arrives in Sprint 2.</p>
         )}

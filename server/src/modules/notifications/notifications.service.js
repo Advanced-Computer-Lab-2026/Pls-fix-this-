@@ -18,3 +18,8 @@ export async function markAsRead(userId, notificationId) {
   
   return notification;
 }
+// Creates one in-app notification for a user. Other modules call this from their services
+// (e.g. extra-hours decisions, req 87); Team 1's notify() can replace it when the event types are agreed.
+export async function notifyUser(userId, { title, message }) {
+  return Notification.create({ user: userId, title, message });
+}

@@ -74,6 +74,46 @@
   min-width: 0;
 }
 
+/* Swap requests (reqs 35-39) */
+.swap-request-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.swap-request-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swap-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swap-choice:has(input:checked) {
+  border-color: var(--color-accent);
+}
+
+.swap-yours {
+  font-weight: var(--weight-medium);
+  color: var(--color-accent);
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Printing My schedule: only the schedule, on white, with the whole grid visible */
 @media print {
   .shell-sidebar,

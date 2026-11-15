@@ -5,6 +5,8 @@ import { SLOT_TYPES, DAYS, OFFERING_STATUSES } from './courseOfferings.rules.js'
 import { MAJORS } from '../courses/courses.rules.js';
 import { code } from '../courses/courses.validation.js';
 import { TIME_PATTERN } from '../../core/utils/time.js';
+// Req 24: the term seasons (Winter, Spring, Summer Round 1, Summer Round 2)
+import { SEASONS as TERM_SEASONS } from '../academicTerms/academicTerms.rules.js';
 
 const objectId = Joi.string().hex().length(24).messages({
   'string.hex': '{{#label}} must be a valid id',
@@ -141,4 +143,17 @@ export const updateOfferingSchema = Joi.object({
 export const reduceMeetingsSchema = Joi.object({
   type: Joi.string().valid(...SLOT_TYPES).required(),
   groupNumber: Joi.number().integer().min(1),
+});
+
+// --- Req 24: duplicate offerings into another term ---
+
+// POST /duplicate: the source term by academic year + season, the target term by id.
+// dryRun: true only lists what would be copied, skipped and flagged, without saving.
+export const duplicateOfferingsSchema = Joi.object({
+  sourceAcademicYear: Joi.string().trim().pattern(/^\d{4}\/\d{4}$/).required().messages({
+    'string.pattern.base': '{{#label}} must look like "2025/2026"',
+  }),
+  sourceSeason: Joi.string().valid(...TERM_SEASONS).required(),
+  targetTermId: objectId.required(),
+  dryRun: Joi.boolean().default(false),
 });

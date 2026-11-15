@@ -1,0 +1,1584 @@
+{
+  "info": {
+    "name": "Duplicate course offerings (req 24)",
+    "description": "Copies a previous term's offerings into a target term as unpublished drafts: skips existing (course, study group) offerings, never copies students, counts or publication, and flags room/instructor conflicts.\n\nBefore running: start the server with `node server.js` and type the password of `admin@guc.edu.eg` into `adminPassword` (collection Variables tab). `lecturerId` and `taId` are Test Lecturer 1 and Test TA 1 in the current database. Then Run collection; keep the order. Every run creates its own terms (random year 3000-3899).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "0 Setup",
+      "item": [
+        {
+          "name": "S1 Log in as administrator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('adminPassword is filled in (collection Variables tab)', () => pm.expect(pm.collectionVariables.get('adminPassword')).to.not.be.empty);",
+                  "pm.test('instructor ids are filled in (collection Variables tab)', () => {",
+                  "  pm.expect(pm.collectionVariables.get('lecturerId'), 'lecturerId').to.match(/^[0-9a-f]{24}$/);",
+                  "  pm.expect(pm.collectionVariables.get('taId'), 'taId').to.match(/^[0-9a-f]{24}$/);",
+                  "});",
+                  "pm.test('logged in as administrator', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('administrator');",
+                  "});",
+                  "pm.collectionVariables.set('token', pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "S2 Source term: Winter Y/Y+1 (random far-future year)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('sourceTermId', pm.response.json().term._id);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const year = 3000 + Math.floor(Math.random() * 900);",
+                  "pm.collectionVariables.set('year', year);",
+                  "pm.collectionVariables.set('year1', year + 1);",
+                  "pm.collectionVariables.set('year2', year + 2);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms"
+              ]
+            },
+            "description": "Each run uses its own terms, so offerings from earlier runs never get in the way.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"academicYear\": \"{{year}}/{{year1}}\",\n  \"season\": \"Winter\",\n  \"startDate\": \"{{year}}-09-01T00:00:00.000Z\",\n  \"endDate\": \"{{year1}}-01-31T00:00:00.000Z\",\n  \"teachingStartDate\": \"{{year}}-09-08T00:00:00.000Z\",\n  \"teachingEndDate\": \"{{year1}}-01-15T00:00:00.000Z\",\n  \"registrationStartDate\": \"{{year}}-08-15T00:00:00.000Z\",\n  \"registrationEndDate\": \"{{year}}-09-07T00:00:00.000Z\",\n  \"advisingDeadline\": \"{{year}}-09-05T00:00:00.000Z\",\n  \"swapDeadline\": \"{{year}}-09-20T00:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S3 Target term: Winter Y+1/Y+2 (the next Winter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('targetTermId', pm.response.json().term._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"academicYear\": \"{{year1}}/{{year2}}\",\n  \"season\": \"Winter\",\n  \"startDate\": \"{{year1}}-09-01T00:00:00.000Z\",\n  \"endDate\": \"{{year2}}-01-31T00:00:00.000Z\",\n  \"teachingStartDate\": \"{{year1}}-09-08T00:00:00.000Z\",\n  \"teachingEndDate\": \"{{year2}}-01-15T00:00:00.000Z\",\n  \"registrationStartDate\": \"{{year1}}-08-15T00:00:00.000Z\",\n  \"registrationEndDate\": \"{{year1}}-09-07T00:00:00.000Z\",\n  \"advisingDeadline\": \"{{year1}}-09-05T00:00:00.000Z\",\n  \"swapDeadline\": \"{{year1}}-09-20T00:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S4 Empty term: Spring Y/Y+1 (no offerings)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('emptyTermId', pm.response.json().term._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"academicYear\": \"{{year}}/{{year1}}\",\n  \"season\": \"Spring\",\n  \"startDate\": \"{{year1}}-02-01T00:00:00.000Z\",\n  \"endDate\": \"{{year1}}-06-30T00:00:00.000Z\",\n  \"teachingStartDate\": \"{{year1}}-02-08T00:00:00.000Z\",\n  \"teachingEndDate\": \"{{year1}}-06-15T00:00:00.000Z\",\n  \"registrationStartDate\": \"{{year1}}-01-15T00:00:00.000Z\",\n  \"registrationEndDate\": \"{{year1}}-02-07T00:00:00.000Z\",\n  \"advisingDeadline\": \"{{year1}}-02-05T00:00:00.000Z\",\n  \"swapDeadline\": \"{{year1}}-02-20T00:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S5 Course TST 451 (lecture + lab, Winter core)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 451\",\n  \"name\": \"Duplicate Test Lecture And Lab\",\n  \"lectureHours\": 2,\n  \"labHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S6 Course TST 452 (lecture only, Spring elective)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 452\",\n  \"name\": \"Duplicate Test Spring Elective\",\n  \"lectureHours\": 2,\n  \"courseType\": \"elective\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\"\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Spring\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S7 Course TST 453 (lecture + tutorial, Winter core)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 453\",\n  \"name\": \"Duplicate Test Lecture And Tutorial\",\n  \"lectureHours\": 2,\n  \"tutorialHours\": 2,\n  \"courseType\": \"core\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S8 Course TST 455 (lecture only, Winter elective)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('course exists (201 created now, or 409 from an earlier run)', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "courses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TST 455\",\n  \"name\": \"Duplicate Test Room Taker\",\n  \"lectureHours\": 2,\n  \"courseType\": \"elective\",\n  \"faculty\": \"MET\",\n  \"recommendedFor\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"offeringSeasons\": [\n    \"Winter\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S9 Source offering TST 451 (Lecture 1 Sat D1.01, Lab 1 Sun C3.101)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('source451Id', pm.response.json().offering._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 451\",\n  \"termId\": \"{{sourceTermId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"D1.01\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 120\n    },\n    {\n      \"type\": \"Lab\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Sun\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C3.101\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S10 Source offering TST 452 (Lecture 1 Mon D1.02)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('source452Id', pm.response.json().offering._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 452\",\n  \"termId\": \"{{sourceTermId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Mon\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"D1.02\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 60\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S11 Source offering TST 453 (Lecture 1 Tue D1.03, Tutorial 1 Wed C3.102)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('source453Id', pm.response.json().offering._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 453\",\n  \"termId\": \"{{sourceTermId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Tue\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"D1.03\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 120\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Wed\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C3.102\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S12 Publish the source TST 451 offering (its copy must still be a draft)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/offerings/{{source451Id}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "offerings",
+                "{{source451Id}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S13 Target already has TST 453 for CSEN 3 (so it must be skipped)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('target453Id', pm.response.json().offering._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 453\",\n  \"termId\": \"{{targetTermId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"D1.09\",\n      \"instructorId\": \"{{lecturerId}}\",\n      \"maxCapacity\": 120\n    },\n    {\n      \"type\": \"Tutorial\",\n      \"groupNumber\": 1,\n      \"lectureGroup\": 1,\n      \"day\": \"Thu\",\n      \"startTime\": \"10:00\",\n      \"endTime\": \"11:30\",\n      \"room\": \"C3.109\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "S14 Target TST 455 uses room D1.01 on Sat 08:15 (TST 451's copy must be flagged)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('target455Id', pm.response.json().offering._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseCode\": \"TST 455\",\n  \"termId\": \"{{targetTermId}}\",\n  \"instructorIds\": [\n    \"{{lecturerId}}\",\n    \"{{taId}}\"\n  ],\n  \"eligibleGroups\": [\n    {\n      \"major\": \"CSEN\",\n      \"semester\": 3\n    }\n  ],\n  \"slots\": [\n    {\n      \"type\": \"Lecture\",\n      \"groupNumber\": 1,\n      \"day\": \"Sat\",\n      \"startTime\": \"08:15\",\n      \"endTime\": \"09:45\",\n      \"room\": \"D1.01\",\n      \"instructorId\": \"{{taId}}\",\n      \"maxCapacity\": 60\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Errors (nothing is copied)",
+      "item": [
+        {
+          "name": "E1 Not logged in -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "E2 Empty body -> 400 (every field required)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message: sourceAcademicYear', () => pm.expect(pm.response.json().message).to.match(/sourceAcademicYear/));",
+                  "pm.test('message: sourceSeason', () => pm.expect(pm.response.json().message).to.match(/sourceSeason/));",
+                  "pm.test('message: targetTermId', () => pm.expect(pm.response.json().message).to.match(/targetTermId/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E3 Academic year not like 2025/2026 -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message: must look like', () => pm.expect(pm.response.json().message).to.match(/must look like/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"2025\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E4 Unknown season -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message: sourceSeason', () => pm.expect(pm.response.json().message).to.match(/sourceSeason/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Fall\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E5 Target id is not an id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message: targetTermId', () => pm.expect(pm.response.json().message).to.match(/targetTermId/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"abc\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E6 Target term does not exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message: Academic term not found', () => pm.expect(pm.response.json().message).to.match(/Academic term not found/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"000000000000000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E7 Source term does not exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message: Winter 1900\\/1901 not found', () => pm.expect(pm.response.json().message).to.match(/Winter 1900\\/1901 not found/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"1900/1901\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E8 Source is the target itself -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message: must be different', () => pm.expect(pm.response.json().message).to.match(/must be different/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year1}}/{{year2}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E9 Source starts after the target (copy backwards) -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message: must be a previous term', () => pm.expect(pm.response.json().message).to.match(/must be a previous term/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year1}}/{{year2}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{sourceTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E10 Source term has no offerings -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message: has no course offerings to copy', () => pm.expect(pm.response.json().message).to.match(/has no course offerings to copy/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Spring\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E11 Target still has only its own 2 offerings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('2 offerings (TST 453, TST 455)', () => pm.expect(pm.response.json().offerings).to.have.length(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{targetTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{targetTermId}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Dry run (nothing saved)",
+      "item": [
+        {
+          "name": "D1 dryRun: what would be copied, skipped and flagged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const copiedOf = (code) => pm.response.json().copied.find((c) => c.course.code === code);",
+                  "pm.test('dryRun is true', () => pm.expect(body.dryRun).to.eql(true));",
+                  "pm.test('source and target terms named', () => {",
+                  "  pm.expect(body.sourceTerm.name).to.eql(`Winter ${pm.collectionVariables.get('year')}/${pm.collectionVariables.get('year1')}`);",
+                  "  pm.expect(body.targetTerm._id).to.eql(pm.collectionVariables.get('targetTermId'));",
+                  "});",
+                  "pm.test('TST 451 and TST 452 would be copied', () => pm.expect(body.copied.map((c) => c.course.code).sort()).to.eql(['TST 451', 'TST 452']));",
+                  "pm.test('no offeringId in a dry run', () => body.copied.forEach((c) => pm.expect(c).to.not.have.property('offeringId')));",
+                  "pm.test('TST 453 skipped: the target already has it for CSEN 3', () => {",
+                  "  pm.expect(body.skipped).to.have.length(1);",
+                  "  pm.expect(body.skipped[0].course.code).to.eql('TST 453');",
+                  "  pm.expect(body.skipped[0].reason).to.match(/already has an offering for CSEN semester 3/);",
+                  "});",
+                  "pm.test('TST 451 flagged: same room D1.01 as TST 455 on Sat 08:15', () => {",
+                  "  const conflicts = copiedOf('TST 451').conflicts;",
+                  "  pm.expect(conflicts).to.have.length(1);",
+                  "  pm.expect(conflicts[0]).to.match(/TST 451 Lecture 1 .*clashes with TST 455 Lecture 1.*same room D1.01/);",
+                  "});",
+                  "pm.test('TST 452 has no conflicts', () => pm.expect(copiedOf('TST 452').conflicts).to.eql([]));",
+                  "pm.test('TST 452 warned: it is a Spring course copied into Winter', () =>",
+                  "  pm.expect(copiedOf('TST 452').warnings.join()).to.match(/normally offered in Spring, not Winter/));",
+                  "pm.test('slots copied without students: no assignedCount, remainingCapacity = maxCapacity', () =>",
+                  "  body.copied.flatMap((c) => c.slots).forEach((s) => {",
+                  "    pm.expect(s).to.not.have.property('assignedCount');",
+                  "    pm.expect(s.remainingCapacity).to.eql(s.maxCapacity);",
+                  "  }));",
+                  "pm.test('message says dry run', () => pm.expect(body.message).to.match(/^Dry run: 2 offering\\(s\\) would be copied/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{targetTermId}}\",\n  \"dryRun\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "D2 Target still has only its own 2 offerings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('nothing was saved by the dry run', () => pm.expect(pm.response.json().offerings).to.have.length(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{targetTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{targetTermId}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Copy",
+      "item": [
+        {
+          "name": "C1 Copy Winter Y/Y+1 into Winter Y+1/Y+2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "const copiedOf = (code) => pm.response.json().copied.find((c) => c.course.code === code);",
+                  "pm.test('dryRun is false', () => pm.expect(body.dryRun).to.eql(false));",
+                  "pm.test('2 copied, 1 skipped', () => { pm.expect(body.copied).to.have.length(2); pm.expect(body.skipped).to.have.length(1); });",
+                  "pm.test('every copy has its new offeringId', () => body.copied.forEach((c) => pm.expect(c.offeringId).to.match(/^[0-9a-f]{24}$/)));",
+                  "pm.test('the conflict is flagged, and the copy is still saved', () => pm.expect(copiedOf('TST 451').conflicts).to.have.length(1));",
+                  "pm.test('message mentions drafts and the conflict', () => pm.expect(body.message).to.match(/2 offering\\(s\\) were copied .* as unpublished drafts, 1 skipped, 1 with room or instructor conflicts/));",
+                  "pm.collectionVariables.set('copy451Id', copiedOf('TST 451').offeringId);",
+                  "pm.collectionVariables.set('copy452Id', copiedOf('TST 452').offeringId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C2 The TST 451 copy: draft, same plan, no students",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const { offering } = pm.response.json();",
+                  "pm.test('in the target term', () => pm.expect(offering.term._id).to.eql(pm.collectionVariables.get('targetTermId')));",
+                  "pm.test('draft although the source is published', () => pm.expect(offering.status).to.eql('draft'));",
+                  "pm.test('publication not copied (no publishedAt / publishedBy)', () => {",
+                  "  pm.expect(offering).to.not.have.property('publishedAt');",
+                  "  pm.expect(offering).to.not.have.property('publishedBy');",
+                  "});",
+                  "pm.test('eligible groups copied', () => pm.expect(offering.eligibleGroups).to.eql([{ major: 'CSEN', semester: 3 }]));",
+                  "pm.test('both instructors copied', () => pm.expect(offering.instructors.map((i) => i._id).sort()).to.eql([pm.collectionVariables.get('lecturerId'), pm.collectionVariables.get('taId')].sort()));",
+                  "pm.test('lecture and lab copied with the same day, time, room and capacity', () => {",
+                  "  const plan = offering.slots.map((s) => [s.type, s.groupNumber, s.day, s.startTime, s.endTime, s.room, s.maxCapacity].join(' ')).sort();",
+                  "  pm.expect(plan).to.eql(['Lab 1 Sun 10:00 11:30 C3.101 25', 'Lecture 1 Sat 08:15 09:45 D1.01 120']);",
+                  "});",
+                  "pm.test('the lab keeps its lecture group', () => pm.expect(offering.slots.find((s) => s.type === 'Lab').lectureGroup).to.eql(1));",
+                  "pm.test('no students copied: assignedCount 0, remainingCapacity = maxCapacity', () => offering.slots.forEach((s) => {",
+                  "  pm.expect(s.assignedCount).to.eql(0);",
+                  "  pm.expect(s.remainingCapacity).to.eql(s.maxCapacity);",
+                  "}));",
+                  "pm.test('new slots, not the source ones', () => offering.slots.forEach((s) => pm.expect(s.offering).to.eql(pm.collectionVariables.get('copy451Id'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{copy451Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{copy451Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "C3 Target now has 4 offerings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('TST 451 and TST 452 copied, TST 453 not duplicated', () => {",
+                  "  const codes = pm.response.json().offerings.map((o) => o.course.code).sort();",
+                  "  pm.expect(codes).to.eql(['TST 451', 'TST 452', 'TST 453', 'TST 455']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{targetTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{targetTermId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C4 The target's own TST 453 offering was not overwritten",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('still meets on Thursday in D1.09 / C3.109', () => {",
+                  "  const rooms = pm.response.json().offering.slots.map((s) => `${s.day} ${s.room}`).sort();",
+                  "  pm.expect(rooms).to.eql(['Thu C3.109', 'Thu D1.09']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{target453Id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{target453Id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "C5 The source term is unchanged (3 offerings, TST 451 still published)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const offerings = pm.response.json().offerings;",
+                  "pm.test('3 offerings', () => pm.expect(offerings).to.have.length(3));",
+                  "pm.test('TST 451 still published', () => pm.expect(offerings.find((o) => o.course.code === 'TST 451').status).to.eql('published'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{sourceTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{sourceTermId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C6 Copy again: everything is skipped, nothing overwritten",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('nothing copied', () => pm.expect(body.copied).to.eql([]));",
+                  "pm.test('all 3 skipped as already in the target', () => {",
+                  "  pm.expect(body.skipped).to.have.length(3);",
+                  "  body.skipped.forEach((s) => pm.expect(s.reason).to.match(/already has an offering/));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/duplicate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "duplicate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceAcademicYear\": \"{{year}}/{{year1}}\",\n  \"sourceSeason\": \"Winter\",\n  \"targetTermId\": \"{{targetTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "C7 Target still has 4 offerings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('no duplicates', () => pm.expect(pm.response.json().offerings).to.have.length(4));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings?termId={{targetTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{targetTermId}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@guc.edu.eg"
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "lecturerId",
+      "value": "6ac94a8bac5f65d6f15d50c6"
+    },
+    {
+      "key": "taId",
+      "value": "6ac94a8bac5f65d6f15d50c8"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "year",
+      "value": ""
+    },
+    {
+      "key": "year1",
+      "value": ""
+    },
+    {
+      "key": "year2",
+      "value": ""
+    },
+    {
+      "key": "sourceTermId",
+      "value": ""
+    },
+    {
+      "key": "targetTermId",
+      "value": ""
+    },
+    {
+      "key": "emptyTermId",
+      "value": ""
+    },
+    {
+      "key": "source451Id",
+      "value": ""
+    },
+    {
+      "key": "source452Id",
+      "value": ""
+    },
+    {
+      "key": "source453Id",
+      "value": ""
+    },
+    {
+      "key": "target453Id",
+      "value": ""
+    },
+    {
+      "key": "target455Id",
+      "value": ""
+    },
+    {
+      "key": "copy451Id",
+      "value": ""
+    },
+    {
+      "key": "copy452Id",
+      "value": ""
+    }
+  ]
+}

@@ -35,6 +35,9 @@ import { blocksUnpublish } from '../publishing/publishing.rules.js';
 import { getCourseByCode } from '../courses/courses.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { AppError, ConflictError, NotFoundError } from '../../core/errors/AppError.js';
+// Req 24 (duplicate offerings into another term)
+import { checkDuplicateTerms, planOfferingCopies, copySlotFields, findCopyConflicts } from './courseOfferings.rules.js';
+import { listTerms } from '../academicTerms/academicTerms.service.js';
 
 // The five GUC periods of a teaching day, for modules that lay out a week (e.g. the schedule PDF, req 49)
 export { GUC_SLOTS } from './courseOfferings.rules.js';
@@ -728,6 +731,111 @@ export async function updateOffering(offeringId, changes) {
   });
 
   return { offering: await getOfferingDetails(offering._id), warnings };
+}
+
+// --- Req 24: duplicate the offerings of a previous term into a target term ---
+// Every copy is an unpublished draft that the administrator reviews and publishes. Only the plan is
+// copied: course, eligible groups, instructors, and each slot's group, day, time, room, instructor and
+// maximum capacity. Students, assigned counts, schedules, requests, status and history are not.
+// Offerings that already exist in the target (same course and study group) are skipped, never
+// overwritten; room or instructor conflicts are flagged for the administrator to fix.
+// dryRun: only say what would happen, without saving.
+export async function duplicateOfferings({ sourceAcademicYear, sourceSeason, targetTermId, dryRun = false }, createdBy) {
+  // 1. Both terms exist (404), and the source is a previous term (400)
+  const target = await getTermById(targetTermId);
+  const source = (await listTerms()).find((t) => t.academicYear === sourceAcademicYear && t.season === sourceSeason);
+  if (!source) throw new NotFoundError(`Academic term ${sourceSeason} ${sourceAcademicYear} not found`);
+  const termProblems = checkDuplicateTerms(source, target);
+  if (termProblems.length) throw new AppError(400, termProblems.join(', '));
+
+  // 2. The source offerings (404 if none), and which to copy or skip
+  const sourceOfferings = await CourseOffering.find({ term: source._id })
+    .populate('course', 'code name courseType lectureHours tutorialHours labHours offeringSeasons deletedAt')
+    .lean();
+  if (!sourceOfferings.length) throw new NotFoundError(`${source.name} has no course offerings to copy`);
+  const targetOfferings = await CourseOffering.find({ term: target._id }).select('course eligibleGroups').lean();
+  const { toCopy, skipped } = planOfferingCopies(sourceOfferings, targetOfferings, target.name);
+
+  // 3. The instructors and slots of the offerings being copied (one query each, not one per offering)
+  const sourceIds = toCopy.map((offering) => offering._id);
+  const links = await OfferingInstructor.find({ offering: { $in: sourceIds } }).lean();
+  const sourceSlots = await Slot.find({ offering: { $in: sourceIds } }).sort({ type: 1, groupNumber: 1 }).lean();
+  const copies = toCopy.map((offering) => {
+    const mine = (doc) => String(doc.offering) === String(offering._id);
+    return {
+      offering,
+      instructorIds: links.filter(mine).map((link) => link.instructor),
+      // course code only for the messages; the real course id is set when saving
+      slots: sourceSlots.filter(mine).map((slot) => ({ ...copySlotFields(slot), course: { code: offering.course.code } })),
+    };
+  });
+
+  // 4. Flag (not block) room or instructor conflicts with the target term's slots and between the copies
+  const termSlots = await Slot.find({ term: target._id }).populate('course', 'code').lean();
+  const conflicts = findCopyConflicts(copies, termSlots);
+
+  // 5. Save every copy together: if any write fails, none are kept
+  const newIds = [];
+  if (!dryRun && copies.length) {
+    await mongoose.connection.transaction(async (session) => {
+      newIds.length = 0; // a retried transaction starts again
+      for (const copy of copies) {
+        const { course, eligibleGroups } = copy.offering;
+        // status is left to its default (draft); publishedAt / publishedBy are not set
+        const [offering] = await CourseOffering.create(
+          [{ course: course._id, term: target._id, eligibleGroups, groupKeys: eligibleGroups.map(groupKey), createdBy }],
+          { session }
+        );
+        newIds.push(offering._id);
+        if (copy.instructorIds.length) {
+          await OfferingInstructor.insertMany(
+            copy.instructorIds.map((instructor) => ({ offering: offering._id, instructor })),
+            { session }
+          );
+        }
+        if (copy.slots.length) {
+          // assignedCount is left to its default (0): no students are copied
+          await Slot.insertMany(
+            copy.slots.map(({ course: _code, ...slot }) => ({ ...slot, offering: offering._id, term: target._id, course: course._id })),
+            { session }
+          );
+        }
+      }
+    });
+  }
+
+  // 6. What was (or would be) copied, with remaining capacity recalculated from the copied maximum
+  const copied = copies.map((copy, i) => {
+    const { course, eligibleGroups } = copy.offering;
+    return {
+      ...(dryRun ? {} : { offeringId: newIds[i] }),
+      course: { code: course.code, name: course.name },
+      eligibleGroups: eligibleGroups.map(({ major, semester }) => ({ major, semester })),
+      instructorCount: copy.instructorIds.length,
+      slots: copy.slots.map(({ course: _code, ...slot }) => ({ ...slot, remainingCapacity: calcRemainingCapacity(slot) })),
+      conflicts: conflicts[i],
+      warnings: [
+        ...(isOfferedInSeason(course, target.season)
+          ? []
+          : [`${course.code} is normally offered in ${course.offeringSeasons.join(', ')}, not ${target.season}`]),
+        ...checkMeetingCounts(course, copy.slots),
+      ],
+    };
+  });
+
+  const flagged = copied.filter((c) => c.conflicts.length).length;
+  return {
+    message:
+      `${dryRun ? 'Dry run: ' : ''}${copied.length} offering(s) ${dryRun ? 'would be' : 'were'} copied from ${source.name} ` +
+      `into ${target.name} as unpublished drafts, ${skipped.length} skipped` +
+      (flagged ? `, ${flagged} with room or instructor conflicts to fix` : '') +
+      '. Review and publish them before scheduling uses them',
+    dryRun,
+    sourceTerm: { _id: source._id, name: source.name },
+    targetTerm: { _id: target._id, name: target.name },
+    copied,
+    skipped,
+  };
 }
 
 // --- Used by other modules (they call these instead of importing the models) ---

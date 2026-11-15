@@ -18,6 +18,7 @@ const ITEMS = {
   schedule: { to: '/schedule', label: 'My schedule', icon: 'terms' },
   myCourses: { to: '/schedule/courses', label: 'My courses', icon: 'courses' },
   swapGroups: { to: '/schedule/swap-groups', label: 'Swap groups', icon: 'swap' },
+  mySlotChanges: { to: '/schedule/change-requests', label: 'Change requests', icon: 'swap' },
   // Team 5 (docs/UI_PLAN_TEAM_5.md, "Menu additions")
   advising: { to: '/advising', label: 'Advising students', icon: 'students' },
   academicHistory: { to: '/academic-history', label: 'Academic history', icon: 'history' },
@@ -25,6 +26,7 @@ const ITEMS = {
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
   // Team 1: Financial records (reqs 98-101, 127)
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
+  removals: { to: '/mandatory-removals', label: 'Mandatory removals', icon: 'transcript' },
 };
 
 // Team 4's student entries come after the existing ones, so a student still lands on the same
@@ -37,6 +39,7 @@ const MENUS = {
     'myAdvisor',
     'schedule',
     'myCourses',
+    'mySlotChanges',
     'academicHistory',
     'transcript',
     'preferences',
@@ -44,7 +47,15 @@ const MENUS = {
   advisor: ['advising', 'profile'],
   coordinator: ['students', 'advisors', 'templates', 'assign', 'financialRecords', 'profile'],
   administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'financialRecords', 'profile'],
+  // Team 5's 'removals' (reqs 65-68) after the advisors, so the coordinator still lands on Students
+  coordinator: ['students', 'advisors', 'removals', 'templates', 'assign', 'profile'],
+  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
 };
+
+// Team 3, req 43: slot-change requests for advisors and coordinators, just before Profile.
+// Added here so the menus above stay as they are (an advisor still lands on Advising students).
+ITEMS.slotChanges = { to: '/slot-change-requests', label: 'Slot-change requests', icon: 'swap' };
+for (const role of ['advisor', 'coordinator']) MENUS[role].splice(MENUS[role].indexOf('profile'), 0, 'slotChanges');
 
 export function menuFor(role, studentType) {
   const key = role === 'student' && studentType === 'advising' ? 'advisingStudent' : role;

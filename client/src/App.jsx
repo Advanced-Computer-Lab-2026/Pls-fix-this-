@@ -34,12 +34,18 @@ import { AssignStudentsPage } from './pages/templates/AssignStudentsPage.jsx';
 import { MySchedulePage } from './pages/schedule/MySchedulePage.jsx';
 import { MyCourseDetailsPage, MyCoursesPage } from './pages/schedule/MyCoursesPage.jsx';
 import { SwapGroupsPage } from './pages/schedule/SwapGroupsPage.jsx';
+import { SlotChangeRequestsPage as MySlotChangeRequestsPage } from './pages/schedule/SlotChangeRequestsPage.jsx';
 import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
 import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcademicPages.jsx';
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
 import { FinancialRecordsPage } from './pages/financial/FinancialRecordsPage.jsx';
 import { FinancialRecordDetailsPage } from './pages/financial/FinancialRecordDetailsPage.jsx';
+// Team 3, req 43
+import { SlotChangeRequestsPage } from './pages/slotChanges/SlotChangeRequestsPage.jsx';
+import { SlotChangeRequestDetailsPage } from './pages/slotChanges/SlotChangeRequestDetailsPage.jsx';
+import { RemovalRequestsPage } from './pages/mandatory-removals/RemovalRequestsPage.jsx';
+import { RemovalRequestDetailsPage } from './pages/mandatory-removals/RemovalRequestDetailsPage.jsx';
 
 // Component gallery for checking the design system; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -88,6 +94,8 @@ export default function App() {
             <Route path="/academic-history" element={<MyAcademicHistoryPage />} />
             <Route path="/transcript" element={<MyTranscriptPage />} />
             <Route path="/preferences" element={<MyPreferencesPage />} />
+            {/* Team 4: slot-change requests (reqs 40-42) */}
+            <Route path="/schedule/change-requests" element={<MySlotChangeRequestsPage />} />
           </Route>
 
           <Route element={<ProtectedRoute roles={STAFF} />}>
@@ -100,10 +108,21 @@ export default function App() {
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             <Route path="/advisors" element={<AdvisorsPage />} />
           </Route>
+          {/* Team 3: advising students' slot-change requests (req 43). Advisors see their own students', coordinators all */}
+          <Route element={<ProtectedRoute roles={['advisor', 'coordinator']} />}>
+            <Route path="/slot-change-requests" element={<SlotChangeRequestsPage />} />
+            {/* Req 46: one request, opened from the list */}
+            <Route path="/slot-change-requests/:id" element={<SlotChangeRequestDetailsPage />} />
+          </Route>
           {/* Team 5: advising students list and details (reqs 50-53) */}
           <Route element={<ProtectedRoute roles={['advisor']} />}>
             <Route path="/advising" element={<AdvisingStudentsPage />} />
             <Route path="/advising/:studentId" element={<AdvisingDetailsPage />} />
+          </Route>
+          {/* Team 5: mandatory-course removal requests (reqs 65-68) */}
+          <Route element={<ProtectedRoute roles={['coordinator']} />}>
+            <Route path="/mandatory-removals" element={<RemovalRequestsPage />} />
+            <Route path="/mandatory-removals/:id" element={<RemovalRequestDetailsPage />} />
           </Route>
           <Route element={<ProtectedRoute roles={['administrator']} />}>
             <Route path="/admin/accounts" element={<AccountsPage />} />

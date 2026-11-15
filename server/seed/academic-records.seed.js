@@ -31,11 +31,12 @@ const COURSES = [
 
 // Graded attempts per student; years and seasons in Team 3's term format
 const RECORDS = {
+  // On probation: GPA (4.0 + 3.7 + 3.3 + 4.0) / 4 = 3.75, at or above the 3.70 line (req 59)
   '58-1001': [
-    ['MATH 101', '2023/2024', 'Winter', 'B+'],
+    ['MATH 101', '2023/2024', 'Winter', 'D'],
     ['PHYS 101', '2023/2024', 'Winter', 'F'],
-    ['PHYS 101', '2023/2024', 'Winter', 'C', 'First Makeup'],
-    ['CSEN 102', '2023/2024', 'Spring', 'A-'],
+    ['PHYS 101', '2023/2024', 'Winter', 'D+', 'First Makeup'],
+    ['CSEN 102', '2023/2024', 'Spring', 'C-'],
     ['NETW 501', '2024/2025', 'Winter', 'D'],
   ],
   '58-1002': [
@@ -44,9 +45,10 @@ const RECORDS = {
     ['DMET 501', '2023/2024', 'Spring', 'F', 'First Makeup'],
     ['DMET 501', '2023/2024', 'Spring', 'D+', 'Second Makeup'],
   ],
-  // Latest attempts still F and FA, so the mandatory candidates show "Failed" and "Unattended"
+  // Latest attempts still F and FA, so the mandatory candidates show "Failed" and "Unattended".
+  // Good standing: GPA (1.0 + 5.0 + 5.0) / 3 = 3.67, below the 3.70 probation line (req 59)
   '58-1003': [
-    ['MATH 101', '2025/2026', 'Winter', 'B'],
+    ['MATH 101', '2025/2026', 'Winter', 'A'],
     ['PHYS 101', '2025/2026', 'Winter', 'F'],
     ['CSEN 102', '2025/2026', 'Winter', 'FA'],
   ],

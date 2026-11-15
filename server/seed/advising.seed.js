@@ -44,8 +44,8 @@ async function seed() {
     advisor,
     coordinator,
     admin,
-    await upsert(student({ fullName: 'Omar Hassan', gucEmail: 'omar.hassan@student.guc.edu.eg', studentId: '58-1001', studentType: 'advising', major: 'CSEN', currentSemester: 5, gpa: 3.9, academicStanding: 'probation', advisingReasons: ['probation'], advisorId: advisor._id })),
-    await upsert(student({ fullName: 'Nour Adel', gucEmail: 'nour.adel@student.guc.edu.eg', studentId: '58-1002', studentType: 'advising', major: 'DMET', currentSemester: 4, gpa: 3.1, advisingReasons: ['failed_courses'] })),
+    await upsert(student({ fullName: 'Omar Hassan', gucEmail: 'omar.hassan@student.guc.edu.eg', studentId: '58-1001', studentType: 'advising', major: 'CSEN', currentSemester: 5, gpa: 3.75, academicStanding: 'probation', advisingReasons: ['probation'], advisorId: advisor._id })),
+    await upsert(student({ fullName: 'Nour Adel', gucEmail: 'nour.adel@student.guc.edu.eg', studentId: '58-1002', studentType: 'advising', major: 'DMET', currentSemester: 4, gpa: 3.2, advisingReasons: ['failed_courses'] })),
     // A course failed (F) and one missed (FA), neither retaken yet: req 61 lists both (T517)
     await upsert(student({ fullName: 'Youssef Samir', gucEmail: 'youssef.samir@student.guc.edu.eg', studentId: '58-1003', studentType: 'advising', major: 'CSEN', currentSemester: 3, advisingReasons: ['failed_courses', 'unattended_courses'], advisorId: (checklistAdvisor ?? advisor)._id })),
     await upsert(student({ fullName: 'Laila Mostafa', gucEmail: 'laila.mostafa@student.guc.edu.eg', studentId: '61-1004', studentType: 'normal', major: 'CSEN', currentSemester: 3, gpa: 1.8 })),

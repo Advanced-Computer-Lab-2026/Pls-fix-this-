@@ -423,6 +423,14 @@ export async function getCourseByCode(code) {
   return course;
 }
 
+// Ids of the courses whose code matches, deleted courses included (their old records still point
+// to them; e.g. slot-change requests, reqs 44-45).
+//   exact code (already in the standard form, "CSEN 401"), or
+//   pattern: a RegExp built by the caller (e.g. part of a code, ignoring spaces)
+export async function findCourseIdsByCode(codeOrPattern) {
+  return Course.distinct('_id', { code: codeOrPattern });
+}
+
 // Several courses by id, sorted by code. Ids that don't exist are simply not returned,
 // so callers can compare lengths to detect missing ones.
 // Deleted courses are included: callers use this for history (e.g. past offerings)

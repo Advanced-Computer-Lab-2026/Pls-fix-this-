@@ -6,6 +6,7 @@
 // A processed schedule can also be synced to Google Calendar (OAuth): the first time, the student
 // is sent to Google's consent page and comes back here with ?calendar=synced|error.
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { Button, Spinner, useToast } from '../../components/ui';
@@ -171,6 +172,12 @@ export function MySchedulePage() {
               >
                 Sync with Google
               </Button>
+            )}
+            {/* Req 40: an advising student may ask for slot changes while the schedule is under review */}
+            {schedule.studentType === 'advising' && schedule.status === 'Ready for Student Review' && (
+              <Link to="/schedule/change-requests" className="btn btn-secondary btn-md" data-testid="schedule-request-change">
+                Request a slot change
+              </Link>
             )}
             <Button variant="secondary" onClick={() => window.print()} testId="schedule-print">
               Print

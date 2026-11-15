@@ -1,0 +1,1704 @@
+{
+  "info": {
+    "name": "Eligible courses and their slots (reqs 70 + 75)",
+    "description": "The other courses an advising student is eligible to take in a term: not completed, not a mandatory candidate, not registered, prerequisites completed, offered in the season and published in the term. Ordered earlier -> current -> no fixed semester -> future.\n\nUses the current data: Omar Hassan (58-1001) and Youssef Samir (58-1003), both advised by advisor@guc.edu.eg; advisor2@guc.edu.eg is not their advisor. The seed passwords are already filled in (Variables tab); a login whose password is wrong or empty is skipped with the tests that need it. Before running: start the server with `node server.js`. Reads only: nothing is created or changed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 Setup (log in, find the terms)",
+      "item": [
+        {
+          "name": "Log in as coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in as coordinator (check coordinatorEmail / coordinatorPassword if this fails)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('coordinator');",
+                  "});",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('coordinatorToken', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('coordinatorToken', '');",
+                  "if (!pm.collectionVariables.get('coordinatorPassword')) { console.log('coordinatorPassword is empty: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{coordinatorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as advisor (Omar's and Youssef's)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in as advisor (check advisorEmail / advisorPassword if this fails)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('advisor');",
+                  "});",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('advisorToken', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('advisorToken', '');",
+                  "if (!pm.collectionVariables.get('advisorPassword')) { console.log('advisorPassword is empty: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisorEmail}}\",\n  \"password\": \"{{advisorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as advisor 2 (not Omar's advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in as advisor (check advisor2Email / advisor2Password if this fails)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('advisor');",
+                  "});",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('advisor2Token', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('advisor2Token', '');",
+                  "if (!pm.collectionVariables.get('advisor2Password')) { console.log('advisor2Password is empty: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisor2Email}}\",\n  \"password\": \"{{advisor2Password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as administrator (optional, for the 403 test)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in as administrator (check adminEmail / adminPassword if this fails)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('administrator');",
+                  "});",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('adminToken', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('adminToken', '');",
+                  "if (!pm.collectionVariables.get('adminPassword')) { console.log('adminPassword is empty: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Find the Winter and Spring 2026/2027 terms",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const { terms } = pm.response.json();",
+                  "const find = (name) => terms.find((t) => t.name === name);",
+                  "pm.test('Winter 2026/2027 exists', () => pm.expect(find('Winter 2026/2027')).to.exist);",
+                  "pm.test('Spring 2026/2027 exists', () => pm.expect(find('Spring 2026/2027')).to.exist);",
+                  "pm.collectionVariables.set('winterTermId', find('Winter 2026/2027')?._id ?? '');",
+                  "pm.collectionVariables.set('springTermId', find('Spring 2026/2027')?._id ?? '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Who may see it, and bad input",
+      "item": [
+        {
+          "name": "E1 Not logged in -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "E2 Administrator -> 403 (only Advisors and Coordinators)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('adminToken')) { console.log('No adminToken: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E3 Another advisor (not Omar's) -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('message matches /not one of your advising students/', () => pm.expect(pm.response.json().message).to.match(/not one of your advising students/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('advisor2Token')) { console.log('No advisor2Token: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisor2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E4 Student ID in the wrong format -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /XX-XXXX format/', () => pm.expect(pm.response.json().message).to.match(/XX-XXXX format/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/581001?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "581001"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E5 termId missing -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /termId/', () => pm.expect(pm.response.json().message).to.match(/termId/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E6 termId not an id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /termId must be a valid id/', () => pm.expect(pm.response.json().message).to.match(/termId must be a valid id/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "abc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E7 Unknown student -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message matches /Advising student not found/', () => pm.expect(pm.response.json().message).to.match(/Advising student not found/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/99-9999?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "99-9999"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E8 Unknown term -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message matches /Academic term not found/', () => pm.expect(pm.response.json().message).to.match(/Academic term not found/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId=000000000000000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "000000000000000000000000"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 The eligible courses",
+      "item": [
+        {
+          "name": "L1 Omar's own advisor, Winter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const ORDER = { earlier: 0, current: 1, noFixedSemester: 2, future: 3 };",
+                  "pm.test('the right student', () => pm.expect(body.student.studentId).to.eql(pm.collectionVariables.get('omarId')));",
+                  "pm.test('student, term, courses and excluded are returned', () => {",
+                  "  pm.expect(body.student).to.include.keys('studentId', 'fullName', 'major', 'currentSemester');",
+                  "  pm.expect(body.term).to.include.keys('_id', 'name', 'season');",
+                  "  pm.expect(body.courses).to.be.an('array');",
+                  "  pm.expect(body.excluded).to.be.an('array');",
+                  "});",
+                  "pm.test('every eligible course has a published offering and a progression', () => body.courses.forEach((c) => {",
+                  "  pm.expect(c).to.include.keys('courseCode', 'courseName', 'creditHours', 'courseType', 'recommendedSemester', 'progression', 'offerings');",
+                  "  pm.expect(c.offerings.length).to.be.above(0);",
+                  "  pm.expect(Object.keys(ORDER)).to.include(c.progression);",
+                  "}));",
+                  "pm.test('progression matches the recommended semester', () => body.courses.forEach((c) => {",
+                  "  const sem = body.student.currentSemester;",
+                  "  const expected = c.recommendedSemester == null ? 'noFixedSemester' : c.recommendedSemester < sem ? 'earlier' : c.recommendedSemester === sem ? 'current' : 'future';",
+                  "  pm.expect(c.progression, c.courseCode).to.eql(expected);",
+                  "}));",
+                  "pm.test('earlier and current semesters first, future last (no semester limit)', () => body.courses.forEach((c, i) => {",
+                  "  if (i) pm.expect(ORDER[body.courses[i - 1].progression]).to.be.at.most(ORDER[c.progression]);",
+                  "}));",
+                  "pm.test('every excluded course says why', () => body.excluded.forEach((e) => pm.expect(e.reasons.length, e.courseCode).to.be.above(0)));",
+                  "pm.test('no course is both eligible and excluded', () => {",
+                  "  const excluded = new Set(body.excluded.map((e) => e.courseCode));",
+                  "  body.courses.forEach((c) => pm.expect(excluded.has(c.courseCode), c.courseCode).to.eql(false));",
+                  "});",
+                  "pm.collectionVariables.set('omarEligible', JSON.stringify(body.courses.map((c) => c.courseCode)));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('advisorToken')) { console.log('No advisorToken: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "L2 Coordinator sees the same list for Omar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const ORDER = { earlier: 0, current: 1, noFixedSemester: 2, future: 3 };",
+                  "pm.test('the right student', () => pm.expect(body.student.studentId).to.eql(pm.collectionVariables.get('omarId')));",
+                  "pm.test('student, term, courses and excluded are returned', () => {",
+                  "  pm.expect(body.student).to.include.keys('studentId', 'fullName', 'major', 'currentSemester');",
+                  "  pm.expect(body.term).to.include.keys('_id', 'name', 'season');",
+                  "  pm.expect(body.courses).to.be.an('array');",
+                  "  pm.expect(body.excluded).to.be.an('array');",
+                  "});",
+                  "pm.test('every eligible course has a published offering and a progression', () => body.courses.forEach((c) => {",
+                  "  pm.expect(c).to.include.keys('courseCode', 'courseName', 'creditHours', 'courseType', 'recommendedSemester', 'progression', 'offerings');",
+                  "  pm.expect(c.offerings.length).to.be.above(0);",
+                  "  pm.expect(Object.keys(ORDER)).to.include(c.progression);",
+                  "}));",
+                  "pm.test('progression matches the recommended semester', () => body.courses.forEach((c) => {",
+                  "  const sem = body.student.currentSemester;",
+                  "  const expected = c.recommendedSemester == null ? 'noFixedSemester' : c.recommendedSemester < sem ? 'earlier' : c.recommendedSemester === sem ? 'current' : 'future';",
+                  "  pm.expect(c.progression, c.courseCode).to.eql(expected);",
+                  "}));",
+                  "pm.test('earlier and current semesters first, future last (no semester limit)', () => body.courses.forEach((c, i) => {",
+                  "  if (i) pm.expect(ORDER[body.courses[i - 1].progression]).to.be.at.most(ORDER[c.progression]);",
+                  "}));",
+                  "pm.test('every excluded course says why', () => body.excluded.forEach((e) => pm.expect(e.reasons.length, e.courseCode).to.be.above(0)));",
+                  "pm.test('no course is both eligible and excluded', () => {",
+                  "  const excluded = new Set(body.excluded.map((e) => e.courseCode));",
+                  "  body.courses.forEach((c) => pm.expect(excluded.has(c.courseCode), c.courseCode).to.eql(false));",
+                  "});",
+                  "const fromAdvisor = pm.collectionVariables.get('omarEligible');",
+                  "pm.test('same eligible courses as his advisor sees', () => {",
+                  "  if (!fromAdvisor) return; // the advisor request was skipped",
+                  "  pm.expect(body.courses.map((c) => c.courseCode)).to.eql(JSON.parse(fromAdvisor));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "L3 Mandatory candidates (req 61) are never in the eligible list",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('youssefMandatory', JSON.stringify(pm.response.json().mandatoryCandidates.map((c) => c.courseCode)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/advising/students/{{youssefId}}/mandatory-candidates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "advising",
+                "students",
+                "{{youssefId}}",
+                "mandatory-candidates"
+              ]
+            },
+            "description": "Youssef has failed courses. Req 61 lists them as mandatory; req 70 must leave them out (\"other courses\").",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "L4 Youssef, Winter: no mandatory candidate, and each is excluded as one",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const ORDER = { earlier: 0, current: 1, noFixedSemester: 2, future: 3 };",
+                  "pm.test('the right student', () => pm.expect(body.student.studentId).to.eql(pm.collectionVariables.get('youssefId')));",
+                  "pm.test('student, term, courses and excluded are returned', () => {",
+                  "  pm.expect(body.student).to.include.keys('studentId', 'fullName', 'major', 'currentSemester');",
+                  "  pm.expect(body.term).to.include.keys('_id', 'name', 'season');",
+                  "  pm.expect(body.courses).to.be.an('array');",
+                  "  pm.expect(body.excluded).to.be.an('array');",
+                  "});",
+                  "pm.test('every eligible course has a published offering and a progression', () => body.courses.forEach((c) => {",
+                  "  pm.expect(c).to.include.keys('courseCode', 'courseName', 'creditHours', 'courseType', 'recommendedSemester', 'progression', 'offerings');",
+                  "  pm.expect(c.offerings.length).to.be.above(0);",
+                  "  pm.expect(Object.keys(ORDER)).to.include(c.progression);",
+                  "}));",
+                  "pm.test('progression matches the recommended semester', () => body.courses.forEach((c) => {",
+                  "  const sem = body.student.currentSemester;",
+                  "  const expected = c.recommendedSemester == null ? 'noFixedSemester' : c.recommendedSemester < sem ? 'earlier' : c.recommendedSemester === sem ? 'current' : 'future';",
+                  "  pm.expect(c.progression, c.courseCode).to.eql(expected);",
+                  "}));",
+                  "pm.test('earlier and current semesters first, future last (no semester limit)', () => body.courses.forEach((c, i) => {",
+                  "  if (i) pm.expect(ORDER[body.courses[i - 1].progression]).to.be.at.most(ORDER[c.progression]);",
+                  "}));",
+                  "pm.test('every excluded course says why', () => body.excluded.forEach((e) => pm.expect(e.reasons.length, e.courseCode).to.be.above(0)));",
+                  "pm.test('no course is both eligible and excluded', () => {",
+                  "  const excluded = new Set(body.excluded.map((e) => e.courseCode));",
+                  "  body.courses.forEach((c) => pm.expect(excluded.has(c.courseCode), c.courseCode).to.eql(false));",
+                  "});",
+                  "const mandatory = JSON.parse(pm.collectionVariables.get('youssefMandatory') || '[]');",
+                  "pm.test('none of the mandatory candidates is eligible', () => body.courses.forEach((c) => pm.expect(mandatory).to.not.include(c.courseCode)));",
+                  "pm.test('each mandatory candidate in his major is excluded as a mandatory candidate', () => {",
+                  "  for (const code of mandatory) {",
+                  "    const e = body.excluded.find((x) => x.courseCode === code);",
+                  "    if (e) pm.expect(e.reasons.join(), code).to.match(/Mandatory candidate/);",
+                  "  }",
+                  "});",
+                  "pm.test('courses with missing prerequisites name them', () => body.excluded",
+                  "  .filter((e) => e.reasons.some((r) => r.startsWith('Prerequisite')))",
+                  "  .forEach((e) => pm.expect(e.reasons.join()).to.match(/Prerequisite\\(s\\) not completed: [A-Z]/)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "L5 Omar, Spring: only Spring courses can be eligible",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const ORDER = { earlier: 0, current: 1, noFixedSemester: 2, future: 3 };",
+                  "pm.test('the right student', () => pm.expect(body.student.studentId).to.eql(pm.collectionVariables.get('omarId')));",
+                  "pm.test('student, term, courses and excluded are returned', () => {",
+                  "  pm.expect(body.student).to.include.keys('studentId', 'fullName', 'major', 'currentSemester');",
+                  "  pm.expect(body.term).to.include.keys('_id', 'name', 'season');",
+                  "  pm.expect(body.courses).to.be.an('array');",
+                  "  pm.expect(body.excluded).to.be.an('array');",
+                  "});",
+                  "pm.test('every eligible course has a published offering and a progression', () => body.courses.forEach((c) => {",
+                  "  pm.expect(c).to.include.keys('courseCode', 'courseName', 'creditHours', 'courseType', 'recommendedSemester', 'progression', 'offerings');",
+                  "  pm.expect(c.offerings.length).to.be.above(0);",
+                  "  pm.expect(Object.keys(ORDER)).to.include(c.progression);",
+                  "}));",
+                  "pm.test('progression matches the recommended semester', () => body.courses.forEach((c) => {",
+                  "  const sem = body.student.currentSemester;",
+                  "  const expected = c.recommendedSemester == null ? 'noFixedSemester' : c.recommendedSemester < sem ? 'earlier' : c.recommendedSemester === sem ? 'current' : 'future';",
+                  "  pm.expect(c.progression, c.courseCode).to.eql(expected);",
+                  "}));",
+                  "pm.test('earlier and current semesters first, future last (no semester limit)', () => body.courses.forEach((c, i) => {",
+                  "  if (i) pm.expect(ORDER[body.courses[i - 1].progression]).to.be.at.most(ORDER[c.progression]);",
+                  "}));",
+                  "pm.test('every excluded course says why', () => body.excluded.forEach((e) => pm.expect(e.reasons.length, e.courseCode).to.be.above(0)));",
+                  "pm.test('no course is both eligible and excluded', () => {",
+                  "  const excluded = new Set(body.excluded.map((e) => e.courseCode));",
+                  "  body.courses.forEach((c) => pm.expect(excluded.has(c.courseCode), c.courseCode).to.eql(false));",
+                  "});",
+                  "pm.test('the term is Spring', () => pm.expect(body.term.season).to.eql('Spring'));",
+                  "pm.test('Winter-only courses are excluded as not offered in Spring', () => body.excluded",
+                  "  .filter((e) => e.reasons.some((r) => r.startsWith('Not offered')))",
+                  "  .forEach((e) => pm.expect(e.reasons.join()).to.match(/Not offered in Spring/)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 A chosen course's slots (req 75)",
+      "item": [
+        {
+          "name": "C1 Not logged in -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{winterTermId}}&courseCode=CSEN 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "C2 Another advisor (not Omar's) -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('message matches /not one of your advising students/', () => pm.expect(pm.response.json().message).to.match(/not one of your advising students/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('advisor2Token')) { console.log('No advisor2Token: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{winterTermId}}&courseCode=CSEN 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisor2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C3 courseCode missing -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /courseCode/', () => pm.expect(pm.response.json().message).to.match(/courseCode/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{winterTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C4 courseCode not like a code -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /must look like/', () => pm.expect(pm.response.json().message).to.match(/must look like/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{winterTermId}}&courseCode=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "abc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C5 Unknown course -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message matches /Course ZZZ 999 not found/', () => pm.expect(pm.response.json().message).to.match(/Course ZZZ 999 not found/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{winterTermId}}&courseCode=ZZZ 999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "ZZZ 999"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C6 Omar's advisor: CSEN 501 in Winter (code typed as csen501)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const meetings = body.offerings.flatMap((o) => [",
+                  "  ...o.lectureGroups.flatMap((l) => [l, ...l.sections]),",
+                  "  ...o.sections,",
+                  "]).flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "pm.test('course, term and offerings are returned', () => {",
+                  "  pm.expect(body.course).to.include.keys('code', 'name', 'creditHours', 'lectureHours', 'tutorialHours', 'labHours');",
+                  "  pm.expect(body.term).to.include.keys('_id', 'name', 'season');",
+                  "  pm.expect(body.offerings).to.be.an('array');",
+                  "});",
+                  "pm.test('every meeting has its time, room and seats', () => meetings.forEach((m) => {",
+                  "  pm.expect(m).to.include.keys('slotId', 'day', 'startTime', 'endTime', 'room', 'maxCapacity', 'remainingCapacity', 'full', 'inSchedule', 'clashes');",
+                  "  pm.expect(m.remainingCapacity).to.be.at.most(m.maxCapacity);",
+                  "}));",
+                  "pm.test('full means no seat left (full slots are shown, marked)', () => meetings.forEach((m) => pm.expect(m.full).to.eql(m.remainingCapacity <= 0)));",
+                  "pm.test('tutorials and labs sit under the lecture group they belong to', () => body.offerings.forEach((o) =>",
+                  "  o.lectureGroups.forEach((l) => l.sections.forEach((s) => pm.expect(s.lectureGroup).to.eql(l.groupNumber)))));",
+                  "pm.test('no tutorial or lab section of another major', () => meetings.filter((m) => m.group.type !== 'Lecture').forEach((m) =>",
+                  "  pm.expect([null, pm.collectionVariables.get('omarMajor')]).to.include(m.group.major)));",
+                  "pm.test('the code was tidied to CSEN 501', () => pm.expect(body.course.code).to.eql('CSEN 501'));",
+                  "pm.test('it has at least one published offering with a lecture group', () => {",
+                  "  pm.expect(body.offerings.length).to.be.above(0);",
+                  "  pm.expect(body.offerings[0].lectureGroups.length).to.be.above(0);",
+                  "});",
+                  "pm.collectionVariables.set('csen501Offering', body.offerings[0]?.offeringId ?? '');",
+                  "pm.collectionVariables.set('csen501Meetings', JSON.stringify(meetings.map((m) => [m.slotId, m.maxCapacity, m.remainingCapacity])));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('advisorToken')) { console.log('No advisorToken: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{winterTermId}}&courseCode=csen501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "csen501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C7 Seats match the offering (remaining = max - assigned, checked as admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const slots = pm.response.json().offering.slots;",
+                  "const seen = JSON.parse(pm.collectionVariables.get('csen501Meetings') || '[]');",
+                  "pm.test('every slot the advisor saw has the same max and remaining capacity', () => seen.forEach(([id, max, remaining]) => {",
+                  "  const slot = slots.find((s) => s._id === id);",
+                  "  pm.expect(slot, id).to.exist;",
+                  "  pm.expect(max).to.eql(slot.maxCapacity);",
+                  "  pm.expect(remaining).to.eql(slot.maxCapacity - slot.assignedCount);",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('adminToken')) { console.log('No adminToken: skipped'); pm.execution.skipRequest(); }",
+                  "if (!pm.collectionVariables.get('csen501Offering')) { console.log('No CSEN 501 offering: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/course-offerings/{{csen501Offering}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "course-offerings",
+                "{{csen501Offering}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C8 Coordinator sees the same CSEN 501 slots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const meetings = body.offerings.flatMap((o) => [",
+                  "  ...o.lectureGroups.flatMap((l) => [l, ...l.sections]),",
+                  "  ...o.sections,",
+                  "]).flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "pm.test('course, term and offerings are returned', () => {",
+                  "  pm.expect(body.course).to.include.keys('code', 'name', 'creditHours', 'lectureHours', 'tutorialHours', 'labHours');",
+                  "  pm.expect(body.term).to.include.keys('_id', 'name', 'season');",
+                  "  pm.expect(body.offerings).to.be.an('array');",
+                  "});",
+                  "pm.test('every meeting has its time, room and seats', () => meetings.forEach((m) => {",
+                  "  pm.expect(m).to.include.keys('slotId', 'day', 'startTime', 'endTime', 'room', 'maxCapacity', 'remainingCapacity', 'full', 'inSchedule', 'clashes');",
+                  "  pm.expect(m.remainingCapacity).to.be.at.most(m.maxCapacity);",
+                  "}));",
+                  "pm.test('full means no seat left (full slots are shown, marked)', () => meetings.forEach((m) => pm.expect(m.full).to.eql(m.remainingCapacity <= 0)));",
+                  "pm.test('tutorials and labs sit under the lecture group they belong to', () => body.offerings.forEach((o) =>",
+                  "  o.lectureGroups.forEach((l) => l.sections.forEach((s) => pm.expect(s.lectureGroup).to.eql(l.groupNumber)))));",
+                  "pm.test('no tutorial or lab section of another major', () => meetings.filter((m) => m.group.type !== 'Lecture').forEach((m) =>",
+                  "  pm.expect([null, pm.collectionVariables.get('omarMajor')]).to.include(m.group.major)));",
+                  "const seen = pm.collectionVariables.get('csen501Meetings');",
+                  "pm.test('same slots and seats as his advisor saw', () => {",
+                  "  if (!seen) return; // the advisor request was skipped",
+                  "  pm.expect(JSON.stringify(meetings.map((m) => [m.slotId, m.maxCapacity, m.remainingCapacity]))).to.eql(seen);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{winterTermId}}&courseCode=CSEN 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C9 Nour (DMET): DMET 501 shows only DMET (or open) sections",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const meetings = body.offerings.flatMap((o) => [",
+                  "  ...o.lectureGroups.flatMap((l) => [l, ...l.sections]),",
+                  "  ...o.sections,",
+                  "]).flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "pm.test('course, term and offerings are returned', () => {",
+                  "  pm.expect(body.course).to.include.keys('code', 'name', 'creditHours', 'lectureHours', 'tutorialHours', 'labHours');",
+                  "  pm.expect(body.term).to.include.keys('_id', 'name', 'season');",
+                  "  pm.expect(body.offerings).to.be.an('array');",
+                  "});",
+                  "pm.test('every meeting has its time, room and seats', () => meetings.forEach((m) => {",
+                  "  pm.expect(m).to.include.keys('slotId', 'day', 'startTime', 'endTime', 'room', 'maxCapacity', 'remainingCapacity', 'full', 'inSchedule', 'clashes');",
+                  "  pm.expect(m.remainingCapacity).to.be.at.most(m.maxCapacity);",
+                  "}));",
+                  "pm.test('full means no seat left (full slots are shown, marked)', () => meetings.forEach((m) => pm.expect(m.full).to.eql(m.remainingCapacity <= 0)));",
+                  "pm.test('tutorials and labs sit under the lecture group they belong to', () => body.offerings.forEach((o) =>",
+                  "  o.lectureGroups.forEach((l) => l.sections.forEach((s) => pm.expect(s.lectureGroup).to.eql(l.groupNumber)))));",
+                  "pm.test('no tutorial or lab section of another major', () => meetings.filter((m) => m.group.type !== 'Lecture').forEach((m) =>",
+                  "  pm.expect([null, pm.collectionVariables.get('nourMajor')]).to.include(m.group.major)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{nourId}}/slots?termId={{winterTermId}}&courseCode=DMET 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{nourId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{winterTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "DMET 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C10 A course with no published offering in the term -> empty, with a message",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('no offerings', () => pm.expect(pm.response.json().offerings).to.eql([]));",
+                  "pm.test('says why', () => pm.expect(pm.response.json().message).to.match(/CSEN 202 has no published offering in Spring 2026\\/2027/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{omarId}}/slots?termId={{springTermId}}&courseCode=CSEN 202",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{omarId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 202"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "coordinatorEmail",
+      "value": "coordinator@guc.edu.eg"
+    },
+    {
+      "key": "coordinatorPassword",
+      "value": "Test1234!"
+    },
+    {
+      "key": "advisorEmail",
+      "value": "advisor@guc.edu.eg"
+    },
+    {
+      "key": "advisorPassword",
+      "value": "Test1234!"
+    },
+    {
+      "key": "advisor2Email",
+      "value": "advisor2@guc.edu.eg"
+    },
+    {
+      "key": "advisor2Password",
+      "value": "Password123!"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@guc.edu.eg"
+    },
+    {
+      "key": "adminPassword",
+      "value": "Test1234!"
+    },
+    {
+      "key": "omarId",
+      "value": "58-1001"
+    },
+    {
+      "key": "youssefId",
+      "value": "58-1003"
+    },
+    {
+      "key": "nourId",
+      "value": "58-1002"
+    },
+    {
+      "key": "omarMajor",
+      "value": "CSEN"
+    },
+    {
+      "key": "nourMajor",
+      "value": "DMET"
+    },
+    {
+      "key": "coordinatorToken",
+      "value": ""
+    },
+    {
+      "key": "advisorToken",
+      "value": ""
+    },
+    {
+      "key": "advisor2Token",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "winterTermId",
+      "value": ""
+    },
+    {
+      "key": "springTermId",
+      "value": ""
+    },
+    {
+      "key": "omarEligible",
+      "value": ""
+    },
+    {
+      "key": "youssefMandatory",
+      "value": ""
+    },
+    {
+      "key": "csen501Offering",
+      "value": ""
+    },
+    {
+      "key": "csen501Meetings",
+      "value": ""
+    }
+  ]
+}
