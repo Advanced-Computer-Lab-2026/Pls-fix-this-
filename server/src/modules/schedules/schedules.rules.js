@@ -293,7 +293,7 @@ export const weekGrid = (slots, periods) => {
 export const groupLabel = (lectureGroupNum, tutorialNum) => `L${lectureGroupNum}/T${tutorialNum}`;
 
 // req 81 — why this advising schedule cannot be processed yet; [] when it can.
-// facts: { pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemovals }
+// facts: { pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemoval }
 export function processBlockers(schedule, facts = {}) {
   // Wrong kind of schedule or wrong status: the other checks don't matter, so this is the only reason
   if (schedule.studentType !== 'advising') {
@@ -305,7 +305,7 @@ export function processBlockers(schedule, facts = {}) {
 
   // Something still waiting for a decision: list every one, so the advisor sees all at once
   const reasons = [];
-  const { pendingSlotChanges = 0, unresolvedExtraHours = false, unresolvedPaymentChoice = false, pendingRemovals = 0 } = facts;
+  const { pendingSlotChanges = 0, unresolvedExtraHours = false, unresolvedPaymentChoice = false, pendingRemoval = false } = facts;
   if (pendingSlotChanges > 0) {
     reasons.push(`${pendingSlotChanges} slot-change request(s) are still pending; approve or reject them first`);
   }
@@ -315,8 +315,8 @@ export function processBlockers(schedule, facts = {}) {
   if (unresolvedPaymentChoice) {
     reasons.push('The student has not chosen how to pay for the approved extra hours yet');
   }
-  if (pendingRemovals > 0) {
-    reasons.push(`${pendingRemovals} mandatory-course removal request(s) are still waiting for approval`);
+  if (pendingRemoval) {
+    reasons.push('A mandatory-course removal request is still waiting for approval');
   }
   return reasons;
 }

@@ -21,6 +21,11 @@ import { findUserById, findStudents } from '../users/users.service.js';
 // req 81: pending slot-change requests (the slot-changes module also imports this service; that's fine
 // because each only calls the other inside functions, never while the files are loading)
 import { countPendingSlotChanges } from '../slot-changes/slot-changes.service.js';
+// req 81 blockers and history (Teams 2 and 5), and notifications
+import { listRequests as listExtraHoursRequests } from '../extra-hours/extra-hours.service.js';
+import { findStudentsWithPendingRemoval } from '../mandatory-removals/mandatory-removals.service.js';
+import { logScheduleAction } from '../activity-history/activity-history.service.js';
+import { notifyUser } from '../notifications/notifications.service.js';
 
 
 // req.user only has { id, name, email, role }; students also need their studentType for the rule
@@ -1165,22 +1170,39 @@ export function writeSchedulePdf(schedule, stream) {
   
 }
 // ---------- Req 81: process an advising schedule ----------
-// Placeholders for facts owned by requirements/teams that are not done yet. Each returns
-// "nothing pending" so processing works now; replace each with the real service call when it exists.
+// The facts owned by other teams, read through their services.
 
-// TODO (Team 2, extra-hours branch): their check for an extra-hours request still 'Pending'
-async function hasUnresolvedExtraHours(studentId, termId) {
-  return false;
+// Team 2 (extra-hours): does this student have a request in this term with these filters?
+// listRequests searches by university ID (a partial match), so the rows are narrowed to this exact
+// student. TODO (Team 2): swap for a dedicated check (e.g. hasPendingExtraHours) if they add one.
+async function hasExtraHoursRequest(student, termId, filters) {
+  if (!student?.studentId) return false;
+  const { rows } = await listExtraHoursRequests({ studentId: student.studentId, termId, limit: 100, ...filters });
+  return rows.some((row) => String(row.student?.id) === String(student._id));
 }
 
-// TODO (Team 1, req 90): their check for an approved extra-hours request still 'awaiting_payment_choice'
-async function hasUnresolvedPaymentChoice(studentId, termId) {
-  return false;
+// still waiting for the Coordinator's decision (Team 2, req 87)
+const hasUnresolvedExtraHours = (student, termId) =>
+  hasExtraHoursRequest(student, termId, { decision: 'Pending' });
+
+// approved, but the student has not chosen how to pay yet (Team 1, req 90). 'none' = not set
+const hasUnresolvedPaymentChoice = (student, termId) =>
+  hasExtraHoursRequest(student, termId, { decision: 'Approved', settlementOption: 'none' });
+
+// a mandatory-course removal request still waiting for approval (Team 5)
+async function hasPendingRemoval(studentId) {
+  const pending = await findStudentsWithPendingRemoval([studentId]);
+  return pending.has(String(studentId));
 }
 
-// TODO (Team 5): count this student's mandatory-course removal requests still waiting for approval
-async function countPendingRemovals(studentId, termId) {
-  return 0;
+// Team 1 / req 117: an in-app notification. The schedule is already saved when this runs, so a
+// failed notification is logged instead of failing the whole action.
+async function notifyQuietly(userId, notification) {
+  try {
+    await notifyUser(userId, notification);
+  } catch (err) {
+    console.error('Notification failed:', err.message);
+  }
 }
 
 // req 81 — an Advisor or Coordinator processes (finalizes) an advising schedule.
@@ -1190,13 +1212,15 @@ export async function processSchedule(scheduleId, staff) {
   const schedule = await Schedule.findById(scheduleId).lean();
   if (!schedule) throw new NotFoundError('Schedule not found');
 
-  // 2. the facts the rule needs (the last three are placeholders until the owners' functions exist)
-  const facts = {
-    pendingSlotChanges: await countPendingSlotChanges(schedule._id),
-    unresolvedExtraHours: await hasUnresolvedExtraHours(schedule.student, schedule.termId),
-    unresolvedPaymentChoice: await hasUnresolvedPaymentChoice(schedule.student, schedule.termId),
-    pendingRemovals: await countPendingRemovals(schedule.student, schedule.termId),
-  };
+  // 2. the facts the rule needs: our slot changes, Team 2's extra hours, Team 5's removals
+  const student = await findUserById(schedule.student);
+  const [pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemoval] = await Promise.all([
+    countPendingSlotChanges(schedule._id),
+    hasUnresolvedExtraHours(student, schedule.termId),
+    hasUnresolvedPaymentChoice(student, schedule.termId),
+    hasPendingRemoval(schedule.student),
+  ]);
+  const facts = { pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemoval };
 
   // 3. anything stopping it (409 with every reason)
   const reasons = processBlockers(schedule, facts);
@@ -1210,9 +1234,12 @@ export async function processSchedule(scheduleId, staff) {
   );
   if (!modifiedCount) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
 
-  // 5. history entry (Team 2's writer, on the activity-history branch, not in dev yet)
-  // TODO (Team 2, activity-history): await logScheduleAction(updated, 'processed', staff);
-  // TODO (Team 1, req 117): notify the student that their schedule was processed
+  // 5. history entry (Team 2, req 123) with the new version, then tell the student
+  await logScheduleAction({ ...schedule, version: (schedule.version ?? 0) + 1 }, 'processed', staff);
+  await notifyQuietly(schedule.student, {
+    title: 'Your schedule is final',
+    message: 'Your advisor processed your schedule. You can now view and download it.',
+  });
 
   // 6. the processed schedule, in the same shape as req 31's view
   return getScheduleView(schedule.student, schedule.termId, staff);
@@ -1242,9 +1269,12 @@ export async function reopenSchedule(scheduleId, reason, staff) {
   );
   if (!modifiedCount) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
 
-  // 4. history entry with the reason (Team 2's writer, on the activity-history branch, not in dev yet)
-  // TODO (Team 2, activity-history): await logScheduleAction(updated, 'reopened', staff, reason);
-  // TODO (Team 1, req 117): notify the student that their schedule was reopened
+  // 4. history entry with the reason (Team 2, req 123), then tell the student
+  await logScheduleAction(schedule, 'reopened', staff, reason);
+  await notifyQuietly(schedule.student, {
+    title: 'Your schedule was reopened',
+    message: 'Your advisor reopened your schedule to make changes. You will see it again once it is ready for your review.',
+  });
 
   // 5. the reopened schedule (req 31's view) with the reason
   const view = await getScheduleView(schedule.student, schedule.termId, staff);

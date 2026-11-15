@@ -6,6 +6,7 @@ import { findLatestSchedule, scheduleHasSlot } from '../schedules/schedules.serv
 import { findSlotsByIds } from '../courseOfferings/courseOfferings.service.js';
 import { assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { findUserById } from '../users/users.service.js';
+import { notifyUser } from '../notifications/notifications.service.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 
 // A slot as the student sees it (or just its id, if Team 3 has deleted it since)
@@ -88,7 +89,18 @@ export async function requestSlotChange(user, { slotId, preferenceNote }) {
     if (err.code === 11000) throw new ConflictError('You already have a pending request for this slot');
     throw err;
   }
-  // TODO (Team 1, req 119): notify the student's advisor that a slot-change request was submitted
+  // 6. tell the student's advisor (req 119). The request is already saved, so a failed
+  //    notification is logged instead of failing it.
+  if (account.advisorId) {
+    try {
+      await notifyUser(account.advisorId, {
+        title: 'New slot-change request',
+        message: `${account.fullName} asked to change their ${slot.course.code} ${slot.type.toLowerCase()} slot.`,
+      });
+    } catch (err) {
+      console.error('Notification failed:', err.message);
+    }
+  }
 
   return toRequestView(request.toObject(), slot);
 }
