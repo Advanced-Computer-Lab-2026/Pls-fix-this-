@@ -117,6 +117,11 @@ export function findAdvisingAdvisors() {
     .lean();
 }
 
+// Active Coordinators' ids (Team 2's staff notifications, req 120)
+export function findActiveCoordinators() {
+  return User.find({ role: 'coordinator', isActive: true }).select('_id').lean();
+}
+
 // One student by university ID (e.g. 58-1001) with their advisor's name and email, or null
 export function findStudentByStudentId(studentId) {
   return User.findOne({ studentId, role: 'student' }).populate('advisorId', ADVISOR_FIELDS).lean();
