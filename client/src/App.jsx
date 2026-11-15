@@ -40,6 +40,7 @@ import { MyAcademicHistoryPage, MyTranscriptPage } from './pages/academic/MyAcad
 import { MyPreferencesPage } from './pages/preferences/MyPreferencesPage.jsx';
 // Team 3, req 43
 import { SlotChangeRequestsPage } from './pages/slotChanges/SlotChangeRequestsPage.jsx';
+import { SlotChangeRequestDetailsPage } from './pages/slotChanges/SlotChangeRequestDetailsPage.jsx';
 import { RemovalRequestsPage } from './pages/mandatory-removals/RemovalRequestsPage.jsx';
 import { RemovalRequestDetailsPage } from './pages/mandatory-removals/RemovalRequestDetailsPage.jsx';
 
@@ -102,6 +103,8 @@ export default function App() {
           {/* Team 3: advising students' slot-change requests (req 43). Advisors see their own students', coordinators all */}
           <Route element={<ProtectedRoute roles={['advisor', 'coordinator']} />}>
             <Route path="/slot-change-requests" element={<SlotChangeRequestsPage />} />
+            {/* Req 46: one request, opened from the list */}
+            <Route path="/slot-change-requests/:id" element={<SlotChangeRequestDetailsPage />} />
           </Route>
           {/* Team 5: advising students list and details (reqs 50-53) */}
           <Route element={<ProtectedRoute roles={['advisor']} />}>

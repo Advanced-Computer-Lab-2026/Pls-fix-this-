@@ -5,8 +5,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { DataTable, Spinner, StatusBadge } from '../../components/ui';
+import { Button, DataTable, Field, Spinner, StatusBadge } from '../../components/ui';
 import { TermPicker } from '../../components/schedule/TermPicker.jsx';
+// Req 75: a chosen course's slots
+import { CourseSlots } from './CourseSlots.jsx';
 
 const PROGRESSION = {
   earlier: { label: 'Earlier semester', tone: 'info' },
@@ -43,20 +45,51 @@ export function EligibleCourses({ studentId, testId = 'eligible' }) {
   const { termId } = query;
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [chosen, setChosen] = useState(''); // req 75: the course whose slots are shown
+  const [picked, setPicked] = useState(''); // the course chosen in the dropdown
+  // Req 61's mandatory candidates that have a published offering in the term (null while loading)
+  const [mandatoryOffered, setMandatoryOffered] = useState(null);
 
   useEffect(() => {
     if (!termId) return undefined; // the term picker puts its default into the URL first
     let cancelled = false;
     setResult(null);
     setError('');
+    setChosen('');
+    setPicked('');
+    setMandatoryOffered(null);
     api
       .get(`/eligible-courses/${studentId}`, { termId })
       .then((data) => !cancelled && setResult(data))
       .catch((err) => !cancelled && setError(err.message));
+
+    // Mandatory candidates are not in the eligible list (they are chosen from req 61's list); only
+    // the ones offered in this term can be scheduled, so each is checked with req 75's slots view
+    api
+      .get(`/advising/students/${studentId}/mandatory-candidates`)
+      .then(({ mandatoryCandidates = [] }) =>
+        Promise.all(
+          mandatoryCandidates.map((candidate) =>
+            api
+              .get(`/eligible-courses/${studentId}/slots`, { termId, courseCode: candidate.courseCode })
+              .then((slots) => (slots.offerings.length ? candidate : null))
+              .catch(() => null)
+          )
+        )
+      )
+      .then((offered) => !cancelled && setMandatoryOffered(offered.filter(Boolean)))
+      .catch(() => !cancelled && setMandatoryOffered([]));
     return () => {
       cancelled = true;
     };
   }, [studentId, termId]);
+
+  // Only courses the student may be scheduled in: the eligible ones (req 70) and the mandatory
+  // candidates offered in this term (req 61)
+  const courseOptions = [
+    ...(result?.courses ?? []).map((c) => ({ value: c.courseCode, label: `${c.courseCode} ${c.courseName}` })),
+    ...(mandatoryOffered ?? []).map((c) => ({ value: c.courseCode, label: `${c.courseCode} ${c.courseName} (mandatory)` })),
+  ];
 
   return (
     <div data-testid={testId}>
@@ -80,10 +113,47 @@ export function EligibleCourses({ studentId, testId = 'eligible' }) {
             columns={COLUMNS}
             rows={result.courses}
             rowKey="courseCode"
+            onRowClick={(row) => setChosen(row.courseCode)}
             emptyMessage="No other course is eligible in this term"
             caption="Eligible courses"
             testId={testId}
           />
+
+          {/* Req 75: pick a course (click a row above, or choose an eligible or mandatory one here) to see its slots */}
+          <form
+            className="row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (picked) setChosen(picked);
+            }}
+          >
+            <Field
+              as="select"
+              label="Show the slots of course"
+              options={[
+                {
+                  value: '',
+                  label:
+                    mandatoryOffered === null
+                      ? 'Loading courses…'
+                      : courseOptions.length
+                        ? 'Choose an eligible or mandatory course'
+                        : 'No eligible or mandatory course is offered in this term',
+                },
+                ...courseOptions,
+              ]}
+              value={picked}
+              disabled={!courseOptions.length}
+              onChange={(event) => setPicked(event.target.value)}
+              testId={`${testId}-slots-code`}
+            />
+            <Button type="submit" variant="secondary" disabled={!picked} testId={`${testId}-slots-show`}>
+              Show slots
+            </Button>
+          </form>
+          {chosen && (
+            <CourseSlots studentId={studentId} termId={termId} courseCode={chosen} onClose={() => setChosen('')} />
+          )}
 
           {result.excluded.length > 0 && (
             <details className="offering-warnings" data-testid={`${testId}-excluded`}>

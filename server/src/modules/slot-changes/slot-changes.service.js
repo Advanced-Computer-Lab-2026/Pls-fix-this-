@@ -10,6 +10,14 @@ import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/
 // req 43 (Advisor / Coordinator list)
 import { seesAllSlotChanges } from './slot-changes.rules.js';
 import { findStudents } from '../users/users.service.js';
+// reqs 44-45 (search and filter the list)
+import { textPattern, codePattern, buildListFilter } from './slot-changes.rules.js';
+import { listSlotChangesQuerySchema } from './slot-changes.validation.js';
+import { findCourseIdsByCode } from '../courses/courses.service.js';
+// req 46 (one request's details)
+import { canViewSlotChange } from './slot-changes.rules.js';
+import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { getScheduleView } from '../schedules/schedules.service.js';
 
 // A slot as the student sees it (or just its id, if Team 3 has deleted it since)
 function slotView(slot, slotId) {
@@ -96,30 +104,52 @@ export async function requestSlotChange(user, { slotId, preferenceNote }) {
   return toRequestView(request.toObject(), slot);
 }
 
-// req 43 — an Advisor sees the slot-change requests of the advising students assigned to them; a
-// Coordinator sees every advising student's request. Newest first.
-// filters (optional): { status, termId }
-export async function listSlotChangeRequests(user, { status, termId } = {}) {
-  const filter = {};
-  if (status) filter.status = status;
-  if (termId) filter.termId = termId;
+// The ids of a list of students
+const idsOf = (students) => students.map((student) => student._id);
 
-  // 1. Whose requests: an Advisor only their currently assigned advising students (Team 2's users service)
-  let students = null;
+// reqs 43-45 — an Advisor sees the slot-change requests of the advising students assigned to them; a
+// Coordinator sees every advising student's request. Newest first.
+// query (all optional, combined with AND):
+//   status, termId (req 43);
+//   search: a student ID, part of a student's name, or part of a course code (req 44);
+//   advisorId, courseCode, from, to: the student's Advisor, the course, the submission dates (req 45)
+export async function listSlotChangeRequests(user, query = {}) {
+  // Express 5 doesn't keep the validated query, so it is read through the same schema here
+  // (dates parsed, "csen401" read as "CSEN 401")
+  const { status, termId, search, advisorId, courseCode, from, to } =
+    listSlotChangesQuerySchema.validate(query, { stripUnknown: true }).value;
+
+  // 1. Whose requests (Team 2's users service): an Advisor only their currently assigned advising
+  //    students (req 43), and only the chosen Advisor's students (req 45)
+  const studentScopes = [];
   if (!seesAllSlotChanges(user.role)) {
-    students = await findStudents({ advisorId: user.id, studentType: 'advising' });
-    filter.student = { $in: students.map((student) => student._id) };
+    studentScopes.push(idsOf(await findStudents({ advisorId: user.id, studentType: 'advising' })));
+  }
+  if (advisorId) {
+    studentScopes.push(idsOf(await findStudents({ advisorId, studentType: 'advising' })));
   }
 
-  // 2. The requests, newest first
+  // 2. Req 44: the students whose ID or name contains the text, and the courses whose code does
+  let searchMatch = null;
+  if (search) {
+    const [students, courseIds] = await Promise.all([
+      findStudents({ studentType: 'advising', $or: [{ studentId: textPattern(search) }, { fullName: textPattern(search) }] }),
+      findCourseIdsByCode(codePattern(search)),
+    ]);
+    searchMatch = { studentIds: idsOf(students), courseIds };
+  }
+
+  // 3. Req 45: the chosen course (Team 3's catalogue, deleted courses included)
+  const courseIds = courseCode ? await findCourseIdsByCode(courseCode) : null;
+
+  // 4. The requests, newest first
+  const filter = buildListFilter({ status, termId, from, to, studentScopes, search: searchMatch, courseIds });
   const requests = await SlotChangeRequest.find(filter).sort({ createdAt: -1 }).lean();
   if (!requests.length) return [];
 
-  // 3. Who asked (a Coordinator's list can have any student) and which slots, one query each
-  if (!students) {
-    const ids = [...new Set(requests.map((request) => String(request.student)))];
-    students = await findStudents({ _id: { $in: ids } });
-  }
+  // 5. Who asked (with their Advisor) and which slots, one query each
+  const requesterIds = [...new Set(requests.map((request) => String(request.student)))];
+  const students = await findStudents({ _id: { $in: requesterIds } });
   const studentOf = new Map(students.map((student) => [String(student._id), student]));
   const slots = await findSlotsByIds([...new Set(requests.map((request) => String(request.currentSlotId)))]);
   const slotOf = new Map(slots.map((slot) => [String(slot._id), slot]));
@@ -130,7 +160,16 @@ export async function listSlotChangeRequests(user, { status, termId } = {}) {
     return {
       ...toRequestView(request, slotOf.get(String(request.currentSlotId))),
       student: student
-        ? { _id: student._id, fullName: student.fullName, studentId: student.studentId, gucEmail: student.gucEmail }
+        ? {
+            _id: student._id,
+            fullName: student.fullName,
+            studentId: student.studentId,
+            gucEmail: student.gucEmail,
+            // req 45: the Advisor the list can be filtered by
+            advisor: student.advisorId
+              ? { _id: student.advisorId._id, fullName: student.advisorId.fullName }
+              : null,
+          }
         : { _id: request.student },
       termId: request.termId,
       respondedAt: request.respondedAt ?? null,
@@ -189,6 +228,68 @@ export async function withdrawSlotChange(user, requestId) {
   const updated = await SlotChangeRequest.findById(requestId).lean();
   const [slot] = await findSlotsByIds([updated.currentSlotId]);
   return toRequestView(updated, slot);
+}
+
+// req 46 — one request, opened from the Advisor's or Coordinator's list (reqs 43-45), with
+// everything about it: the student (with their Advisor, major and semester), the term, the slot
+// they want to change, their preference note, the student's schedule status, and the response once
+// there is one (who answered, when, the note and the approved replacement slot). Read-only.
+export async function getSlotChangeRequest(user, requestId) {
+  // 1. The request (404)
+  const request = await SlotChangeRequest.findById(requestId).lean();
+  if (!request) throw new NotFoundError('Slot-change request not found');
+
+  // 2. The student (Team 2's users service) and whether this user may open it (403): the same
+  //    people who see it in the list
+  const [student] = await findStudents({ _id: request.student });
+  if (!canViewSlotChange(user, student)) {
+    throw new ForbiddenError(`This request is from a student who is not one of your advising students`);
+  }
+
+  // 3. The slots (Team 3), who answered, the term, and the student's schedule for the term
+  //    (Team 4; it may have been removed since, so a missing one is not an error)
+  const slotIds = [request.currentSlotId, request.approvedSlotId].filter(Boolean);
+  const [slots, responder, term, schedule] = await Promise.all([
+    findSlotsByIds(slotIds),
+    request.respondedBy ? findUserById(request.respondedBy) : null,
+    getTermById(request.termId).catch((err) => {
+      if (err instanceof NotFoundError) return null;
+      throw err;
+    }),
+    getScheduleView(request.student, request.termId, user).catch((err) => {
+      if (err instanceof NotFoundError) return null;
+      throw err;
+    }),
+  ]);
+  const slotOf = new Map(slots.map((slot) => [String(slot._id), slot]));
+  const currentSlot = slotOf.get(String(request.currentSlotId));
+
+  // 4. The same view as the list and the student's own page, with the full details added
+  return {
+    ...toRequestView(request, currentSlot, {
+      approvedSlot: request.approvedSlotId && slotOf.get(String(request.approvedSlotId)),
+      responder,
+    }),
+    course: currentSlot?.course
+      ? { code: currentSlot.course.code, name: currentSlot.course.name, creditHours: currentSlot.course.creditHours }
+      : null,
+    student: student
+      ? {
+          _id: student._id,
+          fullName: student.fullName,
+          studentId: student.studentId,
+          gucEmail: student.gucEmail,
+          major: student.major,
+          currentSemester: student.currentSemester,
+          advisor: student.advisorId
+            ? { _id: student.advisorId._id, fullName: student.advisorId.fullName, gucEmail: student.advisorId.gucEmail }
+            : null,
+        }
+      : { _id: request.student },
+    term: term ? { _id: term._id, name: term.name } : { _id: request.termId },
+    schedule: schedule ? { scheduleId: schedule.scheduleId, status: schedule.status } : null,
+    updatedAt: request.updatedAt,
+  };
 }
 
 // ---------- Used by other modules ----------

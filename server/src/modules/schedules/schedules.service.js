@@ -1276,3 +1276,24 @@ export async function getScheduleWeek(scheduleId) {
   const slots = await loadScheduleSlots(scheduleId);
   return { slots, week: buildWeek(slots), daysOff: daysOff(slots) };
 }
+
+// req 76 (called by Team 3's assign endpoint, eligible-courses module) — adds slots to a student's
+// schedule. Runs inside the caller's transaction (pass its session), which also takes the seats with
+// Team 3's reserveSeats, so the rows and the seats are saved together or not at all. Only the
+// schedule's slot rows are written; the checks (status, overlaps, seats) are done by the caller.
+export async function addSlotsToSchedule(scheduleId, slotIds, { session } = {}) {
+  await ScheduleSlot.insertMany(slotIds.map((slotId) => ({ scheduleId, slotId })), { session });
+}
+
+// req 77 (called by Team 3's change endpoint, eligible-courses module; later also by req 48) —
+// swaps slots in a student's schedule: removes removeIds and adds addIds. Runs inside the caller's
+// transaction (pass its session), which also gives back and takes the seats with Team 3's
+// releaseSeats / reserveSeats. If a slot to remove is no longer there (changed meanwhile), it throws
+// and the caller's transaction is undone. Only the schedule's slot rows are written.
+export async function replaceScheduleSlots(scheduleId, removeIds, addIds, { session } = {}) {
+  const { deletedCount } = await ScheduleSlot.deleteMany({ scheduleId, slotId: { $in: removeIds } }, { session });
+  if (deletedCount !== removeIds.length) {
+    throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
+  }
+  await ScheduleSlot.insertMany(addIds.map((slotId) => ({ scheduleId, slotId })), { session });
+}
