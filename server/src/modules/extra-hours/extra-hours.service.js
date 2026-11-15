@@ -7,6 +7,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../co
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { findStudents, findStudentByStudentId, findUserById, findAdvisingAdvisors } from '../users/users.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
 import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
@@ -188,6 +189,9 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
     eligibilitySnapshot,
     statusHistory: [{ status: 'Pending', actor: staff }],
   });
+
+  // Req 120: the Coordinators are told a request waits for their decision (a failure is only logged)
+  await notifyExtraHoursRequested({ studentId: student._id, requestedHours });
 
   return getRequest(request._id);
 }
