@@ -8,7 +8,6 @@ import { useNotifications } from '../../session/NotificationsContext.jsx';
 import { menuFor, ROLE_LABELS } from '../../session/menu.js';
 import { createSpring, prefersReducedMotion, SPRINGS } from '../../lib/motion.js';
 import { Icon } from '../ui/Icon.jsx';
-import cover from '../../assets/guc-campus.jpg';
 import logo from '../../assets/guc-logo.png';
 import './AppShell.css';
 
@@ -82,14 +81,6 @@ export function AppShell() {
           </div>
         </div>
       </header>
-
-      {/* The campus. Decorative (empty alt); it scrolls away under the top bar */}
-      {/* The band around it has the same surface as the bars, so header, photo and menu read as one */}
-      <div className="shell-cover-band">
-        <div className="shell-cover">
-          <img src={cover} alt="" decoding="async" fetchPriority="high" />
-        </div>
-      </div>
 
       <span ref={sentinelRef} className="shell-sentinel" aria-hidden="true" />
 

@@ -8,7 +8,8 @@ import './DataTable.css';
 //   onRowClick(row): makes rows clickable (mouse, touch and keyboard: Enter or Space)
 //   loading: skeleton rows in the shape of the real ones, so nothing jumps when data arrives
 //   empty: { title, text, action } shown when there are no rows
-export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label }) {
+// footer: an optional closing row (a total or summary), as { [column key]: what to show in that column }
+export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label, footer }) {
   const clickable = Boolean(onRowClick);
 
   function onKeyDown(event, row) {
@@ -64,6 +65,17 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
                 </tr>
               ))}
         </tbody>
+        {footer && !loading && (
+          <tfoot>
+            <tr>
+              {columns.map((col) => (
+                <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
+                  {footer[col.key] ?? null}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

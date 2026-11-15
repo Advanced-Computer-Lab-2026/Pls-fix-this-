@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
+import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
@@ -68,9 +69,10 @@ export function OfferingDetailsPage() {
   const [dialogError, setDialogError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [statusError, setStatusError] = useState('');
-  const [tab, setTab] = useState('slots');
-
-  useEffect(() => setTab('slots'), [id]);
+  // The open tab lives in the URL (?tab=week), so it can be reloaded, linked to and left with Back
+  const [query, setQuery] = useQueryState();
+  const tab = query.tab === 'week' ? 'week' : 'slots';
+  const setTab = (next) => setQuery({ tab: next === 'slots' ? '' : next });
 
   const close = () => {
     setDialog(null);

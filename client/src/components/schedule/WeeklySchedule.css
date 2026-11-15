@@ -118,9 +118,8 @@
 
 .week-slot-name {
   color: var(--color-text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Long course names wrap onto a second line instead of being cut off */
+  overflow-wrap: anywhere;
 }
 
 .week-slot-meta {

@@ -1614,7 +1614,7 @@
     },
     {
       "key": "coordinatorPassword",
-      "value": "Test1234!"
+      "value": "Password1234!"
     },
     {
       "key": "advisorEmail",
@@ -1622,7 +1622,7 @@
     },
     {
       "key": "advisorPassword",
-      "value": "Test1234!"
+      "value": "Password1234!"
     },
     {
       "key": "advisor2Email",
@@ -1630,7 +1630,7 @@
     },
     {
       "key": "advisor2Password",
-      "value": "Password123!"
+      "value": "Password1234!"
     },
     {
       "key": "adminEmail",
@@ -1638,7 +1638,7 @@
     },
     {
       "key": "adminPassword",
-      "value": "Test1234!"
+      "value": "Password1234!"
     },
     {
       "key": "omarId",

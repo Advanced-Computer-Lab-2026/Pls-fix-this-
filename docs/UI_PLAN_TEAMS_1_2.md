@@ -74,7 +74,7 @@ The Students list is the most reused screen in the project, so build it as the g
 
 ## Test checklist
 
-Run these 34 checks on the seeded database. Seed accounts: `admin@guc.edu.eg`, `coordinator@guc.edu.eg`, `advisor@guc.edu.eg` and `student@student.guc.edu.eg` (normal) use `Test1234!`; `test.advising@student.guc.edu.eg` and `advisor2@guc.edu.eg` use `Password123!`.
+Run these 34 checks on the seeded database. Seed accounts: `admin@guc.edu.eg`, `coordinator@guc.edu.eg`, `advisor@guc.edu.eg` and `student@student.guc.edu.eg` (normal) use `Password1234!`; `test.advising@student.guc.edu.eg` and `advisor2@guc.edu.eg` use `Password1234!`.
 
 ### Team 1
 

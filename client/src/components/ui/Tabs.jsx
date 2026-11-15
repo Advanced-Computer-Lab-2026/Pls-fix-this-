@@ -1,60 +1,13 @@
-import { useLayoutEffect, useRef } from 'react';
-import { createSpring, SPRINGS } from '../../lib/motion.js';
+import { useRef } from 'react';
 import './Tabs.css';
 
 // Sections of one screen (e.g. a student's Overview / Schedule / Transcript).
 //   tabs: [{ id, label, count? }], value: the current id, onChange(id)
-// The current tab is marked by an indicator that slides between tabs on two springs (position and
-// width), so a quick second click redirects it from where it is (§3). Arrow keys move between tabs.
+// Switching works the way Lina's design does: each tab carries its own underline, so the open tab
+// is marked at once, in the same accent as the menu bar's "you are here" mark, with nothing
+// sliding between tabs. Arrow keys move between tabs.
 export function Tabs({ tabs, value, onChange, label = 'Sections' }) {
   const listRef = useRef(null);
-  const barRef = useRef(null);
-  const springs = useRef(null);
-  const placed = useRef(false);
-
-  useLayoutEffect(() => {
-    const bar = barRef.current;
-    const state = { x: 0, w: 0 };
-    const draw = () => {
-      bar.style.transform = `translate3d(${state.x}px, 0, 0) scaleX(${state.w / 100})`;
-    };
-    springs.current = {
-      x: createSpring(0, (v) => ((state.x = v), draw())),
-      w: createSpring(0, (v) => ((state.w = v), draw())),
-    };
-    return () => {
-      springs.current.x.stop();
-      springs.current.w.stop();
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    const active = listRef.current?.querySelector('[aria-selected="true"]');
-    if (!active) return;
-    const { x, w } = springs.current;
-    if (!placed.current) {
-      x.set(active.offsetLeft);
-      w.set(active.offsetWidth);
-      placed.current = true;
-    } else {
-      x.to(active.offsetLeft, SPRINGS.default);
-      w.to(active.offsetWidth, SPRINGS.default);
-    }
-  }, [value, tabs.length]);
-
-  // A resize changes where the tabs are; follow without animating
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    const observer = new ResizeObserver(() => {
-      const active = list.querySelector('[aria-selected="true"]');
-      if (active && springs.current) {
-        springs.current.x.set(active.offsetLeft);
-        springs.current.w.set(active.offsetWidth);
-      }
-    });
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, []);
 
   function onKeyDown(event) {
     const index = tabs.findIndex((tab) => tab.id === value);
@@ -86,7 +39,6 @@ export function Tabs({ tabs, value, onChange, label = 'Sections' }) {
           </button>
         );
       })}
-      <span ref={barRef} className="tabs-indicator" aria-hidden="true" />
     </div>
   );
 }

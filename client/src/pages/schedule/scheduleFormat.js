@@ -6,3 +6,23 @@ export function slotText(slot) {
   if (slot.removed) return 'Slot no longer exists';
   return [`${slot.type} ${slot.groupNumber}`, `${slot.day} ${slot.startTime}–${slot.endTime}`, slot.room].filter(Boolean).join(' · ');
 }
+
+// "CSEN 102" -> "CSEN": the letters a course code starts with name its department
+export function departmentOf(code = '') {
+  return /^[A-Za-z]+/.exec(code.trim())?.[0].toUpperCase() ?? 'Other';
+}
+
+// The courses of a schedule grouped by department, the department with the most courses first
+// (then by name), each course list in code order (from Lina's design):
+//   -> [{ department: 'CSEN', courses: [...], creditHours: 10 }]
+export function groupByDepartment(courses = []) {
+  const groups = new Map();
+  for (const course of [...courses].sort((a, b) => a.code.localeCompare(b.code))) {
+    const department = departmentOf(course.code);
+    if (!groups.has(department)) groups.set(department, { department, courses: [], creditHours: 0 });
+    const group = groups.get(department);
+    group.courses.push(course);
+    group.creditHours += course.creditHours ?? 0;
+  }
+  return [...groups.values()].sort((a, b) => b.courses.length - a.courses.length || a.department.localeCompare(b.department));
+}

@@ -1,10 +1,13 @@
+/* Tabs in Lina's style, in this design's colours: a row of plain tabs on a hairline, the open one in
+   ink on a thick accent underline (the menu bar's "you are here" mark) */
 .tabs {
-  position: relative;
   display: flex;
   gap: var(--space-1);
+  /* The line under the tabs is a shadow, not a border: the open tab's underline paints over it
+     without a negative margin, so the scrolling row never shows a 1px vertical scrollbar */
+  box-shadow: inset 0 -1px 0 var(--color-separator);
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--color-separator);
 }
 
 .tabs::-webkit-scrollbar {
@@ -17,32 +20,33 @@
   align-items: center;
   gap: var(--space-2);
   min-height: var(--hit-min);
-  padding: 0 var(--space-3);
+  padding: var(--space-3);
   border: 0;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border-bottom: 3px solid transparent;
   background: none;
   color: var(--color-text-secondary);
   font-size: var(--text-callout-size);
   font-weight: var(--weight-medium);
   white-space: nowrap;
-  transition: color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
 }
 
 @media (hover: hover) {
   .tab:hover {
     color: var(--color-text);
+    border-bottom-color: var(--color-separator-strong);
   }
 }
 
-/* Pressed: answered at once (§1) */
-.tab:active {
-  background: var(--color-surface-sunken);
-  transition-duration: 0s;
-}
-
-.tab[aria-selected='true'] {
+/* The open tab: ink text on the accent underline */
+.tab[aria-selected='true'],
+.tab[aria-selected='true']:hover {
   color: var(--color-text);
   font-weight: var(--weight-semibold);
+  border-bottom-color: var(--color-accent);
 }
 
 .tab:focus-visible {
@@ -60,16 +64,13 @@
   text-align: center;
 }
 
-/* 100px wide, then scaled to the tab's width by the spring (transform only, §11) */
-.tabs-indicator {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--color-accent);
-  transform-origin: left center;
-  will-change: transform;
-  pointer-events: none;
+.tab[aria-selected='true'] .tab-count {
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
 }

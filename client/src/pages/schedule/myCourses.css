@@ -1,0 +1,135 @@
+/* My courses: the course cards from Lina's design (one per department) in this design's colours.
+   A card rises in on load; hovering it (or focusing a course in it) tints it with the accent
+   and lifts it. */
+.courses-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-5);
+  align-items: stretch;
+}
+
+.courses-column {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+  animation: courses-rise 500ms var(--ease-out) backwards;
+  animation-delay: var(--column-delay, 0ms);
+  transition:
+    background-color var(--duration-base) ease,
+    border-color var(--duration-base) ease,
+    box-shadow var(--duration-base) ease,
+    transform var(--duration-base) var(--ease-out);
+}
+
+.courses-column-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-4) var(--space-5);
+  background: var(--neutral-900);
+  color: var(--neutral-0);
+  transition:
+    background-color var(--duration-base) ease,
+    color var(--duration-base) ease;
+}
+
+.courses-column-kicker {
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.courses-column-head h2 {
+  margin: 0;
+  color: inherit;
+  font-size: var(--text-title1-size);
+  line-height: var(--text-title1-leading);
+}
+
+.courses-column-meta {
+  font-size: var(--text-footnote-size);
+  opacity: 0.8;
+}
+
+.courses-column-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1;
+  margin: 0;
+  padding: var(--space-4);
+  list-style: none;
+}
+
+.courses-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.courses-pill-name {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.courses-pill-meta {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+@media (hover: hover) {
+  .courses-column:hover {
+    transform: translateY(calc(-4px * var(--motion-on)));
+  }
+
+  .courses-pill:hover {
+    border-color: var(--color-accent);
+    box-shadow: var(--shadow-2);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+}
+
+.courses-column:hover,
+.courses-column:focus-within {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: var(--shadow-2);
+}
+
+.courses-column:hover .courses-column-head,
+.courses-column:focus-within .courses-column-head {
+  background: var(--color-accent);
+}
+
+.courses-pill:active {
+  transform: scale(calc(1 - 0.02 * var(--motion-on)));
+}
+
+.courses-pill:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@keyframes courses-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-distance) * 2));
+  }
+}

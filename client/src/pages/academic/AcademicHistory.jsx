@@ -3,7 +3,7 @@
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { Badge, DataTable, Notice, Panel, Skeleton, Tabs } from '../../components/ui';
-import { useState } from 'react';
+import { useQueryState } from '../../hooks/useQueryState.js';
 import { gpaText } from '../students/studentFormat.js';
 
 const gradeTone = (row) => (row.passed ? 'success' : 'danger');
@@ -30,7 +30,12 @@ const REMAINING = [
 
 export function AcademicHistory({ studentId }) {
   const { data, error } = useLoad(() => (studentId ? api.get(`/academic-records/${studentId}/history`) : null), [studentId]);
-  const [tab, setTab] = useState('completed');
+  // The open list lives in the URL (?courses=), so each one is a page of its own: it can be
+  // reloaded, linked to and left with Back. Its own key, because this also sits inside the
+  // student workspace, whose tabs use ?tab=
+  const [query, setQuery] = useQueryState();
+  const tab = ['current', 'remaining'].includes(query.courses) ? query.courses : 'completed';
+  const setTab = (next) => setQuery({ courses: next === 'completed' ? '' : next });
 
   if (error) return <Notice tone="danger">{error.message}</Notice>;
 

@@ -68,7 +68,7 @@
 
 .btn-secondary {
   background: var(--color-surface);
-  border-color: var(--color-separator);
+  border-color: var(--color-separator-strong);
   color: var(--color-text);
   box-shadow: var(--shadow-1);
 }

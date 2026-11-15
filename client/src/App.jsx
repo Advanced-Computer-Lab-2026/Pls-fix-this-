@@ -10,11 +10,13 @@ import { NotFound } from './pages/Placeholder.jsx';
 import { HomePage } from './pages/home/HomePage.jsx';
 // Everyone
 import { ProfilePage } from './pages/account/ProfilePage.jsx';
-import { NotificationsPage } from './pages/account/NotificationsPage.jsx';
+// Lina's notifications and wallet screens (Lina-ui-trial)
+import { NotificationsPage } from './pages/notifications/NotificationsPage.jsx';
+import { NotificationDetailsPage } from './pages/notifications/NotificationDetailsPage.jsx';
 import { TermDetailsPage } from './pages/terms/TermDetailsPage.jsx';
 import { ComingUpPage } from './pages/terms/ComingUpPage.jsx';
 // Students
-import { WalletPage } from './pages/account/WalletPage.jsx';
+import { WalletPage } from './pages/wallet/WalletPage.jsx';
 import { MyAdvisorPage } from './pages/account/MyAdvisorPage.jsx';
 import { MySchedulePage } from './pages/schedule/MySchedulePage.jsx';
 import { MyCoursesPage } from './pages/schedule/MyCoursesPage.jsx';
@@ -81,6 +83,7 @@ export default function App() {
           <Route path="/coming-up" element={<ComingUpPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
 
           {/* Students (reqs 13, 31-42, 49). Normal students see why there's no wallet. */}
           <Route element={<ProtectedRoute roles={['student']} />}>

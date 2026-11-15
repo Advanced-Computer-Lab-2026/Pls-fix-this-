@@ -94,8 +94,15 @@ export function Transcript({ studentId }) {
       </Panel>
 
       {transcript?.sections.map((s) => (
-        <Panel key={s.title} title={s.title} description={`${s.creditHours} credit hours · GPA ${gpaText(s.gpa)}`} padded={false}>
-          <DataTable label={s.title} columns={COLUMNS} rows={s.courses} rowKey={(r) => `${r.courseCode}-${r.attempt}`} />
+        <Panel key={s.title} title={s.title} padded={false}>
+          {/* The season's GPA is the last entry of its table, under Points, with its total hours */}
+          <DataTable
+            label={s.title}
+            columns={COLUMNS}
+            rows={s.courses}
+            rowKey={(r) => `${r.courseCode}-${r.attempt}`}
+            footer={{ courseName: `${s.title} GPA`, creditHours: s.creditHours, gradePoints: gpaText(s.gpa) }}
+          />
         </Panel>
       ))}
     </div>

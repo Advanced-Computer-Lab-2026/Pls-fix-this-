@@ -35,34 +35,6 @@
   margin-bottom: -1px;
 }
 
-/* ---------- Cover photo: still (no parallax, §14), across the full width ---------- */
-/* Inset by the header's margin and rounded, so it reads as a framed photo lined up with the
-   logo and account below it. A big surface, so the biggest radius */
-/* The strip around the photo: the same material as the top bar and menu bar, so there's no
-   greyer band of page showing between them and around the photo's rounded corners */
-.shell-cover-band {
-  padding: var(--space-1) var(--header-inset) 0;
-  background: var(--material-regular);
-  -webkit-backdrop-filter: blur(var(--material-blur-regular)) saturate(var(--material-saturate));
-  backdrop-filter: blur(var(--material-blur-regular)) saturate(var(--material-saturate));
-}
-
-.shell-cover {
-  height: clamp(7.5rem, 16vw, 13rem);
-  overflow: hidden;
-  /* Shared with the account menu, so their corners always match */
-  border-radius: var(--cover-radius);
-}
-
-.shell-cover img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  /* Upper part of the photo: the evening sky and the top floors of the buildings */
-  object-position: center 37%;
-}
-
 /* ---------- Top bar and menu bar: translucent layers the page scrolls under (§12) ----------
    At the top of a page: top bar, photo, menu bar. Scrolled: the photo slides under the top bar and
    the menu bar sticks right below it, so the two read as one header. */
@@ -505,8 +477,8 @@
 /* ---------- Page ---------- */
 .shell-content {
   flex: 1;
-  padding-top: var(--space-8);
-  padding-bottom: var(--space-16);
+  padding-top: var(--space-6);
+  padding-bottom: var(--space-10);
   outline: none;
 }
 
@@ -514,7 +486,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-bottom: var(--space-6);
+  margin-bottom: var(--space-5);
   animation: rise-in var(--duration-base) var(--ease-out);
 }
 
@@ -543,6 +515,17 @@
   min-width: 0;
 }
 
+/* A long title breaks into even lines instead of leaving one word alone */
+.page-title {
+  text-wrap: balance;
+}
+
+/* A readable line length for the sentence under the title, whatever the screen width */
+.page-subtitle {
+  max-width: 65ch;
+  text-wrap: pretty;
+}
+
 .page-actions {
   display: flex;
   flex-wrap: wrap;
@@ -566,7 +549,7 @@
   }
 
   .shell-content {
-    padding-top: var(--space-6);
+    padding-top: var(--space-5);
   }
 }
 

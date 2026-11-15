@@ -15,12 +15,14 @@
   letter-spacing: 0.04em;
 }
 
-/* A major + semester + remove button on one line */
+/* A major + semester + remove button on one line, in the form's columns (layout.css), so the two
+   selects line up with Course and Term above them */
 .offering-group-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: var(--space-2);
+  grid-template-columns: minmax(0, var(--form-col)) minmax(0, var(--form-col)) auto;
+  gap: var(--form-gutter);
   align-items: center;
+  justify-content: start;
 }
 
 /* ---------- The new-offering form's slot editor ---------- */
@@ -35,9 +37,12 @@
   grid-template-columns: 7rem 4.5rem 5rem 6.5rem 9rem minmax(6rem, 1fr) minmax(8rem, 1.2fr) 5rem auto;
   gap: var(--space-2);
   align-items: end;
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  /* Each weekly meeting is its own card with a clear edge, so rows read apart from each other */
+  border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
   animation: rise-in var(--duration-base) var(--ease-out);
 }
 

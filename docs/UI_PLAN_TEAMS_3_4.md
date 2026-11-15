@@ -71,7 +71,7 @@ Teams 3 and 4 own 20 Sprint 1 requirements worth 43 marks, and every one has a w
 
 ## Test checklist
 
-Seed accounts: `admin@guc.edu.eg`, `coordinator@guc.edu.eg`, `student@student.guc.edu.eg` (normal) use `Test1234!`. Seed first: `node seed/terms.seed.js`, `node seed/createInstructors.js`, then import the curriculum CSV (Fix 2).
+Seed accounts: `admin@guc.edu.eg`, `coordinator@guc.edu.eg`, `student@student.guc.edu.eg` (normal) use `Password1234!`. Seed first: `node seed/terms.seed.js`, `node seed/createInstructors.js`, then import the curriculum CSV (Fix 2).
 
 ### Team 3
 

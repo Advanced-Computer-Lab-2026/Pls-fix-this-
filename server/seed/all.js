@@ -1,0 +1,32 @@
+// Runs every seed in dependency order on the database in MONGO_URI (add-only: run seed/wipe.js --yes
+// first to start from empty). A seed that fails is reported and the rest still run.
+// Every seeded account's password is Password1234!
+// swapGroupStudent.seed.js is left out: it needs templates made in the app first, and
+// team4.sprint2.seed.js already gives team34.normal1 and team34.normal2 groups they can swap.
+// Run from server/:  node seed/all.js   (or npm run seed:all)
+import { spawnSync } from 'node:child_process';
+
+const STEPS = [
+  'curriculum.seed.js',
+  'terms.seed.js',
+  'createInstructors.js',
+  'evaluation.seed.js',
+  'normalStudents.seed.js',
+  'teams34.seed.js',
+  'createTestUsers.js',
+  'seedAllAdvisingSchedules.js',
+  'team4.sprint2.seed.js',
+  'wallet.seed.js',
+  'notifications.seed.js',
+  'mandatory-removals.seed.js',
+  'activity-history.seed.js',
+  'requests.seed.js',
+];
+
+const failed = [];
+for (const file of STEPS) {
+  console.log(`\n=== ${file}`);
+  const { status } = spawnSync(process.execPath, [`seed/${file}`], { stdio: 'inherit' });
+  if (status !== 0) failed.push(file);
+}
+console.log(failed.length ? `\nFinished; these seeds reported a problem: ${failed.join(', ')}` : '\nAll seeds finished.');

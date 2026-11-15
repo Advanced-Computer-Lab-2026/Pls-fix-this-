@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 import { connectDB } from '../src/config/db.js';
 import User from '../src/modules/users/user.model.js';
 
-const PASSWORD = 'Password123!';
+const PASSWORD = 'Password1234!';
 
 // The advisor the Team 5 test checklist logs in with (created by seed/teams12.seed.js). Youssef is
 // assigned to them so "My assigned students" (T504) has a result; Ahmed takes him if they don't exist.

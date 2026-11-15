@@ -10,6 +10,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { Button, EmptyState, Icon, Panel, Skeleton } from '../../components/ui';
 import { daysLeft, firstName, pickTerm, relativeDay, teachingProgress, termAfter, upcomingDates } from './homeRules.js';
 import { DetailsPanel, NotificationsPanel, TodayPanel } from './StudentPanels.jsx';
+import campus from '../../assets/guc-campus.jpg';
 import './home.css';
 
 const todayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -17,7 +18,7 @@ const todayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'nu
 // The value of a settled request, or null if it failed
 const valueOf = (result, pick) => (result.status === 'fulfilled' ? pick(result.value) ?? null : null);
 
-// ---------- What each role sees under "At a glance" and "Quick actions" ----------
+// ---------- What each role sees under "At a glance" ----------
 const ROLES = {
   administrator: {
     async stats() {
@@ -38,12 +39,6 @@ const ROLES = {
         { to: '/admin/courses', icon: 'courses', label: 'Courses in catalog', value: valueOf(courses, (v) => v.courses?.length) },
       ];
     },
-    actions: [
-      { to: '/admin/terms/new', icon: 'terms', label: 'New term' },
-      { to: '/admin/courses/new', icon: 'plus', label: 'New course' },
-      { to: '/admin/courses/import', icon: 'upload', label: 'Import courses' },
-      { to: '/admin/offerings/new', icon: 'offerings', label: 'New offering' },
-    ],
   },
   coordinator: {
     async stats() {
@@ -53,12 +48,6 @@ const ROLES = {
         { to: '/advisors', icon: 'advisors', label: 'Advisors', value: valueOf(advisors, (v) => v.data?.length) },
       ];
     },
-    actions: [
-      { to: '/students', icon: 'students', label: 'Students' },
-      { to: '/advisors', icon: 'advisors', label: 'Advisors' },
-      { to: '/templates', icon: 'templates', label: 'Templates' },
-      { to: '/templates/assign', icon: 'assign', label: 'Assign students' },
-    ],
   },
   advisor: {
     async stats() {
@@ -67,26 +56,13 @@ const ROLES = {
         { to: '/advising', icon: 'students', label: 'Your advising students', value: valueOf(students, (v) => v.students?.length) },
       ];
     },
-    actions: [{ to: '/advising', icon: 'students', label: 'Advising students' }],
   },
   student: {
     stats: null,
-    actions: [
-      { to: '/schedule', icon: 'terms', label: 'My schedule' },
-      { to: '/schedule/courses', icon: 'courses', label: 'My courses' },
-      { to: '/schedule/swap-groups', icon: 'swap', label: 'Swap groups' },
-    ],
   },
   // Advisor and wallet are in the "Your details" box (StudentPanels.jsx)
   advisingStudent: {
     stats: null,
-    actions: [
-      { to: '/schedule', icon: 'terms', label: 'My schedule' },
-      { to: '/schedule/courses', icon: 'courses', label: 'My courses' },
-      { to: '/academic-history', icon: 'history', label: 'Academic history' },
-      { to: '/transcript', icon: 'transcript', label: 'Transcript' },
-      { to: '/preferences', icon: 'preferences', label: 'Preferences' },
-    ],
   },
 };
 
@@ -127,15 +103,14 @@ export function HomePage() {
 
   return (
     <div className="home">
+      {/* The campus photo, tinted, only here: it carries the date and the welcome */}
       <header className="home-welcome">
-        <p className="home-date text-callout text-secondary">{todayFormat.format(new Date())}</p>
+        <img src={campus} alt="" className="home-welcome-photo" decoding="async" fetchPriority="high" />
+        <p className="home-date text-callout">{todayFormat.format(new Date())}</p>
         <h1>Welcome back, {firstName(user.name)}</h1>
         {/* Students: the term in one line instead of a box */}
         {isStudent && <TermLine terms={terms} />}
       </header>
-
-      {/* Staff: the usual next steps right under the welcome */}
-      {!isStudent && <QuickActions actions={role.actions} />}
 
       {isStudent ? (
         // Two rows, each a wide card and a narrow one of the same height, so every card starts and
@@ -166,30 +141,11 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Students: their shortcuts at the end */}
-      {isStudent && <QuickActions actions={role.actions} />}
     </div>
   );
 }
 
 // ---------- The term running now (or the next one) ----------
-function QuickActions({ actions }) {
-  return (
-    <section className="home-section" aria-labelledby="home-actions">
-      <h2 id="home-actions" className="home-section-title">
-        Quick actions
-      </h2>
-      <div className="home-actions">
-        {actions.map((action) => (
-          <Button key={action.to} to={action.to} icon={action.icon}>
-            {action.label}
-          </Button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 // "Next: Spring 2026/2027 · starts 1 Feb 2027 · registration opens 10 Jan 2027"
 function NextTermLine({ next, canManage }) {
   if (!next) {

@@ -14,8 +14,8 @@
   top: 0;
   z-index: 1;
   padding: var(--space-3) var(--space-4);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-separator);
+  background: var(--color-surface-sunken);
+  border-bottom: 1px solid var(--color-separator-strong);
   color: var(--color-text-secondary);
   font-size: var(--text-caption-size);
   letter-spacing: 0.02em;
@@ -35,8 +35,29 @@
   border-bottom: 0;
 }
 
+/* The outer columns start where the panel's title and toolbar text start (the panel inset), so a
+   list's first column lines up with the heading and the search above it */
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--space-5);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: var(--space-5);
+}
+
 .table .align-end {
   text-align: right;
+}
+
+/* The closing row (a total or summary): set apart from the entries above it by a strong line,
+   a tinted background and heavier text */
+.table tfoot td {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-separator-strong);
+  background: var(--color-surface-sunken);
+  font-weight: var(--weight-semibold);
 }
 
 /* New data replacing a loading state: a fade only (lists are opened many times a day) */

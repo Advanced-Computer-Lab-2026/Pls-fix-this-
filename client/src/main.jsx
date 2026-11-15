@@ -7,6 +7,8 @@ import App from './App.jsx';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
+// Lina's tokens for the sign-in, notifications and wallet screens taken from her design
+import './styles/lina-tokens.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

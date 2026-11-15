@@ -5,7 +5,7 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 
 .stack-sm {
@@ -53,6 +53,15 @@
 }
 
 /* ---------- Forms ---------- */
+/* Every form shares one column grid: fields are --form-col wide with --form-gutter between them, so
+   fields in different sections (and different forms) start and end on the same lines */
+:root {
+  --form-col: 16rem;
+  --form-gutter: var(--space-5);
+  /* How far a field's control sits below its label: a button next to fields lines up with it */
+  --form-label-offset: calc(var(--text-footnote-size) * var(--text-footnote-leading) + var(--space-2));
+}
+
 /* A form is a panel of sections; each section has a short title and its fields in a grid */
 .form-section {
   display: grid;
@@ -61,7 +70,8 @@
   padding: var(--space-6) var(--space-5);
   border: 0;
   margin: 0;
-  border-bottom: 1px solid var(--color-separator);
+  /* The stronger separator: sections must read as separate steps at a glance */
+  border-bottom: 1px solid var(--color-separator-strong);
 }
 
 .form-section:last-of-type {
@@ -76,9 +86,32 @@
 
 .form-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: var(--space-4) var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--form-col)), var(--form-col)));
+  gap: var(--space-4) var(--form-gutter);
   align-content: start;
+  align-items: start;
+}
+
+/* A list filter used as a form field (the term picker) takes the field's size, label and look */
+.form-fields .filter-select {
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.form-fields .filter-select-label {
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  letter-spacing: normal;
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.form-fields .filter-select .input,
+.form-fields .filter-select.is-set .input {
+  min-height: 2.5rem;
+  font-size: var(--text-body-size);
+  border-color: var(--color-separator-strong);
+  background: var(--color-surface);
 }
 
 .form-fields .is-wide {
@@ -93,7 +126,7 @@
   justify-content: flex-end;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  border-top: 1px solid var(--color-separator);
+  border-top: 1px solid var(--color-separator-strong);
   background: var(--color-surface-sunken);
 }
 
@@ -138,7 +171,7 @@
   gap: var(--space-1);
   min-height: 2.25rem;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-separator);
+  border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-pill);
   background: var(--color-surface);
   color: var(--color-text);
@@ -288,7 +321,9 @@
   justify-content: flex-end;
 }
 
-/* A button in a row of labelled fields, lined up with the controls, not the labels */
+/* A button in a row of labelled fields, lined up with the controls: below the labels, and level
+   with the inputs even when a field has a hint under it */
 .align-control {
-  align-self: end;
+  align-self: start;
+  margin-top: var(--form-label-offset);
 }
