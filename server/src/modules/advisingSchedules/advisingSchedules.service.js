@@ -43,16 +43,20 @@ export async function openDraftSchedule(studentId, termId, user) {
   const student = await loadPlannableStudent(studentId, user);
   const term = await getTermById(termId);
 
-  // 2. an advising student (400) with no schedule in this term yet (409)
+  // 2. an active advising student (400): checked on its own first, so a normal student who already
+  //    has a schedule still gets 400 "not an advising student", not 409
+  const notPlannable = draftBlocker(student, null);
+  if (notPlannable) throw new AppError(400, `${student.fullName} ${notPlannable}`);
+
+  // 3. with no schedule in this term yet (409)
   const existing = await findStudentSchedule(student._id, term._id);
   const blocked = draftBlocker(student, existing);
-  if (blocked && existing) throw new ConflictError(`${student.fullName} ${blocked}`);
-  if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
+  if (blocked) throw new ConflictError(`${student.fullName} ${blocked}`);
 
-  // 3. create the empty Draft
+  // 4. create the empty Draft
   const schedule = await createDraftSchedule(student._id, term._id, user.id);
 
-  // 4. the student's preferences (Team 5). None submitted is not an error: their function returns
+  // 5. the student's preferences (Team 5). None submitted is not an error: their function returns
   //    a message instead, and the draft is created anyway
   const { slots, week, daysOff } = await getScheduleWeek(schedule._id);
   const preferences = await getStudentPreferences(user, student.studentId, term._id);
