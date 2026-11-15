@@ -1,0 +1,1432 @@
+{
+  "info": {
+    "_postman_id": "a29f4997-e06b-4dc5-ab90-2b5bcd90983f",
+    "name": "ACL Team 4 - Req 35 swap requests",
+    "description": "Use with the 'ACL Team 4 local' environment (server on port 5000).\n\nTest data: run `node seed/teams34.seed.js` and then `node seed/team4.sprint2.seed.js` once. team34.normal1 is then in L1/T1 and team34.normal2 in L1/T2 (Spring 2026/2027, swap deadline 2027-02-20).\n\nRun 0. Login, 1. My swap options (fills desiredGroupId = L1/T2), then the Req 35, Req 36, Req 38 and Req 39 folders (39 withdraws the request 35 made, so 35 can be run again).\nTo run again: delete the request from swapRequests in Atlas (or withdraw it once req 39 exists).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "desiredGroupId",
+      "value": ""
+    },
+    {
+      "key": "swapRequestId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Login",
+      "item": [
+        {
+          "name": "Login normal student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"studentToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{normalEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login advising student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"advisingToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisingEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login advisor",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"advisorToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisorEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login second normal student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"student2Token\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{normal2Email}}\", \"password\": \"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. My swap options (fills desiredGroupId)",
+      "item": [
+        {
+          "name": "My swap options (req 34)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "console.log(`current group ${json.currentGroup}; options: ${json.groups.map((g) => g.group).join(\", \") || \"none\"}`);",
+                  "pm.test(\"there is at least one group to swap into\", () => pm.expect(json.groups.length, \"no eligible group: see the collection description\").to.be.above(0));",
+                  "if (json.groups.length) pm.collectionVariables.set(\"desiredGroupId\", String(json.groups[0].tutorialGroupId));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "The groups with exactly the student's courses; req 35 may only ask for these.",
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me/swap-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me",
+                "swap-groups"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 35 - Submit a swap request",
+      "item": [
+        {
+          "name": "Group that isn't allowed -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"exactly your courses\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Run before the successful submit: once a request is open, 409 comes first.",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Empty list -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Same group twice -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\",\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 201\", () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json().request;",
+                  "pm.test(\"status is Open\", () => pm.expect(r.status).to.eql(\"Open\"));",
+                  "pm.test(\"current group filled in from the processed schedule\", () => { pm.expect(r.currentGroup.group).to.be.a(\"string\"); pm.expect(r.currentGroup.week).to.be.an(\"object\"); });",
+                  "pm.test(\"the desired group is the one asked for\", () => pm.expect(String(r.desiredGroups[0].tutorialGroupId)).to.eql(pm.collectionVariables.get(\"desiredGroupId\")));",
+                  "pm.collectionVariables.set(\"swapRequestId\", String(r.requestId));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"desiredGroupId\")) throw new Error(\"Run \\\"My swap options\\\" first; if it lists no groups, see the collection description\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "403 'deadline has passed' means the term's swapDeadline is in the past (see the collection description).",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"{{desiredGroupId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit again -> 409 (one open request)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"open swap request\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"desiredGroupId\")) throw new Error(\"Run \\\"My swap options\\\" first; if it lists no groups, see the collection description\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"{{desiredGroupId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Advising student -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"normal students\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\n    \"507f1f77bcf86cd799439011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 36 - Open requests I can complete",
+      "item": [
+        {
+          "name": "Second student sees the request -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const id = pm.collectionVariables.get(\"swapRequestId\");",
+                  "const r = json.requests.find((x) => String(x.requestId) === id);",
+                  "pm.test(\"sees the request from Req 35\", () => pm.expect(r, \"run Req 35 Submit first\").to.be.an(\"object\"));",
+                  "pm.test(\"shows the requester's group with its complete schedule\", () => { pm.expect(r.requesterGroup.group).to.be.a(\"string\"); pm.expect(r.requesterGroup.slots.length).to.be.above(0); pm.expect(r.requesterGroup.week).to.be.an(\"object\"); });",
+                  "pm.test(\"lists the desired groups and marks mine\", () => pm.expect(r.desiredGroups.some((g) => g.isYourGroup)).to.be.true);",
+                  "pm.test(\"never reveals who made it\", () => { const text = JSON.stringify(json); pm.expect(r.student).to.eql(undefined); pm.expect(text).to.not.include(pm.environment.get(\"normalEmail\")); pm.expect(text).to.not.include(\"64-93401\"); pm.expect(text).to.not.include(\"Team34 Normal One\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "team34.normal2 (in L1/T2) sees team34.normal1's request for L1/T2. Run after Req 35 'Submit -> 201'.",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/open",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "open"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{student2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "The requester doesn't see their own -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const id = pm.collectionVariables.get(\"swapRequestId\");",
+                  "pm.test(\"own request not listed\", () => pm.expect(pm.response.json().requests.map((x) => String(x.requestId))).to.not.include(id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/open",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "open"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advising student -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/open",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "open"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/open",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "open"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/open",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "open"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 38 - My swap requests",
+      "item": [
+        {
+          "name": "My swap requests -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json().requests;",
+                  "pm.test(\"is a list, newest first\", () => { pm.expect(list).to.be.an(\"array\"); for (let i = 1; i < list.length; i++) pm.expect(new Date(list[i-1].createdAt) >= new Date(list[i].createdAt)).to.be.true; });",
+                  "pm.test(\"every status is one of Open, Completed, Withdrawn, Expired\", () => list.forEach((r) => pm.expect([\"Open\",\"Completed\",\"Withdrawn\",\"Expired\"]).to.include(r.status)));",
+                  "pm.test(\"each request shows its groups with their timetables\", () => list.forEach((r) => { pm.expect(r.currentGroup.group).to.be.a(\"string\"); pm.expect(r.currentGroup.week).to.be.an(\"object\"); pm.expect(r.desiredGroups.length).to.be.above(0); }));",
+                  "const id = pm.collectionVariables.get(\"swapRequestId\");",
+                  "if (id) pm.test(\"includes the request from Req 35\", () => pm.expect(list.map((r) => String(r.requestId))).to.include(id));",
+                  "const open = list.find((r) => r.status === \"Open\"); if (open) { pm.collectionVariables.set(\"swapRequestId\", String(open.requestId)); console.log(`open request ${open.requestId} saved as swapRequestId (Req 39 can withdraw it)`); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Run after the Req 35 folder. To see Expired: move the term's swapDeadline into the past, then send again. It also saves your Open request's id in swapRequestId, so Req 39 can withdraw it.",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advising student -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"normal students\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Req 39 - Withdraw my open swap request",
+      "item": [
+        {
+          "name": "Someone else's request -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"swapRequestId\")) throw new Error(\"Run Req 35 \\\"Submit -> 201\\\" first: it fills swapRequestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "team34.normal2 tries to withdraw normal1's request: looks the same as one that doesn't exist.",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/{{swapRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "{{swapRequestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{student2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Withdraw my open request -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json().request;",
+                  "pm.test(\"status is Withdrawn\", () => pm.expect(r.status).to.eql(\"Withdrawn\"));",
+                  "pm.test(\"withdrawnAt is set\", () => pm.expect(r.withdrawnAt).to.be.a(\"string\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"swapRequestId\")) throw new Error(\"Run Req 35 \\\"Submit -> 201\\\" first: it fills swapRequestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "Withdraws the request from Req 35. Run Req 35 again to make a new one.",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/{{swapRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "{{swapRequestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Withdraw it again -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 409\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"explains\", () => pm.expect(pm.response.json().message).to.include(\"Withdrawn\"));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"swapRequestId\")) throw new Error(\"Run Req 35 \\\"Submit -> 201\\\" first: it fills swapRequestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/{{swapRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "{{swapRequestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Request that doesn't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/507f1f77bcf86cd799439011/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "507f1f77bcf86cd799439011",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Invalid id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/abc/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "abc",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{studentToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advising student -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"swapRequestId\")) throw new Error(\"Run Req 35 \\\"Submit -> 201\\\" first: it fills swapRequestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/{{swapRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "{{swapRequestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisingToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"swapRequestId\")) throw new Error(\"Run Req 35 \\\"Submit -> 201\\\" first: it fills swapRequestId\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/{{swapRequestId}}/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "{{swapRequestId}}",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/507f1f77bcf86cd799439011/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "507f1f77bcf86cd799439011",
+                "withdraw"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

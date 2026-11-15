@@ -73,6 +73,8 @@ const scheduleSchema = new Schema(
     status:          { type: String, enum: SCHEDULE_STATUSES, default: 'Draft' },
     version:         { type: Number, default: 0 }, // +1 on every processing (Sprint 2 reqs 81, 123)
     processedAt:     { type: Date },
+    reopenReason:    { type: String, trim: true }, // req 82: why it was last reopened
+    reopenedAt:      { type: Date },
     createdBy:       { type: ObjectId, ref: 'User' },
     updatedBy:       { type: ObjectId, ref: 'User' },
   },

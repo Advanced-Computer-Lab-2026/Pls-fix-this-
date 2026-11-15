@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 // Models owned by other modules; change these if those teams name them differently
 export const USER_MODEL = 'User';
 export const COURSE_MODEL = 'Course';
+export const ACADEMIC_TERM_MODEL = 'AcademicTerm';
 export const EXTRA_HOURS_REQUEST_MODEL = 'ExtraHoursRequest';
 
 export const integer = (options = {}) => ({
