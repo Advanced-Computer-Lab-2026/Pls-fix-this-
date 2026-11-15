@@ -1221,9 +1221,10 @@ export async function processSchedule(scheduleId, staff) {
 // ---------- Req 82: reopen a processed advising schedule ----------
 
 // req 82 — an Advisor or Coordinator reopens a Processed advising schedule, with a reason.
-// It becomes 'Reopened' (the name Team 2's student list uses): hidden from the student again until it
-// is completed, validated and marked Ready for Student Review (req 80). version stays the same: only
-// processing makes a new final version (req 81).
+// The spec: reopening returns it to Draft, so it is hidden from the student again (canViewSchedule)
+// until it is completed, validated and marked Ready for Student Review (req 80). reopenReason and
+// reopenedAt record that it was reopened. version stays the same: only processing makes a new final
+// version (req 81).
 export async function reopenSchedule(scheduleId, reason, staff) {
   // 1. the schedule (404)
   const schedule = await Schedule.findById(scheduleId).lean();
@@ -1237,7 +1238,7 @@ export async function reopenSchedule(scheduleId, reason, staff) {
   const now = new Date();
   const { modifiedCount } = await Schedule.updateOne(
     { _id: schedule._id, status: 'Processed' },
-    { status: 'Reopened', reopenReason: reason, reopenedAt: now, updatedBy: staff.id }
+    { status: 'Draft', reopenReason: reason, reopenedAt: now, updatedBy: staff.id }
   );
   if (!modifiedCount) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
 

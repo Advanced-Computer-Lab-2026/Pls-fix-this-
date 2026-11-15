@@ -4,6 +4,7 @@
 // An advising student's draft stays hidden until it is Ready for Student Review: the server
 // answers 403/404 and the page says the schedule is not available yet.
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { Button, Spinner } from '../../components/ui';
@@ -67,6 +68,12 @@ export function MySchedulePage() {
               <Button onClick={handleDownload} loading={downloading} testId="schedule-download">
                 Download PDF
               </Button>
+            )}
+            {/* Req 40: an advising student may ask for slot changes while the schedule is under review */}
+            {schedule.studentType === 'advising' && schedule.status === 'Ready for Student Review' && (
+              <Link to="/schedule/change-requests" className="btn btn-secondary btn-md" data-testid="schedule-request-change">
+                Request a slot change
+              </Link>
             )}
             <Button variant="secondary" onClick={() => window.print()} testId="schedule-print">
               Print
