@@ -27,3 +27,13 @@ export const exportFinancialRecordsQuerySchema = Joi.object({
 export const recordIdParamSchema = Joi.object({
   id: Joi.string().trim().required(),
 });
+
+export const chooseSettlementOptionSchema = Joi.object({
+  settlementOption: Joi.string()
+    .valid(...SETTLEMENT_OPTIONS)
+    .required()
+    .messages({
+      'any.only': 'settlementOption must be either pay_now or next_installment',
+      'any.required': 'settlementOption is required',
+    }),
+});

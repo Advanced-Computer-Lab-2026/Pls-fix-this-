@@ -4,7 +4,7 @@ import FinancialRecord from './financialRecord.model.js';
 import Payment from './payment.model.js';
 import DeferredCharge from './deferredCharge.model.js';
 import User from '../users/user.model.js';
-import { NotFoundError, ForbiddenError } from '../../core/errors/AppError.js';
+import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 import { getNextReference } from '../counters/counters.service.js';
 import {
@@ -428,6 +428,126 @@ export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
     payment: paidPayment || latestPayment,
     payments,
     deferredCharge: deferredCharge || null,
+  };
+}
+
+/**
+ * Req 90: Advising student chooses settlement option
+ * - Option can be 'pay_now' or 'next_installment'
+ * - Request / FinancialRecord must currently be in 'awaiting_payment_choice'
+ * - Sets settlementOption on FinancialRecord & ExtraHoursRequest
+ * - Transitions FinancialRecord status:
+ *   - 'pay_now' -> 'awaiting_payment'
+ *   - 'next_installment' -> handled / set to 'deferred' (or remains 'awaiting_payment_choice' until confirmed per Req 92)
+ *   Per Req 90 specifications:
+ *   "Sets the settlement option on the request; Team 2's request status moves out of Awaiting Payment Choice."
+ *   For 'pay_now': status becomes 'awaiting_payment'.
+ *   For 'next_installment': status moves out of Awaiting Payment Choice (e.g. 'deferred' or advances).
+ */
+export async function chooseSettlementOption(recordIdOrExtraHoursId, settlementOption, currentUser) {
+  if (!['pay_now', 'next_installment'].includes(settlementOption)) {
+    throw new ConflictError('Invalid settlement option. Must be pay_now or next_installment');
+  }
+
+  const isObjectId = mongoose.Types.ObjectId.isValid(recordIdOrExtraHoursId);
+  const query = isObjectId
+    ? {
+        $or: [
+          { _id: recordIdOrExtraHoursId },
+          { extraHoursRequest: recordIdOrExtraHoursId },
+        ],
+      }
+    : { reference: recordIdOrExtraHoursId };
+
+  let financialRecord = await FinancialRecord.findOne(query);
+
+  // If not found yet and isObjectId, check if an approved ExtraHoursRequest exists and generate the bill first
+  if (!financialRecord && isObjectId) {
+    const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
+    if (ExtraHoursModel) {
+      const extraReq = await ExtraHoursModel.findById(recordIdOrExtraHoursId).lean();
+      if (extraReq && (extraReq.decision === 'Approved' || extraReq.status === 'Approved')) {
+        financialRecord = await createFinancialRecordForApprovedRequest(extraReq);
+      }
+    }
+  }
+
+  if (!financialRecord) {
+    throw new NotFoundError('Financial record not found');
+  }
+
+  // Access check: advising student can only choose settlement for their own record
+  const studentId = String(financialRecord.student);
+  const currentUserId = String(currentUser?._id || currentUser?.id);
+  if (currentUser?.role === 'student' && studentId !== currentUserId) {
+    throw new ForbiddenError('You can only choose payment settlement for your own extra-hours request');
+  }
+
+  // Check current status
+  if (financialRecord.status !== 'awaiting_payment_choice') {
+    throw new ConflictError(
+      `Settlement option cannot be changed once out of Awaiting Payment Choice (current status: ${financialRecord.status})`
+    );
+  }
+
+  const actorSnapshot = currentUser
+    ? {
+        userId: currentUser._id || currentUser.id,
+        name: currentUser.fullName || currentUser.name,
+        email: currentUser.gucEmail || currentUser.email,
+        role: currentUser.role,
+      }
+    : undefined;
+
+  const newStatus = settlementOption === 'pay_now' ? 'awaiting_payment' : 'deferred';
+  const now = new Date();
+
+  // 1. Update FinancialRecord
+  financialRecord.settlementOption = settlementOption;
+  financialRecord.status = newStatus;
+  financialRecord.statusHistory.push({
+    from: 'awaiting_payment_choice',
+    to: newStatus,
+    at: now,
+    actor: actorSnapshot,
+    note:
+      settlementOption === 'pay_now'
+        ? 'Student selected pay now settlement option'
+        : 'Student selected add to next installment settlement option',
+  });
+  await financialRecord.save();
+
+  // 2. Update ExtraHoursRequest model (Team 2 sync)
+  const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
+  let extraHoursRequest = null;
+  if (ExtraHoursModel && financialRecord.extraHoursRequest) {
+    extraHoursRequest = await ExtraHoursModel.findByIdAndUpdate(
+      financialRecord.extraHoursRequest,
+      {
+        $set: {
+          settlementOption,
+          settlementStatus: newStatus,
+        },
+        $push: {
+          statusHistory: {
+            status: newStatus,
+            at: now,
+            actor: actorSnapshot,
+            note:
+              settlementOption === 'pay_now'
+                ? 'Settlement choice: Pay Now'
+                : 'Settlement choice: Next Installment',
+          },
+        },
+      },
+      { new: true }
+    ).lean();
+  }
+
+  return {
+    message: `Successfully selected ${settlementOption === 'pay_now' ? 'Pay Now' : 'Next Installment'} settlement option`,
+    financialRecord: await getFinancialRecordDetails(financialRecord._id, currentUser),
+    extraHoursRequest,
   };
 }
 

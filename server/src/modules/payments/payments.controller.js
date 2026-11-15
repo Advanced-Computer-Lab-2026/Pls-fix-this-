@@ -34,6 +34,21 @@ export async function getMyApprovedRecords(req, res) {
   });
 }
 
+export async function chooseSettlementOption(req, res) {
+  const result = await paymentsService.chooseSettlementOption(
+    req.params.id,
+    req.body.settlementOption,
+    req.user
+  );
+  res.json({
+    success: true,
+    message: result.message,
+    data: result.financialRecord,
+    financialRecord: result.financialRecord,
+    extraHoursRequest: result.extraHoursRequest,
+  });
+}
+
 export async function exportFinancialRecords(req, res) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'attachment; filename="financial-records.pdf"');

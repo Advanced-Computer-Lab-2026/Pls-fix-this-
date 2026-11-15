@@ -21,6 +21,8 @@ export function FinancialRecordDetailsPage() {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState(null);
 
   // Preserve search & filter state for staff, or route back to student's wallet
   const isStudent = user?.role === 'student';
@@ -29,6 +31,35 @@ export function FinancialRecordDetailsPage() {
     () => location.state?.from || (location.state?.fromList ? `/financial-records${location.state.fromList}` : defaultBack)
   );
   const backLabel = isStudent ? 'Back to wallet' : 'Back to financial records';
+
+  const handleChooseSettlement = async (option) => {
+    setActionLoading(true);
+    setActionMessage(null);
+    try {
+      const res = await api.post(`/financial-records/${id}/settlement-choice`, {
+        settlementOption: option,
+      });
+      const updated = res?.data ?? res?.financialRecord;
+      if (updated) {
+        setRecord(updated);
+      } else {
+        // Refresh
+        const fresh = await api.get(`/financial-records/${id}`);
+        setRecord(fresh?.data ?? fresh?.financialRecord ?? fresh);
+      }
+      setActionMessage({
+        type: 'success',
+        text: `Settlement option confirmed: ${option === 'pay_now' ? 'Pay Now' : 'Add to Next Installment'}.`,
+      });
+    } catch (err) {
+      setActionMessage({
+        type: 'error',
+        text: err.message || 'Failed to submit settlement option.',
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -77,7 +108,113 @@ export function FinancialRecordDetailsPage() {
 
       {isStudent && record.status === 'awaiting_payment_choice' && (
         <div className="banner banner-info" style={{ marginTop: '1rem' }} data-testid="awaiting-payment-banner">
-          <strong>Coordinator Approved:</strong> This extra-hours request has been approved by the Coordinator. Review the itemized credit hours, rates, and total cost below.
+          <strong>Coordinator Approved:</strong> This extra-hours request has been approved by the Coordinator. Review the itemized credit hours, rates, and total cost below, then choose how to settle this bill.
+        </div>
+      )}
+
+      {actionMessage && (
+        <div
+          className={`banner ${actionMessage.type === 'error' ? 'banner-danger' : 'banner-success'}`}
+          style={{ marginTop: '1rem' }}
+          data-testid="settlement-action-message"
+        >
+          {actionMessage.text}
+        </div>
+      )}
+
+      {/* Req 90: Settlement Choice Card for Advising Student */}
+      {isStudent && record.status === 'awaiting_payment_choice' && (
+        <div
+          className="panel"
+          style={{
+            marginTop: '1rem',
+            padding: '1.25rem',
+            background: 'var(--color-surface, #fff)',
+            border: '2px solid var(--color-primary, #6366f1)',
+            borderRadius: '8px',
+          }}
+          data-testid="settlement-choice-panel"
+        >
+          <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1.2rem' }}>
+            Choose Payment Settlement Option
+          </h2>
+          <p className="muted" style={{ margin: '0 0 1.25rem 0' }}>
+            Select how you would like to settle the total amount of{' '}
+            <strong>{formatMoney(record.totalAmount)}</strong> for your approved extra hours.
+            The request remains in <em>Awaiting Payment Choice</em> until you confirm one of the options below.
+          </p>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+              gap: '1rem',
+            }}
+          >
+            {/* Option 1: Pay Now */}
+            <div
+              className="panel"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                padding: '1rem',
+                border: '1px solid var(--color-border, #e2e8f0)',
+                borderRadius: '6px',
+              }}
+              data-testid="option-pay-now-card"
+            >
+              <div>
+                <h3 style={{ margin: '0 0 0.25rem 0', fontSize: '1.05rem' }}>
+                  Option 1: Pay Now
+                </h3>
+                <p className="muted" style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>
+                  Pay immediately using your Advisely wallet balance or an external payment gateway.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => handleChooseSettlement('pay_now')}
+                disabled={actionLoading}
+                data-testid="choose-pay-now-btn"
+              >
+                {actionLoading ? 'Processing...' : 'Choose Pay Now'}
+              </button>
+            </div>
+
+            {/* Option 2: Add to Next Installment */}
+            <div
+              className="panel"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                padding: '1rem',
+                border: '1px solid var(--color-border, #e2e8f0)',
+                borderRadius: '6px',
+              }}
+              data-testid="option-next-installment-card"
+            >
+              <div>
+                <h3 style={{ margin: '0 0 0.25rem 0', fontSize: '1.05rem' }}>
+                  Option 2: Add to Next Installment
+                </h3>
+                <p className="muted" style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>
+                  Defer payment to your upcoming university tuition installment without charging your wallet today.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => handleChooseSettlement('next_installment')}
+                disabled={actionLoading}
+                data-testid="choose-next-installment-btn"
+              >
+                {actionLoading ? 'Processing...' : 'Add to Next Installment'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

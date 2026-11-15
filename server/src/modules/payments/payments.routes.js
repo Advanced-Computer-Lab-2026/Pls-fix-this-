@@ -8,6 +8,7 @@ import {
   listFinancialRecordsQuerySchema,
   exportFinancialRecordsQuerySchema,
   recordIdParamSchema,
+  chooseSettlementOptionSchema,
 } from './payments.validation.js';
 
 const router = Router();
@@ -39,6 +40,15 @@ router.get(
   '/:id',
   validate(recordIdParamSchema, 'params'),
   controller.getFinancialRecordDetails
+);
+
+// Req 90: Advising student chooses settlement option (pay_now or next_installment)
+router.post(
+  '/:id/settlement-choice',
+  requireRole('student'),
+  validate(recordIdParamSchema, 'params'),
+  validate(chooseSettlementOptionSchema, 'body'),
+  controller.chooseSettlementOption
 );
 
 export default router;
