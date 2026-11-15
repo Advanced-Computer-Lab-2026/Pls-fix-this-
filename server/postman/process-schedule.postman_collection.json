@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b37ddd3d-ec42-4c6a-9e6b-588801fb1cf6",
     "name": "ACL Team 4 - Req 81 process schedule",
-    "description": "Use with the 'ACL Team 4 local' environment.\n\nBefore running:\n1. In Atlas (schedules collection), pick a schedule and set studentType: \"advising\" and status: \"Ready for Student Review\".\n2. Put its _id in this collection's variable scheduleId (collection -> Variables tab).\n3. Run '0. Login', then the Req 81 folder in order.\n\nTo run it again, set that schedule's status back to \"Ready for Student Review\".\n\nReq 82 folder: run it right after the Req 81 folder (the schedule is then Processed). Afterwards the schedule is Reopened; set it back to \"Ready for Student Review\" in Atlas to run everything again.",
+    "description": "Use with the 'ACL Team 4 local' environment.\n\nBefore running:\n1. In Atlas (schedules collection), pick a schedule and set studentType: \"advising\" and status: \"Ready for Student Review\".\n2. Put its _id in this collection's variable scheduleId (collection -> Variables tab).\n3. Run '0. Login', then the Req 81 folder in order.\n\nTo run it again, set that schedule's status back to \"Ready for Student Review\".\n\nReq 82 folder: run it right after the Req 81 folder (the schedule is then Processed). Afterwards the schedule is back to Draft; set it back to \"Ready for Student Review\" in Atlas to run everything again.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -493,7 +493,7 @@
                 "exec": [
                   "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
                   "const s = pm.response.json().schedule;",
-                  "pm.test(\"status is Reopened\", () => pm.expect(s.status).to.eql(\"Reopened\"));",
+                  "pm.test(\"status is back to Draft\", () => pm.expect(s.status).to.eql(\"Draft\"));",
                   "pm.test(\"the reason is kept\", () => pm.expect(s.reopenReason).to.eql(\"The student needs a different lab group\"));"
                 ]
               }
@@ -590,7 +590,7 @@
           }
         },
         {
-          "name": "Reopen again -> 409 (already Reopened)",
+          "name": "Reopen again -> 409 (now Draft)",
           "event": [
             {
               "listen": "test",
