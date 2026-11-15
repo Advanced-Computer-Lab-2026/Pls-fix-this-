@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   canRequestRemoval,
   checkRemovalReason,
+  describeRemovalReasons,
   isRestrictedPairCourse,
+  listPairableCourses,
 } from '../src/modules/mandatory-removals/mandatory-removals.rules.js';
 
 const candidate = (courseCode, lastAttempt) => ({ courseCode, lastAttempt });
@@ -116,4 +118,70 @@ test('a restricted pair is refused when the paired course is already passed or n
     pairedCourse: null,
   });
   assert.match(result, /MATH 103 is not a course this student still has to take/);
+});
+
+// --- Which reasons the form offers (req 64) ----------------------------------
+
+const describe_ = (overrides) =>
+  describeRemovalReasons({
+    course: candidate('PHYS 101', attempt('F')),
+    failedCount: 1,
+    completedHours: 100,
+    pairableCourses: [],
+    ...overrides,
+  });
+const applicable = (rows) => rows.filter((r) => r.applicable).map((r) => r.reason);
+
+test('every reason is listed, in the form order, each with an explanation', () => {
+  const rows = describe_({});
+  assert.deepEqual(rows.map((r) => r.reason), ['first_makeup', 'second_makeup', 'over_157_hours', 'restricted_pair']);
+  for (const row of rows) assert.ok(row.explanation.length > 10, row.reason);
+});
+
+test('a failed regular exam offers only the first makeup, and says why', () => {
+  const rows = describe_({});
+  assert.deepEqual(applicable(rows), ['first_makeup']);
+  assert.match(rows[0].explanation, /Latest attempt: F in the regular exam/);
+  assert.match(rows[1].explanation, /but it is F in the regular exam/);
+  assert.match(rows[2].explanation, /this student has 100/);
+});
+
+test('an absence offers no makeup, and the explanation names the absence', () => {
+  const rows = describe_({ course: candidate('PHYS 101', attempt('FA')) });
+  assert.deepEqual(applicable(rows), []);
+  assert.match(rows[0].explanation, /FA \(absent\) in the regular exam/);
+});
+
+test('a failed first makeup with two failed courses and many hours offers the second makeup and deferral', () => {
+  const rows = describe_({
+    course: candidate('PHYS 101', attempt('FF', 'First Makeup')),
+    failedCount: 2,
+    completedHours: 160,
+  });
+  assert.deepEqual(applicable(rows), ['second_makeup', 'over_157_hours']);
+});
+
+test('a restricted pair is offered only for a CS, Math or Physics course with another one still to take', () => {
+  const pairable = [{ courseCode: 'MATH 301', courseName: 'Mathematics III' }];
+  const course = candidate('CSEN 102', null);
+  assert.deepEqual(applicable(describe_({ course, pairableCourses: pairable })), ['restricted_pair']);
+
+  const none = describe_({ course, pairableCourses: [] });
+  assert.equal(none[3].applicable, false);
+  assert.match(none[3].explanation, /no other CS, Math or Physics course still to take/);
+
+  const notRestricted = describe_({ course: candidate('DMET 501', null), pairableCourses: pairable });
+  assert.equal(notRestricted[3].applicable, false);
+  assert.match(notRestricted[3].explanation, /DMET 501 is not one/);
+});
+
+test('pairable courses are the CS, Math and Physics courses not passed yet, other than the course itself', () => {
+  const curriculum = ['CSEN 102', 'CSEN 201', 'MATH 301', 'PHYS 101', 'DMET 501', 'AS 102'].map((code) => ({
+    code,
+    name: `${code} name`,
+  }));
+  assert.deepEqual(
+    listPairableCourses({ courseCode: 'CSEN 102', curriculum, passedCodes: ['PHYS 101'] }).map((c) => c.courseCode),
+    ['CSEN 201', 'MATH 301']
+  );
 });

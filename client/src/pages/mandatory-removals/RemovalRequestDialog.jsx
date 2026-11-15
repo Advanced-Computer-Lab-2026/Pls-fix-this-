@@ -1,52 +1,61 @@
 // Req 64: the assigned Advisor asks the Coordinator to remove a course from a student's mandatory
-// list, choosing a valid reason and explaining it. The server checks the reason against the
-// transcript and shows why when it does not apply.
+// list. The server says which reasons apply to this student and course, and why (the same check a
+// submitted request goes through): applicable reasons can be picked, the others are shown greyed
+// out with what rules them out, so the Advisor never has to find out by trial and error.
 import { useEffect, useId, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { ConfirmDialog, Field } from '../../components/ui';
-import { REASON_HINTS, REASON_LABELS, isRestrictedPairCourse } from './removalFormat.js';
+import { ConfirmDialog, Field, Spinner, StatusBadge } from '../../components/ui';
+import { REASON_LABELS } from './removalFormat.js';
 import './removals.css';
 
 const DETAILS_MIN = 10;
 const DETAILS_MAX = 1000;
 const EMPTY = { reason: '', pairedCourseCode: '', details: '' };
 
-const REASON_OPTIONS = [
-  { value: '', label: 'Choose a reason' },
-  ...Object.entries(REASON_LABELS).map(([value, label]) => ({ value, label })),
-];
-
 export function RemovalRequestDialog({ open, studentId, course, onClose, onSaved }) {
   const detailsId = useId();
+  const groupName = useId();
   const [form, setForm] = useState(EMPTY);
-  const [pairOptions, setPairOptions] = useState(null);
+  const [options, setOptions] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // A fresh form for every course the dialog opens with
+  // A fresh form, and the reasons that apply, for every course the dialog opens with. Closing it
+  // (Cancel, Escape or after sending) clears them, so nothing of one course is shown for the next.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !course) {
+      setOptions(null);
+      setLoadError('');
+      return;
+    }
+    let cancelled = false;
     setForm(EMPTY);
+    setOptions(null);
+    setLoadError('');
     setError('');
-  }, [open, course?.courseCode]);
-
-  // The CS, Math and Physics courses the student still has to take, for a restricted pair
-  useEffect(() => {
-    if (!open || form.reason !== 'restricted_pair' || pairOptions) return;
     api
-      .get(`/academic-records/${studentId}/history`)
-      .then((data) =>
-        setPairOptions(
-          (data.remainingCourses ?? []).filter((c) => isRestrictedPairCourse(c.courseCode))
-        )
-      )
-      .catch((err) => setError(err.message));
-  }, [open, form.reason, pairOptions, studentId]);
+      .get(`/mandatory-removals/students/${studentId}/courses/${encodeURIComponent(course.courseCode)}/reasons`)
+      .then((data) => {
+        if (cancelled) return;
+        const loaded = data.removalOptions;
+        setOptions(loaded);
+        // Only one reason applies: choose it, so the Advisor goes straight to the explanation
+        const applicable = loaded.reasons.filter((r) => r.applicable);
+        if (applicable.length === 1) setForm((current) => ({ ...current, reason: applicable[0].reason }));
+      })
+      .catch((err) => !cancelled && setLoadError(err.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, studentId, course]);
 
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   const details = form.details.trim();
   const needsPair = form.reason === 'restricted_pair';
-  const ready = form.reason && details.length >= DETAILS_MIN && (!needsPair || form.pairedCourseCode);
+  const applicableCount = options?.reasons.filter((r) => r.applicable).length ?? 0;
+  const ready =
+    form.reason && applicableCount > 0 && details.length >= DETAILS_MIN && (!needsPair || form.pairedCourseCode);
 
   async function submit() {
     setSaving(true);
@@ -63,9 +72,112 @@ export function RemovalRequestDialog({ open, studentId, course, onClose, onSaved
     }
   }
 
-  const pairChoices = (pairOptions ?? [])
-    .filter((c) => c.courseCode !== course?.courseCode)
-    .map((c) => ({ value: c.courseCode, label: `${c.courseCode} ${c.courseName}` }));
+  // The page clears `course` when the dialog closes; the reasons may still be loaded for that render
+  let body = null;
+  if (!course) {
+    body = null;
+  } else if (loadError) {
+    body = (
+      <p role="alert" className="removal-error" data-testid="removal-form-error">
+        {loadError}
+      </p>
+    );
+  } else if (!options) {
+    body = <Spinner label="Checking which reasons apply" />;
+  } else {
+    body = (
+      <>
+        <fieldset className="removal-reasons" data-testid="removal-reasons">
+          <legend className="field-label">Reason</legend>
+          <p
+            className={applicableCount ? 'removal-hint' : 'removal-error'}
+            role={applicableCount ? undefined : 'alert'}
+            data-testid="removal-reasons-summary"
+          >
+            {applicableCount
+              ? `${applicableCount} of ${options.reasons.length} reasons apply to ${course.courseCode} for this student.`
+              : `No removal reason applies to ${course.courseCode} for this student, so its removal cannot be requested.`}
+          </p>
+          {options.reasons.map((option) => {
+            const id = `${groupName}-${option.reason}`;
+            const selected = form.reason === option.reason;
+            return (
+              <label
+                key={option.reason}
+                htmlFor={id}
+                className={`removal-reason-option${option.applicable ? '' : ' is-disabled'}${selected ? ' is-selected' : ''}`}
+                data-testid={`removal-reason-${option.reason}`}
+                data-applicable={option.applicable}
+              >
+                <input
+                  id={id}
+                  type="radio"
+                  name={groupName}
+                  value={option.reason}
+                  checked={selected}
+                  disabled={!option.applicable}
+                  onChange={set('reason')}
+                  aria-describedby={`${id}-why`}
+                />
+                <span className="removal-reason-body">
+                  <span className="removal-reason-title">
+                    {REASON_LABELS[option.reason]}
+                    <StatusBadge
+                      status={option.applicable ? 'Applies' : 'Not applicable'}
+                      tone={option.applicable ? 'success' : 'neutral'}
+                    />
+                  </span>
+                  <span id={`${id}-why`} className="removal-reason-why">
+                    {option.explanation}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+
+        {needsPair && (
+          <Field
+            label="Cannot be taken in the same term as"
+            as="select"
+            value={form.pairedCourseCode}
+            onChange={set('pairedCourseCode')}
+            options={[
+              { value: '', label: 'Choose a course' },
+              ...options.pairableCourses.map((c) => ({ value: c.courseCode, label: `${c.courseCode} ${c.courseName}` })),
+            ]}
+            testId="removal-pair"
+          />
+        )}
+
+        {applicableCount > 0 && (
+          <div className="field">
+            <label htmlFor={detailsId} className="field-label">
+              Explanation
+            </label>
+            <textarea
+              id={detailsId}
+              className="field-control"
+              value={form.details}
+              onChange={set('details')}
+              maxLength={DETAILS_MAX}
+              aria-describedby={`${detailsId}-hint`}
+              data-testid="removal-details"
+            />
+            <p id={`${detailsId}-hint`} className="field-hint">
+              At least {DETAILS_MIN} characters ({details.length}/{DETAILS_MAX}).
+            </p>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="removal-error" data-testid="removal-form-error">
+            {error}
+          </p>
+        )}
+      </>
+    );
+  }
 
   const message = course && (
     <div className="removal-form" data-testid="removal-form">
@@ -73,51 +185,7 @@ export function RemovalRequestDialog({ open, studentId, course, onClose, onSaved
         Ask the Coordinator to remove <strong>{course.courseCode} {course.courseName}</strong> from this
         student’s mandatory courses.
       </p>
-      <Field
-        label="Reason"
-        as="select"
-        value={form.reason}
-        onChange={set('reason')}
-        options={REASON_OPTIONS}
-        hint={REASON_HINTS[form.reason]}
-        testId="removal-reason"
-      />
-      {needsPair && (
-        <Field
-          label="Cannot be taken in the same term as"
-          as="select"
-          value={form.pairedCourseCode}
-          onChange={set('pairedCourseCode')}
-          options={[
-            { value: '', label: pairOptions ? 'Choose a course' : 'Loading courses…' },
-            ...pairChoices,
-          ]}
-          hint={pairOptions && pairChoices.length === 0 ? 'The student has no other CS, Math or Physics course to take.' : undefined}
-          testId="removal-pair"
-        />
-      )}
-      <div className="field">
-        <label htmlFor={detailsId} className="field-label">
-          Explanation
-        </label>
-        <textarea
-          id={detailsId}
-          className="field-control"
-          value={form.details}
-          onChange={set('details')}
-          maxLength={DETAILS_MAX}
-          aria-describedby={`${detailsId}-hint`}
-          data-testid="removal-details"
-        />
-        <p id={`${detailsId}-hint`} className="field-hint">
-          At least {DETAILS_MIN} characters ({details.length}/{DETAILS_MAX}).
-        </p>
-      </div>
-      {error && (
-        <p role="alert" className="removal-error" data-testid="removal-form-error">
-          {error}
-        </p>
-      )}
+      {body}
     </div>
   );
 

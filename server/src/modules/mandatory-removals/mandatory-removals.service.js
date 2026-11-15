@@ -9,10 +9,15 @@ import { startOfCairoDay, startOfNextCairoDay } from '../../core/utils/cairoDate
 import { findStudentByStudentId } from '../users/users.service.js';
 import { findCurriculum, getCourseOutcomes } from '../academic-records/academic-records.service.js';
 import { getCourseByCode } from '../courses/courses.service.js';
-// Team 4 owns drafts; a namespace import, so approval works before their removeCourse exists
-import * as schedulesService from '../schedules/schedules.service.js';
+import { removeMandatoryCourse } from '../advisingSchedules/advisingSchedules.service.js';
 import { listMandatoryCandidates } from '../advising/advising.rules.js';
-import { OPEN_STATUSES, canRequestRemoval, checkRemovalReason } from './mandatory-removals.rules.js';
+import {
+  OPEN_STATUSES,
+  canRequestRemoval,
+  checkRemovalReason,
+  describeRemovalReasons,
+  listPairableCourses,
+} from './mandatory-removals.rules.js';
 
 const STUDENT_FIELDS = 'fullName gucEmail studentId major currentSemester';
 const DUPLICATE_KEY = 11000;
@@ -64,16 +69,40 @@ function toDetails(request) {
 
 // --- Req 64: an Advisor requests the removal of a mandatory course ------------------------------
 
-export async function createRemovalRequest(user, { studentId, courseCode, reason, pairedCourseCode, details }) {
+// The student (assigned Advisor only), their transcript and programme, and the mandatory course.
+// Shared by the reasons shown in the form and the check of a submitted request, so both agree.
+async function loadRemovalContext(user, studentId, courseCode) {
   const student = await findAdvisingStudent(studentId);
   if (!canRequestRemoval(user, student)) {
     throw new ForbiddenError("Only the student's assigned advisor can request the removal of a mandatory course");
   }
-
   const [outcomes, curriculum] = await Promise.all([getCourseOutcomes(student._id), findCurriculum(student.major)]);
   const candidates = listMandatoryCandidates({ ...outcomes, curriculum, currentSemester: student.currentSemester });
   const course = candidates.find((candidate) => candidate.courseCode === courseCode);
   if (!course) throw new AppError(400, `${courseCode} is not one of this student's mandatory courses`);
+  return { student, outcomes, curriculum, course };
+}
+
+// Every removal reason for this student and course, each marked applicable or not with why, plus
+// the courses a restricted pair can name: the form offers only what the server would accept
+export async function getRemovalReasons(user, studentId, courseCode) {
+  const { outcomes, curriculum, course } = await loadRemovalContext(user, studentId, courseCode);
+  const pairableCourses = listPairableCourses({ courseCode, curriculum, passedCodes: outcomes.passedCodes });
+  return {
+    courseCode: course.courseCode,
+    courseName: course.courseName,
+    reasons: describeRemovalReasons({
+      course,
+      failedCount: outcomes.failed.length,
+      completedHours: outcomes.completedHours,
+      pairableCourses,
+    }),
+    pairableCourses,
+  };
+}
+
+export async function createRemovalRequest(user, { studentId, courseCode, reason, pairedCourseCode, details }) {
+  const { student, outcomes, curriculum, course } = await loadRemovalContext(user, studentId, courseCode);
 
   const open = await MandatoryRemovalRequest.findOne({
     student: student._id,
@@ -88,14 +117,14 @@ export async function createRemovalRequest(user, { studentId, courseCode, reason
     );
   }
 
-  const passed = new Set(outcomes.passedCodes);
+  const pairable = listPairableCourses({ courseCode, curriculum, passedCodes: outcomes.passedCodes });
   const problem = checkRemovalReason({
     reason,
     course,
     failedCount: outcomes.failed.length,
     completedHours: outcomes.completedHours,
     pairedCourseCode,
-    pairedCourse: curriculum.find((c) => c.code === pairedCourseCode && !passed.has(c.code)) ?? null,
+    pairedCourse: pairable.find((c) => c.courseCode === pairedCourseCode) ?? null,
   });
   if (problem) throw new AppError(400, problem);
 
@@ -199,7 +228,9 @@ export async function decideRemovalRequest(user, id, { decision, responseNote })
 
   if (decision === 'Approved') {
     try {
-      await removeFromDraft(decided);
+      // Team 4 (Shared Contracts: drafts change only through their service). Does nothing when the
+      // student has no unprocessed schedule or the course is not in it; frees the course's seats.
+      await removeMandatoryCourse(decided.student, decided.courseCode, user.id);
     } catch (err) {
       // The draft could not be changed: the request goes back to Pending so it can be decided again
       await MandatoryRemovalRequest.updateOne(
@@ -210,14 +241,6 @@ export async function decideRemovalRequest(user, id, { decision, responseNote })
     }
   }
   return getRemovalRequest(id);
-}
-
-// Team 4's schedules.service removes the course from the student's unprocessed draft (Shared
-// Contracts: Team 5 changes drafts only through that service). Until Team 4 adds
-// removeCourse(studentObjectId, courseCode) there is no draft to change, so this step is skipped.
-async function removeFromDraft(request) {
-  if (typeof schedulesService.removeCourse !== 'function') return;
-  await schedulesService.removeCourse(request.student, request.courseCode);
 }
 
 // --- For other modules --------------------------------------------------------------------------

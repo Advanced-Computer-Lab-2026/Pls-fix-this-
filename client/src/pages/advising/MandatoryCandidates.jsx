@@ -22,6 +22,38 @@ function lastAttemptText(attempt) {
   return `${attempt.season} ${attempt.academicYear} · ${attempt.grade} (${attempt.attempt})`;
 }
 
+// Req 69: the courses the Coordinator approved for removal, in the same table style as the list
+const REMOVED_COLUMNS = [
+  { key: 'courseCode', header: 'Code' },
+  { key: 'courseName', header: 'Course' },
+  { key: 'creditHours', header: 'Hours', numeric: true },
+  {
+    key: 'reason',
+    header: 'Removal reason',
+    render: (row) => (
+      <span className="removal-reason">
+        {reasonLabel(row.reason)}
+        {row.pairedCourseCode && <span className="removal-sub">With {row.pairedCourseCode}</span>}
+      </span>
+    ),
+  },
+  {
+    key: 'decidedAt',
+    header: 'Approved',
+    render: (row) => (
+      <>
+        {formatDateTime(row.decidedAt)}
+        <span className="removal-sub">by {row.decidedBy?.fullName ?? 'the Coordinator'}</span>
+      </>
+    ),
+  },
+  {
+    key: 'responseNote',
+    header: 'Coordinator’s note',
+    render: (row) => <span className="removal-note">{row.responseNote ?? '-'}</span>,
+  },
+];
+
 // A course can be requested again only when it has no request yet or its latest was rejected
 const canAskFor = (request) => !request || request.status === 'Rejected';
 
@@ -154,8 +186,24 @@ export function MandatoryCandidates({ studentId, testId = 'mandatory' }) {
     (r) => r.status === 'Approved' && !rows.some((row) => row.courseCode === r.courseCode)
   );
 
+  const removedId = `${testId}-removed`;
+
   return (
     <>
+      {/* Both lists at a glance, with a jump to the removed courses below the table */}
+      <p className="removal-tab-summary" data-testid={`${testId}-summary`}>
+        <span>
+          <strong>{rows.length}</strong> mandatory {rows.length === 1 ? 'course' : 'courses'}
+        </span>
+        {removed.length > 0 && (
+          <>
+            <span aria-hidden="true">·</span>
+            <a href={`#${removedId}`} className="removal-summary-link">
+              <strong>{removed.length}</strong> removed after approval
+            </a>
+          </>
+        )}
+      </p>
       <DataTable
         columns={columns}
         rows={rows}
@@ -165,22 +213,22 @@ export function MandatoryCandidates({ studentId, testId = 'mandatory' }) {
         testId={testId}
       />
       {removed.length > 0 && (
-        <section className="removal-block" aria-labelledby={`${testId}-removed-title`} data-testid={`${testId}-removed`}>
-          <h3 id={`${testId}-removed-title`} className="removal-removed-title">
+        <section id={removedId} className="removal-removed-section" aria-labelledby={`${removedId}-title`} data-testid={removedId}>
+          <h3 id={`${removedId}-title`} className="removal-removed-title">
             Removed from the mandatory list
+            <StatusBadge status={`${removed.length} approved`} tone="success" />
           </h3>
-          <ul className="removal-removed">
-            {removed.map((r) => (
-              <li key={r.id}>
-                <strong>{r.courseCode}</strong> {r.courseName}
-                <span className="removal-sub">
-                  {reasonLabel(r.reason)}. Approved by {r.decidedBy?.fullName ?? 'the Coordinator'} on{' '}
-                  {formatDateTime(r.decidedAt)}
-                </span>
-                {r.responseNote && <span className="removal-sub">“{r.responseNote}”</span>}
-              </li>
-            ))}
-          </ul>
+          <p className="removal-hint">
+            The Coordinator approved these removals: the student no longer has to take these courses now, and
+            they were taken out of any unprocessed draft schedule.
+          </p>
+          <DataTable
+            columns={REMOVED_COLUMNS}
+            rows={removed}
+            rowKey="id"
+            caption="Courses removed from the mandatory list"
+            testId={removedId}
+          />
         </section>
       )}
       <RemovalRequestDialog

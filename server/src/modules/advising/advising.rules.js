@@ -138,7 +138,7 @@ export function listMandatoryCandidates({ failed, attemptedCodes, currentCodes, 
 }
 
 // --- Graduating within one year (used by the extra-hours request, req 83) ---
-// Added by Team 2 because nothing provided it yet. Team 5: please review.
+// Written by Team 2 for the Shared Contracts; reviewed by Team 5 (tests in advising.rules.test.js).
 
 // True when the student is in the last year of their programme: their current semester is the
 // final recommended semester of their major's curriculum, or the one before it (or later).

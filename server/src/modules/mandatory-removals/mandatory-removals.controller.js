@@ -7,7 +7,12 @@ export const create = asyncHandler(async (req, res) => {
   res.status(201).json({ removalRequest });
 });
 
-export const listForStudent = asyncHandler(async (req, res) => {
+export const getReasons = asyncHandler(async (req, res) => {
+  const removalOptions = await removalService.getRemovalReasons(req.user, req.params.studentId, req.params.courseCode);
+  res.json({ removalOptions });
+});
+
+export const listForStudent =asyncHandler(async (req, res) => {
   const { removalRequests, canRequest } = await removalService.listStudentRemovalRequests(
     req.user,
     req.params.studentId

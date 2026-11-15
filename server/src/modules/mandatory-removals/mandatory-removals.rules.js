@@ -35,6 +35,12 @@ export function canRequestRemoval(user, student) {
 
 const isMakeupGrade = (attempt) => attempt != null && MAKEUP_GRADES.includes(attempt.grade);
 
+// "FA in the regular exam", "F in the first makeup", or "never taken"
+function attemptText(last) {
+  if (!last) return 'never taken';
+  return `${last.grade}${last.grade === 'FA' ? ' (absent)' : ''} in the ${last.attempt.toLowerCase()}${last.attempt === 'Regular' ? ' exam' : ''}`;
+}
+
 // Why a removal reason does not apply, or null when it does.
 // course: the mandatory candidate ({ courseCode, lastAttempt: { attempt, grade } | null });
 // failedCount: courses whose latest attempt failed; completedHours: hours passed so far;
@@ -45,10 +51,10 @@ export function checkRemovalReason({ reason, course, failedCount, completedHours
     case 'first_makeup':
       return last?.attempt === 'Regular' && isMakeupGrade(last)
         ? null
-        : `${course.courseCode} is not eligible for a first makeup: its latest attempt must be a failed regular exam (F or FF)`;
+        : `${course.courseCode} is not eligible for a first makeup: its latest attempt must be a failed regular exam (F or FF), but it is ${attemptText(last)}`;
     case 'second_makeup':
       if (!(last?.attempt === 'First Makeup' && isMakeupGrade(last))) {
-        return `${course.courseCode} is not eligible for a second makeup: its latest attempt must be a failed first makeup (F or FF)`;
+        return `${course.courseCode} is not eligible for a second makeup: its latest attempt must be a failed first makeup (F or FF), but it is ${attemptText(last)}`;
       }
       return failedCount >= 1 && failedCount <= SECOND_MAKEUP_MAX_FAILED
         ? null
@@ -67,4 +73,43 @@ export function checkRemovalReason({ reason, course, failedCount, completedHours
     default:
       return `Unknown removal reason ${reason}`;
   }
+}
+
+// The courses a restricted pair can use: CS, Math or Physics courses of the student's programme
+// that are not passed yet, other than the course itself. curriculum: [{ code, name }].
+export function listPairableCourses({ courseCode, curriculum, passedCodes }) {
+  const passed = new Set(passedCodes);
+  return curriculum
+    .filter((c) => c.code !== courseCode && !passed.has(c.code) && isRestrictedPairCourse(c.code))
+    .map((c) => ({ courseCode: c.code, courseName: c.name }))
+    .sort((a, b) => a.courseCode.localeCompare(b.courseCode));
+}
+
+// Every reason for one student and course, in the form's order, with whether it applies and why,
+// so the Advisor never has to guess (req 64). Uses checkRemovalReason, the same check a submitted
+// request goes through, so the form and the server always agree.
+//   pairableCourses: listPairableCourses(...) for the restricted pair
+export function describeRemovalReasons({ course, failedCount, completedHours, pairableCourses }) {
+  const base = { course, failedCount, completedHours };
+  const last = course.lastAttempt;
+  return REMOVAL_REASONS.map((reason) => {
+    let problem;
+    let because;
+    if (reason === 'restricted_pair') {
+      if (!isRestrictedPairCourse(course.courseCode)) {
+        problem = `Only CS, Math or Physics courses can form a restricted pair, and ${course.courseCode} is not one`;
+      } else if (!pairableCourses.length) {
+        problem = 'The student has no other CS, Math or Physics course still to take';
+      }
+      because = `${pairableCourses.length} other CS, Math or Physics course(s) still to take; choose the one it clashes with`;
+    } else {
+      problem = checkRemovalReason({ ...base, reason });
+      because = {
+        first_makeup: `Latest attempt: ${attemptText(last)}. Every student gets a first makeup`,
+        second_makeup: `Latest attempt: ${attemptText(last)}, and the student has ${failedCount} failed course(s)`,
+        over_157_hours: `The student has completed ${completedHours} hours (more than ${DEFERRAL_MIN_HOURS})`,
+      }[reason];
+    }
+    return { reason, applicable: !problem, explanation: problem ?? because };
+  });
 }

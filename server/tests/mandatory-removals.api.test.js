@@ -12,6 +12,8 @@ import { buildTeam5World, entry } from './helpers/team5Fixtures.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
 import Course from '../src/modules/courses/courses.model.js';
 import MandatoryRemovalRequest from '../src/modules/mandatory-removals/mandatory-removals.model.js';
+import { Schedule } from '../src/modules/schedules/schedules.model.js';
+import { ScheduleCourse } from '../src/modules/advisingSchedules/advisingSchedules.model.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -112,6 +114,40 @@ after(async () => {
 // Omar (58-1001, Hoda's): NETW 501 FF (regular), CSEN 102 FA, CSEN 201 never taken, MATH 101 and
 // PHYS 101 passed, 8 completed hours, 2 failed courses
 describe('Req 64: the assigned Advisor requests the removal of a mandatory course', () => {
+  const reasons = (studentId, courseCode, who = 'hoda') =>
+    get(`${REMOVALS}/students/${studentId}/courses/${encodeURIComponent(courseCode)}/reasons`, who);
+  const applicableReasons = (res) => res.body.removalOptions.reasons.filter((r) => r.applicable).map((r) => r.reason);
+
+  it('tells the form which reasons apply to a course and why', SLOW, async () => {
+    // NETW 501: FF in the regular exam; Omar has 8 completed hours and NETW is not a CS course
+    const netw = await reasons('58-1001', 'NETW 501');
+    assertStatus(netw, 200);
+    assert.deepEqual(Object.keys(netw.body), ['removalOptions']);
+    assert.deepEqual(Object.keys(netw.body.removalOptions), ['courseCode', 'courseName', 'reasons', 'pairableCourses']);
+    assert.deepEqual(applicableReasons(netw), ['first_makeup']);
+    const [first, second, hours, pair] = netw.body.removalOptions.reasons;
+    assert.match(first.explanation, /Latest attempt: FF in the regular exam/);
+    assert.match(second.explanation, /but it is FF in the regular exam/);
+    assert.match(hours.explanation, /this student has 8/);
+    assert.match(pair.explanation, /NETW 501 is not one/);
+
+    // CSEN 201: never taken, so no makeup; CSEN 102 (absent) and the CSEN 301 elective are the
+    // other CS courses still to take (MATH 101 and PHYS 101 are passed)
+    const csen = await reasons('58-1001', 'CSEN 201');
+    assert.deepEqual(applicableReasons(csen), ['restricted_pair']);
+    assert.deepEqual(csen.body.removalOptions.pairableCourses, [
+      { courseCode: 'CSEN 102', courseName: 'Introduction to Computer Science' },
+      { courseCode: 'CSEN 301', courseName: 'Elective Topics' },
+    ]);
+  });
+
+  it('offers the reasons only to the assigned Advisor, for a mandatory course', SLOW, async () => {
+    assertError(await reasons('58-1001', 'NETW 501', 'other'), 403, /assigned advisor/);
+    assertError(await reasons('58-1001', 'NETW 501', 'coordinator'), 403);
+    assertError(await reasons('58-1001', 'MATH 101'), 400, /not one of this student's mandatory courses/);
+    assertError(await reasons('61-1004', 'MATH 101'), 404);
+  });
+
   it('saves a first-makeup request for a failed regular exam and returns it', SLOW, async () => {
     const res = await post(
       { studentId: '58-1001', courseCode: 'NETW 501', reason: 'first_makeup', details: `  ${DETAILS}  ` },
@@ -455,7 +491,8 @@ describe('Reqs 65-68: the Coordinator lists, searches, filters and opens removal
 describe('Req 69: the Coordinator approves or rejects a removal request with a response note', () => {
   let A;
   let D;
-  const decide = (id, body, who = 'coordinator') => as(api().patch(`${REMOVALS}/${id}/decision`).send(body), who);
+  let draft;
+  const decide =(id, body, who = 'coordinator') => as(api().patch(`${REMOVALS}/${id}/decision`).send(body), who);
   const mandatoryCodes = async () => {
     const res = await get('/api/advising/students/58-1001/mandatory-candidates', 'hoda');
     assertStatus(res, 200);
@@ -492,7 +529,24 @@ describe('Req 69: the Coordinator approves or rejects a removal request with a r
       updatedAt: new Date('2026-11-11T10:00:00Z'),
     });
     D = String(insertedId);
+
+    // Omar's unprocessed draft (Team 4) holding both courses as mandatory ones
+    draft = await Schedule.create({ student: users.omar._id, termId: world.closedTerm._id, studentType: 'advising', status: 'Draft' });
+    for (const code of ['NETW 501', 'CSEN 201']) {
+      await ScheduleCourse.create({
+        scheduleId: draft._id,
+        course: courses[code]._id,
+        offering: courses[code]._id, // any id: no slots are assigned, so the offering is never read
+        mandatory: true,
+      });
+    }
   }, VERY_SLOW);
+
+  const draftCodes = async () => {
+    const rows = await ScheduleCourse.find({ scheduleId: draft._id }).lean();
+    const byId = new Map(Object.values(world.courses).map((c) => [String(c._id), c.code]));
+    return rows.map((row) => byId.get(String(row.course))).sort();
+  };
 
   it('an approved removal (B) already leaves the mandatory list', SLOW, async () => {
     assert.deepEqual(await mandatoryCodes(), ['CSEN 201', 'NETW 501']);
@@ -513,6 +567,8 @@ describe('Req 69: the Coordinator approves or rejects a removal request with a r
     });
     assert.ok(Math.abs(Date.parse(request.decidedAt) - Date.now()) < 60_000);
     assert.deepEqual(await mandatoryCodes(), ['CSEN 201']);
+    // Team 4's removeMandatoryCourse took it out of the unprocessed draft too
+    assert.deepEqual(await draftCodes(), ['CSEN 201']);
     // D is still pending, so Omar still has a pending removal request
     assert.deepEqual(await omarPending(), ['mandatory_removal']);
   });
@@ -531,6 +587,7 @@ describe('Req 69: the Coordinator approves or rejects a removal request with a r
     assert.equal(res.body.removalRequest.status, 'Rejected');
     assert.equal(res.body.removalRequest.responseNote, 'The courses are not a restricted pair.');
     assert.deepEqual(await mandatoryCodes(), ['CSEN 201']);
+    assert.deepEqual(await draftCodes(), ['CSEN 201']);
     assert.deepEqual(await omarPending(), []);
     assertError(await decide(D, { decision: 'Approved', responseNote: 'Now approved.' }), 409, /already been rejected/);
   });

@@ -9,6 +9,7 @@ import {
   decisionSchema,
   listQuerySchema,
   idParamsSchema,
+  reasonsParamsSchema,
   studentIdParamsSchema,
 } from './mandatory-removals.validation.js';
 
@@ -24,6 +25,13 @@ router.get(
   requireRole('advisor', 'coordinator'),
   validate(studentIdParamsSchema, 'params'),
   controller.listForStudent
+);
+// Req 64: which reasons apply to one of the student's mandatory courses, and why (the form's options)
+router.get(
+  '/students/:studentId/courses/:courseCode/reasons',
+  requireRole('advisor'),
+  validate(reasonsParamsSchema, 'params'),
+  controller.getReasons
 );
 // Reqs 65-67: list, search (?search=) and filters (?advisor=&status=&from=&to=)
 router.get('/', requireRole('coordinator'), validate(listQuerySchema, 'query'), controller.list);

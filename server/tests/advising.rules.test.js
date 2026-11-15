@@ -8,6 +8,7 @@ import {
   canIncreaseAllowance,
   isEnglishCourse,
   isBachelorEligible,
+  isGraduatingWithinYear,
 } from '../src/modules/advising/advising.rules.js';
 
 const attempt = (courseCode, grade, extra = {}) => ({
@@ -245,4 +246,22 @@ test('the candidates given are not changed', () => {
   const copy = structuredClone(candidates);
   getMandatoryCourses({ candidates, approvedRemovalCodes: ['CSEN 102'] });
   assert.deepEqual(candidates, copy);
+});
+
+// --- Graduating within one year (Shared Contracts, used by Team 2's req 83) ---
+
+// A ten-semester programme with electives that have no recommended semester
+const programme = [1, 2, 5, 8, 10, null].map((recommendedSemester) => ({ recommendedSemester }));
+
+test('a student in the last two semesters of the programme graduates within one year', () => {
+  for (const semester of [9, 10, 11]) assert.equal(isGraduatingWithinYear(semester, programme), true, `semester ${semester}`);
+});
+
+test('a student before the last two semesters does not', () => {
+  for (const semester of [3, 7, 8]) assert.equal(isGraduatingWithinYear(semester, programme), false, `semester ${semester}`);
+});
+
+test('without any recommended semester nobody counts as graduating', () => {
+  assert.equal(isGraduatingWithinYear(9, []), false);
+  assert.equal(isGraduatingWithinYear(9, [{ recommendedSemester: null }]), false);
 });

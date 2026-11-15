@@ -83,17 +83,112 @@
   gap: var(--space-2);
 }
 
-/* Courses approved for removal, under the Mandatory candidates table (req 69) */
+/* Courses approved for removal, under the Mandatory candidates table (req 69): a section of
+   its own, marked in the success tone so it is not mistaken for the mandatory list */
+.removal-tab-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.removal-summary-link {
+  color: var(--tone-success-fg);
+}
+
+.removal-removed-section {
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--tone-success-fg);
+  border-radius: var(--radius-md);
+  background: var(--tone-success-bg);
+  scroll-margin-top: var(--space-6);
+}
+
+.removal-removed-section .removal-hint {
+  margin-bottom: var(--space-3);
+}
+
 .removal-removed-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0 0 var(--space-2);
   font-size: var(--text-md);
 }
 
-.removal-removed {
-  margin: 0;
-  padding-left: var(--space-5);
+.removal-note {
+  display: inline-block;
+  max-width: 18rem;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.removal-removed li + li {
-  margin-top: var(--space-3);
+/* Req 64: each reason as a card that says whether it applies to this student and course, and why */
+.removal-reasons {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.removal-reasons legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.removal-reason-option {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.removal-reason-option input {
+  margin-top: 0.2rem;
+}
+
+.removal-reason-option:hover:not(.is-disabled) {
+  border-color: var(--color-border-strong);
+}
+
+.removal-reason-option.is-selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.removal-reason-option.is-disabled {
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.removal-reason-body {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.removal-reason-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.removal-reason-why {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
