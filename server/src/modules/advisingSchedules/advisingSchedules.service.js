@@ -84,6 +84,7 @@ async function listDraftCourses(scheduleId) {
         courseCode: course?.code,
         courseName: course?.name,
         creditHours: course?.creditHours ?? 0,
+        courseType: course?.courseType ?? null, // core / elective / huma (the UI's Elective badge)
         offeringId: row.offering,
         mandatory: row.mandatory,
       };
@@ -188,6 +189,32 @@ export async function getDraft(studentId, termId, user) {
   };
 }
 
+// req 80 — every issue in a draft, split into blocking and warnings: Team 3's validation (req 79)
+// plus the checks it can't do yet (the course list, and hours with active extra hours only).
+// Shared by Mark ready and the read-only readiness check, so both always agree.
+async function checkReadiness(student, term, schedule, user) {
+  const [validation, courses, { slots }] = await Promise.all([
+    getScheduleValidation(user, student.studentId, term._id),
+    listDraftCourses(schedule._id),
+    getScheduleWeek(schedule._id),
+  ]);
+  const hours = await loadHours(student, term._id, courses);
+  const { blocking, warnings } = readinessIssues(validation.issues, [
+    ...courseListIssues(courses, slots),
+    hoursIssue(hours),
+  ].filter(Boolean), { hasCourses: courses.length > 0 });
+  return { blocking, warnings, hours };
+}
+
+// req 80 — the issues Mark ready would find, as a list, without changing anything (the UI's issues
+// panel). Read-only: works in any status. ready is true when nothing blocks.
+export async function getReadiness(studentId, termId, user) {
+  const { student, term, schedule } = await loadDraft(studentId, termId, user);
+  if (!schedule) throw new NotFoundError('The student has no draft schedule for this term; create the draft first');
+  const { blocking, warnings, hours } = await checkReadiness(student, term, schedule, user);
+  return { scheduleId: schedule._id, status: schedule.status, ready: blocking.length === 0, blocking, warnings, hours };
+}
+
 // req 80 — mark a complete, valid draft Ready for Student Review. Runs Team 3's validation (req 79)
 // plus the checks it can't do yet (the course list, and hours with active extra hours only); any
 // blocking issue refuses it with the whole list. Then the student can view it read-only (req 31),
@@ -198,19 +225,8 @@ export async function markReady(studentId, termId, user) {
   const problem = readyBlocker(schedule);
   if (problem) throw new AppError(problem.status, problem.message);
 
-  // 2. Team 3's validation (req 79), the draft's courses and slots, and the hours (req 73)
-  const [validation, courses, { slots }] = await Promise.all([
-    getScheduleValidation(user, student.studentId, term._id),
-    listDraftCourses(schedule._id),
-    getScheduleWeek(schedule._id),
-  ]);
-  const hours = await loadHours(student, term._id, courses);
-
-  // 3. every issue; any blocking one refuses it, with the whole list (409)
-  const { blocking, warnings } = readinessIssues(validation.issues, [
-    ...courseListIssues(courses, slots),
-    hoursIssue(hours),
-  ].filter(Boolean));
+  // 2. every issue; any blocking one refuses it, with the whole list (409)
+  const { blocking, warnings, hours } = await checkReadiness(student, term, schedule, user);
   if (blocking.length) {
     throw new ConflictError(
       `The schedule can't be marked Ready for Student Review (${blocking.length} issue(s)): ${blocking.map((i) => i.message).join('; ')}`
@@ -269,6 +285,7 @@ export async function addCourse(studentId, termId, offeringId, user) {
     courseCode: course.code,
     courseHours: course.creditHours,
     offeringId,
+    studentMajor: student.major,
     draftCourseIds: draftCourses.map((c) => c.courseId),
     mandatoryCodes: mandatory.map((m) => m.courseCode),
     eligible,

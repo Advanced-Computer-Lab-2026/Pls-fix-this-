@@ -61,6 +61,12 @@ export function MySwapRequests({ requests, onChanged }) {
                   <> · {request.status.toLowerCase()} {formatDateTime(request[WHEN[request.status]])}</>
                 )}
               </p>
+              {/* Req 37: closed for me because I completed another student's swap */}
+              {request.closedReason && (
+                <p className="muted" data-testid="my-swap-closed-reason">
+                  {request.closedReason}
+                </p>
+              )}
             </div>
             <div className="swap-request-actions">
               <StatusBadge status={request.status} tone={SWAP_TONES[request.status]} testId="my-swap-status" />

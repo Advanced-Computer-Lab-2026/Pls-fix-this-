@@ -29,6 +29,7 @@ export function SwapGroupsPage() {
   const [tab, setTab] = useState('groups');
   const [unavailable, setUnavailable] = useState(false);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0); // bumped after a swap (req 37): my group changed
 
   const loadMyRequests = useCallback(
     () => api.get('/swap-requests/me').then((data) => setMyRequests(data.requests)).catch((err) => toast.error(err.message)),
@@ -48,7 +49,9 @@ export function SwapGroupsPage() {
         setResult(data);
         setMine(schedule);
         setMyRequests(requests);
-        setChosenId(data.groups[0]?.tutorialGroupId ?? '');
+        setChosenId((current) =>
+          data.groups.some((group) => group.tutorialGroupId === current) ? current : data.groups[0]?.tutorialGroupId ?? ''
+        );
       })
       .catch((err) => {
         if (cancelled) return;
@@ -58,7 +61,7 @@ export function SwapGroupsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const chosen = result?.groups.find((group) => group.tutorialGroupId === chosenId) ?? null;
   const openRequest = myRequests.find((request) => request.status === 'Open');
@@ -209,7 +212,9 @@ export function SwapGroupsPage() {
             )}
 
             {tab === 'mine' && <MySwapRequests requests={myRequests} onChanged={loadMyRequests} />}
-            {tab === 'open' && <OpenSwapRequests />}
+            {tab === 'open' && (
+              <OpenSwapRequests openRequest={openRequest} onCompleted={() => setReloadKey((k) => k + 1)} />
+            )}
           </section>
         </>
       )}

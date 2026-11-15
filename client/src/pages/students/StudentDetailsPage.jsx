@@ -16,6 +16,8 @@ import { MandatoryCandidates } from '../advising/MandatoryCandidates.jsx';
 // Team 3, req 70
 import { EligibleCourses } from '../eligibleCourses/EligibleCourses.jsx';
 import { AdvisingSummary } from '../advising/AdvisingSummary.jsx';
+// Team 4, reqs 62, 71-74, 80
+import { DraftScheduleTab } from '../advisingDraft/DraftScheduleTab.jsx';
 import { accountLabel, formatDateTime, standingLabel, studentTypeLabel } from './studentFormat.js';
 import './students.css';
 
@@ -34,6 +36,7 @@ const ADVISING_TABS = [
   { id: 'preferences', label: 'Preferences' },
   { id: 'mandatory', label: 'Mandatory candidates' },
   { id: 'eligible', label: 'Eligible courses' }, // Team 3, req 70
+  { id: 'draft', label: 'Draft schedule' }, // Team 4, reqs 62, 71-74, 80
 ];
 // Team 5 (req 59): the advising summary, for the coordinator and the administrator alike
 const ADVISING_SUMMARY_TAB = { id: 'advisingSummary', label: 'Advising summary' };
@@ -203,6 +206,8 @@ export function StudentDetailsPage() {
           <MandatoryCandidates studentId={student.studentId} />
         ) : tab === 'eligible' ? (
           <EligibleCourses studentId={student.studentId} />
+        ) : tab === 'draft' ? (
+          <DraftScheduleTab student={student} />
         ) : (
           <p className="muted">This section arrives in Sprint 2.</p>
         )}

@@ -1,0 +1,326 @@
+/* Team 4, reqs 62, 71-74, 80: the Draft schedule tab of an advising student's details page */
+
+.draft-toolbar {
+  max-width: 24rem;
+}
+
+.notice.notice-warning {
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+}
+
+/* Req 62: the collapsible preferences box */
+.draft-prefs {
+  padding: var(--space-4) var(--space-6);
+}
+
+.draft-prefs summary {
+  cursor: pointer;
+}
+
+.draft-prefs-body {
+  margin-top: var(--space-4);
+}
+
+/* Header: status, last saved, Save draft, Mark ready */
+.draft-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.draft-title {
+  font-size: var(--text-md);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.draft-hint {
+  font-size: var(--text-sm);
+}
+
+/* Req 74: what's left to do */
+.draft-todo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--tone-success-fg);
+}
+
+.draft-todo li::before {
+  content: '✓ ';
+}
+
+.draft-todo li.draft-todo-open {
+  color: var(--tone-warning-fg);
+}
+
+.draft-todo li.draft-todo-open::before {
+  content: '• ';
+}
+
+.draft-todo li:last-child::before {
+  content: '';
+}
+
+/* Courses on the left, the hours card on the right; stacked on narrow screens */
+.draft-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .draft-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.draft-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Reqs 71, 72: the course list */
+.draft-courses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.draft-course {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.draft-course:last-child {
+  border-bottom: 0;
+}
+
+.draft-course-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.draft-course-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.draft-course-slots {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.draft-course-slots-none {
+  color: var(--tone-warning-fg);
+}
+
+.draft-course-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.draft-course-note {
+  font-size: var(--text-sm);
+}
+
+/* Req 73: the hours card */
+.draft-hours {
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.draft-hours-title {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.draft-hours-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.draft-hours-numbers dt {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.draft-hours-numbers dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold, 600);
+}
+
+.draft-hours-none {
+  grid-column: 1 / -1;
+}
+
+.draft-hours-none dd {
+  font-size: var(--text-sm);
+  font-weight: normal;
+}
+
+.draft-hours-over {
+  color: var(--color-danger);
+}
+
+.draft-hours-bar {
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+.draft-hours-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.draft-hours-fill-accent {
+  background: var(--color-accent);
+}
+
+.draft-hours-fill-danger {
+  background: var(--color-danger);
+}
+
+.draft-hours-caption {
+  font-size: var(--text-xs);
+}
+
+/* Req 71: the Add-course picker */
+.dialog.draft-picker {
+  width: min(44rem, calc(100vw - 2 * var(--space-4)));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dialog.draft-picker:not([open]) {
+  display: none;
+}
+
+.draft-picker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.draft-picker-list {
+  max-height: min(26rem, 55vh);
+  overflow-y: auto;
+}
+
+.draft-picker-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.draft-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.draft-picker-course {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.draft-picker-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.draft-picker-reason {
+  font-size: var(--text-sm);
+}
+
+/* Req 80: the issues panel */
+.draft-issues {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4) var(--space-5);
+  background: var(--tone-success-bg);
+}
+
+.draft-issues-blocking {
+  background: var(--tone-danger-bg);
+  border-color: transparent;
+}
+
+.draft-issues-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.draft-issues-head h3 {
+  font-size: var(--text-base);
+}
+
+.draft-issues-list {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.draft-issues-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.draft-issues-warnings {
+  color: var(--color-text-muted);
+}

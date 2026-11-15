@@ -13,6 +13,8 @@ import { MandatoryCandidates } from './MandatoryCandidates.jsx';
 // Team 3, req 70
 import { EligibleCourses } from '../eligibleCourses/EligibleCourses.jsx';
 import { AdvisingSummary } from './AdvisingSummary.jsx';
+// Team 4, reqs 62, 71-74, 80
+import { DraftScheduleTab } from '../advisingDraft/DraftScheduleTab.jsx';
 import '../students/students.css';
 import './advising.css';
 
@@ -24,6 +26,8 @@ const TABS = [
   { id: 'preferences', label: 'Preferences', render: (s) => <StudentPreferences studentId={s.studentId} /> }, // req 58
   { id: 'mandatory', label: 'Mandatory candidates', render: (s) => <MandatoryCandidates studentId={s.studentId} /> }, // req 61
   { id: 'eligible', label: 'Eligible courses', render: (s) => <EligibleCourses studentId={s.studentId} /> }, // req 70
+  // Team 4, reqs 62, 71-74, 80: build the student's draft schedule
+  { id: 'draft', label: 'Draft schedule', render: (s) => <DraftScheduleTab student={s} /> },
   // Team 4's schedule route takes the database id, not the university ID
   { id: 'schedule', label: 'Schedule', render: (s) => <StudentSchedule studentId={s.id} /> }, // req 31
 ];

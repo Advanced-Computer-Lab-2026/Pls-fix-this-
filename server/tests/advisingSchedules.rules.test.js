@@ -65,8 +65,14 @@ test('no allowance for the semester: no limit', () => {
 
 // ---------- req 71 ----------
 
+const groups = (...keys) => keys.map((key) => ({ major: key.split('-')[0], semester: Number(key.split('-')[1]) }));
 const eligible = {
-  courses: [{ courseCode: 'CSEN 501', offerings: [{ offeringId: 'off1' }, { offeringId: 'off2' }] }],
+  courses: [
+    // off1: DMET only; off2: shared by CSEN and DMET
+    { courseCode: 'CSEN 501', offerings: [{ offeringId: 'off1', eligibleGroups: groups('DMET-5') }, { offeringId: 'off2', eligibleGroups: groups('CSEN-5', 'DMET-5') }] },
+    // only a DMET offering
+    { courseCode: 'DMET 502', offerings: [{ offeringId: 'off5', eligibleGroups: groups('DMET-5') }] },
+  ],
   excluded: [{ courseCode: 'CSEN 601', reasons: ['Prerequisite(s) not completed: CSEN 501'] }],
 };
 const input = (changes = {}) => ({
@@ -75,11 +81,26 @@ const input = (changes = {}) => ({
   courseCode: 'CSEN 501',
   courseHours: 4,
   offeringId: 'off2',
+  studentMajor: 'CSEN',
   draftCourseIds: [],
   mandatoryCodes: ['CSEN 401'],
   eligible,
   hours: creditHours({ selected: 20, allowed: 30, extra: 0 }),
   ...changes,
+});
+
+test('an offering for another major only: 400, pointing to the student\'s major\'s offering when there is one', () => {
+  const otherOffering = addCourseBlocker(input({ offeringId: 'off1' }));
+  assert.equal(otherOffering.status, 400);
+  assert.equal(otherOffering.message, 'This offering of CSEN 501 is for DMET only; pick its CSEN offering instead');
+
+  const noOffering = addCourseBlocker(input({ courseId: 'd502', courseCode: 'DMET 502', offeringId: 'off5' }));
+  assert.equal(noOffering.status, 400);
+  assert.equal(noOffering.message, 'This offering of DMET 502 is for DMET only; there is no offering for CSEN this term');
+});
+
+test('an offering shared by several majors counts for each of them', () => {
+  assert.equal(addCourseBlocker(input({ offeringId: 'off2', studentMajor: 'DMET' })), null);
 });
 
 test('an eligible course that fits the hours can be added', () => {
@@ -271,4 +292,10 @@ test('Team 3\'s credit-hour issue is replaced by ours (only active extra hours c
   const { blocking, warnings } = readinessIssues(team3, ours);
   assert.deepEqual(blocking.map((i) => i.type), ['clash', 'missingSlot']);
   assert.deepEqual(warnings.map((i) => i.type), ['lectureGroupMismatch']);
+});
+
+test('"no courses yet" from Team 3 is dropped when the course list has courses, kept when it is empty', () => {
+  const team3 = [{ type: 'emptySchedule', severity: 'blocking', message: 'The schedule has no courses yet' }];
+  assert.equal(readinessIssues(team3, [], { hasCourses: true }).blocking.length, 0);
+  assert.equal(readinessIssues(team3, [], { hasCourses: false }).blocking.length, 1);
 });
