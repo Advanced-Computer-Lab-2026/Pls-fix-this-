@@ -4,6 +4,9 @@ dotenv.config();
 import app from './src/app.js';
 import { connectDB } from './src/config/db.js';
 import { assertAuthConfig } from './src/config/auth.js';
+import { startScheduledJobs, DAY, HOUR } from './src/shared/services/scheduler.service.js';
+import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
+import { deadlineReminderJob } from './src/modules/deadline-reminders/deadline-reminders.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -16,5 +19,11 @@ async function bootstrap() {
   app.listen(PORT, () => {
     console.log(`API listening on http://localhost:${PORT}`);
   });
+  // Scheduled jobs: req 118 probation warnings (daily), req 121 advising-deadline reminders
+  // (every 6 hours, so a reminder goes out close to 3 days / 1 day before the deadline)
+  startScheduledJobs([
+    { name: 'probation-warnings', everyMs: DAY, run: probationWarningJob },
+    { name: 'deadline-reminders', everyMs: 6 * HOUR, run: deadlineReminderJob },
+  ]);
 }
 bootstrap();

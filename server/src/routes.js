@@ -18,6 +18,8 @@ import walletRoutes from './modules/wallet/wallet.routes.js';
 import extraHoursRoutes from './modules/extra-hours/extra-hours.routes.js';
 import activityHistoryRoutes from './modules/activity-history/activity-history.routes.js';
 import exitExamRoutes from './modules/exit-exams/exit-exams.routes.js';
+import probationWarningRoutes from './modules/probation-warnings/probation-warnings.routes.js';
+import deadlineReminderRoutes from './modules/deadline-reminders/deadline-reminders.routes.js';
 
 const router = Router();
 
@@ -41,5 +43,7 @@ router.use('/course-offerings', courseOfferingRoutes);
 router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/activity-history', activityHistoryRoutes);
 router.use('/exit-exam-requests', exitExamRoutes);
+router.use('/probation-warnings', probationWarningRoutes);
+router.use('/deadline-reminders', deadlineReminderRoutes);
 
 export default router;

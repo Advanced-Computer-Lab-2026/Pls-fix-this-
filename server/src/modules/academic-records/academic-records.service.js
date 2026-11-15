@@ -90,6 +90,12 @@ async function findRecord(studentObjectId) {
   return (await AcademicRecord.findOne({ student: studentObjectId }).lean()) || EMPTY_RECORD;
 }
 
+// Every graded attempt in the student's record ([] when there is no record). Used by Team 2's
+// probation warning (req 118) to work out the standing at the end of each semester.
+export async function getRecordEntries(studentObjectId) {
+  return (await findRecord(studentObjectId)).entries;
+}
+
 // Latest failed attempt of each course, every course code with any attempt, and this term's registrations
 export async function getCourseOutcomes(studentObjectId) {
   const [record, currentCourses] = await Promise.all([
