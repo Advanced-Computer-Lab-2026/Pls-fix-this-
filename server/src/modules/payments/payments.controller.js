@@ -49,6 +49,16 @@ export async function chooseSettlementOption(req, res) {
   });
 }
 
+// Req 97: Advising student views combined extra-hours payment and deferred-charge history
+export async function getStudentPaymentHistory(req, res) {
+  const result = await paymentsService.getStudentPaymentHistory(req.user);
+  res.json({
+    success: true,
+    data: result.history,
+    history: result.history,
+  });
+}
+
 export async function exportFinancialRecords(req, res) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'attachment; filename="financial-records.pdf"');

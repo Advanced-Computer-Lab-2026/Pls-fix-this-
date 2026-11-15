@@ -552,6 +552,115 @@ export async function chooseSettlementOption(recordIdOrExtraHoursId, settlementO
 }
 
 /**
+ * Req 97: Advising student views combined extra-hours payment and deferred-charge history
+ * Each record shows settlement option and status.
+ */
+export async function getStudentPaymentHistory(currentUser) {
+  if (!currentUser || currentUser.role !== 'student') {
+    throw new ForbiddenError('Only advising students can view their payment history');
+  }
+
+  const userId = currentUser._id || currentUser.id;
+
+  // 1. Fetch all financial records for this student
+  const rawRecords = await FinancialRecord.find({ student: userId })
+    .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
+    .populate('items.course', 'code name creditHours')
+    .populate('extraHoursRequest', 'reference requestedHours status decision decisionNote')
+    .sort({ createdAt: -1, _id: -1 })
+    .lean();
+
+  // 2. Fetch all deferred charges for this student (including ones not linked to financial records)
+  const allDeferredCharges = await DeferredCharge.find({ student: userId })
+    .populate('financialRecord')
+    .sort({ createdAt: -1, _id: -1 })
+    .lean();
+
+  // 3. Fetch all payments for this student
+  const allPayments = await Payment.find({ student: userId })
+    .sort({ createdAt: -1, _id: -1 })
+    .lean();
+
+  // Build lookup maps
+  const paymentsByRecord = new Map();
+  for (const p of allPayments) {
+    const key = String(p.financialRecord);
+    if (!paymentsByRecord.has(key)) paymentsByRecord.set(key, []);
+    paymentsByRecord.get(key).push(p);
+  }
+  const deferredByRecord = new Map();
+  for (const d of allDeferredCharges) {
+    deferredByRecord.set(String(d.financialRecord?._id ?? d.financialRecord), d);
+  }
+
+  // 4. Build unified history rows
+  const history = rawRecords.map((record) => {
+    const recordId = String(record._id);
+    const payments = paymentsByRecord.get(recordId) || [];
+    const latestPayment = payments[0] || null;
+    const paidPayment = payments.find((p) => p.status === 'paid') || null;
+    const deferredCharge = deferredByRecord.get(recordId) || null;
+
+    return {
+      id: record._id,
+      type: record.settlementOption === 'next_installment' ? 'deferred-charge' : 'extra-hours-payment',
+      reference: record.reference,
+      extraHoursRequest: record.extraHoursRequest,
+      items: (record.items || []).map((item) => ({
+        courseCode: item.courseCode,
+        courseName: item.course?.name ?? null,
+        creditHours: item.creditHours,
+        pricePerHourEGP: toEGP(item.pricePerHour),
+        subtotalEGP: toEGP(item.subtotal),
+        formattedPricePerHour: formatEGP(item.pricePerHour),
+        formattedSubtotal: formatEGP(item.subtotal),
+      })),
+      totalAmount: record.totalAmount,
+      totalEGP: toEGP(record.totalAmount),
+      formattedTotal: formatEGP(record.totalAmount),
+      settlementOption: record.settlementOption,
+      settlementLabel: settlementLabel(record.settlementOption),
+      status: record.status,
+      statusLabel: statusLabel(record.status),
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      // Payment details (if pay_now)
+      payment: paidPayment || latestPayment
+        ? {
+            reference: (paidPayment || latestPayment).reference,
+            method: (paidPayment || latestPayment).method,
+            status: (paidPayment || latestPayment).status,
+            paidAt: (paidPayment || latestPayment).paidAt ?? null,
+            transactionRef: (paidPayment || latestPayment).gateway?.transactionRef ?? null,
+          }
+        : null,
+      // Deferred charge details (if next_installment)
+      deferredCharge: deferredCharge
+        ? {
+            reference: deferredCharge.reference,
+            installmentLabel: deferredCharge.installmentLabel,
+            status: deferredCharge.status,
+            amount: deferredCharge.amount,
+            formattedAmount: formatEGP(deferredCharge.amount),
+            cancelledReason: deferredCharge.cancelled?.reason ?? null,
+          }
+        : null,
+      // Status history timeline
+      statusHistory: (record.statusHistory || []).map((entry) => ({
+        from: entry.from,
+        to: entry.to,
+        fromLabel: entry.from ? statusLabel(entry.from) : null,
+        toLabel: statusLabel(entry.to),
+        at: entry.at,
+        note: entry.note ?? null,
+      })),
+    };
+  });
+
+  return { history };
+}
+
+/**
  * Req 127: Export filtered extra-hours financial records as PDF
  */
 export async function exportFinancialRecords(queryParams, stream) {
