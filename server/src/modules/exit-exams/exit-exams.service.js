@@ -8,6 +8,7 @@ import { findStudents, findStudentByStudentId, findUserById } from '../users/use
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes } from '../academic-records/academic-records.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyExitExamRequested } from '../staff-notifications/staff-notifications.service.js';
 import {
   remainingFailedCourses, exitExamRefusal, buildDecisionNotification, reasonLabel, courseMatch,
 } from './exit-exams.rules.js';
@@ -107,6 +108,9 @@ export async function createRequest(advisor, { studentId, courseId, reason, expl
     explanation,
     statusHistory: [{ status: 'Pending', actor }],
   });
+
+  // Req 120: the Coordinators are told a request waits for their decision (a failure is only logged)
+  await notifyExitExamRequested({ studentId: student._id, courseCode: course.code });
 
   return getRequest(request._id);
 }

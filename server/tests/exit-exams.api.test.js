@@ -115,6 +115,12 @@ describe('req 108: an Advisor requests an exit exam', () => {
     assert.deepEqual(request.statusHistory.map((h) => [h.status, h.actor.name, h.actor.role]), [['Pending', 'Hoda Advisor', 'advisor']]);
   });
 
+  it('notifies the Coordinator that the request waits for a decision (req 120)', SLOW, async () => {
+    const [note] = await Notification.find({ user: users.coordinator._id }).lean();
+    assert.equal(note.title, 'Exit-exam request awaiting decision');
+    assert.equal(note.message, 'An exit exam was requested for Omar (58-1001) in CSEN 401. It is waiting for your decision.');
+  });
+
   it('allows one pending request per student', SLOW, async () => {
     assertError(await post(body('58-1001', 'CSEN 401')), 409, 'This student already has a pending exit-exam request');
   });
