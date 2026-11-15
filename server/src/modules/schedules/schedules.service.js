@@ -248,6 +248,41 @@ export async function getGroupTimetables(tutorialGroupIds) {
   return new Map(timetables.map((timetable) => [String(timetable.tutorialGroupId), timetable]));
 }
 
+// req 37 — exchange two normal students' groups in a term: their tutorial groups (and with them the
+// lecture groups) and every lecture, tutorial and lab slot. Runs inside the caller's transaction
+// (pass its session). Both schedules must still be Processed in the expected groups, or it throws 409
+// and the caller's transaction is undone. Status, version and seat counts don't change: each slot
+// loses one of the two students and gains the other; slots both groups share stay where they are.
+//   first, second: { studentId, groupId } — each student and the group they are in now
+export async function exchangeStudentGroups(termId, first, second, { session } = {}) {
+  // 1. both schedules, still Processed in the groups the caller checked
+  const find = ({ studentId, groupId }) => Schedule.findOne({
+    student: studentId, termId, studentType: 'normal', status: 'Processed', tutorialGroupId: groupId,
+  }).session(session ?? null).lean();
+  const a = await find(first);
+  const b = await find(second);
+  if (!a || !b) throw new ConflictError('A schedule changed meanwhile, so the swap was not made; reload and try again');
+
+  // 2. swap the groups (each update only if the group is still the expected one)
+  const moved = [
+    await Schedule.updateOne({ _id: a._id, tutorialGroupId: first.groupId }, { $set: { tutorialGroupId: second.groupId } }, { session }),
+    await Schedule.updateOne({ _id: b._id, tutorialGroupId: second.groupId }, { $set: { tutorialGroupId: first.groupId } }, { session }),
+  ];
+  if (moved.some((result) => result.modifiedCount !== 1)) {
+    throw new ConflictError('A schedule changed meanwhile, so the swap was not made; reload and try again');
+  }
+
+  // 3. exchange the slots: the ones only A has go to B, the ones only B has go to A
+  const aSlots = (await ScheduleSlot.distinct('slotId', { scheduleId: a._id }).session(session ?? null)).map(String);
+  const bSlots = (await ScheduleSlot.distinct('slotId', { scheduleId: b._id }).session(session ?? null)).map(String);
+  const onlyA = aSlots.filter((id) => !bSlots.includes(id));
+  const onlyB = bSlots.filter((id) => !aSlots.includes(id));
+  await ScheduleSlot.updateMany({ scheduleId: a._id, slotId: { $in: onlyA } }, { $set: { scheduleId: b._id } }, { session });
+  await ScheduleSlot.updateMany({ scheduleId: b._id, slotId: { $in: onlyB } }, { $set: { scheduleId: a._id } }, { session });
+
+  return { firstScheduleId: a._id, secondScheduleId: b._id };
+}
+
 // Each student's schedule status and group in a term (Map studentId -> { status, tutorialGroupId }),
 // used by req 36 to check a requester is still Processed and still in the group they asked from
 export async function findStudentGroups(studentIds, termId) {
@@ -1269,6 +1304,18 @@ export async function createDraftSchedule(studentId, termId, userId) {
 // Records who changed the schedule last (updatedAt is set with it), e.g. a course added (req 71)
 export async function touchSchedule(scheduleId, userId) {
   await Schedule.updateOne({ _id: scheduleId }, { $set: { updatedBy: userId } });
+}
+
+// req 80 — mark an advising schedule Ready for Student Review, only if it is still in one of
+// fromStatuses at this moment (so two clicks, or a change made in between, can't both pass).
+// The version does not change here (it goes up at processing, req 81). Returns false when the
+// schedule was changed meanwhile.
+export async function markScheduleReady(scheduleId, fromStatuses, userId) {
+  const { modifiedCount } = await Schedule.updateOne(
+    { _id: scheduleId, status: { $in: fromStatuses } },
+    { $set: { status: 'Ready for Student Review', updatedBy: userId } }
+  );
+  return modifiedCount === 1;
 }
 
 // A schedule's slots, with its weekly calendar and days off

@@ -3,9 +3,9 @@ import { Router } from 'express';
 import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';
 import {
-  submitSwapRequest, listMySwapRequests, withdrawSwapRequest, listOpenSwapRequests,
+  submitSwapRequest, listMySwapRequests, withdrawSwapRequest, listOpenSwapRequests, completeSwapRequest,
 } from './swaps.controller.js';
-import { createSwapRequestSchema, swapIdParamSchema } from './swaps.validation.js';
+import { createSwapRequestSchema, swapIdParamSchema, completeSwapSchema } from './swaps.validation.js';
 
 const router = Router();
 const student = [auth, requireRole('student')];
@@ -18,6 +18,9 @@ router.get('/me', student, listMySwapRequests);
 
 // Req 36 (Normal Student): other students' open requests I can complete; no body or params
 router.get('/open', student, listOpenSwapRequests);
+
+// Req 37 (Normal Student): complete another student's open request; optional { confirm }
+router.post('/:id/complete', student, validate(swapIdParamSchema, 'params'), validate(completeSwapSchema), completeSwapRequest);
 
 // Req 39 (Normal Student): no body, only the :id is validated
 router.patch('/:id/withdraw', student, validate(swapIdParamSchema, 'params'), withdrawSwapRequest);

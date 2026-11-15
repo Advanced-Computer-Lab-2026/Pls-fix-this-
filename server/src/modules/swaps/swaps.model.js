@@ -16,7 +16,12 @@ const swapRequestSchema = new Schema(
     status:          { type: String, enum: SWAP_STATUSES, default: 'Open' },
     completedBy:     { type: ObjectId, ref: 'User' }, // the student who took the swap (req 37)
     completedAt:     { type: Date },
+    // req 37: the group the completing student was in (the requester's is currentGroupId)
+    completedFromGroupId: { type: ObjectId, ref: 'TutorialGroup' },
     withdrawnAt:     { type: Date },                  // req 39
+    // why it was closed when the student didn't withdraw it themselves (req 37: completing another
+    // student's request closes your own)
+    closedReason:    { type: String, trim: true },
     expiredAt:       { type: Date },                  // the swap deadline passed while Open
   },
   { timestamps: true }

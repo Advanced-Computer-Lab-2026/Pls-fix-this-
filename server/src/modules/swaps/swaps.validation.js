@@ -10,7 +10,13 @@ export const createSwapRequestSchema = Joi.object({
   desiredGroupIds: Joi.array().items(objectId).min(1).unique().required(),
 });
 
-// :id of a swap request (req 39)
+// req 37 — POST /swap-requests/:id/complete: an optional confirm (needed when completing it closes
+// the student's own open request for other groups); no body is the same as {}
+export const completeSwapSchema = Joi.object({
+  confirm: Joi.boolean(),
+}).default({});
+
+// :id of a swap request (reqs 37, 39)
 export const swapIdParamSchema = Joi.object({
   id: objectId.required(),
 });

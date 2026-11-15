@@ -1,8 +1,15 @@
 // Service: loads data, applies the rules, throws errors (whole-schedule swaps, reqs 35-39)
+import mongoose from 'mongoose';
 import { SwapRequest } from './swaps.model.js';
-import { desiredGroupProblems, canWithdrawSwap, canCompleteSwap } from './swaps.rules.js';
+import {
+  desiredGroupProblems, canWithdrawSwap, canCompleteSwap, canSeeSwapRequest, completeSwapProblem, ownRequestAction,
+  AUTO_CLOSE_REASON,
+} from './swaps.rules.js';
 // Other modules are used only through their services (guide convention 2)
-import { getSwapProfile, getGroupTimetables, findStudentGroups } from '../schedules/schedules.service.js';
+import {
+  getSwapProfile, getGroupTimetables, findStudentGroups, exchangeStudentGroups, getScheduleView,
+} from '../schedules/schedules.service.js';
+import { notifyUser } from '../notifications/notifications.service.js';
 import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { isBeforeDeadline } from '../academicTerms/academicTerms.rules.js';
 import { findUserById } from '../users/users.service.js';
@@ -51,6 +58,7 @@ function toMyRequest(request, timetables) {
     completedAt: request.completedAt ?? null,
     withdrawnAt: request.withdrawnAt ?? null,
     expiredAt: request.expiredAt ?? null,
+    closedReason: request.closedReason ?? null, // req 37: closed for them when they completed another swap
   };
 }
 
@@ -140,6 +148,97 @@ export async function withdrawSwapRequest(user, requestId) {
   // 4. the withdrawn request, as req 38 shows it
   const updated = await SwapRequest.findById(requestId).lean();
   return toMyRequest(updated, await timetablesFor([updated]));
+}
+
+// req 37 — complete another student's open swap request: the two students exchange their whole group
+// (lecture group, tutorial group and every lecture, tutorial and lab slot). Everything is checked
+// again at this moment, and the swap is made in one transaction: only the first valid completion
+// succeeds, and if anything fails nothing changes. Courses, seat counts, status and version stay the
+// same. The requester's identity is never returned.
+// confirm: true closes the student's own open request when it asked for other groups (see step 4).
+export async function completeSwapRequest(user, requestId, { confirm = false } = {}) {
+  // 1. only normal students (403), with a processed schedule that has a group (404 otherwise: there
+  //    is nothing they could complete)
+  await assertNormalStudent(user.id);
+  const profile = await getSwapProfile(user.id);
+  if (!profile) throw new NotFoundError('Swap request not found');
+
+  // 2. the request, if this student may see it (404 so its existence isn't leaked)
+  const found = await SwapRequest.findById(requestId).lean();
+  const viewer = {
+    studentId: user.id,
+    termId: profile.termId,
+    currentGroupId: profile.currentGroupId,
+    eligibleGroupIds: profile.eligibleGroups.map((group) => group.tutorialGroupId),
+  };
+  if (!canSeeSwapRequest(found, viewer)) throw new NotFoundError('Swap request not found');
+
+  // 3. before the swap deadline (403; open requests past it are marked Expired first), still Open,
+  //    and the requester still Processed in that group (409)
+  await expireOverdue([found.termId]);
+  await assertBeforeDeadline(found.termId, 'swap');
+  const request = await SwapRequest.findById(requestId).lean();
+  const requester = (await findStudentGroups([request.student], request.termId)).get(String(request.student));
+  const problem = completeSwapProblem(request, viewer, requester);
+  if (problem) throw new AppError(problem.status, problem.message);
+
+  // 4. the student's own open request: closed with the swap, or confirmed first (409)
+  const own = await SwapRequest.findOne({ student: user.id, termId: request.termId, status: 'Open' }).lean();
+  const action = ownRequestAction(own, request.currentGroupId, confirm);
+  if (action === 'confirm') {
+    throw new ConflictError('Completing this swap will close your own open swap request. Send confirm: true to go ahead');
+  }
+
+  // 5. the swap, all or nothing
+  const now = new Date();
+  await mongoose.connection.transaction(async (session) => {
+    // only the first completion: the request must still be Open at this moment
+    const completed = await SwapRequest.updateOne(
+      { _id: request._id, status: 'Open' },
+      { $set: { status: 'Completed', completedBy: user.id, completedAt: now, completedFromGroupId: profile.currentGroupId } },
+      { session }
+    );
+    if (!completed.modifiedCount) throw new ConflictError('This swap request was just completed or closed by someone else');
+
+    // close the student's own request (kept, so it still shows in req 38)
+    if (action === 'close') {
+      const closed = await SwapRequest.updateOne(
+        { _id: own._id, status: 'Open' },
+        { $set: { status: 'Withdrawn', withdrawnAt: now, closedReason: AUTO_CLOSE_REASON } },
+        { session }
+      );
+      if (!closed.modifiedCount) throw new ConflictError('Your own swap request changed meanwhile; reload and try again');
+    }
+
+    // exchange the two groups and all their slots (Team 4's schedules)
+    await exchangeStudentGroups(
+      request.termId,
+      { studentId: request.student, groupId: request.currentGroupId },
+      { studentId: user.id, groupId: profile.currentGroupId },
+      { session }
+    );
+  });
+
+  // 6. the student's new group and full weekly schedule (nothing about the requester)
+  const schedule = await getScheduleView(user.id, request.termId, user);
+
+  // 7. tell both students, without naming the other one (req 117)
+  await notifyUser(request.student, {
+    title: 'Your swap request was completed',
+    message: `Another student accepted your swap request. You are now in group ${profile.currentGroup}.`,
+  });
+  await notifyUser(user.id, {
+    title: 'Swap completed',
+    message: `You are now in group ${schedule.group}.${action === 'close' ? ' Your own open swap request was closed.' : ''}`,
+  });
+
+  return {
+    message: 'Swap completed',
+    requestId: request._id,
+    previousGroup: profile.currentGroup,
+    ownRequestClosed: action === 'close',
+    schedule,
+  };
 }
 
 // req 36 — open requests I can complete: my current group is one the requester wants, their group has

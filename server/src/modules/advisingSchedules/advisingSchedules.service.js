@@ -1,17 +1,26 @@
 // Service: loads data, applies the rules, throws errors (advising students' draft schedules).
 // The schedules themselves belong to the schedules module, so they are read and created
 // through its service (guide convention 2).
+import mongoose from 'mongoose';
 import { ScheduleCourse } from './advisingSchedules.model.js';
-import { draftBlocker, canOpenDraft, addCourseBlocker } from './advisingSchedules.rules.js';
 import {
-  findStudentSchedule, createDraftSchedule, getScheduleWeek, touchSchedule,
+  draftBlocker, canOpenDraft, addCourseBlocker, removeCourseBlocker, creditHours, saveBlocker, attachSlots,
+  EDITABLE_STATUSES, readyBlocker, courseListIssues, hoursIssue, readinessIssues,
+} from './advisingSchedules.rules.js';
+import {
+  findStudentSchedule, findLatestSchedule, createDraftSchedule, getScheduleWeek, touchSchedule,
+  replaceScheduleSlots, markScheduleReady,
 } from '../schedules/schedules.service.js';
+import { getScheduleValidation } from '../eligible-courses/eligible-courses.service.js';
+import { notifyUser } from '../notifications/notifications.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { findUserById } from '../users/users.service.js';
 import { getStudentPreferences } from '../schedule-preferences/schedule-preferences.service.js';
 import { getEligibleCourses } from '../eligible-courses/eligible-courses.service.js';
-import { getOfferingById } from '../courseOfferings/courseOfferings.service.js';
+import { getOfferingById, releaseSeats } from '../courseOfferings/courseOfferings.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
+import { getMandatoryCandidates, getAdvisingSummary } from '../advising/advising.service.js';
+import { getActiveExtraHours } from '../extra-hours/extra-hours.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 
 // The student (404), who may plan for them (403), and that they can have a draft at all (400).
@@ -25,36 +34,34 @@ async function loadPlannableStudent(studentId, user) {
   return student;
 }
 
-// req 62 — open (or reopen) an advising student's Draft for a term, with their preferences
+// req 62 — create an advising student's Draft for a term: an empty container (no courses, no
+// slots, no tutorial group, version 0), shown with the student's preferences (Team 5's panel).
+// The draft stays hidden from the student until req 80, and the workflow status (Not Started ->
+// Draft) is worked out by Team 2's calculator from the schedule, never written here.
 export async function openDraftSchedule(studentId, termId, user) {
   // 1. the student and the term must exist (404)
   const student = await loadPlannableStudent(studentId, user);
   const term = await getTermById(termId);
 
-  // 2. one schedule per student per term: the existing one, if any
-  let schedule = await findStudentSchedule(student._id, term._id);
-
-  // 3. may a draft be opened? (400 for the wrong student, 409 for a schedule past Draft)
-  const blocked = draftBlocker(student, schedule);
-  if (blocked && schedule) throw new ConflictError(`${student.fullName} ${blocked}`);
+  // 2. an advising student (400) with no schedule in this term yet (409)
+  const existing = await findStudentSchedule(student._id, term._id);
+  const blocked = draftBlocker(student, existing);
+  if (blocked && existing) throw new ConflictError(`${student.fullName} ${blocked}`);
   if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
 
-  // 4. create it if it does not exist yet
-  const created = !schedule;
-  if (created) {
-    schedule = await createDraftSchedule(student._id, term._id, user.id);
-  }
+  // 3. create the empty Draft
+  const schedule = await createDraftSchedule(student._id, term._id, user.id);
 
-  // 5. its slots (none for a new draft) and the student's preferences (Team 5).
-  //    No preferences is not an error: their function returns a message instead
+  // 4. the student's preferences (Team 5). None submitted is not an error: their function returns
+  //    a message instead, and the draft is created anyway
   const { slots, week, daysOff } = await getScheduleWeek(schedule._id);
   const preferences = await getStudentPreferences(user, student.studentId, term._id);
 
   return {
-    created,
     schedule: {
       scheduleId: schedule._id, studentId: student._id, termId: term._id,
-      status: schedule.status, slots, week, daysOff,
+      status: schedule.status, version: schedule.version,
+      courses: [], slots, week, daysOff,
     },
     preferences,
   };
@@ -72,7 +79,7 @@ async function listDraftCourses(scheduleId) {
         courseId: row.course,
         courseCode: course?.code,
         courseName: course?.name,
-        creditHours: course?.creditHours,
+        creditHours: course?.creditHours ?? 0,
         offeringId: row.offering,
         mandatory: row.mandatory,
       };
@@ -80,32 +87,192 @@ async function listDraftCourses(scheduleId) {
     .sort((a, b) => String(a.courseCode).localeCompare(String(b.courseCode)));
 }
 
+// The draft's hours: selected (every course in it), allowed (Team 5's req 59 summary) and activated
+// extra hours for the term (Team 2). Both teams are read through their services.
+async function loadHours(student, termId, draftCourses) {
+  const [summary, extra] = await Promise.all([
+    getAdvisingSummary(student.studentId),
+    getActiveExtraHours(student._id, termId),
+  ]);
+  return creditHours({
+    selected: draftCourses.reduce((sum, c) => sum + c.creditHours, 0),
+    allowed: summary.allowance.allowedHours,
+    extra,
+  });
+}
+
+// req 73 — the draft's credit hours while it is being built: selected, allowed, extra and remaining
+// (negative, with a warning, when over the limit). Read-only: works in any status, changes nothing.
+export async function getCreditHours(studentId, termId, user) {
+  // 1. the student (404 / 403 / 400) and the term (404)
+  const student = await loadPlannableStudent(studentId, user);
+  const blocked = draftBlocker(student, null);
+  if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
+  const term = await getTermById(termId);
+
+  // 2. the draft (404 until req 62 creates it)
+  const schedule = await findStudentSchedule(student._id, term._id);
+  if (!schedule) throw new NotFoundError('The student has no draft schedule for this term; create the draft first');
+
+  // 3. its courses and the shared calculation (the same one req 71 uses as its limit)
+  const courses = await listDraftCourses(schedule._id);
+  return {
+    scheduleId: schedule._id,
+    status: schedule.status,
+    hours: await loadHours(student, term._id, courses),
+  };
+}
+
+// req 74 — the student, the term and their draft, shared by Save and Resume (404 / 403 / 400)
+async function loadDraft(studentId, termId, user) {
+  const student = await loadPlannableStudent(studentId, user);
+  const blocked = draftBlocker(student, null);
+  if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
+  const term = await getTermById(termId);
+  const schedule = await findStudentSchedule(student._id, term._id);
+  return { student, term, schedule };
+}
+
+// req 74 — who saved the draft last and when (every change in 71 and 72, and every Save, records it)
+async function lastSaved(schedule) {
+  const by = schedule.updatedBy ? await findUserById(schedule.updatedBy) : null;
+  return {
+    lastSavedAt: schedule.updatedAt,
+    lastSavedBy: by ? { id: by._id, fullName: by.fullName, email: by.gucEmail, role: by.role } : null,
+  };
+}
+
+// req 74 — Save: store the draft exactly as it is, with no validation (missing courses, slots and
+// clashes are only checked at req 80). Every change is already saved as it happens; this records the
+// moment and who saved it, so the advisor gets a confirmation. The status does not change.
+export async function saveDraft(studentId, termId, user) {
+  const { schedule } = await loadDraft(studentId, termId, user);
+  const problem = saveBlocker(schedule);
+  if (problem) throw new AppError(problem.status, problem.message);
+
+  await touchSchedule(schedule._id, user.id);
+  const saved = await findStudentSchedule(schedule.student, schedule.termId);
+  return {
+    message: 'Draft saved',
+    scheduleId: saved._id,
+    status: saved.status,
+    ...(await lastSaved(saved)),
+  };
+}
+
+// req 74 — Resume: the saved draft with everything needed to carry on: its courses (each with the
+// slots assigned to it), the weekly calendar, the hours summary (req 73) and the student's
+// preferences (Team 5). Read-only, works in any status.
+export async function getDraft(studentId, termId, user) {
+  const { student, term, schedule } = await loadDraft(studentId, termId, user);
+  if (!schedule) throw new NotFoundError('The student has no draft schedule for this term; create the draft first');
+
+  const [courses, { slots, week, daysOff }, preferences, saved] = await Promise.all([
+    listDraftCourses(schedule._id),
+    getScheduleWeek(schedule._id),
+    getStudentPreferences(user, student.studentId, term._id),
+    lastSaved(schedule),
+  ]);
+  return {
+    schedule: {
+      scheduleId: schedule._id, studentId: student._id, termId: term._id,
+      status: schedule.status, version: schedule.version, ...saved,
+      courses: attachSlots(courses, slots), slots, week, daysOff,
+    },
+    hours: await loadHours(student, term._id, courses),
+    preferences,
+  };
+}
+
+// req 80 — mark a complete, valid draft Ready for Student Review. Runs Team 3's validation (req 79)
+// plus the checks it can't do yet (the course list, and hours with active extra hours only); any
+// blocking issue refuses it with the whole list. Then the student can view it read-only (req 31),
+// send slot-change requests (reqs 40-42) and is notified. The version doesn't change (req 81 does).
+export async function markReady(studentId, termId, user) {
+  // 1. the student, the term and the draft (404 / 403 / 400), still a Draft or Reopened (409)
+  const { student, term, schedule } = await loadDraft(studentId, termId, user);
+  const problem = readyBlocker(schedule);
+  if (problem) throw new AppError(problem.status, problem.message);
+
+  // 2. Team 3's validation (req 79), the draft's courses and slots, and the hours (req 73)
+  const [validation, courses, { slots }] = await Promise.all([
+    getScheduleValidation(user, student.studentId, term._id),
+    listDraftCourses(schedule._id),
+    getScheduleWeek(schedule._id),
+  ]);
+  const hours = await loadHours(student, term._id, courses);
+
+  // 3. every issue; any blocking one refuses it, with the whole list (409)
+  const { blocking, warnings } = readinessIssues(validation.issues, [
+    ...courseListIssues(courses, slots),
+    hoursIssue(hours),
+  ].filter(Boolean));
+  if (blocking.length) {
+    throw new ConflictError(
+      `The schedule can't be marked Ready for Student Review (${blocking.length} issue(s)): ${blocking.map((i) => i.message).join('; ')}`
+    );
+  }
+
+  // 4. set the status, only if nobody changed it meanwhile
+  const marked = await markScheduleReady(schedule._id, EDITABLE_STATUSES, user.id);
+  if (!marked) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
+
+  // 5. tell the student (req 117: the general notification Team 1's module offers)
+  await notifyUser(student._id, {
+    title: 'Your schedule is ready for review',
+    message: `Your advising schedule for ${term.name} is ready. You can view it and request slot changes before the advising deadline.`,
+  });
+
+  return {
+    message: 'Schedule marked Ready for Student Review',
+    scheduleId: schedule._id,
+    status: 'Ready for Student Review',
+    version: schedule.version,
+    hours,
+    warnings,
+  };
+}
+
 // req 71 — add an eligible, non-mandatory course to an advising student's Draft.
-// Only the course is added: its lecture, tutorial and lab slots (and their seats) are picked later.
+// Only the course is recorded ("this student will take CSEN 704"): its lecture, tutorial and lab
+// slots are picked later (Team 3, req 76).
 export async function addCourse(studentId, termId, offeringId, user) {
-  // 1. the student (404 / 403 / 400, as when opening the draft)
+  // 1. the student (404 / 403 / 400, as when creating the draft)
   const student = await loadPlannableStudent(studentId, user);
   const blocked = draftBlocker(student, null);
   if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
 
-  // 2. what the student may take (Team 3, req 70; also 404 for an unknown term), their schedule
-  //    in the term, and the picked offering (404). Team 3's function takes the university id.
-  const [eligible, schedule, offering] = await Promise.all([
+  // 2. what the student may take (Team 3, req 70; also 404 for an unknown term), their mandatory
+  //    courses (Team 5), their schedule in the term and the picked offering (404). Both teams'
+  //    functions take the university id.
+  const [eligible, mandatory, schedule, offering] = await Promise.all([
     getEligibleCourses(user, student.studentId, termId),
+    getMandatoryCandidates(student.studentId),
     findStudentSchedule(student._id, termId),
     getOfferingById(offeringId),
   ]);
   const [course] = await getCoursesByIds([offering.course]);
   if (!course) throw new NotFoundError('Course not found');
-  const draftCourseIds = schedule ? await ScheduleCourse.distinct('course', { scheduleId: schedule._id }) : [];
 
-  // 3. may it be added?
+  // 3. the draft's courses and hours as they are now
+  const draftCourses = schedule ? await listDraftCourses(schedule._id) : [];
+  const hours = await loadHours(student, termId, draftCourses);
+
+  // 4. may it be added?
   const problem = addCourseBlocker({
-    schedule, eligible, courseId: course._id, courseCode: course.code, offeringId, draftCourseIds,
+    schedule,
+    courseId: course._id,
+    courseCode: course.code,
+    courseHours: course.creditHours,
+    offeringId,
+    draftCourseIds: draftCourses.map((c) => c.courseId),
+    mandatoryCodes: mandatory.map((m) => m.courseCode),
+    eligible,
+    hours,
   });
   if (problem) throw new AppError(problem.status, problem.message);
 
-  // 4. save it; the unique index catches the same course added twice at the same moment
+  // 5. save it; the unique index catches the same course added twice at the same moment
   try {
     await ScheduleCourse.create({
       scheduleId: schedule._id, course: course._id, offering: offering._id, mandatory: false, addedBy: user.id,
@@ -116,11 +283,102 @@ export async function addCourse(studentId, termId, offeringId, user) {
   }
   await touchSchedule(schedule._id, user.id);
 
-  // 5. the draft's courses, the new one included
+  // 6. the draft's courses and the updated hours
   const courses = await listDraftCourses(schedule._id);
   return {
     scheduleId: schedule._id,
     course: courses.find((c) => String(c.courseId) === String(course._id)),
     courses,
+    hours: creditHours({
+      selected: courses.reduce((sum, c) => sum + c.creditHours, 0),
+      allowed: hours.allowed,
+      extra: hours.extra,
+    }),
   };
+}
+
+// req 72 — remove a non-mandatory course from an advising student's Draft. If the course already
+// has slots (Team 3, req 76), its slot assignments are deleted and each seat is given back, in the
+// same transaction as deleting the course: if anything fails nothing changes, so a seat is never
+// freed while the course stays.
+export async function removeCourse(studentId, termId, courseId, user) {
+  // 1. the student (404 / 403 / 400) and the term (404)
+  const student = await loadPlannableStudent(studentId, user);
+  const blocked = draftBlocker(student, null);
+  if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
+  const term = await getTermById(termId);
+
+  // 2. the draft, the course's row in it, and the course (Team 3's catalogue) for its code
+  const schedule = await findStudentSchedule(student._id, term._id);
+  const [draftCourse, [course]] = await Promise.all([
+    schedule ? ScheduleCourse.findOne({ scheduleId: schedule._id, course: courseId }).lean() : null,
+    getCoursesByIds([courseId]),
+  ]);
+  const courseCode = course?.code ?? 'This course';
+
+  // 3. may it be removed? (editable draft, in it, not mandatory)
+  const problem = removeCourseBlocker({ schedule, draftCourse, courseCode });
+  if (problem) throw new AppError(problem.status, problem.message);
+
+  // 4. its slots and seats, then the course, together
+  const releasedSlots = await dropDraftCourse(schedule, draftCourse, courseCode, user.id);
+
+  // 5. the draft's courses and hours after the removal
+  const courses = await listDraftCourses(schedule._id);
+  return {
+    scheduleId: schedule._id,
+    removed: { courseId: draftCourse.course, courseCode, releasedSlots },
+    courses,
+    hours: await loadHours(student, term._id, courses),
+  };
+}
+
+// Takes one course out of a draft (reqs 72 and 69): if it has slots (Team 3, req 76), their
+// assignments are deleted and each seat is given back, in the same transaction as deleting the
+// course, so if anything fails nothing changes. Returns how many slots were released.
+// userId: who made the change (recorded on the schedule), or null when not known.
+async function dropDraftCourse(schedule, draftCourse, courseCode, userId) {
+  // the course's slots in the draft, if any (the schedule's slots carry their course code)
+  const { slots } = await getScheduleWeek(schedule._id);
+  const slotIds = slots.filter((slot) => slot.courseCode === courseCode).map((slot) => slot.slotId);
+
+  // the slot assignments (Team 4) and the seats (Team 3) first: if someone removed a slot meanwhile,
+  // replaceScheduleSlots throws 409 before any seat is freed, so a seat is never given back twice
+  await mongoose.connection.transaction(async (session) => {
+    if (slotIds.length) {
+      await replaceScheduleSlots(schedule._id, slotIds, [], { session });
+      await releaseSeats(slotIds, { session });
+    }
+    const { deletedCount } = await ScheduleCourse.deleteOne({ _id: draftCourse._id }, { session });
+    if (!deletedCount) throw new ConflictError(`${courseCode} was already removed from the draft`);
+  });
+  if (userId) await touchSchedule(schedule._id, userId);
+  return slotIds.length;
+}
+
+// req 69 (called by Team 5 when the Coordinator approves a mandatory-course removal): "approval
+// removes the course from the mandatory list and any unprocessed draft schedule". Team 5 has already
+// checked who may approve, so there is no permission or mandatory check here.
+//   studentId:  the student's database id (the removal request's `student`)
+//   courseCode: the course to take out, e.g. "CSEN 401"
+//   userId:     the Coordinator who approved (optional; recorded as the schedule's last editor)
+// When the student has no unprocessed schedule, or the course is not in it, nothing changes and
+// nothing is thrown: approval may come before the draft exists, and from then on the course is
+// left out of the mandatory list, so it is not added later. Throws only when the removal fails.
+// Returns { removed, scheduleId, releasedSlots }.
+export async function removeMandatoryCourse(studentId, courseCode, userId = null) {
+  // 1. the student's unprocessed schedule: their latest one, unless it is already Processed
+  const schedule = await findLatestSchedule(studentId);
+  if (!schedule || schedule.status === 'Processed') return { removed: false, scheduleId: null, releasedSlots: 0 };
+
+  // 2. the course's row in it, found by code (Team 3's catalogue gives each row's code)
+  const rows = await ScheduleCourse.find({ scheduleId: schedule._id }).lean();
+  const courses = await getCoursesByIds(rows.map((row) => row.course));
+  const course = courses.find((c) => c.code === courseCode);
+  const draftCourse = course && rows.find((row) => String(row.course) === String(course._id));
+  if (!draftCourse) return { removed: false, scheduleId: schedule._id, releasedSlots: 0 };
+
+  // 3. its slots and seats, then the course, together
+  const releasedSlots = await dropDraftCourse(schedule, draftCourse, courseCode, userId);
+  return { removed: true, scheduleId: schedule._id, releasedSlots };
 }

@@ -23,6 +23,46 @@ export function desiredGroupProblems(desiredGroupIds, eligibleGroupIds, currentG
 // req 39 — only an open request can be withdrawn (a completed, withdrawn or expired one cannot)
 export const canWithdrawSwap = (request) => request.status === 'Open';
 
+// req 37 — may this student see this request at all? Not their own, the same term, it wants their
+// group, and its group has exactly their courses. viewer is the same as for canCompleteSwap.
+export function canSeeSwapRequest(request, viewer) {
+  const same = (a, b) => String(a) === String(b);
+  return Boolean(request)
+    && !same(request.student, viewer.studentId)
+    && same(request.termId, viewer.termId)
+    && request.desiredGroupIds.some((id) => same(id, viewer.currentGroupId))
+    && viewer.eligibleGroupIds.some((id) => same(id, request.currentGroupId));
+}
+
+// req 37 — why this student can't complete this request, or null when they can. Returns
+// { status, message }. A request the student isn't allowed to see is 404, so its existence isn't
+// leaked; one they can see that is no longer possible is 409.
+// viewer and requester are the same as for canCompleteSwap.
+export function completeSwapProblem(request, viewer, requester) {
+  const same = (a, b) => String(a) === String(b);
+  if (!canSeeSwapRequest(request, viewer)) return { status: 404, message: 'Swap request not found' };
+  if (request.status !== 'Open') {
+    return { status: 409, message: `This swap request is no longer open (it is ${request.status})` };
+  }
+  if (requester?.status !== 'Processed' || !same(requester.tutorialGroupId, request.currentGroupId)) {
+    return { status: 409, message: "The requester's schedule has changed, so this swap is no longer possible" };
+  }
+  return null;
+}
+
+// req 37 — the reason saved on the completing student's own open request when it is closed for them
+export const AUTO_CLOSE_REASON = "Closed automatically: you completed another student's swap request";
+
+// req 37 — what happens to the completing student's own open request (they may have one, req 35):
+//   'none'    they have none
+//   'close'   close it: the group they move into is one they asked for, or they confirmed
+//   'confirm' ask them first (409), because it closes a request for groups they won't get
+export function ownRequestAction(ownRequest, requesterGroupId, confirmed) {
+  if (!ownRequest) return 'none';
+  if (ownRequest.desiredGroupIds.some((id) => String(id) === String(requesterGroupId))) return 'close';
+  return confirmed ? 'close' : 'confirm';
+}
+
 // req 36 — may this student complete this open request?
 // viewer:    { studentId, termId, currentGroupId, eligibleGroupIds } (eligible = exactly my courses)
 // requester: the requester's schedule now, { status, tutorialGroupId } (or undefined)
