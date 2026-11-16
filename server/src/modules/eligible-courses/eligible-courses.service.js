@@ -34,6 +34,32 @@ import { calcAllowance } from '../advising/advising.rules.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getApprovedExtraHours } from '../extra-hours/extra-hours.service.js';
 import { validateSchedule } from './eligible-courses.rules.js';
+// The advising draft (Team 4, reqs 71-80): its course list, read through their exported getDraft,
+// and "who changed it and when" (req 74), through schedules.service. advisingSchedules.service also
+// imports this file; that's fine because both only call each other inside functions.
+import { getDraft } from '../advisingSchedules/advisingSchedules.service.js';
+import { touchSchedule } from '../schedules/schedules.service.js';
+
+// The courses in the student's draft for the term (Team 4's req 71 list, with Team 5's req 63
+// mandatory ones): [{ courseId, courseCode, courseName, creditHours, offeringId, mandatory }].
+// [] when the student has no draft for the term yet.
+async function loadDraftCourses(student, term, user) {
+  try {
+    return (await getDraft(student._id, term._id, user)).schedule.courses;
+  } catch (err) {
+    if (err instanceof NotFoundError) return [];
+    throw err;
+  }
+}
+
+// The course's entry in the draft's course list (400 if the course was never added to the draft)
+async function findListedCourse(student, term, course, user) {
+  const listed = (await loadDraftCourses(student, term, user)).find((c) => c.courseCode === course.code);
+  if (!listed) {
+    throw new AppError(400, `${course.code} is not in the draft's course list: add it to the draft first`);
+  }
+  return listed;
+}
 
 // Req 70: the other courses (besides req 61's mandatory candidates) an advising student may take
 // in a term. user: the logged-in Advisor (only the student's own) or Coordinator.
@@ -117,6 +143,9 @@ export async function getCourseSlots(user, studentId, { termId, courseCode }) {
 
   // 3. The rules shape it: lecture groups with their tutorials and labs, the student's major only
   const offerings = buildCourseSlots({ slots, major: student.major, scheduleSlots });
+  // Is the course in the draft's course list (Team 4's req 71), and from which offering? Only then
+  // can its slots be assigned (req 76), and only that offering's
+  const listed = (await loadDraftCourses(student, term, user)).find((c) => c.courseCode === course.code);
   return {
     // id: the database id, for routes that take it (e.g. Team 4's req 62 open-draft route)
     student: { id: student._id, studentId: student.studentId, fullName: student.fullName, major: student.major },
@@ -130,6 +159,8 @@ export async function getCourseSlots(user, studentId, { termId, courseCode }) {
       labHours: course.labHours,
     },
     offerings,
+    // null when the course is not in the draft (its slots can be viewed, not assigned)
+    inDraft: listed ? { offeringId: listed.offeringId, mandatory: listed.mandatory } : null,
     ...(offerings.length ? {} : { message: `${course.code} has no published offering in ${term.name}` }),
   };
 }
@@ -161,27 +192,30 @@ export async function assignCourseSlots(user, studentId, { termId, courseCode, s
     throw new ConflictError(`${student.fullName}'s schedule for ${term.name} is ${schedule.status}; only a Draft or Reopened schedule can be changed`);
   }
 
-  // 3. The chosen slots (Team 3) and the rules: 400 for wrong slots, 409 if the course is already
-  //    assigned or a slot overlaps
+  // 3. The course must be in the draft's course list (Team 4's req 71), and its slots come from the
+  //    offering listed for it (400)
+  const listed = await findListedCourse(student, term, course, user);
+
+  // 4. The chosen slots (Team 3) and the rules: 400 for wrong slots, 409 for a second group of a type
+  //    the course already has, or an overlap. Missing types of a partly assigned course can be added.
   const slots = await findSlotsByIds(slotIds);
   const { problems, alreadyAssigned, clashes, warnings } = checkAssignment({
     course, termId: term._id, major: student.major, requestedIds: slotIds, slots, scheduleSlots: schedule.slots,
+    offeringId: listed.offeringId,
   });
   if (problems.length) throw new AppError(400, problems.join(', '));
-  if (alreadyAssigned) {
-    throw new ConflictError(
-      `${course.code} is already assigned in this schedule. To reassign it, change its slots or remove them first`
-    );
-  }
+  if (alreadyAssigned.length) throw new ConflictError(alreadyAssigned.join(', '));
   if (clashes.length) throw new ConflictError(`Overlapping slots: ${clashes.join(', ')}`);
 
-  // 4. Save atomically: the schedule rows (Team 4) and one seat in each slot (Team 3). reserveSeats
+  // 5. Save atomically: the schedule rows (Team 4) and one seat in each slot (Team 3). reserveSeats
   //    only takes a seat while one is free; if any slot is full (e.g. someone just took the last
   //    seat), it throws 409 and the whole transaction, rows included, is undone.
   await mongoose.connection.transaction(async (session) => {
     await addSlotsToSchedule(schedule.scheduleId, slotIds, { session });
     await reserveSeats(slotIds, { session });
   });
+  // Who changed the schedule and when (req 74's "last saved")
+  await touchSchedule(schedule.scheduleId, user.id);
 
   // 5. The updated schedule, and the assigned slots with their new remaining capacity
   const [updated, assigned] = await Promise.all([
@@ -243,11 +277,13 @@ export async function changeCourseSlots(
 
   // 3. This course's slots in the schedule now and the new slots, in full (Team 3), then the rules:
   //    400 for wrong slots or two groups of one type afterwards, 409 for overlaps
+  //    The new slots come from the offering in the draft's course list (Team 4's req 71).
+  const listed = await findListedCourse(student, term, course, user);
   const courseSlotIds = schedule.slots.filter((s) => s.courseCode === course.code).map((s) => s.slotId);
   const [courseSlots, toSlots] = await Promise.all([findSlotsByIds(courseSlotIds), findSlotsByIds(toSlotIds)]);
   const { problems, clashes, warnings } = checkChange({
     course, termId: term._id, major: student.major, fromIds: fromSlotIds, toIds: toSlotIds,
-    courseSlots, toSlots, scheduleSlots: schedule.slots,
+    courseSlots, toSlots, scheduleSlots: schedule.slots, offeringId: listed.offeringId,
   });
   if (problems.length) throw new AppError(400, problems.join(', '));
   if (clashes.length) throw new ConflictError(`Overlapping slots: ${clashes.join(', ')}`);
@@ -259,6 +295,8 @@ export async function changeCourseSlots(
     await releaseSeats(fromSlotIds, { session });
     await reserveSeats(toSlotIds, { session });
   });
+  // Who changed the schedule and when (req 74's "last saved")
+  await touchSchedule(schedule.scheduleId, user.id);
 
   // 5. The updated schedule, and both sides with their new remaining capacity
   const [updated, removed, added] = await Promise.all([
@@ -323,6 +361,8 @@ export async function removeCourseSlots(
     await replaceScheduleSlots(schedule.scheduleId, removeIds, [], { session });
     await releaseSeats(removeIds, { session });
   });
+  // Who changed the schedule and when (req 74's "last saved")
+  await touchSchedule(schedule.scheduleId, user.id);
 
   // 5. The updated schedule and the removed slots with their new remaining capacity
   const [updated, removed] = await Promise.all([
@@ -378,13 +418,20 @@ export async function getScheduleValidation(user, studentId, termId) {
   // 3. Its slots in full (Team 3), the transcript and the mandatory courses (Team 5; courses whose
   //    removal the Coordinator approved are already left out), and the extra hours approved for
   //    the term (Team 2) — all at once
-  const [slots, outcomes, mandatoryCandidates, approvedExtraHours] = await Promise.all([
+  //    The draft's course list too (Team 4's req 71 / Team 5's req 63), so a listed course with no
+  //    slots yet is checked as well
+  const [slots, outcomes, mandatoryCandidates, approvedExtraHours, listed] = await Promise.all([
     findSlotsByIds(schedule.slots.map((s) => s.slotId)),
     getCourseOutcomes(student._id),
     getMandatoryCandidates(student.studentId),
     getApprovedExtraHours(student._id, term._id),
+    loadDraftCourses(student, term, user),
   ]);
-  const courseIds = [...new Set(slots.map((s) => String(s.course?._id ?? s.course)))];
+  // The listed courses as catalogue courses (their lecture, tutorial and lab hours decide what's needed)
+  const draftCourses = listed.length ? await getCoursesByIds(listed.map((c) => c.courseId)) : [];
+  const courseIds = [
+    ...new Set([...slots.map((s) => String(s.course?._id ?? s.course)), ...draftCourses.map((c) => String(c._id))]),
+  ];
   const prerequisitesByCode = courseIds.length ? await loadPrerequisites(courseIds) : {};
 
   // 4. The rules decide
@@ -395,6 +442,7 @@ export async function getScheduleValidation(user, studentId, termId) {
     passedCodes: completedCodes(outcomes.attemptedCodes, outcomes.failed),
     allowance: calcAllowance(student.currentSemester, student.academicStanding),
     approvedExtraHours,
+    draftCourses,
   });
 
   return {

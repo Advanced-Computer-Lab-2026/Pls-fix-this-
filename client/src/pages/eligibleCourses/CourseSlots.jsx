@@ -7,9 +7,10 @@ import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, Spinner, StatusBadge } from '../../components/ui';
 
-function MeetingRow({ group, meeting, checked, onToggle, testId }) {
-  // Req 76: a full slot can't be taken; req 77: a slot already in the schedule can be ticked to give it up
-  const blocked = meeting.full && !meeting.inSchedule;
+function MeetingRow({ group, meeting, checked, onToggle, pickable, testId }) {
+  // Req 76: a full slot can't be taken; req 77: a slot already in the schedule can be ticked to give it up.
+  // pickable: false for an offering other than the draft's (or a course not in the draft): view only.
+  const blocked = meeting.inSchedule ? false : meeting.full || !pickable;
   return (
     <tr data-testid={`${testId}-meeting`}>
       <td>
@@ -48,7 +49,7 @@ function MeetingRow({ group, meeting, checked, onToggle, testId }) {
   );
 }
 
-function GroupRows({ group, selected, onToggle, testId }) {
+function GroupRows({ group, selected, onToggle, pickable, testId }) {
   return group.meetings.map((meeting) => (
     <MeetingRow
       key={meeting.slotId}
@@ -56,6 +57,7 @@ function GroupRows({ group, selected, onToggle, testId }) {
       meeting={meeting}
       checked={selected.has(meeting.slotId)}
       onToggle={onToggle}
+      pickable={pickable}
       testId={testId}
     />
   ));
@@ -235,11 +237,21 @@ export function CourseSlots({ studentId, termId, courseCode, onClose, testId = '
           {result.message}
         </p>
       )}
+      {/* Reqs 76-77: only courses in the draft's course list (Team 4's req 71) can get slots */}
+      {result && !result.inDraft && result.offerings.length > 0 && (
+        <p className="notice" data-testid={`${testId}-not-in-draft`}>
+          {result.course.code} is not in the student&apos;s draft. Add it to the draft (Draft schedule tab) to assign its slots.
+        </p>
+      )}
 
-      {result?.offerings.map((offering) => (
+      {result?.offerings.map((offering) => {
+        // Slots can be picked only from the offering the draft lists for the course
+        const pickable = Boolean(result.inDraft) && String(result.inDraft.offeringId) === String(offering.offeringId);
+        return (
         <div key={offering.offeringId} data-testid={`${testId}-offering`}>
           <p className="muted">
             Offering for {offering.eligibleGroups.map((g) => `${g.major} semester ${g.semester}`).join(', ') || 'any group'}
+            {result.inDraft && (pickable ? ' · the draft’s offering' : ' · not the draft’s offering (view only)')}
           </p>
           <div className="datatable">
             <div className="datatable-frame">
@@ -259,22 +271,23 @@ export function CourseSlots({ studentId, termId, courseCode, onClose, testId = '
                 </thead>
                 <tbody>
                   {offering.lectureGroups.map((lecture) => [
-                    <GroupRows key={`L${lecture.groupNumber}`} group={lecture} {...rowProps} />,
+                    <GroupRows key={`L${lecture.groupNumber}`} group={lecture} pickable={pickable} {...rowProps} />,
                     ...lecture.sections.map((section) => (
-                      <GroupRows key={`${section.type}${section.groupNumber}`} group={section} {...rowProps} />
+                      <GroupRows key={`${section.type}${section.groupNumber}`} group={section} pickable={pickable} {...rowProps} />
                     )),
                   ])}
                   {offering.sections.map((section) => (
-                    <GroupRows key={`${section.type}${section.groupNumber}`} group={section} {...rowProps} />
+                    <GroupRows key={`${section.type}${section.groupNumber}`} group={section} pickable={pickable} {...rowProps} />
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
-      ))}
+        );
+      })}
 
-      {result?.offerings.length > 0 && (
+      {result?.offerings.length > 0 && (result.inDraft || scheduled.size > 0) && (
         <div className="row">
           {fromSlotIds.length && !toSlotIds.length ? (
             // Req 78: only slots the student has are ticked: remove them
@@ -298,8 +311,8 @@ export function CourseSlots({ studentId, termId, courseCode, onClose, testId = '
             </Button>
           )}
           <span className="muted">
-            To assign, tick new slots. To change, also tick the In schedule slots to give up. To remove, tick only In
-            schedule slots. The student needs an open draft for this term.
+            To assign, tick new slots (a partly assigned course can get its missing lecture, tutorial or lab). To change,
+            also tick the In schedule slots to give up. To remove, tick only In schedule slots.
           </span>
         </div>
       )}
