@@ -4,6 +4,7 @@ import FinancialRecord from './financialRecord.model.js';
 import Payment from './payment.model.js';
 import DeferredCharge from './deferredCharge.model.js';
 import User from '../users/user.model.js';
+import Course from '../courses/courses.model.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 import { getNextReference } from '../counters/counters.service.js';
@@ -108,12 +109,30 @@ async function buildFilter({ search, status, settlementOption, startDate, endDat
     }).select('financialRecord');
     const chargeRecordIds = matchedCharges.map((c) => c.financialRecord);
 
-    // 4. Combine search conditions
+    // 4. Find matching financial records from ExtraHoursRequest (by reference or _id)
+    const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
+    let matchedExtraHoursReqIds = [];
+    if (ExtraHoursModel) {
+      const extraConditions = [{ reference: regex }];
+      if (mongoose.Types.ObjectId.isValid(term)) {
+        extraConditions.push({ _id: new mongoose.Types.ObjectId(term) });
+      }
+      const matchedExtraReqs = await ExtraHoursModel.find({
+        $or: extraConditions,
+      }).select('_id');
+      matchedExtraHoursReqIds = matchedExtraReqs.map((r) => r._id);
+    }
+
+    // 5. Combine search conditions
     const orConditions = [
       { reference: regex },
       { student: { $in: studentIds } },
       { _id: { $in: [...paymentRecordIds, ...chargeRecordIds] } },
     ];
+
+    if (matchedExtraHoursReqIds.length) {
+      orConditions.push({ extraHoursRequest: { $in: matchedExtraHoursReqIds } });
+    }
 
     if (mongoose.Types.ObjectId.isValid(term)) {
       orConditions.push({ extraHoursRequest: new mongoose.Types.ObjectId(term) });
