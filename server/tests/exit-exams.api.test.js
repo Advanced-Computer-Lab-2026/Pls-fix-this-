@@ -143,7 +143,7 @@ describe('req 108: an Advisor requests an exit exam', () => {
 
   it('validates the body', SLOW, async () => {
     assertError(await post(body('58-1004', 'CSEN 501', { reason: 'bored' })), 400, /reason/);
-    assertError(await post(body('58-1004', 'CSEN 501', { explanation: 'short' })), 400, /explanation/);
+    assertError(await post(body('58-1004', 'CSEN 501', { explanation: '   ' })), 400, /explanation/); // empty after trimming
     assertError(await post(body('58-1004', 'CSEN 501', { explanation: undefined })), 400, /explanation/);
     assertError(await post(body('58-1004', 'CSEN 501', { courseId: 'abc' })), 400, /courseId/);
     assertError(await post(body('abc', 'CSEN 501')), 400, /studentId/);

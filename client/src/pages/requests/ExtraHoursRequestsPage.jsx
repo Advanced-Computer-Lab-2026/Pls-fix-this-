@@ -12,23 +12,11 @@ import {
   Toolbar, useToast,
 } from '../../components/ui';
 import { DecisionDialog } from './DecisionDialog.jsx';
+import { CostTotal, SettlementBadge, settlementLabel as label } from './ExtraHoursCost.jsx';
 import '../advising/advising.css';
 
 const PAGE_SIZE = 20;
-const KEYS = ['studentId', 'termId', 'advisor', 'decision', 'settlementOption', 'settlementStatus'];
-const SETTLEMENT = {
-  awaiting_payment_choice: 'Awaiting payment choice',
-  awaiting_payment: 'Awaiting payment',
-  paid: 'Paid',
-  deferred: 'Deferred to next installment',
-  failed: 'Payment failed',
-  refunded: 'Refunded',
-  deferred_cancelled: 'Cancelled',
-  pay_now: 'Pay now',
-  next_installment: 'Next installment',
-  none: 'Not chosen yet',
-};
-const label = (v) => SETTLEMENT[v] ?? v;
+const KEYS = ['studentId', 'advisor', 'decision', 'settlementOption', 'settlementStatus'];
 
 export function ExtraHoursRequestsPage() {
   const navigate = useNavigate();
@@ -38,7 +26,6 @@ export function ExtraHoursRequestsPage() {
   const criteria = { ...Object.fromEntries(KEYS.map((k) => [k, query[k]])), page, limit: PAGE_SIZE };
   const { data, loading, error } = useLoad(() => api.get('/extra-hours-requests', criteria), [JSON.stringify(criteria)]);
   const { data: options } = useLoad(() => api.get('/extra-hours-requests/filter-options').then((d) => d.data), []);
-  const { data: terms } = useLoad(() => api.get('/academic-terms').then((d) => d.terms), []);
   const narrowed = KEYS.some((k) => query[k]);
   const total = data?.pagination?.total ?? 0;
 
@@ -53,13 +40,19 @@ export function ExtraHoursRequestsPage() {
         </span>
       ),
     },
-    { key: 'term', header: 'Term', render: (r) => r.term?.name ?? '—' },
-    { key: 'courses', header: 'Courses', render: (r) => r.courses.map((c) => c.courseCode).join(', ') },
+    // Req 84, in its order: student, requesting Advisor, requested courses and hours, eligibility checks,
+    // itemized cost, Coordinator decision, settlement status and submission date.
+    // The cost is its total here; clicking the row opens the per-course lines.
+    { key: 'advisor', header: 'Requesting Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
+    { key: 'courses', header: 'Requested courses', render: (r) => r.courses.map((c) => c.courseCode).join(', ') },
     { key: 'hours', header: 'Hours', align: 'end', render: (r) => r.requestedHours },
-    { key: 'eligible', header: 'Eligible', render: (r) => <Badge tone={r.eligibility?.eligible ? 'success' : 'danger'}>{r.eligibility?.eligible ? 'Yes' : 'No'}</Badge> },
-    { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
-    { key: 'decision', header: 'Status', render: (r) => <StatusBadge status={r.settlementStatus ? label(r.settlementStatus) : r.decision} tone={r.settlementStatus === 'paid' ? 'success' : undefined} /> },
-    { key: 'submittedAt', header: 'Sent', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
+    { key: 'eligible', header: 'Eligibility checks', render: (r) => <Badge tone={r.eligibility?.eligible ? 'success' : 'danger'}>{r.eligibility?.eligible ? 'Passed' : 'Failed'}</Badge> },
+    { key: 'cost', header: 'Itemized cost', align: 'end', render: (r) => <CostTotal cost={r.cost} /> },
+    { key: 'decision', header: 'Coordinator decision', render: (r) => <StatusBadge status={r.decision} /> },
+    // Req 86 filters on it, so it has its own column ('—' until the student chooses)
+    { key: 'settlementOption', header: 'Settlement option', render: (r) => (r.settlementOption && r.settlementOption !== 'none' ? label(r.settlementOption) : <span className="text-secondary">—</span>) },
+    { key: 'settlementStatus', header: 'Settlement status', render: (r) => <SettlementBadge status={r.settlementStatus} /> },
+    { key: 'submittedAt', header: 'Submission date', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
   ];
 
   return (
@@ -69,25 +62,17 @@ export function ExtraHoursRequestsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.studentId ?? ''} onChange={(v) => setQuery({ studentId: v })} placeholder="Search by student ID" />
+          {/* Req 86: every filter in view; they combine (AND) */}
           <FilterChips>
-            <FilterSelect label="Payment choice" value={query.settlementOption} onChange={(v) => setQuery({ settlementOption: v })} options={(options?.settlementOptions ?? []).map((d) => ({ value: d, label: label(d) }))} />
-            <FilterSelect label="Payment" value={query.settlementStatus} onChange={(v) => setQuery({ settlementStatus: v })} options={(options?.settlementStatuses ?? []).map((d) => ({ value: d, label: label(d) }))} />
+            <FilterSelect label="Requesting Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
+            <FilterSelect label="Coordinator decision" value={query.decision} onChange={(v) => setQuery({ decision: v })} options={(options?.decisions ?? []).map((d) => ({ value: d, label: d }))} />
+            <FilterSelect label="Settlement option" value={query.settlementOption} onChange={(v) => setQuery({ settlementOption: v })} options={(options?.settlementOptions ?? []).map((d) => ({ value: d, label: label(d) }))} />
+            <FilterSelect label="Settlement status" value={query.settlementStatus} onChange={(v) => setQuery({ settlementStatus: v })} options={(options?.settlementStatuses ?? []).map((d) => ({ value: d, label: label(d) }))} />
             <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
           </FilterChips>
         </Toolbar>
         <DataTable
           label="Extra-hours requests"
-          columnFilters={{
-            term: (
-              <FilterSelect label="Term" value={query.termId} onChange={(v) => setQuery({ termId: v })} options={(terms ?? []).map((t) => ({ value: t._id, label: t.name }))} />
-            ),
-            advisor: (
-              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
-            ),
-            decision: (
-              <FilterSelect label="Decision" value={query.decision} onChange={(v) => setQuery({ decision: v })} options={(options?.decisions ?? []).map((d) => ({ value: d, label: d }))} />
-            ),
-          }}
           columns={columns}
           rows={data?.data ?? []}
           rowKey={(r) => r.id}
@@ -145,7 +130,7 @@ export function ExtraHoursRequestPage() {
       ) : (
         <div className="stack">
           <div className="split">
-            <Panel title="Courses and cost" padded={false}>
+            <Panel title="Itemized cost" padded={false}>
               {/* Req 84: the itemized cost, one line per course (EGP 1,000 per repeated hour, 800 per new hour) */}
               <DataTable
                 label="Requested courses"
@@ -187,11 +172,12 @@ export function ExtraHoursRequestPage() {
                 <DescriptionList
                   columns={2}
                   items={[
-                    { label: 'Decision', value: <StatusBadge status={r.decision} /> },
+                    { label: 'Coordinator decision', value: <StatusBadge status={r.decision} /> },
                     { label: 'By', value: r.decidedBy?.name ?? r.decidedBy?.fullName },
                     { label: 'On', value: formatDateTime(r.decidedAt) },
-                    { label: 'Payment', value: r.settlementStatus ? label(r.settlementStatus) : '—' },
-                    { label: 'Note', value: r.decisionNote, wide: true },
+                    { label: 'Settlement status', value: r.settlementStatus ? label(r.settlementStatus) : '—' },
+                    { label: 'Settlement option', value: r.settlementOption ? label(r.settlementOption) : '—' },
+                    { label: 'Response note', value: r.decisionNote, wide: true },
                   ]}
                 />
               )}

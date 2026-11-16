@@ -21,6 +21,8 @@ import { PreferencesView } from '../academic/PreferencesView.jsx';
 import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studentFormat.js';
 import { DraftSchedule } from './DraftSchedule.jsx';
 import { ExtraHoursHistoryDialog, RequestHistory } from '../requests/RequestHistory.jsx';
+import { CostTotal, SettlementBadge, settlementLabel } from '../requests/ExtraHoursCost.jsx';
+import { activityColumns } from '../requests/ActivityHistoryPage.jsx';
 import '../schedule/schedule.css';
 import '../academic/academic.css';
 import './advising.css';
@@ -436,6 +438,7 @@ function RemovalDialog({ student, course, onClose, onDone }) {
 function ExtraHoursTab({ student, terms, termId }) {
   const { user } = useSession();
   const toast = useToast();
+  const navigate = useNavigate();
   const isAdvisor = user.role === 'advisor';
   const { data: rows, reload } = useLoad(
     () =>
@@ -483,14 +486,19 @@ function ExtraHoursTab({ student, terms, termId }) {
           rows={rows ?? []}
           rowKey={(r) => r.id}
           loading={!rows}
-          onRowClick={(r) => setHistoryOf(r.id)}
+          // The coordinator opens the full request (itemized cost, payment, decision); the Advisor its history
+          onRowClick={(r) => (isAdvisor ? setHistoryOf(r.id) : navigate(`/extra-hours/${r.id}`))}
           empty={{ icon: 'hours', title: 'No requests', text: 'Extra-hours requests for this student show here.' }}
           columns={[
-            { key: 'term', header: 'Term', render: (r) => r.term?.name ?? '—' },
-            { key: 'courses', header: 'Courses', render: (r) => r.courses.map((c) => c.courseCode).join(', ') },
+            // Req 84's order (this is one student, so no student column); clicking opens the details
+            { key: 'advisor', header: 'Requesting Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
+            { key: 'courses', header: 'Requested courses', render: (r) => r.courses.map((c) => c.courseCode).join(', ') },
             { key: 'hours', header: 'Hours', align: 'end', render: (r) => r.requestedHours },
-            { key: 'decision', header: 'Status', render: (r) => <StatusBadge status={r.currentStatus ?? r.decision} /> },
-            { key: 'submittedAt', header: 'Sent', render: (r) => formatDate(r.submittedAt) },
+            { key: 'cost', header: 'Itemized cost', align: 'end', render: (r) => <CostTotal cost={r.cost} /> },
+            { key: 'decision', header: 'Coordinator decision', render: (r) => <StatusBadge status={r.decision} /> },
+            { key: 'settlementOption', header: 'Settlement option', render: (r) => (r.settlementOption && r.settlementOption !== 'none' ? settlementLabel(r.settlementOption) : <span className="text-secondary">—</span>) },
+            { key: 'settlementStatus', header: 'Settlement status', render: (r) => <SettlementBadge status={r.settlementStatus} /> },
+            { key: 'submittedAt', header: 'Submission date', render: (r) => formatDate(r.submittedAt) },
             {
               key: 'actions',
               header: <span className="visually-hidden">Actions</span>,
@@ -725,7 +733,7 @@ function ExitExamDialog({ student, onClose, onDone }) {
       submitLabel="Request exit exam"
       onSubmit={send}
       submitting={saving}
-      submitDisabled={!course || explanation.trim().length < 10}
+      submitDisabled={!course || !explanation.trim()}
     >
       {(error || loadError) && <Notice tone="danger">{error || loadError.message}</Notice>}
       {failed?.length === 0 && <Notice tone="warning">This student has no failed course, so an exit exam is not possible.</Notice>}
@@ -753,7 +761,7 @@ function ExitExamDialog({ student, onClose, onDone }) {
           ))}
         </Select>
       </Field>
-      <Field label="Explanation" hint={`At least 10 characters. ${explanation.length}/1000`}>
+      <Field label="Explanation" hint={`${explanation.length}/1000`}>
         <TextArea value={explanation} maxLength={1000} rows={3} onChange={(e) => setExplanation(e.target.value)} />
       </Field>
     </Dialog>
@@ -761,8 +769,6 @@ function ExitExamDialog({ student, onClose, onDone }) {
 }
 
 // ---------- Activity (req 123 for one student) ----------
-const ACTIONS = { processed: 'Processed', reopened: 'Reopened' };
-
 function ActivityTab({ student }) {
   const { data, error } = useLoad(() => api.get(`/activity-history/students/${student.studentId}`, { limit: 100 }), [student.studentId]);
   return (
@@ -778,24 +784,7 @@ function ActivityTab({ student }) {
         rowKey={(r) => r.id}
         loading={!data && !error}
         empty={{ icon: 'history', title: 'No activity yet' }}
-        columns={[
-          { key: 'occurredAt', header: 'When', render: (r) => <span className="nowrap">{formatDateTime(r.occurredAt)}</span> },
-          { key: 'action', header: 'Action', render: (r) => <StatusBadge status={ACTIONS[r.action] ?? r.action} /> },
-          { key: 'version', header: 'Version', align: 'end', render: (r) => r.scheduleVersion ?? '—' },
-          {
-            key: 'staff',
-            header: 'By',
-            render: (r) => (
-              <span className="cell-two">
-                <span>
-                  {r.staff.fullName} ({r.staff.role})
-                </span>
-                <span>{r.staff.gucEmail}</span>
-              </span>
-            ),
-          },
-          { key: 'reason', header: 'Reason', render: (r) => r.reopenReason ?? '—' },
-        ]}
+        columns={activityColumns({ withStudent: false })}
       />
     </Panel>
   );

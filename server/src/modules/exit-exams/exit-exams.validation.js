@@ -21,7 +21,7 @@ export const createSchema = Joi.object({
   courseId: objectId.required(),
   // Why it cannot be placed in the next Winter, Spring or Summer term
   reason: Joi.string().valid(...REASON_CODES).required(),
-  explanation: Joi.string().trim().min(10).max(1000).required(),
+  explanation: Joi.string().trim().min(1).max(1000).required(), // any length up to 1000, just not empty
 });
 
 // GET /api/exit-exam-requests (the Coordinator's list of requests to decide on)
