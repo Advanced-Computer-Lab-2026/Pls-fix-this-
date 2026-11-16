@@ -36,6 +36,10 @@ import { SlotChangeRequestPage } from './pages/requests/SlotChangeRequestPage.js
 import { RemovalRequestPage, RemovalRequestsPage } from './pages/requests/RemovalRequestsPage.jsx';
 import { ExtraHoursRequestPage, ExtraHoursRequestsPage } from './pages/requests/ExtraHoursRequestsPage.jsx';
 import { ActivityHistoryPage } from './pages/requests/ActivityHistoryPage.jsx';
+// Team 2 Sprint 2: exit exams (108, 109, 115), a student's own requests (95, 115), pending-work dashboard (122)
+import { ExitExamRequestPage, ExitExamRequestsPage } from './pages/requests/ExitExamRequestsPage.jsx';
+import { MyRequestsPage } from './pages/requests/MyRequestsPage.jsx';
+import { DashboardPage } from './pages/dashboard/DashboardPage.jsx';
 // Team 3: terms, catalogue, offerings
 import { TermsPage } from './pages/terms/TermsPage.jsx';
 import { TermFormPage } from './pages/terms/TermFormPage.jsx';
@@ -100,6 +104,7 @@ export default function App() {
             <Route path="/academic-history" element={<MyAcademicHistoryPage />} />
             <Route path="/transcript" element={<MyTranscriptPage />} />
             <Route path="/preferences" element={<MyPreferencesPage />} />
+            <Route path="/my-requests" element={<MyRequestsPage />} />
           </Route>
 
           {/* Coordinators and administrators */}
@@ -117,6 +122,9 @@ export default function App() {
             <Route path="/mandatory-removals/:id" element={<RemovalRequestPage />} />
             <Route path="/extra-hours" element={<ExtraHoursRequestsPage />} />
             <Route path="/extra-hours/:id" element={<ExtraHoursRequestPage />} />
+            <Route path="/exit-exams" element={<ExitExamRequestsPage />} />
+            <Route path="/exit-exams/:id" element={<ExitExamRequestPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/templates/assign" element={<AssignStudentsPage />} />
             {/* The step-by-step flow: lecture group -> lectures -> tutorial group -> tutorials & labs */}
             <Route path="/templates/new" element={<TemplateWizardPage />} />

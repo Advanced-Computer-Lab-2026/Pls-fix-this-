@@ -117,6 +117,9 @@ describe('req 95: status and decision history', () => {
     const omar = await mine('omar');
     assertOk(omar);
     assert.deepEqual(omar.body.data.map((r) => [r.student.studentId, r.currentStatus]), [['58-1001', 'Paid']]);
+    // The courses are listed too (the advisor's tab in the UI shows their codes)
+    assert.deepEqual(omar.body.data[0].courses.map((c) => [c.courseCode, c.creditHours]), [['MATH 203', 2]]);
+    assert.equal(omar.body.data[0].settlementStatus, 'paid');
     const karim = await mine('karim');
     assert.deepEqual(karim.body.data.map((r) => r.student.studentId), ['58-1002']);
     assertError(await mine('coordinator'), 403);

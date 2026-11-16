@@ -270,8 +270,17 @@ describe('req 115: the advising student sees the status and the Coordinator resp
     assert.deepEqual(res.body.data, []);
   });
 
-  it('is only for students', SLOW, async () => {
-    assertError(await mine('advisor'), 403);
+  it("shows an Advisor their own students' requests, with the student", SLOW, async () => {
+    const res = await mine('advisor');
+    assertStatus(res, 200);
+    assert.deepEqual(res.body.data.map((r) => [r.student.studentId, r.status]).sort(), [
+      ['58-1001', 'Approved'], ['58-1004', 'Pending'], ['58-1004', 'Rejected'], ['58-1005', 'Rejected'],
+    ]);
+    const other = await mine('otherAdvisor');
+    assert.deepEqual(other.body.data, []);
+  });
+
+  it('is only for students and Advisors', SLOW, async () => {
     assertError(await mine('coordinator'), 403);
     assertError(await mine(null), 401);
   });

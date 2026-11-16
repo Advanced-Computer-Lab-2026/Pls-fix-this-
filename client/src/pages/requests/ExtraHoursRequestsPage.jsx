@@ -146,15 +146,18 @@ export function ExtraHoursRequestPage() {
         <div className="stack">
           <div className="split">
             <Panel title="Courses and cost" padded={false}>
+              {/* Req 84: the itemized cost, one line per course (EGP 1,000 per repeated hour, 800 per new hour) */}
               <DataTable
                 label="Requested courses"
-                rows={r.courses}
+                rows={r.courses.map((c) => ({ ...c, ...(r.cost?.items ?? []).find((i) => i.courseCode === c.courseCode) }))}
                 rowKey={(c) => c.courseCode}
                 columns={[
                   { key: 'courseCode', header: 'Code', render: (c) => <strong className="tabular">{c.courseCode}</strong> },
                   { key: 'courseName', header: 'Course' },
                   { key: 'repeat', header: '', render: (c) => (c.isRepeated ? <Badge tone="warning">Repeated</Badge> : null) },
                   { key: 'creditHours', header: 'Hours', align: 'end' },
+                  { key: 'pricePerHour', header: 'Per hour', align: 'end', render: (c) => (c.pricePerHour != null ? formatMoney(c.pricePerHour * 100, r.cost?.currency) : '—') },
+                  { key: 'subtotal', header: 'Subtotal', align: 'end', render: (c) => (c.subtotal != null ? <span className="tabular">{formatMoney(c.subtotal * 100, r.cost?.currency)}</span> : '—') },
                 ]}
               />
               {r.cost && (

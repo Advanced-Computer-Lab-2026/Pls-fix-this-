@@ -79,7 +79,6 @@ export async function listRequests({ studentId, page, limit, ...filters } = {}) 
       .limit(pageSize)
       .populate('student', PERSON_FIELDS)
       .populate('requestedBy', PERSON_FIELDS)
-    .populate('term', TERM_FIELDS)
       .populate('term', TERM_FIELDS)
       .lean(),
     ExtraHoursRequest.countDocuments(filter),
@@ -342,8 +341,11 @@ export async function listMyRequests(user) {
     student: request.student ? { studentId: request.student.studentId, fullName: request.student.fullName } : null,
     requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
     term: termOf(request.term),
+    // The UI lists the course codes (and the advisor's tab reads them for every row)
+    courses: request.courses.map((c) => ({ courseCode: c.courseCode, courseName: c.courseName, creditHours: c.creditHours })),
     requestedHours: totalRequestedHours(request.courses),
     decision: request.decision,
+    settlementStatus: request.settlementStatus,
     currentStatus: currentStatus(request),
     submittedAt: request.createdAt,
   }));

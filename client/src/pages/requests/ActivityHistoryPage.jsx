@@ -46,8 +46,10 @@ export function ActivityHistoryPage() {
       header: 'By',
       render: (r) => (
         <span className="cell-two">
-          <span>{r.staff.fullName}</span>
-          <span>{r.staff.role}</span>
+          <span>
+            {r.staff.fullName} ({r.staff.role})
+          </span>
+          <span>{r.staff.gucEmail}</span>
         </span>
       ),
     },

@@ -30,6 +30,10 @@ const ITEMS = {
   removals: { to: '/mandatory-removals', label: 'Removals', icon: 'requests' },
   extraHours: { to: '/extra-hours', label: 'Extra hours', icon: 'hours' },
   activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
+  // Team 2 Sprint 2
+  dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
+  exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
+  myRequests: { to: '/my-requests', label: 'My requests', icon: 'requests' },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
@@ -45,10 +49,11 @@ const MENUS = {
     'academicHistory',
     'transcript',
     'preferences',
+    'myRequests',
   ],
   advisor: ['home', 'advising', 'slotChanges', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'activity', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'activity', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'profile'],
 };
 
