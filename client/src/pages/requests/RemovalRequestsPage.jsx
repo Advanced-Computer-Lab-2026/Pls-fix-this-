@@ -8,7 +8,7 @@ import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Button, ClearFilters, DataTable, DescriptionList, FilterDate, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge,
+  Button, ClearFilters, DataTable, DescriptionList, FilterDate, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge,
   Toolbar, useToast,
 } from '../../components/ui';
 import { DecisionDialog } from './DecisionDialog.jsx';
@@ -65,14 +65,22 @@ export function RemovalRequestsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by student ID, course code or advisor" />
-          <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
-          <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={['Pending', 'Approved', 'Rejected'].map((s) => ({ value: s, label: s }))} />
-          <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />
-          <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />
-          <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
+          <FilterChips>
+            <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />
+            <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />
+            <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
+          </FilterChips>
         </Toolbar>
         <DataTable
           label="Removal requests"
+          columnFilters={{
+            advisor: (
+              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
+            ),
+            status: (
+              <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={['Pending', 'Approved', 'Rejected'].map((s) => ({ value: s, label: s }))} />
+            ),
+          }}
           columns={columns}
           rows={paged.pageRows}
           rowKey={(r) => r.id}
@@ -116,7 +124,7 @@ export function RemovalRequestPage() {
               <Button variant="destructive" onClick={() => setDeciding('Rejected')}>
                 Reject
               </Button>
-              <Button variant="primary" onClick={() => setDeciding('Approved')}>
+              <Button variant="success" onClick={() => setDeciding('Approved')}>
                 Approve
               </Button>
             </>

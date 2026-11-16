@@ -119,7 +119,7 @@ export function OfferingAdjustPage() {
           description="2 hours of a type make one weekly meeting per group."
           actions={
             data && (
-              <Button variant="primary" onClick={finish} loading={busy === 'finish'} disabled={changes.length > 0}>
+              <Button variant="success" onClick={finish} loading={busy === 'finish'} disabled={changes.length > 0}>
                 {nextInQueue ? 'Next offering' : pending ? `Save ${pending.code}` : 'Done'}
               </Button>
             )

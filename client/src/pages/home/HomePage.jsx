@@ -1,7 +1,6 @@
 // Every role's home page and landing page after sign-in (§16 wayfinding): who and when (welcome,
-// today), where the semester stands (the current term and its coming deadlines), then the role's
-// own counts and usual next steps. Each part loads on its own, so one slow or failed request
-// doesn't blank the page.
+// today) and where the semester stands (the current term and its coming deadlines). Each part
+// loads on its own, so one slow or failed request doesn't blank the page.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
@@ -15,66 +14,12 @@ import './home.css';
 
 const todayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-// The value of a settled request, or null if it failed
-const valueOf = (result, pick) => (result.status === 'fulfilled' ? pick(result.value) ?? null : null);
-
-// ---------- What each role sees under "At a glance" ----------
-const ROLES = {
-  administrator: {
-    async stats() {
-      // limit 1: only the totals are needed, not the rows
-      const [students, advising, courses] = await Promise.allSettled([
-        api.get('/students', { limit: 1 }),
-        api.get('/students', { limit: 1, studentType: 'advising' }),
-        api.get('/courses'),
-      ]);
-      return [
-        { to: '/students', icon: 'students', label: 'Registered students', value: valueOf(students, (v) => v.pagination?.total) },
-        {
-          to: '/students?studentType=advising',
-          icon: 'advisor',
-          label: 'Advising students',
-          value: valueOf(advising, (v) => v.pagination?.total),
-        },
-        { to: '/admin/courses', icon: 'courses', label: 'Courses in catalog', value: valueOf(courses, (v) => v.courses?.length) },
-      ];
-    },
-  },
-  coordinator: {
-    async stats() {
-      const [students, advisors] = await Promise.allSettled([api.get('/students', { limit: 1 }), api.get('/advisors')]);
-      return [
-        { to: '/students', icon: 'students', label: 'Students', value: valueOf(students, (v) => v.pagination?.total) },
-        { to: '/advisors', icon: 'advisors', label: 'Advisors', value: valueOf(advisors, (v) => v.data?.length) },
-      ];
-    },
-  },
-  advisor: {
-    async stats() {
-      const [students] = await Promise.allSettled([api.get('/advising/students')]);
-      return [
-        { to: '/advising', icon: 'students', label: 'Your advising students', value: valueOf(students, (v) => v.students?.length) },
-      ];
-    },
-  },
-  student: {
-    stats: null,
-  },
-  // Advisor and wallet are in the "Your details" box (StudentPanels.jsx)
-  advisingStudent: {
-    stats: null,
-  },
-};
-
 export function HomePage() {
-  const { user, isAdvisingStudent } = useSession();
-  const roleKey = user.role === 'student' ? (isAdvisingStudent ? 'advisingStudent' : 'student') : user.role;
-  const role = ROLES[roleKey] ?? ROLES.student;
+  const { user } = useSession();
   const isAdmin = user.role === 'administrator';
   const isStudent = user.role === 'student';
 
   const [terms, setTerms] = useState({ loading: true });
-  const [stats, setStats] = useState({ loading: Boolean(role.stats), items: [] });
 
   useEffect(() => {
     document.title = 'Home · Advisely';
@@ -87,19 +32,12 @@ export function HomePage() {
         // The term after the one on screen: for "Coming up", and (while a term runs) the "Next: ..." line
         const next = picked ? termAfter(list, picked.term) : null;
         setTerms({ loading: false, picked, next });
-        return role.stats?.(picked?.term);
       })
-      .catch(() => {
-        if (cancelled) return undefined;
-        setTerms({ loading: false, failed: true });
-        return role.stats?.(null);
-      })
-      .then((items) => !cancelled && items && setStats({ loading: false, items }))
-      .catch(() => !cancelled && setStats({ loading: false, items: [] }));
+      .catch(() => !cancelled && setTerms({ loading: false, failed: true }));
     return () => {
       cancelled = true;
     };
-  }, [role]);
+  }, []);
 
   return (
     <div className="home">
@@ -126,19 +64,6 @@ export function HomePage() {
           <TermPanel terms={terms} canManage={isAdmin} />
           <DeadlinesPanel terms={terms} />
         </div>
-      )}
-
-      {role.stats && (
-        <section className="home-section" aria-labelledby="home-glance">
-          <h2 id="home-glance" className="home-section-title">
-            At a glance
-          </h2>
-          <div className="home-stats">
-            {stats.loading
-              ? [0, 1].map((i) => <StatSkeleton key={i} />)
-              : stats.items.map((stat) => <Stat key={stat.label} {...stat} />)}
-          </div>
-        </section>
       )}
 
     </div>
@@ -378,37 +303,3 @@ function DeadlinesPanel({ terms, compact = false }) {
   );
 }
 
-// ---------- A count (or a short fact) you can click through ----------
-// value: a number or amount shown large; text: a name or phrase, shown a little smaller
-function Stat({ to, icon, label, value, text, detail }) {
-  return (
-    // One compact row: icon, the number with its label under it, and the arrow
-    <Link to={to} className="home-stat">
-      <span className="home-stat-icon">
-        <Icon name={icon} size={18} />
-      </span>
-      <span className="home-stat-body">
-        {text !== undefined ? (
-          <span className="home-stat-text">{text ?? '—'}</span>
-        ) : (
-          <span className="home-stat-value tabular">{value ?? '—'}</span>
-        )}
-        <span className="home-stat-label">{label}</span>
-        {detail && <span className="home-stat-detail text-footnote text-secondary">{detail}</span>}
-      </span>
-      <Icon name="chevron-right" size={16} className="home-stat-arrow" />
-    </Link>
-  );
-}
-
-function StatSkeleton() {
-  return (
-    <div className="home-stat" aria-hidden="true">
-      <Skeleton width="1.125rem" height="1.125rem" radius="var(--radius-xs)" />
-      <span className="home-stat-body">
-        <Skeleton width="3rem" height="1.25rem" />
-        <Skeleton width="60%" />
-      </span>
-    </div>
-  );
-}

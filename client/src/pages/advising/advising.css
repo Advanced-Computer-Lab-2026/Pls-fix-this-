@@ -128,3 +128,66 @@
 .issue.is-ok svg {
   color: var(--tone-success-fg);
 }
+
+/* ---------- Removal request (req 64): each reason marked applicable or not for the student ---------- */
+.reason-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reason-options legend {
+  margin-bottom: var(--space-2);
+}
+
+.reason-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+.reason-option.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+/* Not applicable: still readable (with why), but it cannot be picked */
+.reason-option.is-disabled {
+  cursor: not-allowed;
+  background: var(--color-surface-sunken);
+}
+
+.reason-option.is-disabled .reason-option-title {
+  color: var(--color-text-secondary);
+}
+
+.reason-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.reason-option-title {
+  font-weight: var(--weight-medium);
+}
+
+.reason-option .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
+  white-space: nowrap;
+}

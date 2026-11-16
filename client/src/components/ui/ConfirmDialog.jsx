@@ -57,7 +57,7 @@ export function ConfirmDialog({
           <Button variant="secondary" onClick={onCancel} disabled={loading} autoFocus>
             {cancelLabel}
           </Button>
-          <Button variant={destructive ? 'destructive' : 'primary'} onClick={onConfirm} loading={loading}>
+          <Button variant={destructive ? 'destructive' : 'success'} onClick={onConfirm} loading={loading}>
             {confirmLabel}
           </Button>
         </div>

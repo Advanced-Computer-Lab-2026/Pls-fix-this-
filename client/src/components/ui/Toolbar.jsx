@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
+import { formatDate } from '../../lib/format.js';
+
+// Set by FilterChips: the filters inside it draw as chips instead of labelled selects
+const ChipContext = createContext(false);
+// Set by DataTable for a column header that holds a filter: the filter draws as that header
+export const HeaderFilterContext = createContext(false);
 import './Toolbar.css';
 
 // The row above a list: a search field and filters side by side (§16 grouping: they all narrow the
@@ -55,9 +61,49 @@ export function SearchField({ value = '', onChange, placeholder = 'Search', labe
 }
 
 // A compact labelled select for a toolbar. options: [{ value, label }]. An empty value means "any".
-export function FilterSelect({ label, value = '', onChange, options, anyLabel = 'Any' }) {
+// className / style: for a select that needs another width (e.g. the term picker's long names).
+export function FilterSelect({ label, value = '', onChange, options, anyLabel = 'Any', className = '', style }) {
+  const chip = useContext(ChipContext);
+  const header = useContext(HeaderFilterContext);
+  if (header) {
+    const chosen = options.find((option) => String(option.value) === String(value));
+    return (
+      <span className={`header-filter${value ? ' is-set' : ''}`}>
+        <span className="header-filter-text">{value && chosen ? `${label} · ${chosen.label}` : label}</span>
+        <Icon name="filter" size={13} className="header-filter-icon" />
+        <select className="header-filter-control" aria-label={`Filter by ${label.toLowerCase()}`} value={value} onChange={(event) => onChange(event.target.value)}>
+          <option value="">{anyLabel === 'Any' ? `Any ${label.toLowerCase()}` : anyLabel}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {value && (
+          <button type="button" className="header-filter-clear" onClick={() => onChange('')} aria-label={`Remove ${label} filter`}>
+            <Icon name="close" size={11} strokeWidth={2.5} />
+          </button>
+        )}
+      </span>
+    );
+  }
+  if (chip) {
+    const chosen = options.find((option) => String(option.value) === String(value));
+    return (
+      <Chip label={label} text={value && chosen ? `${label}: ${chosen.label}` : label} set={Boolean(value)} onClear={() => onChange('')}>
+        <select className="filter-chip-control" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+          <option value="">{anyLabel === 'Any' ? `Any ${label.toLowerCase()}` : anyLabel}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </Chip>
+    );
+  }
   return (
-    <label className={`filter-select${value ? ' is-set' : ''}`}>
+    <label className={`filter-select${value ? ' is-set' : ''} ${className}`.trim()} style={style}>
       <span className="filter-select-label">{label}</span>
       <span className="select">
         <select className="input" value={value} onChange={(event) => onChange(event.target.value)}>
@@ -76,11 +122,59 @@ export function FilterSelect({ label, value = '', onChange, options, anyLabel = 
 
 // A compact date input for a toolbar (e.g. "Submitted from")
 export function FilterDate({ label, value = '', onChange, min, max }) {
+  const chip = useContext(ChipContext);
+  if (chip) {
+    return (
+      <Chip label={label} text={value ? `${label}: ${formatDate(value)}` : label} set={Boolean(value)} onClear={() => onChange('')}>
+        <input
+          type="date"
+          className="filter-chip-control"
+          aria-label={label}
+          value={value}
+          min={min}
+          max={max}
+          onChange={(event) => onChange(event.target.value)}
+          // The whole chip opens the calendar, not only the browser's small icon
+          onClick={(event) => event.currentTarget.showPicker?.()}
+        />
+      </Chip>
+    );
+  }
   return (
     <label className={`filter-select${value ? ' is-set' : ''}`}>
       <span className="filter-select-label">{label}</span>
       <input type="date" className="input" value={value} min={min} max={max} onChange={(event) => onChange(event.target.value)} />
     </label>
+  );
+}
+
+// The filters of a list as one row of chips under the search (FilterSelect, FilterDate and
+// ClearFilters as children). An unset chip shows its name; a set one shows its value with an × to
+// remove it. Each chip opens the browser's own short list, so nothing is drawn over the table.
+export function FilterChips({ children, label = 'Filters' }) {
+  return (
+    <ChipContext.Provider value>
+      <div className="filter-chips" role="group" aria-label={label}>
+        {children}
+      </div>
+    </ChipContext.Provider>
+  );
+}
+
+// One chip: the text on show, the real control laid invisibly over it (so a click opens it), and
+// an × while it is set
+function Chip({ label, text, set, onClear, children }) {
+  return (
+    <span className={`filter-chip${set ? ' is-set' : ''}`}>
+      <span className="filter-chip-text">{text}</span>
+      {!set && <Icon name="chevron-down" size={14} className="filter-chip-chevron" />}
+      {children}
+      {set && (
+        <button type="button" className="filter-chip-clear" onClick={onClear} aria-label={`Remove ${label} filter`}>
+          <Icon name="close" size={12} strokeWidth={2.5} />
+        </button>
+      )}
+    </span>
   );
 }
 

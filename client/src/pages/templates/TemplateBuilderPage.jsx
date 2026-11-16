@@ -13,12 +13,11 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Badge, Button, ConfirmDialog, Field, Icon, Input, Notice, Panel, Select, Skeleton, StatusBadge, useToast,
+  Button, ConfirmDialog, Field, Input, Notice, Panel, Select, StatusBadge, useToast,
 } from '../../components/ui';
 import { MAJORS, SEMESTERS } from './TemplatesPage.jsx';
+import { SlotPicker } from './SlotPicker.jsx';
 import './templates.css';
-
-const slotLine = (s) => `${s.type} ${s.groupNumber} · ${s.day} ${s.startTime}`;
 
 export function TemplateBuilderPage({ kind }) {
   const { lectureGroupId, tutorialGroupId } = useParams();
@@ -72,7 +71,6 @@ export function TemplateBuilderPage({ kind }) {
   const choices = (available ?? [])
     .filter((s) => (kind === 'lecture' ? s.type === 'Lecture' : s.type !== 'Lecture'))
     .filter((s) => kind === 'lecture' || !parent || s.lectureGroup == null || s.lectureGroup === parent.lectureGroupNum);
-  const byCourse = choices.reduce((map, s) => map.set(s.courseCode, [...(map.get(s.courseCode) ?? []), s]), new Map());
   const pickedSlots = (available ?? []).filter((s) => picked.includes(String(s.slotId)));
   const week = kind === 'tutorial' && parent ? [...parent.slots, ...pickedSlots] : pickedSlots;
   const toggle = (id) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -149,7 +147,7 @@ export function TemplateBuilderPage({ kind }) {
                 Delete
               </Button>
             )}
-            <Button variant="primary" onClick={save} loading={saving} disabled={!picked.length || !number}>
+            <Button variant="success" onClick={save} loading={saving} disabled={!picked.length || !number}>
               {editing ? 'Save changes' : 'Create'}
             </Button>
           </>
@@ -193,33 +191,7 @@ export function TemplateBuilderPage({ kind }) {
           </Panel>
 
           <Panel title={kind === 'lecture' ? 'Lectures' : 'Tutorials and labs'} padded={false} className="builder-slots">
-            {!available ? (
-              <div className="panel-body">
-                <Skeleton width="70%" />
-              </div>
-            ) : byCourse.size === 0 ? (
-              <p className="panel-body text-callout text-secondary">No published slots for this major and semester.</p>
-            ) : (
-              [...byCourse].map(([code, slots]) => (
-                <section key={code} className="builder-course">
-                  <h3 className="text-footnote builder-course-title">{code}</h3>
-                  <div className="chip-group">
-                    {slots.map((s) => {
-                      const on = picked.includes(String(s.slotId));
-                      const elsewhere = s.usedBy && !on;
-                      return (
-                        <label key={s.slotId} className={`chip${on ? ' is-on' : ''}`} title={elsewhere ? `Used by ${s.usedBy}` : `${s.room} · ${s.remainingCapacity} seats left`}>
-                          <input type="checkbox" checked={on} onChange={() => toggle(String(s.slotId))} />
-                          {on && <Icon name="check" size={14} />}
-                          {slotLine(s)}
-                          {elsewhere && <Badge>{s.usedBy}</Badge>}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))
-            )}
+            <SlotPicker slots={available && choices} picked={picked} onToggle={toggle} />
           </Panel>
         </div>
 

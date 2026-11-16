@@ -36,13 +36,20 @@ export function TermSelect({ terms, label = 'Term' }) {
     if (fallback) setQuery({ termId: fallback._id }, { replace: true });
   }, [terms, known, setQuery]);
 
+  const options = (terms ?? []).map((t) => ({ value: t._id, label: `${t.name}${PHASES[t.phase] ? ` · ${PHASES[t.phase]}` : ''}` }));
+  // Wide enough for the longest name ("Summer Round 2 2026/2027 · registration") plus the arrow,
+  // so the chosen term is never cut off
+  const longest = Math.max('Choose a term'.length, ...options.map((o) => o.label.length));
+
   return (
     <FilterSelect
       label={label}
       value={known ? query.termId : ''}
       anyLabel={terms ? 'Choose a term' : 'Loading…'}
       onChange={(termId) => setQuery({ termId })}
-      options={(terms ?? []).map((t) => ({ value: t._id, label: `${t.name}${PHASES[t.phase] ? ` · ${PHASES[t.phase]}` : ''}` }))}
+      options={options}
+      className="filter-select-term"
+      style={{ minWidth: `min(100%, calc(${longest}ch + 3rem))` }}
     />
   );
 }

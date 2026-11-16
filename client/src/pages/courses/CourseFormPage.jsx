@@ -266,7 +266,7 @@ export function CourseFormPage() {
             <Button variant="secondary" onClick={() => navigate(back.to)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" loading={saving} disabled={nothingChanged || !ready}>
+            <Button type="submit" variant="success" loading={saving} disabled={nothingChanged || !ready}>
               {editing ? 'Save changes' : 'Create course'}
             </Button>
           </div>

@@ -47,7 +47,8 @@ const MENUS = {
     'preferences',
   ],
   advisor: ['home', 'advising', 'slotChanges', 'profile'],
-  coordinator: ['home', 'students', 'advisors', 'templates', 'assign', 'slotChanges', 'removals', 'extraHours', 'activity', 'profile'],
+  // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
+  coordinator: ['home', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'activity', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'profile'],
 };
 

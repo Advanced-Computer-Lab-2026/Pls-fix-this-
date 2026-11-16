@@ -10,4 +10,4 @@ export { Badge, EmptyState, Panel } from './Panel.jsx';
 export { Skeleton, Spinner } from './Spinner.jsx';
 export { Tabs } from './Tabs.jsx';
 export { ToastProvider, useToast } from './Toast.jsx';
-export { ClearFilters, FilterDate, FilterSelect, Pagination, SearchField, Toolbar } from './Toolbar.jsx';
+export { ClearFilters, FilterChips, FilterDate, FilterSelect, Pagination, SearchField, Toolbar } from './Toolbar.jsx';

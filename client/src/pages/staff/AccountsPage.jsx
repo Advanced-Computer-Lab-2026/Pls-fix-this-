@@ -8,7 +8,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { ROLE_LABELS } from '../../session/menu.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, ConfirmDialog, DataTable, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar, useToast,
+  Badge, Button, ClearFilters, ConfirmDialog, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar, useToast,
 } from '../../components/ui';
 
 const PAGE_SIZE = 20;
@@ -79,20 +79,28 @@ export function AccountsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by name, email or student ID" />
-          <FilterSelect label="Role" value={query.role} onChange={(v) => setQuery({ role: v })} options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))} />
-          <FilterSelect
-            label="Status"
-            value={query.accountStatus}
-            onChange={(v) => setQuery({ accountStatus: v })}
-            options={[
-              { value: 'active', label: 'Active' },
-              { value: 'inactive', label: 'Inactive' },
-            ]}
-          />
-          <ClearFilters visible={narrowed} onClear={() => clearQuery(['search', 'role', 'accountStatus'])} />
+          <FilterChips>
+            <ClearFilters visible={narrowed} onClear={() => clearQuery(['search', 'role', 'accountStatus'])} />
+          </FilterChips>
         </Toolbar>
         <DataTable
           label="Accounts"
+          columnFilters={{
+            role: (
+              <FilterSelect label="Role" value={query.role} onChange={(v) => setQuery({ role: v })} options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))} />
+            ),
+            status: (
+              <FilterSelect
+                label="Status"
+                value={query.accountStatus}
+                onChange={(v) => setQuery({ accountStatus: v })}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            ),
+          }}
           columns={columns}
           rows={data?.users ?? []}
           rowKey={(u) => u.id}

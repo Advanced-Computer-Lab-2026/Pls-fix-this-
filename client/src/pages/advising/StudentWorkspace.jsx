@@ -11,7 +11,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { defaultTerm, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Badge, Button, DataTable, DescriptionList, Dialog, EmptyState, Field, FilterSelect, Icon, Input, Notice, Panel, Select, Skeleton,
+  Badge, Button, DataTable, DescriptionList, Dialog, EmptyState, Field, FilterSelect, Icon, Notice, Panel, Select, Skeleton,
   StatusBadge, Tabs, TextArea, Toolbar, useToast,
 } from '../../components/ui';
 import { AcademicHistory } from '../academic/AcademicHistory.jsx';
@@ -324,11 +324,27 @@ function MandatoryTab({ student }) {
 }
 
 function RemovalDialog({ student, course, onClose, onDone }) {
-  const [reason, setReason] = useState('first_makeup');
+  // Every reason with whether it applies to this student and course, and why not (req 64)
+  const { data: reasons, error: reasonsError } = useLoad(
+    () =>
+      api
+        .get(`/mandatory-removals/students/${student.studentId}/reasons`, { courseCode: course.courseCode })
+        .then((d) => d.reasons),
+    [student.studentId, course.courseCode]
+  );
+  const [reason, setReason] = useState('');
   const [paired, setPaired] = useState('');
   const [details, setDetails] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Start on the first reason that applies
+  useEffect(() => {
+    if (reasons && !reason) setReason(reasons.find((r) => r.applicable)?.reason ?? '');
+  }, [reasons, reason]);
+
+  const chosen = reasons?.find((r) => r.reason === reason);
+  const noneApplies = reasons && !reasons.some((r) => r.applicable);
 
   async function send() {
     setSaving(true);
@@ -338,7 +354,7 @@ function RemovalDialog({ student, course, onClose, onDone }) {
         studentId: student.studentId,
         courseCode: course.courseCode,
         reason,
-        ...(reason === 'restricted_pair' ? { pairedCourseCode: paired.trim() } : {}),
+        ...(reason === 'restricted_pair' ? { pairedCourseCode: paired } : {}),
         details: details.trim(),
       });
       onDone();
@@ -358,21 +374,51 @@ function RemovalDialog({ student, course, onClose, onDone }) {
       submitLabel="Send request"
       onSubmit={send}
       submitting={saving}
-      submitDisabled={details.trim().length < 10 || (reason === 'restricted_pair' && !paired.trim())}
+      submitDisabled={!chosen?.applicable || details.trim().length < 10 || (reason === 'restricted_pair' && !paired)}
     >
-      {error && <Notice tone="danger">{error}</Notice>}
-      <Field label="Reason">
-        <Select value={reason} onChange={(e) => setReason(e.target.value)}>
-          {Object.entries(REMOVAL_REASONS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      {reason === 'restricted_pair' && (
-        <Field label="The other course" hint="Like CSEN 401">
-          <Input value={paired} onChange={(e) => setPaired(e.target.value)} />
+      {(error || reasonsError) && <Notice tone="danger">{error || reasonsError.message}</Notice>}
+      <fieldset className="reason-options">
+        <legend className="field-label">Reason</legend>
+        {!reasons ? (
+          <Skeleton width="70%" />
+        ) : (
+          reasons.map((r) => (
+            <label
+              key={r.reason}
+              className={`reason-option${r.applicable ? '' : ' is-disabled'}${reason === r.reason ? ' is-on' : ''}`}
+            >
+              <input
+                type="radio"
+                name="removal-reason"
+                value={r.reason}
+                checked={reason === r.reason}
+                disabled={!r.applicable}
+                onChange={() => setReason(r.reason)}
+              />
+              <span className="reason-option-body">
+                <span className="reason-option-title">{REMOVAL_REASONS[r.reason] ?? r.reason}</span>
+              </span>
+              <Badge tone={r.applicable ? 'success' : 'danger'}>
+                <Icon name={r.applicable ? 'check' : 'close'} size={12} />
+                {r.applicable ? 'Applicable' : 'Not applicable'}
+              </Badge>
+            </label>
+          ))
+        )}
+      </fieldset>
+      {noneApplies && (
+        <Notice tone="warning">None of the removal reasons apply to {course.courseCode} for this student, so no request can be sent.</Notice>
+      )}
+      {reason === 'restricted_pair' && chosen?.applicable && (
+        <Field label="The other course" hint="The CS, Math or Physics course it can’t be taken with in the same term">
+          <Select value={paired} onChange={(e) => setPaired(e.target.value)}>
+            <option value="">Choose a course</option>
+            {chosen.pairOptions.map((c) => (
+              <option key={c.courseCode} value={c.courseCode}>
+                {c.courseCode} {c.courseName}
+              </option>
+            ))}
+          </Select>
         </Field>
       )}
       <Field label="Explanation" hint={`At least 10 characters (${details.trim().length}/1000)`}>

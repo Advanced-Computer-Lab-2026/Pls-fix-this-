@@ -87,3 +87,84 @@
   outline: 2px solid var(--color-focus);
   outline-offset: -2px;
 }
+
+/* ---------- A column header that is also its filter (DataTable columnFilters) ---------- */
+.table th.th-filter {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
+.header-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.875rem;
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .header-filter:hover {
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+}
+
+/* Filtered: the column says so in the accent, with its value */
+.header-filter.is-set {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-pressed);
+}
+
+.header-filter-icon {
+  opacity: 0.7;
+}
+
+.header-filter.is-set .header-filter-icon {
+  opacity: 1;
+}
+
+/* The real select, invisible, over the whole header: a click anywhere on it opens the choices */
+.header-filter-control {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: var(--text-callout-size);
+  text-transform: none;
+}
+
+.header-filter:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Above the invisible select, so the × clears instead of opening the list */
+.header-filter-clear {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.header-filter-clear::after {
+  content: '';
+  position: absolute;
+  inset: -0.4rem;
+}

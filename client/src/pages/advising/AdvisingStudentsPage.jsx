@@ -7,7 +7,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, DataTable, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+  Badge, Button, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
 } from '../../components/ui';
 import { REASON_LABELS, reasonLabel } from '../students/studentFormat.js';
 
@@ -75,20 +75,32 @@ export function AdvisingStudentsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by name, student ID or email" />
-          <FilterSelect
-            label="Advisor"
-            value={query.advisor}
-            onChange={(v) => setQuery({ advisor: v })}
-            options={(advisors ?? []).map((a) => ({ value: a.id, label: String(a.id) === String(user.id) ? `${a.fullName} (you)` : a.fullName }))}
-          />
-          <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(majors.length ? majors : ['CSEN', 'DMET']).map((m) => ({ value: m, label: m }))} />
-          <FilterSelect label="Reason" value={query.reason} onChange={(v) => setQuery({ reason: v })} options={Object.entries(REASON_LABELS).map(([value, label]) => ({ value, label }))} />
-          <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={STATUSES.map((s) => ({ value: s, label: s }))} />
-          <FilterSelect label="Waiting on" value={query.pendingType} onChange={(v) => setQuery({ pendingType: v })} options={Object.entries(PENDING).map(([value, label]) => ({ value, label }))} />
-          <ClearFilters visible={narrowed} onClear={() => clearQuery([...FILTER_KEYS, 'search'])} />
+          <FilterChips>
+            <FilterSelect label="Waiting on" value={query.pendingType} onChange={(v) => setQuery({ pendingType: v })} options={Object.entries(PENDING).map(([value, label]) => ({ value, label }))} />
+            <ClearFilters visible={narrowed} onClear={() => clearQuery([...FILTER_KEYS, 'search'])} />
+          </FilterChips>
         </Toolbar>
         <DataTable
           label="Advising students"
+          columnFilters={{
+            program: (
+              <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(majors.length ? majors : ['CSEN', 'DMET']).map((m) => ({ value: m, label: m }))} />
+            ),
+            reasons: (
+              <FilterSelect label="Reason" value={query.reason} onChange={(v) => setQuery({ reason: v })} options={Object.entries(REASON_LABELS).map(([value, label]) => ({ value, label }))} />
+            ),
+            advisor: (
+              <FilterSelect
+                label="Advisor"
+                value={query.advisor}
+                onChange={(v) => setQuery({ advisor: v })}
+                options={(advisors ?? []).map((a) => ({ value: a.id, label: String(a.id) === String(user.id) ? `${a.fullName} (you)` : a.fullName }))}
+              />
+            ),
+            workflowStatus: (
+              <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={STATUSES.map((s) => ({ value: s, label: s }))} />
+            ),
+          }}
           columns={COLUMNS}
           rows={paged.pageRows}
           rowKey={(s) => s.studentId}

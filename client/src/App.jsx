@@ -52,6 +52,7 @@ import { OfferingGroupsPage } from './pages/offerings/OfferingGroupsPage.jsx';
 import { TemplatesPage } from './pages/templates/TemplatesPage.jsx';
 import { TemplateBuilderPage } from './pages/templates/TemplateBuilderPage.jsx';
 import { AssignStudentsPage } from './pages/templates/AssignStudentsPage.jsx';
+import { TemplateWizardPage } from './pages/templates/TemplateWizardPage.jsx';
 
 // The design system on one page; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -117,6 +118,8 @@ export default function App() {
             <Route path="/extra-hours" element={<ExtraHoursRequestsPage />} />
             <Route path="/extra-hours/:id" element={<ExtraHoursRequestPage />} />
             <Route path="/templates/assign" element={<AssignStudentsPage />} />
+            {/* The step-by-step flow: lecture group -> lectures -> tutorial group -> tutorials & labs */}
+            <Route path="/templates/new" element={<TemplateWizardPage />} />
             <Route path="/templates/lecture-groups/new" element={<TemplateBuilderPage key="lg-new" kind="lecture" />} />
             <Route path="/templates/lecture-groups/:lectureGroupId" element={<TemplateBuilderPage key="lg-edit" kind="lecture" />} />
             <Route path="/templates/lecture-groups/:lectureGroupId/tutorial-groups/new" element={<TemplateBuilderPage key="tg-new" kind="tutorial" />} />

@@ -9,7 +9,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import {
-  Button, DataTable, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar, useToast,
+  Button, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
 import { STATUSES, groupCountsText, groupsText } from './offeringFields.js';
 import { DuplicateOfferingsDialog } from './DuplicateOfferingsDialog.jsx';
@@ -167,18 +167,24 @@ export function OfferingsPage() {
           <Toolbar>
             <SearchField value={query.search ?? ''} onChange={(v) => setQuery({ search: v })} placeholder="Search by course code or name" />
             <TermSelect terms={terms} />
-            <FilterSelect
-              label="Status"
-              value={status}
-              onChange={(v) => setQuery({ status: v })}
-              options={[
-                { value: 'draft', label: 'Draft' },
-                { value: 'published', label: 'Published' },
-              ]}
-            />
+            <FilterChips>
+            </FilterChips>
           </Toolbar>
           <DataTable
             label="Course offerings"
+            columnFilters={{
+              status: (
+                <FilterSelect
+                  label="Status"
+                  value={status}
+                  onChange={(v) => setQuery({ status: v })}
+                  options={[
+                    { value: 'draft', label: 'Draft' },
+                    { value: 'published', label: 'Published' },
+                  ]}
+                />
+              ),
+            }}
             columns={columns}
             rows={paged.pageRows}
             loading={loading && !offerings}

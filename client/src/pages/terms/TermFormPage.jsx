@@ -140,7 +140,7 @@ export function TermFormPage() {
             <Button variant="secondary" onClick={() => navigate(back.to)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" loading={saving} disabled={nothingChanged || (editing && !term)}>
+            <Button type="submit" variant="success" loading={saving} disabled={nothingChanged || (editing && !term)}>
               {editing ? 'Save changes' : 'Create term'}
             </Button>
           </div>

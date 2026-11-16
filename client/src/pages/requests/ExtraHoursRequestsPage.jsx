@@ -8,7 +8,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, DataTable, DescriptionList, FilterSelect, Icon, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge,
+  Badge, Button, ClearFilters, DataTable, DescriptionList, FilterChips, FilterSelect, Icon, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge,
   Toolbar, useToast,
 } from '../../components/ui';
 import { DecisionDialog } from './DecisionDialog.jsx';
@@ -69,15 +69,25 @@ export function ExtraHoursRequestsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.studentId ?? ''} onChange={(v) => setQuery({ studentId: v })} placeholder="Search by student ID" />
-          <FilterSelect label="Term" value={query.termId} onChange={(v) => setQuery({ termId: v })} options={(terms ?? []).map((t) => ({ value: t._id, label: t.name }))} />
-          <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
-          <FilterSelect label="Decision" value={query.decision} onChange={(v) => setQuery({ decision: v })} options={(options?.decisions ?? []).map((d) => ({ value: d, label: d }))} />
-          <FilterSelect label="Payment choice" value={query.settlementOption} onChange={(v) => setQuery({ settlementOption: v })} options={(options?.settlementOptions ?? []).map((d) => ({ value: d, label: label(d) }))} />
-          <FilterSelect label="Payment" value={query.settlementStatus} onChange={(v) => setQuery({ settlementStatus: v })} options={(options?.settlementStatuses ?? []).map((d) => ({ value: d, label: label(d) }))} />
-          <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
+          <FilterChips>
+            <FilterSelect label="Payment choice" value={query.settlementOption} onChange={(v) => setQuery({ settlementOption: v })} options={(options?.settlementOptions ?? []).map((d) => ({ value: d, label: label(d) }))} />
+            <FilterSelect label="Payment" value={query.settlementStatus} onChange={(v) => setQuery({ settlementStatus: v })} options={(options?.settlementStatuses ?? []).map((d) => ({ value: d, label: label(d) }))} />
+            <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
+          </FilterChips>
         </Toolbar>
         <DataTable
           label="Extra-hours requests"
+          columnFilters={{
+            term: (
+              <FilterSelect label="Term" value={query.termId} onChange={(v) => setQuery({ termId: v })} options={(terms ?? []).map((t) => ({ value: t._id, label: t.name }))} />
+            ),
+            advisor: (
+              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
+            ),
+            decision: (
+              <FilterSelect label="Decision" value={query.decision} onChange={(v) => setQuery({ decision: v })} options={(options?.decisions ?? []).map((d) => ({ value: d, label: d }))} />
+            ),
+          }}
           columns={columns}
           rows={data?.data ?? []}
           rowKey={(r) => r.id}
@@ -121,7 +131,7 @@ export function ExtraHoursRequestPage() {
               <Button variant="destructive" onClick={() => setDeciding('Rejected')}>
                 Reject
               </Button>
-              <Button variant="primary" onClick={() => setDeciding('Approved')}>
+              <Button variant="success" onClick={() => setDeciding('Approved')}>
                 Approve
               </Button>
             </>

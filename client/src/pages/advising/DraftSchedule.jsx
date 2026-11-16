@@ -119,7 +119,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
         <span className="inline toolbar-end">
           <StatusBadge status={schedule.status} />
           {schedule.status === 'Ready for Student Review' && (
-            <Button variant="primary" onClick={process} loading={acting === 'process'}>
+            <Button variant="success" onClick={process} loading={acting === 'process'}>
               Process schedule
             </Button>
           )}

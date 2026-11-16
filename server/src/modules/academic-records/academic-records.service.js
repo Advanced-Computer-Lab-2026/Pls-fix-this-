@@ -12,6 +12,7 @@ import {
   buildYearTranscript,
   sortAcademicYears,
   toTranscriptRow,
+  buildTermHistory,
 } from './academic-records.rules.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 
@@ -116,7 +117,7 @@ export async function getCumulativeGpa(studentObjectId) {
 
 export async function getAcademicHistory(user, studentId) {
   const { student, record } = await loadAuthorized(user, studentId);
-  const { completed, gpa, completedHours } = summarizeOutcomes(record.entries);
+  const { completed, failed, gpa, completedHours } = summarizeOutcomes(record.entries);
 
   const [curriculum, currentCourses] = await Promise.all([
     findCurriculum(student.major),
@@ -133,6 +134,10 @@ export async function getAcademicHistory(user, studentId) {
     completedCourses: completed.map(toTranscriptRow),
     currentCourses,
     remainingCourses: remaining.map(toRemainingCourse),
+    // Courses whose latest attempt failed (F, FF or FA): the student has to take them again
+    failedCourses: failed.map(toTranscriptRow),
+    // Every attempt by semester, newest first, with each semester's GPA and hours
+    terms: buildTermHistory(record.entries),
   };
 }
 

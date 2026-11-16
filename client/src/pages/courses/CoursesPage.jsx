@@ -6,7 +6,7 @@ import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, DataTable, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar,
+  Badge, Button, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar,
 } from '../../components/ui';
 import { COURSE_TYPES, MAJORS, SEASONS, majorsText, typeLabel } from './courseFields.js';
 
@@ -55,13 +55,23 @@ export function CoursesPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by code or name" />
-          <FilterSelect label="Type" value={query.courseType} onChange={(v) => setQuery({ courseType: v })} options={COURSE_TYPES} />
-          <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={MAJORS.map((m) => ({ value: m, label: m }))} />
-          <FilterSelect label="Offered in" value={query.offeringSeason} onChange={(v) => setQuery({ offeringSeason: v })} options={SEASONS.map((s) => ({ value: s, label: s }))} />
-          <ClearFilters visible={narrowed} onClear={() => clearQuery([...FILTER_KEYS, 'search'])} />
+          <FilterChips>
+            <ClearFilters visible={narrowed} onClear={() => clearQuery([...FILTER_KEYS, 'search'])} />
+          </FilterChips>
         </Toolbar>
         <DataTable
           label="Courses"
+          columnFilters={{
+            courseType: (
+              <FilterSelect label="Type" value={query.courseType} onChange={(v) => setQuery({ courseType: v })} options={COURSE_TYPES} />
+            ),
+            majors: (
+              <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={MAJORS.map((m) => ({ value: m, label: m }))} />
+            ),
+            offeringSeasons: (
+              <FilterSelect label="Offered in" value={query.offeringSeason} onChange={(v) => setQuery({ offeringSeason: v })} options={SEASONS.map((s) => ({ value: s, label: s }))} />
+            ),
+          }}
           columns={COLUMNS}
           rows={paged.pageRows}
           loading={loading && !courses}

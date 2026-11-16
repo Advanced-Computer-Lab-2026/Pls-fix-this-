@@ -1,12 +1,13 @@
 // Req 32: the student's registered courses and their total credit hours, as the course cards of
-// Lina's design: one card per department, each course a pill that opens it. Hovering a card (or
-// moving focus into it) tints it with the accent.
+// Lina's design: one card per department (with its picture), each course a pill that opens it.
+// Hovering a card (or moving focus into it) tints it with the accent.
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { EmptyState, Notice, Panel, Skeleton } from '../../components/ui';
 import { groupByDepartment } from './scheduleFormat.js';
+import { departmentImage } from './departments.js';
 import './myCourses.css';
 
 function DepartmentCards({ courses }) {
@@ -15,8 +16,11 @@ function DepartmentCards({ courses }) {
       {groupByDepartment(courses).map((group, index) => (
         <section
           key={group.department}
-          className="courses-column"
-          style={{ '--column-delay': `${index * 90}ms` }}
+          className={`courses-column${departmentImage(group.department) ? ' has-image' : ''}`}
+          style={{
+            '--column-delay': `${index * 90}ms`,
+            ...(departmentImage(group.department) && { '--department-image': `url("${departmentImage(group.department)}")` }),
+          }}
           aria-labelledby={`courses-dept-${group.department}`}
         >
           <header className="courses-column-head">

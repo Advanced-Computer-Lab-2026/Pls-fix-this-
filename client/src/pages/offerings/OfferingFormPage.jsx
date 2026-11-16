@@ -401,7 +401,7 @@ export function OfferingFormPage() {
             <Button variant="secondary" onClick={() => navigate(back.to)}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" loading={saving} disabled={!canSave}>
+            <Button type="submit" variant="success" loading={saving} disabled={!canSave}>
               Create offering
             </Button>
           </div>

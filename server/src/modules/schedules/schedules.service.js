@@ -827,9 +827,11 @@ export async function listTemplates({ termId, major, semester }) {
   const timetables = await loadTimetables(lectureGroups, tutorialGroups);
   const counts = await Schedule.aggregate([
     { $match: { tutorialGroupId: { $in: tutorialGroups.map((group) => group._id) } } },
-    { $group: { _id: '$tutorialGroupId', count: { $sum: 1 } } },
+    { $group: { _id: '$tutorialGroupId', count: { $sum: 1 }, students: { $push: '$student' } } },
   ]);
   const studentCount = new Map(counts.map((row) => [String(row._id), row.count]));
+  // Who is in each group (database ids), so Assign students can mark them
+  const studentIds = new Map(counts.map((row) => [String(row._id), row.students.map(String)]));
 
   return {
     termId,
@@ -847,6 +849,7 @@ export async function listTemplates({ termId, major, semester }) {
           tutorialNum: timetable.tutorialGroup.tutorialNum,
           status: timetable.tutorialGroup.status,
           studentCount: studentCount.get(String(timetable.tutorialGroup._id)) ?? 0,
+          studentIds: studentIds.get(String(timetable.tutorialGroup._id)) ?? [],
           slots: toTemplateSlots(timetable.ownSlots),
         })),
     })),

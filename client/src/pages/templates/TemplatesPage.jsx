@@ -1,7 +1,8 @@
 // Reqs 28-29: the schedule templates of a term: lecture groups (the shared lectures of a major and
 // semester) and the tutorial groups under them (the rest of the week). A tutorial group is a
 // complete timetable; once Published, normal students can be assigned to it (req 30).
-// Coordinators build them; administrators read them. Term, major and semester live in the URL.
+// Coordinators build them (New lecture group / + Tutorial group open the step-by-step wizard,
+// publishing happens here); administrators read them. Term, major and semester live in the URL.
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
@@ -61,7 +62,7 @@ export function TemplatesPage() {
               <Button to={`/templates/assign${termId ? `?termId=${termId}` : ''}`} icon="assign">
                 Assign students
               </Button>
-              <Button variant="primary" icon="plus" to={`/templates/lecture-groups/new?${qs}`} disabled={!termId}>
+              <Button variant="primary" icon="plus" to={`/templates/new?${qs}`} disabled={!termId}>
                 New lecture group
               </Button>
             </>
@@ -87,7 +88,7 @@ export function TemplatesPage() {
               action={
                 canEdit &&
                 termId && (
-                  <Button variant="primary" icon="plus" to={`/templates/lecture-groups/new?${qs}`}>
+                  <Button variant="primary" icon="plus" to={`/templates/new?${qs}`}>
                     New lecture group
                   </Button>
                 )
@@ -110,7 +111,7 @@ export function TemplatesPage() {
                   <Button size="sm" icon="edit" to={`/templates/lecture-groups/${lg.lectureGroupId}?termId=${termId}`}>
                     Edit
                   </Button>
-                  <Button size="sm" icon="plus" to={`/templates/lecture-groups/${lg.lectureGroupId}/tutorial-groups/new?termId=${termId}`}>
+                  <Button size="sm" icon="plus" to={`/templates/new?termId=${termId}&lectureGroupId=${lg.lectureGroupId}`}>
                     Tutorial group
                   </Button>
                 </>
@@ -123,16 +124,16 @@ export function TemplatesPage() {
               ))}
             </div>
             {lg.tutorialGroups.length === 0 ? (
-              <p className="panel-body text-callout text-secondary">No tutorial groups yet.</p>
+              <p className="panel-body text-callout text-secondary">
+                No tutorial groups yet. Next step: {canEdit ? 'add a tutorial group with its tutorials and labs.' : 'the Coordinator adds tutorial groups.'}
+              </p>
             ) : (
               <ul className="template-groups">
                 {lg.tutorialGroups.map((tg) => (
                   <li key={tg.tutorialGroupId} className="template-group">
                     <button type="button" className="template-group-open" onClick={() => setViewing({ lectureGroup: lg, tutorialGroup: tg })}>
                       <strong>{tg.group}</strong>
-                      <span className="text-footnote text-secondary">
-                        {tg.slots.length} tutorials & labs · {tg.studentCount} student{tg.studentCount === 1 ? '' : 's'}
-                      </span>
+                      <TemplateProgress group={tg} />
                     </button>
                     <span className="inline nowrap">
                       <StatusBadge status={tg.status} />
@@ -171,5 +172,24 @@ export function TemplatesPage() {
         </Dialog>
       )}
     </>
+  );
+}
+
+// Where a tutorial group is in the flow: slots chosen › published › students assigned
+function TemplateProgress({ group }) {
+  const published = group.status === 'Published';
+  const steps = [
+    { label: `${group.slots.length} tutorials & labs`, done: group.slots.length > 0 },
+    { label: published ? 'Published' : 'Not published yet', done: published },
+    { label: `${group.studentCount} student${group.studentCount === 1 ? '' : 's'} assigned`, done: group.studentCount > 0 },
+  ];
+  return (
+    <span className="template-progress">
+      {steps.map((step) => (
+        <span key={step.label} className={`template-progress-step${step.done ? ' is-done' : ''}`}>
+          {step.label}
+        </span>
+      ))}
+    </span>
   );
 }

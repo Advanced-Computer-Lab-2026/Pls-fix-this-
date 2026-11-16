@@ -7,9 +7,11 @@ export function slotText(slot) {
   return [`${slot.type} ${slot.groupNumber}`, `${slot.day} ${slot.startTime}–${slot.endTime}`, slot.room].filter(Boolean).join(' · ');
 }
 
-// "CSEN 102" -> "CSEN": the letters a course code starts with name its department
+import { departmentOfCode } from './departments.js';
+
+// The department a course belongs to, from its code: "CSIS 402" -> "CSEN", "DE 202" -> "Humanities"
 export function departmentOf(code = '') {
-  return /^[A-Za-z]+/.exec(code.trim())?.[0].toUpperCase() ?? 'Other';
+  return departmentOfCode(code).name;
 }
 
 // The courses of a schedule grouped by department, the department with the most courses first

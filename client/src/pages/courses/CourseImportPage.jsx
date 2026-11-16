@@ -200,7 +200,7 @@ export function CourseImportPage() {
                 <Button onClick={reset} disabled={importing}>
                   Choose another file
                 </Button>
-                <Button variant="primary" onClick={runImport} loading={importing}>
+                <Button variant="success" onClick={runImport} loading={importing}>
                   Import {check.preview.length} course{check.preview.length === 1 ? '' : 's'}
                 </Button>
               </>

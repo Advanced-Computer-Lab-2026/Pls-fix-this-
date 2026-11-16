@@ -1,6 +1,8 @@
 // Req 57: an advising student submits or updates their scheduling preferences for the current term,
-// before its advising deadline. Each section is ranked on its own: the order is the priority, changed
-// with the arrows. Preferred and avoided days (and times) are either-or: filling one empties the other.
+// before its advising deadline. One calm form, a row per topic: days (preferred or avoided), days
+// off, times, groups and a note. Days and groups are pills tapped in order of importance (each shows
+// its rank); times are a short ranked list. Preferred and avoided days (and times) are either-or:
+// filling one empties the other.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { formatDate } from '../../lib/format.js';
@@ -9,133 +11,169 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { PERIODS } from '../../components/schedule/WeeklySchedule.jsx';
-import { Badge, Button, Field, Icon, Notice, Panel, Select, Skeleton, TextArea, Toolbar, useToast } from '../../components/ui';
-import { SECTION_TITLES } from './PreferencesView.jsx';
+import { Badge, Button, Icon, Notice, Panel, Select, Skeleton, TextArea, Toolbar, useToast } from '../../components/ui';
 import './academic.css';
 
 const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
-const KIND = {
-  preferredDays: 'day',
-  avoidedDays: 'day',
-  daysOff: 'day',
-  preferredTimes: 'slots',
-  avoidedTimes: 'slots',
-  preferredGroups: 'group',
-};
+const SECTIONS = ['preferredDays', 'avoidedDays', 'daysOff', 'preferredTimes', 'avoidedTimes', 'preferredGroups'];
 const OPPOSITE = { preferredDays: 'avoidedDays', avoidedDays: 'preferredDays', preferredTimes: 'avoidedTimes', avoidedTimes: 'preferredTimes' };
-const HINTS = {
-  preferredDays: 'Days you’d like classes on.',
-  avoidedDays: 'Days you’d rather not have classes.',
-  daysOff: 'Days you want completely free.',
-  preferredTimes: 'Periods you’d like classes in.',
-  avoidedTimes: 'Periods you’d rather keep free.',
-  preferredGroups: 'Tutorial groups you’d like to join.',
-};
 const NOTE_MAX = 500;
-const EMPTY = Object.fromEntries(Object.keys(KIND).map((k) => [k, []]));
+const EMPTY = Object.fromEntries(SECTIONS.map((k) => [k, []]));
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
 const period = (n) => PERIODS.find((p) => p.number === Number(n));
-
-function itemText(kind, item) {
-  if (kind === 'day') return item.day;
-  if (kind === 'group') return `Group ${item.group}`;
-  const span = item.fromSlot === item.toSlot ? `${period(item.fromSlot)?.startTime}–${period(item.toSlot)?.endTime}` : `${period(item.fromSlot)?.startTime}–${period(item.toSlot)?.endTime}`;
-  return `${item.day ?? 'Every day'} · ${span}`;
-}
 
 // What the form keeps: the items in order, without labels or priorities (the order is the priority)
 const fromServer = (prefs) =>
-  Object.fromEntries(
-    Object.keys(KIND).map((k) => [
-      k,
-      (prefs?.[k] ?? []).map(({ label, priority, ...item }) => item),
-    ])
-  );
+  Object.fromEntries(SECTIONS.map((k) => [k, (prefs?.[k] ?? []).map(({ label, priority, ...item }) => item)]));
 
 const toBody = (sections, note) => ({
   ...Object.fromEntries(Object.entries(sections).map(([k, items]) => [k, items.map((item, i) => ({ ...item, priority: i + 1 }))])),
   note: note.trim(),
 });
 
-function SectionEditor({ sectionKey, items, onChange, groups, disabled }) {
-  const kind = KIND[sectionKey];
-  const [draft, setDraft] = useState({ day: '', fromSlot: '1', toSlot: '1', group: '' });
+// A row of the form: what it is on the left, the controls on the right
+function FormRow({ id, title, hint, aside, children }) {
+  return (
+    <section className="prefs-row" aria-labelledby={`prefs-${id}`}>
+      <div className="prefs-row-head">
+        <h2 id={`prefs-${id}`} className="prefs-row-title">
+          {title}
+        </h2>
+        {hint && <p className="prefs-row-hint">{hint}</p>}
+        {aside}
+      </div>
+      <div className="prefs-row-body">{children}</div>
+    </section>
+  );
+}
+
+// Pills tapped in order of importance: a chosen pill shows its rank; tapping it again removes it
+function RankedPills({ options, selected, onChange, disabled, label }) {
+  const rank = (value) => selected.indexOf(value) + 1;
+  const toggle = (value) => onChange(rank(value) ? selected.filter((v) => v !== value) : [...selected, value]);
+  return (
+    <div className="prefs-pills" role="group" aria-label={label}>
+      {options.map((o) => {
+        const r = rank(o.value);
+        return (
+          <button
+            key={o.value}
+            type="button"
+            className={`prefs-pill${r ? ' is-on' : ''}`}
+            aria-pressed={Boolean(r)}
+            aria-label={r ? `${o.label}, choice ${r}` : o.label}
+            onClick={() => toggle(o.value)}
+            disabled={disabled}
+          >
+            {r > 0 && <span className="prefs-pill-rank">{r}</span>}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Preferred / Avoided
+function Switch({ value, onChange, options, label }) {
+  return (
+    <div className="prefs-switch" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          className={`prefs-switch-option${o.value === value ? ' is-on' : ''}`}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const timeTitle = (t) =>
+  `${t.day ?? 'Every day'} · ${
+    Number(t.fromSlot) === Number(t.toSlot) ? `${ORDINALS[t.fromSlot - 1]} period` : `${ORDINALS[t.fromSlot - 1]} to ${ORDINALS[t.toSlot - 1]} period`
+  }`;
+const timeHours = (t) => `${period(t.fromSlot)?.startTime} – ${period(t.toSlot)?.endTime}`;
+
+// Times: a short ranked list (rank, what, when, reorder, remove) and one line to add another
+function TimesEditor({ items, onChange, disabled }) {
+  const [draft, setDraft] = useState({ day: '', fromSlot: '1', toSlot: '1' });
   const move = (i, step) => {
     const next = [...items];
     [next[i], next[i + step]] = [next[i + step], next[i]];
     onChange(next);
   };
+  const valid = Number(draft.fromSlot) <= Number(draft.toSlot);
   const add = () => {
-    if (kind === 'day') onChange([...items, { day: draft.day }]);
-    if (kind === 'group') onChange([...items, { group: Number(draft.group) }]);
-    if (kind === 'slots') onChange([...items, { day: draft.day || null, fromSlot: Number(draft.fromSlot), toSlot: Number(draft.toSlot) }]);
-    setDraft((d) => ({ ...d, day: '', group: '' }));
+    onChange([...items, { day: draft.day || null, fromSlot: Number(draft.fromSlot), toSlot: Number(draft.toSlot) }]);
+    setDraft({ day: '', fromSlot: '1', toSlot: '1' });
   };
-  const usedDays = items.map((i) => i.day);
-  const canAdd =
-    (kind === 'day' && draft.day) ||
-    (kind === 'group' && draft.group) ||
-    (kind === 'slots' && Number(draft.fromSlot) <= Number(draft.toSlot));
 
   return (
-    <div className="stack-sm">
+    <div className="prefs-times">
       {items.length > 0 && (
-        <ol className="pref-items">
-          {items.map((item, i) => (
-            <li key={`${itemText(kind, item)}-${i}`} className="pref-item">
-              <Badge tone="accent">{i + 1}</Badge>
-              <span className="pref-item-text">{itemText(kind, item)}</span>
-              <Button size="sm" variant="plain" iconOnly icon="chevron-up" label="Higher priority" onClick={() => move(i, -1)} disabled={disabled || i === 0} />
-              <Button size="sm" variant="plain" iconOnly icon="chevron-down" label="Lower priority" onClick={() => move(i, 1)} disabled={disabled || i === items.length - 1} />
-              <Button size="sm" variant="plain" iconOnly icon="close" label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))} disabled={disabled} />
+        <ol className="prefs-time-list">
+          {items.map((t, i) => (
+            <li key={`${timeTitle(t)}-${i}`} className="prefs-time">
+              <span className="prefs-time-rank">{i + 1}</span>
+              <span className="prefs-time-text">
+                <span className="prefs-time-title">{timeTitle(t)}</span>
+                <span className="prefs-time-hours">{timeHours(t)}</span>
+              </span>
+              {!disabled && (
+                <span className="prefs-time-actions">
+                  <Button size="sm" variant="plain" iconOnly icon="chevron-up" label="Higher priority" onClick={() => move(i, -1)} disabled={i === 0} />
+                  <Button size="sm" variant="plain" iconOnly icon="chevron-down" label="Lower priority" onClick={() => move(i, 1)} disabled={i === items.length - 1} />
+                  <Button size="sm" variant="plain" iconOnly icon="close" label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))} />
+                </span>
+              )}
             </li>
           ))}
         </ol>
       )}
+
       {!disabled && (
-        <div className="pref-add">
-          {(kind === 'day' || kind === 'slots') && (
-            <Select aria-label="Day" value={draft.day} onChange={(e) => setDraft((d) => ({ ...d, day: e.target.value }))}>
-              <option value="">{kind === 'slots' ? 'Every day' : 'Choose a day…'}</option>
-              {DAYS.filter((d) => kind === 'slots' || !usedDays.includes(d)).map((d) => (
+        <div className="prefs-time-add">
+          <label className="prefs-field">
+            <span>Day</span>
+            <Select value={draft.day} onChange={(e) => setDraft((d) => ({ ...d, day: e.target.value }))}>
+              <option value="">Every day</option>
+              {DAYS.map((d) => (
                 <option key={d}>{d}</option>
               ))}
             </Select>
-          )}
-          {kind === 'slots' && (
-            <>
-              <Select aria-label="From" value={draft.fromSlot} onChange={(e) => setDraft((d) => ({ ...d, fromSlot: e.target.value }))}>
-                {PERIODS.map((p) => (
-                  <option key={p.number} value={p.number}>
-                    from {p.startTime}
-                  </option>
-                ))}
-              </Select>
-              <Select aria-label="To" value={draft.toSlot} onChange={(e) => setDraft((d) => ({ ...d, toSlot: e.target.value }))}>
-                {PERIODS.map((p) => (
-                  <option key={p.number} value={p.number}>
-                    to {p.endTime}
-                  </option>
-                ))}
-              </Select>
-            </>
-          )}
-          {kind === 'group' && (
-            <Select aria-label="Group" value={draft.group} onChange={(e) => setDraft((d) => ({ ...d, group: e.target.value }))}>
-              <option value="">{groups.length ? 'Choose a group…' : 'No published groups yet'}</option>
-              {groups
-                .filter((g) => !items.some((i) => i.group === g.group))
-                .map((g) => (
-                  <option key={g.group} value={g.group}>
-                    Group {g.group} (lecture {g.lectureGroup})
-                  </option>
-                ))}
+          </label>
+          <label className="prefs-field">
+            <span>From</span>
+            <Select value={draft.fromSlot} onChange={(e) => setDraft((d) => ({ ...d, fromSlot: e.target.value }))}>
+              {PERIODS.map((p) => (
+                <option key={p.number} value={p.number}>
+                  {ORDINALS[p.number - 1]} period · {p.startTime}
+                </option>
+              ))}
             </Select>
-          )}
-          <Button size="sm" icon="plus" onClick={add} disabled={!canAdd}>
-            Add
+          </label>
+          <label className="prefs-field">
+            <span>To</span>
+            <Select value={draft.toSlot} onChange={(e) => setDraft((d) => ({ ...d, toSlot: e.target.value }))}>
+              {PERIODS.map((p) => (
+                <option key={p.number} value={p.number}>
+                  {ORDINALS[p.number - 1]} period · {p.endTime}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <Button icon="plus" onClick={add} disabled={!valid}>
+            Add time
           </Button>
         </div>
       )}
+      {!valid && <p className="prefs-error">“To” must be the same period as “From” or later.</p>}
     </div>
   );
 }
@@ -148,18 +186,29 @@ export function MyPreferencesPage() {
   const { data, error, reload } = useLoad(() => (termId ? api.get(`/schedule-preferences/${termId}`) : null), [termId]);
   const [sections, setSections] = useState(EMPTY);
   const [note, setNote] = useState('');
+  const [dayMode, setDayMode] = useState('preferredDays');
+  const [timeMode, setTimeMode] = useState('avoidedTimes');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     if (!data) return;
-    setSections(data.preferences ? fromServer(data.preferences) : EMPTY);
+    const loaded = data.preferences ? fromServer(data.preferences) : EMPTY;
+    setSections(loaded);
     setNote(data.preferences?.note ?? '');
+    setDayMode(loaded.avoidedDays.length ? 'avoidedDays' : 'preferredDays');
+    setTimeMode(loaded.preferredTimes.length ? 'preferredTimes' : 'avoidedTimes');
   }, [data]);
 
   const open = data?.term.isOpen;
-  const setSection = (key) => (items) =>
+  const disabled = !open;
+  const setSection = (key, items) =>
     setSections((s) => ({ ...s, [key]: items, ...(OPPOSITE[key] && items.length ? { [OPPOSITE[key]]: [] } : {}) }));
+
+  const dayOptions = DAYS.map((d) => ({ value: d, label: d }));
+  const groups = data?.availableGroups ?? [];
+  const otherDays = sections[OPPOSITE[dayMode]].length;
+  const otherTimes = sections[OPPOSITE[timeMode]].length;
 
   async function save() {
     setSaving(true);
@@ -179,10 +228,8 @@ export function MyPreferencesPage() {
     <>
       <PageHeader
         title="Scheduling preferences"
-        subtitle="What you’d like your advisor to consider. Order within a section is your priority."
-        actions={
-          data?.preferences && <Badge tone="success">{`Version ${data.preferences.version} · saved ${formatDate(data.preferences.updatedAt)}`}</Badge>
-        }
+        subtitle="Tell your advisor what would make your week work. Choose in order of importance: the first one matters most."
+        actions={data?.preferences && <Badge tone="success">{`Saved ${formatDate(data.preferences.updatedAt)}`}</Badge>}
       />
       <div className="stack">
         {error && <Notice tone="danger">{error.message}</Notice>}
@@ -191,50 +238,123 @@ export function MyPreferencesPage() {
             {data.term.isCurrent ? `The advising deadline was ${formatDate(data.term.advisingDeadline)}.` : 'You can only send preferences for the current term.'}
           </Notice>
         )}
-        {saveError && <Notice tone="danger" title="Not saved">{saveError}</Notice>}
+        {saveError && (
+          <Notice tone="danger" title="Not saved">
+            {saveError}
+          </Notice>
+        )}
 
         <Panel padded={false}>
           <Toolbar>
             <TermSelect terms={terms} />
-            {data && open && (
-              <span className="text-footnote text-secondary toolbar-end">
-                Open until {formatDate(data.term.advisingDeadline)}
-              </span>
-            )}
+            {data && open && <span className="text-footnote text-secondary toolbar-end">Open until {formatDate(data.term.advisingDeadline)}</span>}
           </Toolbar>
+
           {!data ? (
             <div className="panel-body">
               <Skeleton width="60%" />
             </div>
           ) : (
-            <>
-              {Object.keys(KIND).map((key) => (
-                <fieldset key={key} className="form-section">
-                  <div className="form-section-head">
-                    <legend className="text-title3">{SECTION_TITLES[key]}</legend>
-                    <p className="text-footnote text-secondary">{HINTS[key]}</p>
-                  </div>
-                  <SectionEditor sectionKey={key} items={sections[key]} onChange={setSection(key)} groups={data.availableGroups ?? []} disabled={!open} />
-                </fieldset>
-              ))}
-              <fieldset className="form-section">
-                <div className="form-section-head">
-                  <legend className="text-title3">Note</legend>
-                  <p className="text-footnote text-secondary">Anything else your advisor should know.</p>
-                </div>
-                <Field label="Note" optional hint={`${note.length}/${NOTE_MAX}`}>
-                  <TextArea value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} disabled={!open} />
-                </Field>
-              </fieldset>
-              <div className="form-actions">
-                <span className="form-actions-note text-footnote text-secondary">
-                  <Icon name="info" size={14} /> {data.disclaimer}
-                </span>
-                <Button variant="primary" onClick={save} loading={saving} disabled={!open}>
-                  {data.preferences ? 'Update preferences' : 'Send preferences'}
+            <div className="prefs-form">
+              <FormRow
+                id="days"
+                title="Days"
+                hint={dayMode === 'preferredDays' ? 'Days you’d like your classes on.' : 'Days you’d rather not have classes.'}
+                aside={
+                  <Switch
+                    label="Preferred or avoided days"
+                    value={dayMode}
+                    onChange={setDayMode}
+                    options={[
+                      { value: 'preferredDays', label: 'Prefer' },
+                      { value: 'avoidedDays', label: 'Avoid' },
+                    ]}
+                  />
+                }
+              >
+                <RankedPills
+                  label={dayMode === 'preferredDays' ? 'Preferred days' : 'Avoided days'}
+                  options={dayOptions}
+                  selected={sections[dayMode].map((i) => i.day)}
+                  onChange={(days) => setSection(dayMode, days.map((day) => ({ day })))}
+                  disabled={disabled}
+                />
+                {otherDays > 0 && !disabled && (
+                  <p className="prefs-note-line">
+                    <Icon name="info" size={14} /> Choosing here replaces the {otherDays} day{otherDays === 1 ? '' : 's'} you marked to{' '}
+                    {dayMode === 'preferredDays' ? 'avoid' : 'prefer'}.
+                  </p>
+                )}
+              </FormRow>
+
+              <FormRow id="days-off" title="Days off" hint="Days you want completely free.">
+                <RankedPills
+                  label="Days off"
+                  options={dayOptions}
+                  selected={sections.daysOff.map((i) => i.day)}
+                  onChange={(days) => setSection('daysOff', days.map((day) => ({ day })))}
+                  disabled={disabled}
+                />
+              </FormRow>
+
+              <FormRow
+                id="times"
+                title="Times"
+                hint={timeMode === 'preferredTimes' ? 'Periods you’d like classes in.' : 'Periods you’d rather keep free.'}
+                aside={
+                  <Switch
+                    label="Preferred or avoided times"
+                    value={timeMode}
+                    onChange={setTimeMode}
+                    options={[
+                      { value: 'preferredTimes', label: 'Prefer' },
+                      { value: 'avoidedTimes', label: 'Avoid' },
+                    ]}
+                  />
+                }
+              >
+                <TimesEditor items={sections[timeMode]} onChange={(items) => setSection(timeMode, items)} disabled={disabled} />
+                {otherTimes > 0 && !disabled && (
+                  <p className="prefs-note-line">
+                    <Icon name="info" size={14} /> Adding one here replaces the {otherTimes} time{otherTimes === 1 ? '' : 's'} you marked to{' '}
+                    {timeMode === 'preferredTimes' ? 'avoid' : 'prefer'}.
+                  </p>
+                )}
+              </FormRow>
+
+              <FormRow id="groups" title="Groups" hint="Tutorial groups you’d like to join.">
+                {groups.length ? (
+                  <RankedPills
+                    label="Preferred groups"
+                    options={groups.map((g) => ({ value: g.group, label: `Group ${g.group}` }))}
+                    selected={sections.preferredGroups.map((i) => i.group)}
+                    onChange={(list) => setSection('preferredGroups', list.map((group) => ({ group: Number(group) })))}
+                    disabled={disabled}
+                  />
+                ) : (
+                  <p className="prefs-empty">No groups are published for your major and semester yet.</p>
+                )}
+              </FormRow>
+
+              <FormRow id="note" title="Note" hint={`Optional · ${note.length}/${NOTE_MAX}`}>
+                <TextArea
+                  value={note}
+                  maxLength={NOTE_MAX}
+                  rows={3}
+                  onChange={(e) => setNote(e.target.value)}
+                  disabled={disabled}
+                  placeholder="Anything else your advisor should know, e.g. you work on Saturdays."
+                  aria-labelledby="prefs-note"
+                />
+              </FormRow>
+
+              <footer className="prefs-footer">
+                <p className="prefs-footer-note">{data.disclaimer}</p>
+                <Button variant="success" onClick={save} loading={saving} disabled={disabled}>
+                  {data.preferences ? 'Save changes' : 'Send preferences'}
                 </Button>
-              </div>
-            </>
+              </footer>
+            </div>
           )}
         </Panel>
       </div>

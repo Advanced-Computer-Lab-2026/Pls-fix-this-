@@ -3,7 +3,8 @@ import { Icon } from './Icon.jsx';
 import { Spinner } from './Spinner.jsx';
 import './Button.css';
 
-// variant: primary (the one main action) | secondary | plain (no fill until hovered) | destructive
+// variant: primary (starts or opens something) | secondary | plain (no fill until hovered) | destructive
+//          | success (green: every approve, accept, confirm or save action)
 // size: md | sm. icon: an Icon name shown before the label.
 // iconOnly: shows just the icon; `label` is then required and becomes its accessible name.
 // to: renders a router link styled as a button.

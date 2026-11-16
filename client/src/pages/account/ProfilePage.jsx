@@ -1,20 +1,18 @@
 // Req 3: the signed-in user's own profile, with everything the system knows about them for their
 // role (§16 wayfinding: each figure links to where it comes from).
-//   Students: identity, studies, schedule status and courses; advising students also their advisor,
-//             GPA and completed hours, and wallet balance.
+//   Students: identity, studies and schedule status; advising students also their advisor.
 //   Advisors: their advising students and the slot-change requests waiting on them.
 //   Coordinators: the requests waiting for a decision.
 //   Administrators: the size of the system (accounts, students, courses).
 // Every extra figure is loaded on its own and simply left out if it can't be loaded.
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { formatMoney } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { ROLE_LABELS } from '../../session/menu.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, DescriptionList, Icon, Notice, Panel, Skeleton, StatusBadge } from '../../components/ui';
-import { gpaText, standingLabel, studentTypeLabel } from '../students/studentFormat.js';
+import { standingLabel, studentTypeLabel } from '../students/studentFormat.js';
 import './account.css';
 
 const initials = (name = '') =>
@@ -51,14 +49,6 @@ function Figure({ value, label, to }) {
 
 // The extra figures for each role, loaded together
 function loadFigures(role, profile, userId) {
-  if (role === 'student') {
-    const advising = profile.studentType === 'advising';
-    return Promise.all([
-      optional(api.get('/schedules/me/courses')),
-      advising ? optional(api.get(`/academic-records/${profile.studentId}/history`)) : null,
-      advising ? optional(api.get('/wallets/me')) : null,
-    ]).then(([courses, history, wallet]) => ({ courses, history, wallet }));
-  }
   if (role === 'advisor') {
     return Promise.all([
       optional(api.get('/advising/students', { advisor: userId }).then((d) => d.students)),
@@ -88,7 +78,11 @@ function loadFigures(role, profile, userId) {
 export function ProfilePage() {
   const { user } = useSession();
   const { data: profile, error } = useLoad(() => api.get('/users/me/profile').then((d) => d.profile), []);
-  const { data: figures } = useLoad(() => (profile ? loadFigures(profile.role, profile, user.id) : null), [profile]);
+  // Staff only: students have no figures panel
+  const { data: figures } = useLoad(
+    () => (profile && profile.role !== 'student' ? loadFigures(profile.role, profile, user.id) : null),
+    [profile]
+  );
   const student = profile?.role === 'student';
   const advising = profile?.studentType === 'advising';
 
@@ -166,21 +160,12 @@ export function ProfilePage() {
           </div>
         )}
 
-        {profile && (
-          <Panel title={student ? 'At a glance' : 'Your work'}>
+        {profile && !student && (
+          <Panel title="Your work">
             {!figures ? (
               <Skeleton width="70%" height="2.5rem" />
             ) : (
               <div className="figures">
-                {student && (
-                  <>
-                    <Figure value={figures.courses?.courses.length} label="Courses this term" to="/schedule/courses" />
-                    <Figure value={figures.courses?.totalCreditHours} label="Credit hours" to="/schedule" />
-                    {advising && <Figure value={gpaText(figures.history?.student.gpa)} label="Cumulative GPA" to="/academic-history" />}
-                    {advising && <Figure value={figures.history?.student.completedHours} label="Completed hours" to="/transcript" />}
-                    {advising && figures.wallet && <Figure value={formatMoney(figures.wallet.balance, figures.wallet.currency)} label="Wallet balance" to="/wallet" />}
-                  </>
-                )}
                 {profile.role === 'advisor' && (
                   <>
                     <Figure value={figures.students?.length} label="Your advising students" to={`/advising?advisor=${user.id}`} />

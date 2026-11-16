@@ -1,5 +1,6 @@
 import { Skeleton } from './Spinner.jsx';
 import { EmptyState } from './Panel.jsx';
+import { HeaderFilterContext } from './Toolbar.jsx';
 import './DataTable.css';
 
 // A table of records.
@@ -9,7 +10,9 @@ import './DataTable.css';
 //   loading: skeleton rows in the shape of the real ones, so nothing jumps when data arrives
 //   empty: { title, text, action } shown when there are no rows
 // footer: an optional closing row (a total or summary), as { [column key]: what to show in that column }
-export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label, footer }) {
+// columnFilters: { [column key]: <FilterSelect … /> }: that column's header becomes its filter (the
+//   header text with a funnel; set, it shows the value and an × to clear it)
+export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label, footer, columnFilters }) {
   const clickable = Boolean(onRowClick);
 
   function onKeyDown(event, row) {
@@ -19,13 +22,15 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
     }
   }
 
-  if (!loading && rows.length === 0 && empty) {
-    return (
-      <EmptyState icon={empty.icon} title={empty.title} action={empty.action}>
-        {empty.text}
-      </EmptyState>
-    );
-  }
+  const emptyState = empty && (
+    <EmptyState icon={empty.icon} title={empty.title} action={empty.action}>
+      {empty.text}
+    </EmptyState>
+  );
+  // Without header filters an empty list is just the message. With them the headers stay, so a
+  // filter that left nothing can be changed or cleared right there.
+  const isEmpty = !loading && rows.length === 0 && empty;
+  if (isEmpty && !columnFilters) return emptyState;
 
   return (
     <div className="table-frame">
@@ -33,50 +38,64 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.key} scope="col" className={col.align === 'end' ? 'align-end' : undefined} style={{ width: col.width }}>
-                {col.header}
+              <th
+                key={col.key}
+                scope="col"
+                className={[col.align === 'end' && 'align-end', columnFilters?.[col.key] && 'th-filter'].filter(Boolean).join(' ') || undefined}
+                style={{ width: col.width }}
+              >
+                {columnFilters?.[col.key] ? (
+                  <HeaderFilterContext.Provider value>{columnFilters[col.key]}</HeaderFilterContext.Provider>
+                ) : (
+                  col.header
+                )}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
-          {loading
-            ? Array.from({ length: 5 }, (_, i) => (
-                <tr key={i} className="table-skeleton-row">
-                  {columns.map((col) => (
-                    <td key={col.key}>
-                      <Skeleton width={`${50 + ((i * 17 + col.key.length * 7) % 40)}%`} />
-                    </td>
+        {!isEmpty && (
+          <>
+            <tbody>
+              {loading
+                ? Array.from({ length: 5 }, (_, i) => (
+                    <tr key={i} className="table-skeleton-row">
+                      {columns.map((col) => (
+                        <td key={col.key}>
+                          <Skeleton width={`${50 + ((i * 17 + col.key.length * 7) % 40)}%`} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                : rows.map((row) => (
+                    <tr
+                      key={rowKey(row)}
+                      onClick={clickable ? () => onRowClick(row) : undefined}
+                      onKeyDown={clickable ? (event) => onKeyDown(event, row) : undefined}
+                      tabIndex={clickable ? 0 : undefined}
+                    >
+                      {columns.map((col) => (
+                        <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
+                          {col.render ? col.render(row) : row[col.key]}
+                        </td>
+                      ))}
+                    </tr>
                   ))}
-                </tr>
-              ))
-            : rows.map((row) => (
-                <tr
-                  key={rowKey(row)}
-                  onClick={clickable ? () => onRowClick(row) : undefined}
-                  onKeyDown={clickable ? (event) => onKeyDown(event, row) : undefined}
-                  tabIndex={clickable ? 0 : undefined}
-                >
+            </tbody>
+            {footer && !loading && (
+              <tfoot>
+                <tr>
                   {columns.map((col) => (
                     <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
-                      {col.render ? col.render(row) : row[col.key]}
+                      {footer[col.key] ?? null}
                     </td>
                   ))}
                 </tr>
-              ))}
-        </tbody>
-        {footer && !loading && (
-          <tfoot>
-            <tr>
-              {columns.map((col) => (
-                <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
-                  {footer[col.key] ?? null}
-                </td>
-              ))}
-            </tr>
-          </tfoot>
+              </tfoot>
+            )}
+              </>
         )}
       </table>
+      {isEmpty && emptyState}
     </div>
   );
 }

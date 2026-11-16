@@ -133,3 +133,22 @@
     transform: translateY(calc(var(--motion-distance) * 2));
   }
 }
+
+/* The department's picture behind the card's header, darkened so its white text stays readable */
+.courses-column.has-image .courses-column-head {
+  justify-content: flex-end;
+  min-height: 9.5rem;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.72)),
+    var(--department-image) center / cover no-repeat,
+    var(--neutral-900);
+}
+
+/* Hovering tints the rest of the card, never the picture: it keeps its own colours */
+.courses-column.has-image:hover .courses-column-head,
+.courses-column.has-image:focus-within .courses-column-head {
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.72)),
+    var(--department-image) center / cover no-repeat,
+    var(--neutral-900);
+}

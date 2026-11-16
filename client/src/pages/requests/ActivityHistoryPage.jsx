@@ -7,7 +7,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Button, ClearFilters, DataTable, FilterDate, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+  Button, ClearFilters, DataTable, FilterDate, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
 } from '../../components/ui';
 
 const PAGE_SIZE = 20;
@@ -74,13 +74,19 @@ export function ActivityHistoryPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by student ID or staff name or email" />
-          <FilterSelect label="Action" value={query.action} onChange={(v) => setQuery({ action: v })} options={Object.entries(ACTIONS).map(([value, l]) => ({ value, label: l }))} />
-          <FilterDate label="From" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />
-          <FilterDate label="To" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />
-          <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
+          <FilterChips>
+            <FilterDate label="From" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />
+            <FilterDate label="To" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />
+            <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
+          </FilterChips>
         </Toolbar>
         <DataTable
           label="Activity history"
+          columnFilters={{
+            action: (
+              <FilterSelect label="Action" value={query.action} onChange={(v) => setQuery({ action: v })} options={Object.entries(ACTIONS).map(([value, l]) => ({ value, label: l }))} />
+            ),
+          }}
           columns={columns}
           rows={data?.data ?? []}
           rowKey={(r) => r.id}

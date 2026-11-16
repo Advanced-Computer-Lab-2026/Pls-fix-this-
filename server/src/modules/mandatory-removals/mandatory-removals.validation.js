@@ -67,3 +67,6 @@ export const decisionSchema = Joi.object({
 export const idParamsSchema = Joi.object({ id: objectId.required() });
 
 export const studentIdParamsSchema = Joi.object({ studentId: studentId.required() });
+
+// Req 64: GET /students/:studentId/reasons?courseCode=CSEN 401
+export const reasonsQuerySchema = Joi.object({ courseCode: courseCode.required() });

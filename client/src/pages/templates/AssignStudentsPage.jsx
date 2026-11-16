@@ -8,7 +8,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Badge, Button, DataTable, EmptyState, FilterSelect, Notice, Panel, SearchField, StatusBadge, Toolbar, useToast } from '../../components/ui';
+import { Badge, Button, DataTable, EmptyState, FilterSelect, Icon, Notice, Panel, SearchField, StatusBadge, Toolbar, useToast } from '../../components/ui';
 import './templates.css';
 
 const OUTCOMES = { assigned: { label: 'Assigned', tone: 'success' }, reassigned: { label: 'Moved', tone: 'accent' }, unchanged: { label: 'Already there', tone: 'neutral' } };
@@ -18,7 +18,7 @@ export function AssignStudentsPage() {
   const [query, setQuery] = useQueryState();
   const { termId } = query;
   const { data: terms } = useTerms();
-  const { data: templates } = useLoad(() => (termId ? api.get('/lecture-groups', { termId }) : null), [termId]);
+  const { data: templates, reload: reloadTemplates } = useLoad(() => (termId ? api.get('/lecture-groups', { termId }) : null), [termId]);
   const published = useMemo(
     () => (templates?.lectureGroups ?? []).flatMap((lg) => lg.tutorialGroups.filter((t) => t.status === 'Published').map((t) => ({ ...t, lg }))),
     [templates]
@@ -36,8 +36,14 @@ export function AssignStudentsPage() {
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
 
-  const toggle = (id) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
-  const allIds = (students ?? []).map((s) => s.id);
+  // Students already in the chosen group: ticked, and not picked again (assigning them changes nothing)
+  const inGroup = new Set((group?.studentIds ?? []).map(String));
+  const isIn = (s) => inGroup.has(String(s.id));
+  const toggle = (id) => {
+    if (inGroup.has(String(id))) return;
+    setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  };
+  const allIds = (students ?? []).filter((s) => !isIn(s)).map((s) => s.id);
   const allPicked = allIds.length > 0 && allIds.every((id) => picked.includes(id));
 
   async function assign() {
@@ -48,6 +54,7 @@ export function AssignStudentsPage() {
       const r = await api.post('/schedules/assign', { termId, tutorialGroupId: group.tutorialGroupId, studentIds: picked });
       setResult(r);
       setPicked([]);
+      reloadTemplates(); // the new members get their tick
       toast.success(`${r.students.length} student${r.students.length === 1 ? '' : 's'} in ${r.group}`);
     } catch (e) {
       setError(e.message);
@@ -62,9 +69,14 @@ export function AssignStudentsPage() {
       header: <input type="checkbox" aria-label="Pick every student" checked={allPicked} onChange={() => setPicked(allPicked ? [] : allIds)} />,
       width: '3rem',
       // The row toggles too: keep this click to the checkbox
-      render: (s) => (
-        <input type="checkbox" aria-label={`Pick ${s.fullName}`} checked={picked.includes(s.id)} onChange={() => toggle(s.id)} onClick={(e) => e.stopPropagation()} />
-      ),
+      render: (s) =>
+        isIn(s) ? (
+          <span className="assign-tick" role="img" aria-label={`${s.fullName} is already in ${group.group}`}>
+            <Icon name="check" size={14} strokeWidth={2.5} />
+          </span>
+        ) : (
+          <input type="checkbox" aria-label={`Pick ${s.fullName}`} checked={picked.includes(s.id)} onChange={() => toggle(s.id)} onClick={(e) => e.stopPropagation()} />
+        ),
     },
     {
       key: 'student',
@@ -76,7 +88,16 @@ export function AssignStudentsPage() {
         </span>
       ),
     },
-    { key: 'status', header: 'Now', render: (s) => <StatusBadge status={s.workflowStatus} /> },
+    {
+      key: 'status',
+      header: 'Now',
+      render: (s) => (
+        <span className="inline">
+          <StatusBadge status={s.workflowStatus} />
+          {isIn(s) && <Badge tone="success">In {group.group}</Badge>}
+        </span>
+      ),
+    },
   ];
 
   return (
@@ -87,7 +108,7 @@ export function AssignStudentsPage() {
         back={{ to: `/templates${termId ? `?termId=${termId}` : ''}`, label: 'Schedule templates' }}
         actions={
           group && (
-            <Button variant="primary" icon="assign" onClick={assign} loading={saving} disabled={!picked.length}>
+            <Button variant="success" icon="assign" onClick={assign} loading={saving} disabled={!picked.length}>
               {picked.length ? `Assign ${picked.length} to ${group.group}` : 'Pick students'}
             </Button>
           )
