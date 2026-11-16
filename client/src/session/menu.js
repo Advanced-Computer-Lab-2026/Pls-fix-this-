@@ -38,13 +38,13 @@ const MENUS = {
   advisingStudent: [
     'home',
     'profile',
-    'wallet',
-    'myAdvisor',
     'schedule',
     'myCourses',
     'academicHistory',
     'transcript',
     'preferences',
+    'wallet',
+    'myAdvisor',
   ],
   advisor: ['home', 'advising', 'slotChanges', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page

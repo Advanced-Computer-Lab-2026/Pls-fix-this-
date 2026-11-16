@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes } from 'react-router-dom';
 import { GuestRoute, ProtectedRoute } from './session/ProtectedRoute.jsx';
 import { NotificationsProvider } from './session/NotificationsContext.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
+import { FocusLayout } from './components/layout/FocusLayout.jsx';
 import { Spinner } from './components/ui';
 import { Login } from './pages/auth/Login.jsx';
 import { ResetPassword } from './pages/auth/ResetPassword.jsx';
@@ -70,21 +71,27 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
       </Route>
 
-      <Route element={<ProtectedRoute />}>
-        <Route
-          element={
+      <Route
+        element={
+          <ProtectedRoute>
             <NotificationsProvider>
-              <AppShell />
+              <Outlet />
             </NotificationsProvider>
-          }
-        >
+          </ProtectedRoute>
+        }
+      >
+        {/* Notifications: a screen of its own, without the menu bar (FocusLayout) */}
+        <Route element={<FocusLayout />}>
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
+        </Route>
+
+        <Route element={<AppShell />}>
           {/* Everyone */}
           <Route path="/" element={<HomePage />} />
           <Route path="/terms/:id" element={<TermDetailsPage />} />
           <Route path="/coming-up" element={<ComingUpPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
 
           {/* Students (reqs 13, 31-42, 49). Normal students see why there's no wallet. */}
           <Route element={<ProtectedRoute roles={['student']} />}>

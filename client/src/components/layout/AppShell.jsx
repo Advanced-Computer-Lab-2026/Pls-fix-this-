@@ -9,6 +9,7 @@ import { menuFor, ROLE_LABELS } from '../../session/menu.js';
 import { createSpring, prefersReducedMotion, SPRINGS } from '../../lib/motion.js';
 import { Icon } from '../ui/Icon.jsx';
 import logo from '../../assets/guc-logo.png';
+import { rememberReturnTo } from './FocusLayout.jsx';
 import './AppShell.css';
 
 export function AppShell() {
@@ -71,6 +72,7 @@ export function AppShell() {
           <div className="shell-tools">
             <NavLink
               to="/notifications"
+              onClick={() => rememberReturnTo(location.pathname + location.search)}
               className="shell-icon-button"
               aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`}
             >
