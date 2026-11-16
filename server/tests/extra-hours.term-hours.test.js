@@ -71,13 +71,14 @@ describe('getApprovedExtraHours(studentId, termId)', () => {
 });
 
 describe('getActiveExtraHours(studentId, termId)', () => {
-  it('adds up only the approved hours that are already paid for', SLOW, async () => {
-    assert.equal(await getActiveExtraHours(student, term), 2 + 3);
+  it('adds up the approved hours that are paid or added to the next installment (req 92)', SLOW, async () => {
+    // paid 2 + 3, deferred 4; not "awaiting payment choice" (1), refunded (5) or deferred_cancelled (6)
+    assert.equal(await getActiveExtraHours(student, term), 2 + 3 + 4);
     assert.equal(await getActiveExtraHours(otherStudent, term), 11);
     assert.equal(await getActiveExtraHours(student, otherTerm), 10);
   });
 
-  it('is 0 when nothing is paid', SLOW, async () => {
+  it('is 0 when nothing is activated', SLOW, async () => {
     assert.equal(await getActiveExtraHours(student, newId()), 0);
   });
 });
