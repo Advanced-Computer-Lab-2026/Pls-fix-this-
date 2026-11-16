@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import User from '../users/user.model.js';
 import { AdvisorError, parseEmail } from './validation.js';
 import { notifyAdvisorAdded, notifyAdvisorRemoved } from './advisorNotification.service.js';
+import { notifyAdvisorAssigned } from '../staff-notifications/staff-notifications.service.js';
 
 const FIELDS = 'fullName gucEmail isActive inAdvisingSystem';
 
@@ -167,7 +168,11 @@ export async function assignAdvisor(rawStudentId, rawAdvisorId, assignedBy) {
     ],
     { new: true, updatePipeline: true }
   ).select(STUDENT_OUT).populate('advisorId', 'fullName gucEmail').lean();
-  if (updated) return toAssignment(updated);
+  if (updated) {
+    // Req 119: tell the new advisor (only after the assignment is saved; a failure is only logged)
+    await notifyAdvisorAssigned(advisor._id, updated);
+    return toAssignment(updated);
+  }
 
   // Not updated: find out why
   const student = await User.findOne({ _id: studentId, role: 'student' }).select('studentType').lean();

@@ -1,7 +1,7 @@
 // Normal (non-advising) students for trying the student list, profiles and standard schedules.
 // No wallets (only advising students have one) and no schedules: the coordinator assigns them to a
 // schedule group in the app (req 30). Adds the students that are missing (same email); existing
-// ones are left as they are. Password: Password123!
+// ones are left as they are. Password: Password1234!
 // Run from server/:  node seed/normalStudents.seed.js   (npm run seed:evaluation runs it too)
 import dotenv from 'dotenv';
 dotenv.config();
@@ -9,7 +9,7 @@ import mongoose from 'mongoose';
 import { connectDB } from '../src/config/db.js';
 import User from '../src/modules/users/user.model.js';
 
-const PASSWORD = 'Password123!';
+const PASSWORD = 'Password1234!';
 
 // GPA on the German scale (0.7 best, 5.0 worst); studentId in the XX-XXXX format
 const NORMAL_STUDENTS = [

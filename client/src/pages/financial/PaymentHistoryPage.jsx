@@ -197,10 +197,9 @@ export function PaymentHistoryPage() {
         <DataTable
           columns={columns}
           rows={filteredHistory}
-          rowKey="id"
-          emptyMessage="No extra-hours payments or deferred charges found."
-          caption="Payment and deferred-charge history"
-          testId="payment-history-table"
+          rowKey={(row) => row.id}
+          empty={{ icon: 'wallet', title: 'No extra-hours payments or deferred charges found' }}
+          label="Payment and deferred-charge history"
         />
       </section>
     </div>

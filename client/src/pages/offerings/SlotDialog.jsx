@@ -1,23 +1,19 @@
-// Req 25: add one weekly meeting to an offering, or change one (day and time, room, instructor,
-// capacity, lecture group). The times offered are the safe ones the server lists for that group,
-// room and instructor (slot-options): nothing there clashes with the offering, the same students'
-// other courses or a group timetable. The server checks everything again on save.
+// Req 25: add one weekly meeting to an offering, or change one. The times offered are the safe ones
+// the server lists for that group, room and instructor (nothing there clashes); it checks again on save.
+//   slot: the slot being changed, or null to add one
+//   preset: { type, groupNumber, lectureGroup, major } for a new meeting of a known group (Adjust)
+//   hours: proposed course hours while an update of them waits for its offerings
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { ConfirmDialog, Field } from '../../components/ui';
+import { Dialog, Field, Input, Notice, Select } from '../../components/ui';
 import { SLOT_TYPES, dayLabel, timeText } from './offeringFields.js';
 
-const TYPE_OPTIONS = SLOT_TYPES.map((type) => ({ value: type, label: type }));
-const timeKey = (time) => `${time.day}|${time.startTime}|${time.endTime}`;
-const timeLabel = (time) => `${dayLabel(time.day)} ${timeText(time)}`;
+const timeKey = (t) => `${t.day}|${t.startTime}|${t.endTime}`;
+const timeLabel = (t) => `${dayLabel(t.day)} ${timeText(t)}`;
 
-// slot: the slot being changed, or null to add one. preset: { type, groupNumber, lectureGroup, major } for
-// a new meeting of a known group (from the Adjust screen). hours: the course's proposed hours while
-// an update of them is waiting for its offerings (the server then checks against those).
 export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, onCancel }) {
   const editing = Boolean(slot);
-  // An offering for several majors shares its lectures; each tutorial and lab section is for one of them
-  const majors = [...new Set(offering.eligibleGroups.map((group) => group.major))];
+  const majors = [...new Set(offering.eligibleGroups.map((g) => g.major))];
   const severalMajors = majors.length > 1;
   const [values, setValues] = useState(() =>
     editing
@@ -37,25 +33,24 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
           lectureGroup: String(preset.lectureGroup ?? ''),
           time: '',
           room: '',
-          // every slot needs an instructor: the offering's only one is taken as given
           instructorId: offering.instructors.length === 1 ? offering.instructors[0]._id : '',
           maxCapacity: '25',
           major: majors.includes(preset.major) ? preset.major : majors[0] ?? '',
         }
   );
-  const [options, setOptions] = useState(null); // safe times, or null while loading
+  const [options, setOptions] = useState(null);
   const [optionsError, setOptionsError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const requestId = useRef(0);
+  const latest = useRef(0);
 
-  const set = (key) => (event) => setValues((current) => ({ ...current, [key]: event.target.value }));
+  const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e.target.value }));
   const isLecture = values.type === 'Lecture';
 
-  // Ask for the safe times whenever what they depend on changes (the room once typing pauses)
+  // The safe times, asked again whenever what they depend on changes (the room once typing pauses)
   const { type, groupNumber, lectureGroup, room, instructorId } = values;
   useEffect(() => {
-    const id = ++requestId.current;
+    const id = ++latest.current;
     setOptions(null);
     setOptionsError('');
     if (!(Number(groupNumber) >= 1)) return undefined;
@@ -69,26 +64,26 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
           instructorId,
           ...hours,
         })
-        .then((data) => {
-          if (id !== requestId.current) return;
-          setOptions(data.options);
-          // A new meeting starts on the first safe time; a change keeps its current time
-          setValues((current) => (current.time || !data.options.length ? current : { ...current, time: timeKey(data.options[0]) }));
+        .then((d) => {
+          if (id !== latest.current) return;
+          setOptions(d.options);
+          setValues((v) => (v.time || !d.options.length ? v : { ...v, time: timeKey(d.options[0]) }));
         })
-        .catch((err) => {
-          if (id !== requestId.current) return;
+        .catch((e) => {
+          if (id !== latest.current) return;
           setOptions([]);
-          setOptionsError(err.message);
+          setOptionsError(e.message);
         });
     }, 300);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offering._id, type, groupNumber, lectureGroup, room, instructorId]);
 
   const current = editing ? { day: slot.day, startTime: slot.startTime, endTime: slot.endTime } : null;
-  const safe = (options ?? []).filter((time) => !current || timeKey(time) !== timeKey(current));
-  const chosen = safe.find((time) => timeKey(time) === values.time);
+  const safe = (options ?? []).filter((t) => !current || timeKey(t) !== timeKey(current));
+  const chosen = safe.find((t) => timeKey(t) === values.time);
 
-  async function handleSave() {
+  async function save() {
     setSaving(true);
     setError('');
     const [day, startTime, endTime] = values.time.split('|');
@@ -118,8 +113,8 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
         const proposed = hours ? `?${new URLSearchParams(hours)}` : '';
         onDone(await api.post(`/course-offerings/${offering._id}/slots${proposed}`, body), 'added');
       }
-    } catch (err) {
-      setError(err.message);
+    } catch (e) {
+      setError(e.message);
     } finally {
       setSaving(false);
     }
@@ -134,111 +129,93 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
     (isLecture || Number(values.lectureGroup) === slot.lectureGroup) &&
     (isLecture || !severalMajors || values.major === (slot.major ?? ''));
   const incomplete =
-    !values.time || values.room.trim() === '' || values.maxCapacity === '' || !values.instructorId || (!isLecture && !values.lectureGroup) ||
-    (!isLecture && severalMajors && !values.major);
+    !values.time || !values.room.trim() || values.maxCapacity === '' || !values.instructorId ||
+    (!isLecture && !values.lectureGroup) || (!isLecture && severalMajors && !values.major);
+
+  const timeHint =
+    optionsError ||
+    (options === null
+      ? 'Checking the offering, the students’ other courses and group timetables…'
+      : `${safe.length} time${safe.length === 1 ? '' : 's'} without a clash for this group, room and instructor.`);
 
   return (
-    <ConfirmDialog
+    <Dialog
       open
       title={editing ? `Change ${slot.type} ${slot.groupNumber}` : 'Add a slot'}
-      confirmLabel={editing ? 'Save slot' : 'Add slot'}
-      loading={saving}
-      confirmDisabled={unchanged || incomplete}
-      onConfirm={handleSave}
-      onCancel={onCancel}
-      testId="slot-dialog"
-      message={
-        <div className="stack slot-dialog">
-          {error && (
-            <p role="alert" className="notice notice-danger" data-testid="slot-dialog-error">
-              {error}
-            </p>
-          )}
-
-          {!editing && (
-            <div className="slot-dialog-pair">
-              <Field as="select" label="Type" options={TYPE_OPTIONS} value={values.type} onChange={set('type')} testId="slot-dialog-type" />
-              <Field type="number" min="1" step="1" label="Group" value={values.groupNumber} onChange={set('groupNumber')} testId="slot-dialog-group" />
-            </div>
-          )}
-          {!isLecture && (
-            <Field
-              type="number"
-              min="1"
-              step="1"
-              label="Lecture group"
-              hint="The lecture group this group's students attend."
-              value={values.lectureGroup}
-              onChange={set('lectureGroup')}
-              testId="slot-dialog-lectureGroup"
-            />
-          )}
-          {!isLecture && severalMajors && (
-            <Field
-              as="select"
-              label="For"
-              hint={`${majors.join(' and ')} share this course's lectures; a tutorial or lab section is for one of them.`}
-              options={[...(values.major ? [] : [{ value: '', label: 'Choose…' }]), ...majors.map((major) => ({ value: major, label: major }))]}
-              value={values.major}
-              onChange={set('major')}
-              testId="slot-dialog-major"
-            />
-          )}
-
-          <div className="field">
-            <label className="field-label" htmlFor="slot-dialog-time">
-              Day and time
-            </label>
-            <select
-              id="slot-dialog-time"
-              className="field-control"
-              value={values.time}
-              onChange={set('time')}
-              disabled={options === null}
-              data-testid="slot-dialog-time"
-            >
-              {options === null && <option value={values.time}>Finding safe times…</option>}
-              {options !== null && !current && safe.length === 0 && <option value="">No safe time</option>}
-              {current && <option value={timeKey(current)}>{timeLabel(current)} (current)</option>}
-              {safe.length > 0 && (
-                <optgroup label="Safe times">
-                  {safe.map((time) => (
-                    <option key={timeKey(time)} value={timeKey(time)}>
-                      {timeLabel(time)}
-                      {time.warnings.length ? ' (see note)' : ''}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <p className="field-hint" data-testid="slot-dialog-time-hint">
-              {optionsError ||
-                (options === null
-                  ? 'Checking the offering, the students’ other courses and group timetables.'
-                  : `${safe.length} time${safe.length === 1 ? '' : 's'} without a clash for this group, room and instructor.`)}
-            </p>
-            {chosen?.warnings.map((warning) => (
-              <p className="field-hint" key={warning}>
-                {warning}
-              </p>
-            ))}
-          </div>
-
-          <div className="slot-dialog-pair">
-            <Field label="Room" value={values.room} onChange={set('room')} testId="slot-dialog-room" />
-            <Field type="number" min="0" step="1" label="Capacity" value={values.maxCapacity} onChange={set('maxCapacity')} testId="slot-dialog-capacity" />
-          </div>
-          <Field
-            as="select"
-            label="Instructor"
-            options={[{ value: '', label: 'Choose…' }, ...offering.instructors.map((instructor) => ({ value: instructor._id, label: instructor.name }))]}
-            required
-            value={values.instructorId}
-            onChange={set('instructorId')}
-            testId="slot-dialog-instructor"
-          />
+      onClose={onCancel}
+      submitLabel={editing ? 'Save slot' : 'Add slot'}
+      onSubmit={save}
+      submitting={saving}
+      submitDisabled={unchanged || incomplete}
+    >
+      {error && <Notice tone="danger">{error}</Notice>}
+      {!editing && (
+        <div className="form-fields">
+          <Field label="Type">
+            <Select value={values.type} onChange={set('type')}>
+              {SLOT_TYPES.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Group">
+            <Input type="number" min="1" step="1" inputMode="numeric" value={values.groupNumber} onChange={set('groupNumber')} />
+          </Field>
         </div>
-      }
-    />
+      )}
+      {!isLecture && (
+        <div className="form-fields">
+          <Field label="Lecture group" hint="The lecture this group’s students attend.">
+            <Input type="number" min="1" step="1" inputMode="numeric" value={values.lectureGroup} onChange={set('lectureGroup')} />
+          </Field>
+          {severalMajors && (
+            <Field label="For" hint={`${majors.join(' and ')} share the lectures; a section is for one of them.`}>
+              <Select value={values.major} onChange={set('major')}>
+                {!values.major && <option value="">Choose…</option>}
+                {majors.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </div>
+      )}
+      <Field label="Day and time" hint={timeHint}>
+        <Select value={values.time} onChange={set('time')} disabled={options === null}>
+          {options === null && <option value={values.time}>Finding safe times…</option>}
+          {options !== null && !current && safe.length === 0 && <option value="">No safe time</option>}
+          {current && <option value={timeKey(current)}>{timeLabel(current)} (current)</option>}
+          {safe.length > 0 && (
+            <optgroup label="Safe times">
+              {safe.map((t) => (
+                <option key={timeKey(t)} value={timeKey(t)}>
+                  {timeLabel(t)}
+                  {t.warnings.length ? ' — see note' : ''}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </Select>
+      </Field>
+      {chosen?.warnings.length > 0 && <Notice tone="warning">{chosen.warnings.join(' ')}</Notice>}
+      <div className="form-fields">
+        <Field label="Room">
+          <Input value={values.room} onChange={set('room')} autoCapitalize="characters" placeholder="C7.203" />
+        </Field>
+        <Field label="Capacity">
+          <Input type="number" min="0" step="1" inputMode="numeric" value={values.maxCapacity} onChange={set('maxCapacity')} />
+        </Field>
+      </div>
+      <Field label="Instructor">
+        <Select value={values.instructorId} onChange={set('instructorId')}>
+          <option value="">Choose…</option>
+          {offering.instructors.map((i) => (
+            <option key={i._id} value={i._id}>
+              {i.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </Dialog>
   );
 }

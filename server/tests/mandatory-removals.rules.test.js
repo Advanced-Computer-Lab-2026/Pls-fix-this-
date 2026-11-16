@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   canRequestRemoval,
   checkRemovalReason,
+  evaluateRemovalReasons,
   isRestrictedPairCourse,
 } from '../src/modules/mandatory-removals/mandatory-removals.rules.js';
 
@@ -116,4 +117,34 @@ test('a restricted pair is refused when the paired course is already passed or n
     pairedCourse: null,
   });
   assert.match(result, /MATH 103 is not a course this student still has to take/);
+});
+
+// --- Req 64: which reasons apply, shown in the request form ------------------------------------
+
+test('evaluateRemovalReasons marks each reason applicable or not, with why', () => {
+  const course = { courseCode: 'CSEN 401', lastAttempt: { attempt: 'Regular', grade: 'F' } };
+  const remainingCourses = [
+    { code: 'CSEN 401', name: 'Course' },
+    { code: 'MATH 401', name: 'Maths' },
+    { code: 'DMET 501', name: 'Media' },
+  ];
+  const result = evaluateRemovalReasons({ course, failedCount: 1, completedHours: 120, remainingCourses });
+  assert.deepEqual(
+    result.map((r) => [r.reason, r.applicable]),
+    [
+      ['first_makeup', true],
+      ['second_makeup', false],
+      ['over_157_hours', false],
+      ['restricted_pair', true],
+    ]
+  );
+  assert.match(result[2].why, /more than 157 completed hours/);
+  assert.deepEqual(result[3].pairOptions, [{ courseCode: 'MATH 401', courseName: 'Maths' }]);
+});
+
+test('a non CS/Math/Physics course cannot use a restricted pair', () => {
+  const course = { courseCode: 'DMET 501', lastAttempt: null };
+  const [, , , pair] = evaluateRemovalReasons({ course, failedCount: 0, completedHours: 0, remainingCourses: [] });
+  assert.equal(pair.applicable, false);
+  assert.match(pair.why, /not a CS, Math or Physics course/);
 });

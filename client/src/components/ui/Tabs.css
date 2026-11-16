@@ -1,0 +1,76 @@
+/* Tabs in Lina's style, in this design's colours: a row of plain tabs on a hairline, the open one in
+   ink on a thick accent underline (the menu bar's "you are here" mark) */
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  /* The line under the tabs is a shadow, not a border: the open tab's underline paints over it
+     without a negative margin, so the scrolling row never shows a 1px vertical scrollbar */
+  box-shadow: inset 0 -1px 0 var(--color-separator);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit-min);
+  padding: var(--space-3);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .tab:hover {
+    color: var(--color-text);
+    border-bottom-color: var(--color-separator-strong);
+  }
+}
+
+/* The open tab: ink text on the accent underline */
+.tab[aria-selected='true'],
+.tab[aria-selected='true']:hover {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  border-bottom-color: var(--color-accent);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab-count {
+  min-width: 1.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.tab[aria-selected='true'] .tab-count {
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
+}

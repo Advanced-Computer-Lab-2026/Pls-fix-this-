@@ -7,6 +7,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../co
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { findStudents, findStudentByStudentId, findUserById, findAdvisingAdvisors } from '../users/users.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
 import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
@@ -16,7 +17,7 @@ import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
-  approvedInTermFilter, paidInTermFilter, sumRequestedHours,
+  approvedInTermFilter, activeInTermFilter, sumRequestedHours,
 } from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -193,6 +194,9 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
     eligibilitySnapshot,
     statusHistory: [{ status: 'Pending', actor: staff }],
   });
+
+  // Req 120: the Coordinators are told a request waits for their decision (a failure is only logged)
+  await notifyExtraHoursRequested({ studentId: student._id, requestedHours });
 
   return getRequest(request._id);
 }
@@ -379,8 +383,9 @@ export async function getApprovedExtraHours(studentId, termId) {
   return sumRequestedHours(requests);
 }
 
-// Approved extra hours that are already paid for (settlement status "paid")
+// Activated extra hours: approved and paid (req 91) or added to the next installment (req 92).
+// Team 4's credit hours (reqs 71, 73, 80) use this.
 export async function getActiveExtraHours(studentId, termId) {
-  const requests = await ExtraHoursRequest.find(paidInTermFilter(studentId, termId)).select('courses.creditHours').lean();
+  const requests = await ExtraHoursRequest.find(activeInTermFilter(studentId, termId)).select('courses.creditHours').lean();
   return sumRequestedHours(requests);
 }

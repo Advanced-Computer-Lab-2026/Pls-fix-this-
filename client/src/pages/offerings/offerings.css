@@ -1,225 +1,71 @@
-.offering-code {
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+/* Tabs sit flush under the panel header */
+.offering-tabs {
+  padding: 0 var(--space-5);
 }
 
-.offering-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-  align-self: flex-start;
+/* One table per kind of slot, each with a small heading */
+.offering-type + .offering-type {
+  border-top: 1px solid var(--color-separator);
 }
 
-/* Term and status above the list */
-.offerings-tools {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--space-4);
-  max-width: 40rem;
-}
-
-.offering-warnings ul {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-5);
-}
-
-/* Details: the slots heading with its Add button, and the two buttons of a slot row */
-.offering-slots-head {
-  justify-content: space-between;
-}
-
-.offering-actions {
-  display: inline-flex;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
-/* "Other courses have fewer groups": the sentence, then its button */
-.offering-gaps {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.offering-gaps p {
-  margin: 0;
-  flex: 1 1 20rem;
-}
-
-/* Fields inside the slot and edit dialogs */
-.slot-dialog-pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-}
-
-.slot-dialog-group {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  align-items: end;
-  gap: var(--space-3);
-}
-
-/* Adjust to the course's hours */
-.adjust-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.adjust-change {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.adjust-notes {
-  margin: 0;
-  padding-left: var(--space-6);
-}
-
-/* Form */
-.offering-form {
-  gap: var(--space-6);
-}
-
-.offering-group {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.offering-group legend {
-  padding: 0;
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
+.offering-type-title {
+  padding: var(--space-4) var(--space-5) var(--space-1);
   font-weight: var(--weight-semibold);
-  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
-.offering-grid {
+/* A major + semester + remove button on one line, in the form's columns (layout.css), so the two
+   selects line up with Course and Term above them */
+.offering-group-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--space-4) var(--space-5);
-  max-width: 48rem;
-}
-
-.offering-checks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: var(--space-1) var(--space-5);
-}
-
-.offering-check {
-  display: flex;
+  grid-template-columns: minmax(0, var(--form-col)) minmax(0, var(--form-col)) auto;
+  gap: var(--form-gutter);
   align-items: center;
-  gap: var(--space-2);
-  min-height: 2.5rem;
-  cursor: pointer;
-  min-width: 0;
-}
-
-.offering-check input {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  accent-color: var(--color-accent);
-}
-
-.offering-check span {
-  overflow-wrap: anywhere;
-}
-
-/* "Lecture group N has M tutorial groups": the lecture group, (the major,) the count, a button,
-   and under them what it does. The fields wrap on a narrow screen. */
-.offering-generate {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-}
-
-.offering-generate > .field {
-  flex: 0 1 11rem;
-  min-width: 7rem;
-}
-
-.offering-generate .field-hint {
-  flex: 1 0 100%;
-  margin: 0;
-}
-
-@media (max-width: 480px) {
-  .offering-generate > .field {
-    flex: 1 1 8rem;
-  }
-
-  .offering-generate .btn {
-    flex: 1 0 100%;
-  }
-}
-
-.offering-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-/* One row of fields with its Remove button at the end, aligned to the inputs */
-.offering-row {
-  display: grid;
-  align-items: end;
-  gap: var(--space-3);
-}
-
-.offering-row-group {
-  grid-template-columns: minmax(8rem, 12rem) minmax(8rem, 12rem) auto;
   justify-content: start;
 }
 
-.offering-row-slot {
-  grid-template-columns: 7.5rem 5rem 6.5rem 8rem 9rem minmax(6rem, 1fr) minmax(8rem, 1fr) 6rem auto;
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+/* ---------- The new-offering form's slot editor ---------- */
+.slot-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-/* With a "For" column, when the offering is open to several majors (wide screens only: narrower
-   ones lay every slot out as a small card, see below) */
-@media (min-width: 1151px) {
-  .offering-row-slot.has-major {
-    grid-template-columns: 7.5rem 5rem 6.5rem 6rem 8rem 9rem minmax(6rem, 1fr) minmax(8rem, 1fr) 6rem auto;
+.slot-row {
+  display: grid;
+  grid-template-columns: 7rem 4.5rem 5rem 6.5rem 9rem minmax(6rem, 1fr) minmax(8rem, 1.2fr) 5rem auto;
+  gap: var(--space-2);
+  align-items: end;
+  padding: var(--space-3) var(--space-4);
+  /* Each weekly meeting is its own card with a clear edge, so rows read apart from each other */
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
+.slot-row .field-label {
+  font-size: var(--text-caption-size);
+}
+
+.slot-row .input {
+  min-height: 2.25rem;
+  font-size: var(--text-callout-size);
+}
+
+@media (max-width: 1100px) {
+  .slot-row {
+    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
   }
 }
 
-.offering-row .btn {
-  margin-bottom: 2px;
-}
-
-/* Narrower screens: each slot becomes a small card of fields */
-@media (max-width: 1150px) {
-  .offering-row-slot {
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  }
-}
-
-@media (max-width: 480px) {
-  .offering-row-group {
-    grid-template-columns: 1fr 1fr;
-  }
+/* ---------- Adjust ---------- */
+.adjust-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }

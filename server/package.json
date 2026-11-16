@@ -15,6 +15,8 @@
     "seed:removals": "node seed/mandatory-removals.seed.js",
     "seed:swap": "node seed/swapGroupStudent.seed.js",
     "seed:activity-history": "node seed/activity-history.seed.js",
+    "seed:requests": "node seed/requests.seed.js",
+    "seed:all": "node seed/all.js",
     "seed:team5": "node seed/advising.seed.js && node seed/terms.seed.js && node seed/academic-records.seed.js",
     "seed:evaluation": "node seed/curriculum.seed.js && node seed/terms.seed.js && node seed/createInstructors.js && node seed/evaluation.seed.js && node seed/normalStudents.seed.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/**/*.test.js\"",

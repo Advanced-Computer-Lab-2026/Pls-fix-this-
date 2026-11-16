@@ -1,28 +1,640 @@
-/* Academic history, transcript and preferences */
-.academic h3 {
-  margin: 0;
-  font-size: var(--text-md);
-}
-
-.academic-facts {
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-}
-
-.academic-section-head {
+/* A ranked list of preferences: the priority as a small badge before each one */
+.pref-list {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.academic-toolbar {
+/* ---------- Preferences editor ---------- */
+.pref-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pref-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
+.pref-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.pref-add {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.pref-add .select,
+.pref-add .input {
+  min-width: 9rem;
+}
+
+/* ---------- Academic history (req 54): where the student stands, then semester by semester ---------- */
+.history-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-4);
+}
+
+/* Three cards of one height and one rhythm: a small label, the figure, then what explains it */
+.history-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.history-card-label {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+  color: var(--color-text-secondary);
+}
+
+.history-card-value {
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  line-height: 1;
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.history-card-unit {
+  font-family: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.history-card-note {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.history-card-note strong {
+  color: var(--color-text);
+}
+
+/* GPA: the figure with its band beside it */
+.history-gpa-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
 }
 
-.academic-toolbar .field {
-  min-width: 12rem;
+/* The 0.7 (best) to 5.0 (worst) scale: the good part tinted, the probation line, the student's mark */
+.history-scale {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.history-scale-track {
+  position: relative;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+}
+
+.history-scale-good {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+  background: var(--tone-success-bg);
+}
+
+.history-scale-probation {
+  position: absolute;
+  inset: 0 0 0 auto;
+  right: 0;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--tone-danger-bg);
+}
+
+.history-scale-marker {
+  position: absolute;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  box-shadow: var(--shadow-1);
+  transform: translate(-50%, -50%);
+}
+
+.history-scale-labels {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  min-height: 1rem;
+  font-size: var(--text-caption-size);
+  color: var(--color-text-secondary);
+}
+
+.history-scale-line {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--tone-danger-fg);
+  white-space: nowrap;
+}
+
+/* Credit hours: completed then this term on a grey track (the grey is what remains) */
+.history-bar {
+  display: flex;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+}
+
+.history-bar-done {
+  background: var(--tone-success-fg);
+}
+
+.history-bar-now {
+  background: var(--color-text-secondary);
+}
+
+.history-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.history-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-separator-strong);
+}
+
+.history-dot-done {
+  background: var(--tone-success-fg);
+}
+
+.history-dot-now {
+  background: var(--color-text-secondary);
+}
+
+/* Courses: three figures side by side, each with its name above it */
+.history-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.history-counts > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.history-counts dt {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.history-counts dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1;
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.history-count-fail {
+  color: var(--tone-danger-fg) !important;
+}
+
+/* ---------- By semester: one row per semester that opens to its courses ---------- */
+.history-term + .history-term {
+  border-top: 1px solid var(--color-separator);
+}
+
+.history-term-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .history-term-head:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.history-term-chevron {
+  flex: none;
+  color: var(--color-text-secondary);
+  transition: transform var(--duration-fast) ease;
+}
+
+.history-term.is-open .history-term-chevron {
+  transform: rotate(90deg);
+}
+
+.history-term-title {
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-semibold);
+}
+
+.history-term.is-muted .history-term-title {
+  color: var(--color-text-secondary);
+}
+
+.history-term-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-left: auto;
+}
+
+/* Each semester's own GPA, in the colour of its band */
+.history-term-gpa {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 0.2rem var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-footnote-size);
+  white-space: nowrap;
+}
+
+.history-term-gpa strong {
+  font-size: var(--text-callout-size);
+}
+
+.history-term-gpa.tone-success {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.history-term-gpa.tone-neutral {
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-fg);
+}
+
+.history-term-gpa.tone-warning {
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+}
+
+.history-term-gpa.tone-danger {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.history-term-meta {
+  min-width: 7.5rem;
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The courses line up with the semester title above them (past the chevron) */
+.history-term-body {
+  padding: 0 var(--space-5) var(--space-4) calc(var(--space-5) + 1rem + var(--space-3));
+}
+
+.history-none {
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--color-text-secondary);
+}
+
+/* A light table inside a semester: no grey header band, no extra inset on the outer columns */
+.history-term-body .table th {
+  position: static;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.history-term-body .table td {
+  padding: var(--space-3);
+}
+
+.history-term-body .table th:first-child,
+.history-term-body .table td:first-child {
+  padding-left: 0;
+}
+
+.history-term-body .table th:last-child,
+.history-term-body .table td:last-child {
+  padding-right: 0;
+}
+
+/* A course: its code, then its name */
+.history-course {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+/* ---------- Scheduling preferences (req 57): one calm form, a row per topic ---------- */
+.prefs-form {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A row: its name and one line about it on the left, the controls on the right */
+.prefs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-8);
+  padding: var(--space-6) var(--space-5);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+@media (max-width: 760px) {
+  .prefs-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.prefs-row-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.prefs-row-title {
+  margin: 0;
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-semibold);
+}
+
+.prefs-row-hint {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  color: var(--color-text-secondary);
+}
+
+.prefs-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Prefer / Avoid */
+.prefs-switch {
+  display: inline-flex;
+  margin-top: var(--space-1);
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.prefs-switch-option {
+  min-height: 1.875rem;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 3px);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+}
+
+.prefs-switch-option.is-on {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-1);
+}
+
+/* Pills tapped in order of importance; a chosen one shows its rank */
+.prefs-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.prefs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .prefs-pill:not(:disabled):hover {
+    border-color: var(--color-text-tertiary);
+  }
+}
+
+.prefs-pill.is-on {
+  padding-left: var(--space-2);
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-pressed);
+  font-weight: var(--weight-medium);
+}
+
+.prefs-pill-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+}
+
+.prefs-pill:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Times: plain ranked rows, then one line to add another */
+.prefs-times {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.prefs-time-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+}
+
+.prefs-time {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+.prefs-time + .prefs-time {
+  border-top: 1px solid var(--color-separator);
+}
+
+.prefs-time-rank {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+}
+
+.prefs-time-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  flex: 1;
+  min-width: 0;
+}
+
+.prefs-time-title {
+  font-weight: var(--weight-medium);
+}
+
+.prefs-time-hours {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.prefs-time-actions {
+  display: inline-flex;
+  flex: none;
+}
+
+.prefs-time-add {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+@media (max-width: 640px) {
+  .prefs-time-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.prefs-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.prefs-field .select {
+  width: 100%;
+}
+
+.prefs-note-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.prefs-error {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  color: var(--tone-danger-fg);
+}
+
+.prefs-empty {
+  margin: 0;
+  font-size: var(--text-callout-size);
+  color: var(--color-text-secondary);
+}
+
+.prefs-row-body textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* The rules and the save button, at the end of the form */
+.prefs-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-5);
+  background: var(--color-surface-sunken);
+}
+
+.prefs-footer-note {
+  flex: 1 1 24rem;
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
 }

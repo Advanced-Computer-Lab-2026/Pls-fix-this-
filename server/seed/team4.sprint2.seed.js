@@ -135,7 +135,7 @@ try {
 
   console.log('\nTerm: Spring 2026/2027  (advising deadline', term.advisingDeadline.toISOString().slice(0, 10),
     '| swap deadline', term.swapDeadline.toISOString().slice(0, 10) + ')');
-  console.log('Log in with team34.normal1 / team34.normal2 / team34.advising @student.guc.edu.eg, password Test1234!');
+  console.log('Log in with team34.normal1 / team34.normal2 / team34.advising @student.guc.edu.eg, password Password1234!');
 } catch (err) {
   console.error('Failed:', err.message);
   process.exitCode = 1;

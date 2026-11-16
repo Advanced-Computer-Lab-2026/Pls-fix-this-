@@ -1,0 +1,165 @@
+/* ---------- Profile ---------- */
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.profile-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-title2-size);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- Notifications: a list and the opened one beside it, like a mail client ---------- */
+.inbox {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  min-height: 28rem;
+}
+
+.inbox-list {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  border-right: 1px solid var(--color-separator);
+  overflow-y: auto;
+  max-height: 70vh;
+}
+
+.inbox-item {
+  display: grid;
+  grid-template-columns: 0.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  transition: background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .inbox-item:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.inbox-item:active {
+  background: var(--color-accent-soft);
+  transition-duration: 0s;
+}
+
+.inbox-item[aria-current='true'] {
+  background: var(--color-accent-soft);
+}
+
+.inbox-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.45rem;
+  border-radius: var(--radius-pill);
+  background: transparent;
+}
+
+.inbox-item.is-unread .inbox-dot {
+  background: var(--color-accent);
+}
+
+.inbox-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.inbox-item-title {
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-item.is-unread .inbox-item-title {
+  font-weight: var(--weight-semibold);
+}
+
+.inbox-item-message {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.inbox-reader {
+  padding: var(--space-6);
+}
+
+@media (max-width: 860px) {
+  .inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inbox-list {
+    border-right: 0;
+    max-height: none;
+  }
+
+  /* On a phone, the list or the opened one, not both */
+  .inbox.is-reading .inbox-list,
+  .inbox:not(.is-reading) .inbox-reader {
+    display: none;
+  }
+}
+
+/* ---------- Wallet ---------- */
+.wallet-balance {
+  font-family: var(--font-display);
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+  letter-spacing: var(--text-large-tracking);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-credit {
+  color: var(--tone-success-fg);
+}
+
+/* A profile figure that opens its page: the whole tile is the link, pressed at once (§1) */
+.profile-figure {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+a.profile-figure:hover {
+  color: var(--color-text);
+  text-decoration: none;
+  background: var(--color-accent-soft);
+}
+
+a.profile-figure:active {
+  transform: scale(0.98);
+  transition-duration: 0s;
+}
+
+.profile-figure .figure-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

@@ -1,143 +1,77 @@
-.schedule-code {
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+/* Tabs flush under a panel's top edge */
+.schedule-tabs {
+  padding: 0 var(--space-5);
 }
 
-.schedule-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-  align-self: flex-start;
-}
-
-.schedule-tools {
-  max-width: 20rem;
-}
-
-/* "Google Calendar connected · last synced … · Disconnect" under the term picker */
-.schedule-calendar-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
-/* The total under the courses table */
-.schedule-total {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  font-weight: var(--weight-medium);
-}
-
-/* Swap groups: the eligible groups as a row of toggles, then the two weeks side by side */
-.swap-groups {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.swap-group {
-  min-height: 2.5rem;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-
-.swap-group[aria-pressed='true'] {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--white);
-}
-
-.swap-compare {
+/* ---------- Swap groups: groups as cards to pick from ---------- */
+.group-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
-  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+  gap: var(--space-4);
 }
 
-.swap-compare > * {
-  min-width: 0;
-}
-
-/* Swap requests (reqs 35-39) */
-.swap-request-head {
+.group-card {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease;
+}
+
+.group-card.is-picked {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.group-card-head {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.swap-request-actions {
+/* A smaller week inside a card */
+.group-card .week-table td {
+  height: 3.5rem;
+}
+
+.group-card .week-slot-name {
+  display: none;
+}
+
+/* Google Calendar status line under the My schedule header (connected · last synced · Disconnect) */
+.schedule-calendar-status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.swap-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.swap-choice:has(input:checked) {
-  border-color: var(--color-accent);
-}
-
-.swap-yours {
-  font-weight: var(--weight-medium);
-  color: var(--color-accent);
-}
-
-.link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  gap: var(--space-1);
+  margin: 0;
 }
 
 /* Printing My schedule: only the schedule, on white, with the whole grid visible */
 @media print {
-  .shell-sidebar,
-  .shell-topbar,
-  .shell-skip,
-  .shell-backdrop,
+  .skip-link,
+  .shell-top,
+  .shell-sentinel,
+  .shell-menubar,
   .toasts,
+  .page-actions,
+  .schedule-tabs,
   .no-print {
     display: none !important;
   }
 
   .shell,
-  .shell-main,
   .shell-content {
     display: block !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
-  }
-
-  .schedule-print {
-    border: 0;
-    padding: 0;
-    box-shadow: none;
   }
 
   .schedule-page .week-scroll {

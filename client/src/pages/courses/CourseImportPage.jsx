@@ -1,12 +1,12 @@
-// Req 128: import courses from a CSV file. The file is read as text in the browser and always
-// checked first (a dry run): either every row problem is listed, or what would be created, updated
-// and restored, with a preview of every row as it will be saved. Only then can the same text be
-// imported. All or nothing: one bad row stops it all.
-import { useRef, useState } from 'react';
+// Req 128: import courses from a CSV file. The file is read in the browser and always checked first
+// (a dry run): either every row problem is listed, or what would be created, updated and brought
+// back, with a preview. Only then can it be imported. All or nothing: one bad row stops it all.
+import { Fragment, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, DataTable, Icon, StatusBadge, useToast } from '../../components/ui';
-import { usePagedRows } from '../../hooks/usePagedRows.js';
+import { usePaged } from '../../hooks/useLoad.js';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import { Badge, Button, DataTable, DescriptionList, Icon, Notice, Pagination, Panel, Spinner, useToast } from '../../components/ui';
 import { majorsText, typeLabel } from './courseFields.js';
 import './courses.css';
 
@@ -19,103 +19,89 @@ const COLUMNS_HELP = [
   ['prerequisites', 'Optional. "CSEN 102;MATH 103", from the file or the catalogue.'],
 ];
 
+const ACTIONS = {
+  created: { label: 'New', tone: 'success' },
+  updated: { label: 'Update', tone: 'accent' },
+  restored: { label: 'Bring back', tone: 'warning' },
+};
+
 const ERROR_COLUMNS = [
-  { key: 'row', header: 'Row', numeric: true },
-  { key: 'code', header: 'Code', render: (error) => <span className="tabular">{error.code ?? '—'}</span> },
+  { key: 'row', header: 'Row', align: 'end', width: '5rem' },
+  { key: 'code', header: 'Code', render: (e) => <span className="tabular">{e.code ?? '—'}</span> },
   {
     key: 'problems',
     header: 'Problems',
-    render: (error) => (
+    render: (e) => (
       <ul className="import-problems">
-        {error.problems.map((problem) => (
-          <li key={problem}>{problem}</li>
+        {e.problems.map((p) => (
+          <li key={p}>{p}</li>
         ))}
       </ul>
     ),
   },
 ];
 
-// The preview: one row of the file as the course it becomes
-const ACTIONS = {
-  created: { label: 'New', tone: 'success' },
-  updated: { label: 'Update', tone: 'info' },
-  restored: { label: 'Bring back', tone: 'warning' },
-};
 const PREVIEW_COLUMNS = [
-  { key: 'row', header: 'Row', numeric: true },
-  { key: 'action', header: 'What happens', render: (row) => <StatusBadge status={ACTIONS[row.action]?.label ?? row.action} tone={ACTIONS[row.action]?.tone} testId="import-preview-action" /> },
-  { key: 'code', header: 'Code', render: (row) => <span className="tabular course-code">{row.code}</span> },
+  { key: 'row', header: 'Row', align: 'end', width: '4rem' },
+  { key: 'action', header: 'Result', render: (r) => <Badge tone={ACTIONS[r.action]?.tone}>{ACTIONS[r.action]?.label ?? r.action}</Badge> },
+  { key: 'code', header: 'Code', render: (r) => <strong className="tabular nowrap">{r.code}</strong> },
   { key: 'name', header: 'Name' },
-  { key: 'courseType', header: 'Type', render: (row) => typeLabel(row.courseType) },
-  { key: 'hours', header: 'Lecture / tutorial / lab', render: (row) => <span className="tabular">{`${row.lectureHours} / ${row.tutorialHours} / ${row.labHours}`}</span> },
-  { key: 'creditHours', header: 'Credit hours', numeric: true },
-  { key: 'majors', header: 'Majors', render: (row) => majorsText(row.recommendedFor) },
-  { key: 'offeringSeasons', header: 'Seasons', render: (row) => row.offeringSeasons.join(', ') || '—' },
-  { key: 'prerequisites', header: 'Prerequisites', render: (row) => row.prerequisites.join(', ') || '—' },
+  { key: 'courseType', header: 'Type', render: (r) => typeLabel(r.courseType) },
+  { key: 'hours', header: 'Lec / Tut / Lab', render: (r) => <span className="tabular">{`${r.lectureHours} / ${r.tutorialHours} / ${r.labHours}`}</span> },
+  { key: 'majors', header: 'Majors', render: (r) => majorsText(r.recommendedFor) },
+  { key: 'prerequisites', header: 'Prerequisites', render: (r) => r.prerequisites.join(', ') || '—' },
 ];
 
-const OUTCOMES = [
-  ['created', 'New courses'],
-  ['updated', 'Existing courses updated'],
-  ['restored', 'Deleted courses brought back'],
-];
-
-function Outcome({ result, testId }) {
+function Outcome({ result }) {
   return (
-    <dl className="facts">
-      {OUTCOMES.map(([key, label]) => (
-        <div className="fact" key={key}>
-          <dt>
-            {label} ({result[key].length})
-          </dt>
-          <dd className="import-codes tabular" data-testid={`${testId}-${key}`}>
-            {result[key].join(', ') || '—'}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <DescriptionList
+      items={[
+        ['created', 'New courses'],
+        ['updated', 'Updated'],
+        ['restored', 'Brought back'],
+      ].map(([key, label]) => ({
+        label: `${label} (${result[key].length})`,
+        value: <span className="tabular">{result[key].join(', ') || '—'}</span>,
+      }))}
+    />
   );
 }
 
 export function CourseImportPage() {
   const toast = useToast();
   const input = useRef(null);
-  const [file, setFile] = useState(null); // { name, csv }
+  const [file, setFile] = useState(null);
+  const [over, setOver] = useState(false);
   const [checking, setChecking] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [check, setCheck] = useState(null); // the dry run: { valid, ... }
-  const [error, setError] = useState(''); // a refusal that is not about rows (e.g. a missing column)
+  const [check, setCheck] = useState(null);
+  const [error, setError] = useState('');
   const [imported, setImported] = useState(null);
-  const [previewPage, setPreviewPage] = useState(1);
-  const { pageRows: previewRows, pagination: previewPagination } = usePagedRows(check?.preview ?? [], previewPage);
+  const [page, setPage] = useState(1);
+  const preview = usePaged(check?.preview ?? [], page, 10);
 
-  // The server answers a file with row problems as 400 { valid: false, errors }; anything else
-  // (a missing column, an empty file) is a plain message
-  function readRefusal(err) {
-    if (err.body?.valid === false) setCheck(err.body);
-    else setError(err.message);
-  }
+  // Row problems come back as 400 { valid: false, errors }; anything else is a plain message
+  const readRefusal = (e) => (e.body?.valid === false ? setCheck(e.body) : setError(e.message));
 
-  async function handleFile(event) {
-    const chosen = event.target.files?.[0];
+  async function choose(chosen) {
     if (!chosen) return;
     setCheck(null);
     setError('');
     setImported(null);
-    setPreviewPage(1);
+    setPage(1);
     setChecking(true);
     try {
       const csv = await chosen.text();
       setFile({ name: chosen.name, csv });
       setCheck(await api.post('/courses/import?dryRun=true', { csv }));
-    } catch (err) {
-      readRefusal(err);
+    } catch (e) {
+      readRefusal(e);
     } finally {
       setChecking(false);
     }
   }
 
-  async function handleImport() {
+  async function runImport() {
     setImporting(true);
     setError('');
     try {
@@ -123,9 +109,8 @@ export function CourseImportPage() {
       setImported(result);
       setCheck(null);
       toast.success(`${result.created.length + result.updated.length + result.restored.length} courses imported`);
-    } catch (err) {
-      // The catalogue can change between the check and the import: show the new answer
-      readRefusal(err);
+    } catch (e) {
+      readRefusal(e);
     } finally {
       setImporting(false);
     }
@@ -140,134 +125,136 @@ export function CourseImportPage() {
   }
 
   return (
-    <div className="page" data-testid="import-page">
-      <Link to="/admin/courses" className="course-back" data-testid="import-back">
-        <Icon name="chevronLeft" size={16} /> Course catalogue
-      </Link>
-      <header className="page-header">
-        <div>
-          <h1>Import courses</h1>
-          <p>Choose a CSV file. It is checked first; nothing is saved until you press Import.</p>
-        </div>
-      </header>
-
-      <section className="panel stack">
-        <div className="import-file">
-          <label className="field-label" htmlFor="import-file">
-            CSV file
-          </label>
-          <input
-            ref={input}
-            id="import-file"
-            type="file"
-            accept=".csv,text/csv"
-            onChange={handleFile}
-            disabled={checking || importing}
-            data-testid="import-file"
-          />
-          {file && (
-            <p className="field-hint" data-testid="import-filename">
-              {checking ? `Checking ${file.name}…` : file.name}
-            </p>
-          )}
-        </div>
-
-        <details className="import-help">
-          <summary>Columns the file can have</summary>
-          <dl>
-            {COLUMNS_HELP.map(([column, text]) => (
-              <div key={column}>
-                <dt className="tabular">{column}</dt>
-                <dd>{text}</dd>
+    <>
+      <PageHeader
+        title="Import courses"
+        subtitle="The file is checked first. Nothing is saved until you press Import."
+        back={{ to: '/admin/courses', label: 'Course catalogue' }}
+      />
+      <div className="stack">
+        {!imported && (
+          <Panel>
+            <div className="stack-sm">
+              <div
+                className={`import-drop${over ? ' is-over' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOver(true);
+                }}
+                onDragLeave={() => setOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(false);
+                  choose(e.dataTransfer.files?.[0]);
+                }}
+              >
+                <span className="import-drop-icon">{checking ? <Spinner size={22} label="Checking the file" /> : <Icon name="upload" size={24} />}</span>
+                <p className="text-title3">{checking ? `Checking ${file?.name ?? 'the file'}…` : file ? file.name : 'Drop a CSV file here'}</p>
+                <p className="text-footnote text-secondary">{file && !checking ? 'Choose or drop another file to check it instead' : 'or click to choose one'}</p>
+                <input
+                  ref={input}
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-label="Choose a CSV file"
+                  onChange={(e) => choose(e.target.files?.[0])}
+                  disabled={checking || importing}
+                />
               </div>
-            ))}
-          </dl>
-          <p className="field-hint">Column names match in any case or spacing. Lists inside a cell use a semicolon.</p>
-        </details>
-      </section>
-
-      {error && (
-        <p role="alert" className="notice notice-danger" data-testid="import-error">
-          {error}
-        </p>
-      )}
-
-      {check?.valid === false && (
-        <section className="stack" data-testid="import-invalid">
-          <p role="alert" className="notice notice-danger" data-testid="import-invalid-message">
-            {check.message}
-          </p>
-          <DataTable columns={ERROR_COLUMNS} rows={check.errors} rowKey="row" caption="Rows with problems" testId="import-errors" />
-          <p className="muted">Correct the file and choose it again.</p>
-        </section>
-      )}
-
-      {check?.valid && (
-        <section className="panel stack" data-testid="import-valid">
-          <h2>The file is valid</h2>
-          <p className="muted">This is what importing it will do. Nothing has been saved yet.</p>
-          <Outcome result={check} testId="import-check" />
-          <h3>
-            Preview <span className="muted">({check.preview.length} course{check.preview.length === 1 ? '' : 's'}, as they will be saved)</span>
-          </h3>
-          <DataTable
-            columns={PREVIEW_COLUMNS}
-            rows={previewRows}
-            rowKey="row"
-            pagination={previewPagination}
-            onPageChange={setPreviewPage}
-            caption="Courses in the file"
-            testId="import-preview"
-          />
-          <div className="row">
-            <Button onClick={handleImport} loading={importing} testId="import-confirm">
-              Import
-            </Button>
-            <Button variant="ghost" onClick={reset} disabled={importing} testId="import-reset">
-              Choose another file
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {imported && (
-        <section className="panel stack" data-testid="import-done">
-          <h2>Import finished</h2>
-          <Outcome result={imported} testId="import-result" />
-          {imported.offeringsToAdjust?.length > 0 && (
-            <div className="notice course-adjust" data-testid="import-adjust">
-              <p>The new hours no longer match the offerings of:</p>
-              <ul>
-                {imported.offeringsToAdjust.map(({ code, offerings }) => (
-                  <li key={code}>
-                    <span className="tabular">{code}</span>:{' '}
-                    {offerings.map((offering, index) => (
-                      <span key={offering.offeringId}>
-                        {index > 0 && ', '}
-                        <Link
-                          to={`/admin/offerings/${offering.offeringId}/adjust`}
-                          state={{ queue: imported.offeringsToAdjust.flatMap((entry) => entry.offerings), returnTo: '/admin/courses' }}
-                        >
-                          {offering.term}
-                        </Link>{' '}
-                        ({offering.timing})
-                      </span>
-                    ))}
-                  </li>
-                ))}
-              </ul>
+              <details className="import-help">
+                <summary className="text-callout">Columns the file can have</summary>
+                <dl>
+                  {COLUMNS_HELP.map(([column, text]) => (
+                    <Fragment key={column}>
+                      <dt>{column}</dt>
+                      <dd>{text}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              </details>
             </div>
-          )}
-          <div className="row">
-            <Link to="/admin/courses" data-testid="import-to-catalogue">
-              Open the catalogue
-            </Link>
-            <Button variant="ghost" onClick={reset} testId="import-again">
-              Import another file
-            </Button>
-          </div>
-        </section>
-      )}
-    </div>
+          </Panel>
+        )}
+
+        {error && (
+          <Notice tone="danger" title="The file couldn’t be read">
+            {error}
+          </Notice>
+        )}
+
+        {check?.valid === false && (
+          <Panel title="Rows with problems" description="Fix the file and choose it again. Nothing was saved." padded={false}>
+            <div className="form-errors">
+              <Notice tone="danger">{check.message}</Notice>
+            </div>
+            <DataTable label="Rows with problems" columns={ERROR_COLUMNS} rows={check.errors} rowKey={(e) => e.row} />
+          </Panel>
+        )}
+
+        {check?.valid && (
+          <Panel
+            title="The file is valid"
+            description="This is what importing it will do. Nothing is saved yet."
+            padded={false}
+            actions={
+              <>
+                <Button onClick={reset} disabled={importing}>
+                  Choose another file
+                </Button>
+                <Button variant="success" onClick={runImport} loading={importing}>
+                  Import {check.preview.length} course{check.preview.length === 1 ? '' : 's'}
+                </Button>
+              </>
+            }
+          >
+            <div className="panel-body">
+              <Outcome result={check} />
+            </div>
+            <DataTable label="Courses in the file" columns={PREVIEW_COLUMNS} rows={preview.pageRows} rowKey={(r) => r.row} />
+            <Pagination {...preview} onPage={setPage} noun="courses" />
+          </Panel>
+        )}
+
+        {imported && (
+          <Panel
+            title="Import finished"
+            actions={
+              <>
+                <Button onClick={reset}>Import another file</Button>
+                <Button to="/admin/courses" variant="primary">
+                  Open the catalogue
+                </Button>
+              </>
+            }
+          >
+            <div className="stack-sm">
+              <Outcome result={imported} />
+              {imported.offeringsToAdjust?.length > 0 && (
+                <Notice tone="warning" title="The new hours no longer match some offerings">
+                  <ul>
+                    {imported.offeringsToAdjust.map(({ code, offerings }) => (
+                      <li key={code}>
+                        <span className="tabular">{code}</span>:{' '}
+                        {offerings.map((o, i) => (
+                          <span key={o.offeringId}>
+                            {i > 0 && ', '}
+                            <Link
+                              to={`/admin/offerings/${o.offeringId}/adjust`}
+                              state={{ queue: imported.offeringsToAdjust.flatMap((e) => e.offerings), returnTo: '/admin/courses' }}
+                            >
+                              {o.term}
+                            </Link>{' '}
+                            ({o.timing})
+                          </span>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
+            </div>
+          </Panel>
+        )}
+      </div>
+    </>
   );
 }

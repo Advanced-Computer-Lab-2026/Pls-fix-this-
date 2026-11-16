@@ -3,7 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { Button, DataTable, FilterPanel, Icon, SearchBar, StatusBadge } from '../../components/ui';
+import {
+  Button, ClearFilters, DataTable, FilterChips, FilterDate, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+} from '../../components/ui';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   FILTER_KEYS,
   buildFinancialFilterDefinitions,
@@ -59,7 +62,7 @@ export function FinancialRecordsPage() {
   const filterValues = Object.fromEntries(FILTER_KEYS.map((key) => [key, query[key] ?? '']));
 
   function handleFilterChange(key, value) {
-    setQuery({ [key]: value, page: '1' });
+    setQuery({ [key]: value });
   }
 
   // Req 127: Export the currently filtered records as a PDF using the shared export utility
@@ -142,100 +145,68 @@ export function FinancialRecordsPage() {
     Boolean(query.endDate);
 
   return (
-    <div className="page financial-page" data-testid="financial-records-page">
-      <header className="page-header">
-        <div>
-          <h1>Financial Records</h1>
-          <p className="muted">
-            Coordinator & Administrator oversight of extra-hours financial records, settlements and charges.
-          </p>
-        </div>
-
-        <div className="financial-header-actions">
-          {/* Req 127: Export filtered records button */}
-          <Button
-            variant="secondary"
-            onClick={handleExport}
-            disabled={exporting || loading}
-            testId="financial-export-btn"
-          >
-            <Icon name="download" size={16} />
-            {exporting ? 'Exporting PDF…' : 'Export PDF'}
+    <>
+      <PageHeader
+        title="Financial records"
+        subtitle="Extra-hours financial records, settlements and charges."
+        actions={
+          /* Req 127: export the filtered records */
+          <Button icon="download" onClick={handleExport} loading={exporting} disabled={loading} data-testid="financial-export-btn">
+            Export PDF
           </Button>
-        </div>
-      </header>
-
-      {error && (
-        <div className="banner banner-danger" data-testid="financial-error-banner">
-          {error}
-        </div>
-      )}
-
-      <div className="financial-toolbar">
-        {/* Req 99: Search by student ID, request ID, transaction reference or deferred charge reference */}
-        <SearchBar
-          value={query.search ?? ''}
-          onChange={(val) => setQuery({ search: val, page: '1' })}
-          placeholder="Search by student ID, request ID, transaction ref or deferred ref…"
-          testId="financial-search"
-        />
-
-        {/* Req 100: Filter by settlement option and status */}
-        <FilterPanel
-          definitions={definitions}
-          values={filterValues}
-          onChange={handleFilterChange}
-          onClearAll={clearQuery}
-          testId="financial-filters"
-        />
-
-        {/* Req 100: Filter by date range (Date from / Date to) */}
-        <div className="financial-date-filters" data-testid="financial-date-filters">
-          <div className="financial-date-field">
-            <label htmlFor="financial-start-date">Date from:</label>
-            <input
-              id="financial-start-date"
-              type="date"
-              value={query.startDate ?? ''}
-              onChange={(e) => handleFilterChange('startDate', e.target.value)}
-              data-testid="financial-start-date"
-            />
-          </div>
-
-          <div className="financial-date-field">
-            <label htmlFor="financial-end-date">Date to:</label>
-            <input
-              id="financial-end-date"
-              type="date"
-              value={query.endDate ?? ''}
-              onChange={(e) => handleFilterChange('endDate', e.target.value)}
-              data-testid="financial-end-date"
-            />
-          </div>
-
-          {(query.startDate || query.endDate) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setQuery({ startDate: '', endDate: '', page: '1' })}
-            >
-              Clear dates
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Req 98 & 101: List rows and click row to open details */}
-      <DataTable
-        columns={columns}
-        rows={rows}
-        loading={loading}
-        onRowClick={handleRowClick}
-        pagination={pagination}
-        onPageChange={(page) => setQuery({ page: String(page) })}
-        emptyMessage={hasCriteria ? 'No financial records match the filter criteria.' : 'No financial records found.'}
-        testId="financial-records"
+        }
       />
-    </div>
+      <div className="stack" data-testid="financial-records-page">
+        {error && <Notice tone="danger">{error}</Notice>}
+        <Panel padded={false}>
+          <Toolbar>
+            {/* Req 99: search by student ID, request ID, transaction reference or deferred charge reference */}
+            <SearchField
+              value={query.search ?? ''}
+              onChange={(val) => setQuery({ search: val })}
+              placeholder="Search by student ID, request ID, transaction ref or deferred ref"
+            />
+            {/* Req 100: filter by settlement option, status and date range */}
+            <FilterChips>
+              {definitions.map((def) => (
+                <FilterSelect
+                  key={def.key}
+                  label={def.label}
+                  value={filterValues[def.key]}
+                  onChange={(v) => handleFilterChange(def.key, v)}
+                  options={def.options}
+                />
+              ))}
+              <FilterDate label="Date from" value={query.startDate} max={query.endDate} onChange={(v) => handleFilterChange('startDate', v)} />
+              <FilterDate label="Date to" value={query.endDate} min={query.startDate} onChange={(v) => handleFilterChange('endDate', v)} />
+              <ClearFilters visible={hasCriteria} onClear={() => clearQuery(['search', ...FILTER_KEYS])} />
+            </FilterChips>
+          </Toolbar>
+
+          {/* Reqs 98 & 101: list the records; a row opens its details */}
+          <DataTable
+            label="Financial records"
+            columns={columns}
+            rows={rows}
+            loading={loading}
+            onRowClick={handleRowClick}
+            empty={{
+              icon: 'wallet',
+              title: hasCriteria ? 'No financial records match the filters' : 'No financial records yet',
+            }}
+          />
+          {pagination && (
+            <Pagination
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              total={pagination.total}
+              pageSize={pagination.limit ?? PAGE_SIZE}
+              onPage={(page) => setQuery({ page: String(page) })}
+              noun="records"
+            />
+          )}
+        </Panel>
+      </div>
+    </>
   );
 }

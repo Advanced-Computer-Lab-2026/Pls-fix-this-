@@ -1,16 +1,30 @@
 .btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  font-weight: var(--weight-medium);
+  border-radius: var(--radius-sm);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-callout-size);
+  letter-spacing: var(--text-callout-tracking);
   line-height: 1.2;
-  cursor: pointer;
   white-space: nowrap;
-  transition: background-color var(--duration-fast), border-color var(--duration-fast),
-    color var(--duration-fast);
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+/* Hover adds no underline to button links */
+.btn:hover {
+  text-decoration: none;
 }
 
 .btn-md {
@@ -21,53 +35,146 @@
 .btn-sm {
   min-height: 2rem;
   padding: 0 var(--space-3);
-  font-size: var(--text-sm);
+  font-size: var(--text-footnote-size);
 }
 
-.btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
+/* The hit area stays comfortable even when the button looks small */
+.btn-sm::after,
+.btn-icon-only::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, var(--hit-min));
+  height: max(100%, var(--hit-min));
+  transform: translate(-50%, -50%);
 }
 
+.btn-icon-only.btn-md {
+  width: 2.5rem;
+  padding: 0;
+}
+
+.btn-icon-only.btn-sm {
+  width: 2rem;
+  padding: 0;
+}
+
+/* ---------- Variants ---------- */
+/* Flat: one solid colour, no highlight or shadow */
 .btn-primary {
   background: var(--color-accent);
-  color: var(--white);
-}
-
-.btn-primary:not(:disabled):hover {
-  background: var(--color-accent-hover);
+  color: var(--color-on-accent);
 }
 
 .btn-secondary {
   background: var(--color-surface);
-  border-color: var(--color-border-strong);
+  border-color: var(--color-separator-strong);
   color: var(--color-text);
+  box-shadow: var(--shadow-1);
 }
 
-.btn-secondary:not(:disabled):hover {
-  background: var(--color-surface-sunken);
-}
-
-.btn-danger {
-  background: var(--color-danger);
-  color: var(--white);
-}
-
-.btn-danger:not(:disabled):hover {
-  background: var(--color-danger-hover);
-}
-
-.btn-ghost {
+.btn-plain {
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--color-accent);
 }
 
-.btn-ghost:not(:disabled):hover {
+.btn-destructive {
+  background: var(--color-danger);
+  color: var(--color-on-accent);
+}
+
+/* Confirms a change (e.g. Save changes beside a red Delete) */
+.btn-success {
+  background: var(--green-600);
+  color: var(--color-on-accent);
+}
+
+/* Hover only where there is a real hover (a mouse), so it never sticks after a tap */
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover {
+    background: var(--color-accent-hover);
+    color: var(--color-on-accent);
+  }
+
+  .btn-secondary:not(:disabled):hover {
+    background: var(--neutral-50);
+    border-color: var(--color-separator-strong);
+    color: var(--color-text);
+  }
+
+  .btn-plain:not(:disabled):hover {
+    background: var(--color-accent-soft);
+    color: var(--color-accent-hover);
+  }
+
+  .btn-destructive:not(:disabled):hover {
+    background: var(--color-danger-hover);
+    color: var(--color-on-accent);
+  }
+
+  .btn-success:not(:disabled):hover {
+    background: #166a32;
+    color: var(--color-on-accent);
+  }
+}
+
+/* ---------- Press (§1): the moment the pointer goes down, not on release ---------- */
+.btn:not(:disabled):active {
+  transform: scale(0.97);
+  transition-duration: 0s, 0s, 0s, 0s, var(--duration-press);
+}
+
+.btn-primary:not(:disabled):active {
+  background: var(--color-accent-pressed);
+}
+
+.btn-secondary:not(:disabled):active {
   background: var(--color-surface-sunken);
-  color: var(--color-text);
 }
 
+.btn-plain:not(:disabled):active {
+  background: var(--color-accent-soft-pressed);
+}
+
+.btn-destructive:not(:disabled):active {
+  background: var(--red-600);
+}
+
+.btn-success:not(:disabled):active {
+  background: #125a2a;
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.btn-destructive:focus-visible {
+  outline-color: var(--color-danger);
+}
+
+/* The spinner follows the label's colour */
 .btn .spinner {
   border-color: currentColor;
   border-top-color: transparent;
+  opacity: 0.8;
+}
+
+/* Reduced motion: the colour still answers the press; the button doesn't shrink */
+@media (prefers-reduced-motion: reduce) {
+  .btn:not(:disabled):active {
+    transform: none;
+  }
+}
+
+/* More contrast: a defined edge on every variant */
+@media (prefers-contrast: more) {
+  .btn-secondary {
+    border-color: var(--color-text);
+  }
+
+  .btn-plain {
+    text-decoration: underline;
+  }
 }

@@ -1,144 +1,128 @@
-// Reqs 6-8: every student, with search and filters. All list state lives in the URL, so a reload,
-// a shared link or the Back button returns to the same results.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Reqs 6-8: every student (normal and advising), searchable and filterable, paged by the server.
+// Search, filters and page live in the URL. A row opens the student.
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { DataTable, FilterPanel, SearchBar, StatusBadge } from '../../components/ui';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  FILTER_KEYS,
-  buildFilterDefinitions,
-  formatDateTime,
-  standingLabel,
-  studentTypeLabel,
-  workflowStatusesFor,
-} from './studentFormat.js';
-import './students.css';
+  Badge, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+} from '../../components/ui';
+import { standingLabel, studentTypeLabel } from './studentFormat.js';
 
 const PAGE_SIZE = 20;
+const FILTER_KEYS = ['studentType', 'major', 'currentSemester', 'academicStanding', 'advisor', 'workflowStatus', 'accountStatus'];
 
-// The workflow status is a read-only badge: it is derived by the server and never edited here
 const COLUMNS = [
-  { key: 'fullName', header: 'Full name' },
-  { key: 'gucEmail', header: 'GUC email' },
-  { key: 'studentId', header: 'Student ID' },
-  { key: 'studentType', header: 'Type', render: (row) => studentTypeLabel(row.studentType) },
-  { key: 'major', header: 'Major' },
-  { key: 'currentSemester', header: 'Semester', numeric: true },
-  { key: 'assignedAdvisor', header: 'Advisor', render: (row) => row.assignedAdvisor?.fullName ?? '—' },
   {
-    key: 'workflowStatus',
-    header: 'Workflow status',
-    render: (row) => <StatusBadge status={row.workflowStatus} testId="students-status" />,
+    key: 'student',
+    header: 'Student',
+    render: (s) => (
+      <span className="cell-two">
+        <strong>{s.fullName}</strong>
+        <span className="tabular">{s.studentId}</span>
+      </span>
+    ),
   },
-  { key: 'blockingStep', header: 'Blocking step', render: (row) => <span className="students-blocking">{row.blockingStep}</span> },
-  { key: 'lastUpdate', header: 'Last update', render: (row) => formatDateTime(row.lastUpdate) },
+  { key: 'studentType', header: 'Type', render: (s) => <Badge tone={s.studentType === 'advising' ? 'accent' : 'neutral'}>{s.studentType === 'advising' ? 'Advising' : 'Normal'}</Badge> },
+  { key: 'program', header: 'Major', render: (s) => `${s.major} · semester ${s.currentSemester}` },
+  { key: 'standing', header: 'Standing', render: (s) => standingLabel(s.academicStanding) },
+  { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? <span className="text-secondary">—</span> },
+  { key: 'workflowStatus', header: 'Status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
+  { key: 'account', header: 'Account', render: (s) => (s.accountStatus === 'inactive' ? <Badge tone="danger">Inactive</Badge> : null) },
 ];
 
 export function StudentsPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [query, setQuery, clearQuery] = useQueryState({ page: '1' });
-  const [rows, setRows] = useState([]);
-  const [pagination, setPagination] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [options, setOptions] = useState(null);
-  const requestId = useRef(0);
-
-  // Filter options load once; the panel stays empty until they arrive
-  useEffect(() => {
-    api
-      .get('/students/filter-options')
-      .then(({ data }) => setOptions(data))
-      .catch((err) => setError(err.message));
-  }, []);
-
-  // Reload whenever the query string changes. Only the newest request may update the table, so a
-  // slow answer to an older search cannot replace a newer one.
-  const search = location.search;
-  useEffect(() => {
-    const id = ++requestId.current;
-    const params = Object.fromEntries(new URLSearchParams(search));
-    setLoading(true);
-    setError('');
-    api
-      .get('/students', { ...params, page: params.page ?? 1, limit: PAGE_SIZE })
-      .then(({ data, pagination: pages }) => {
-        if (id !== requestId.current) return;
-        setRows(data ?? []);
-        setPagination(pages ?? null);
-      })
-      .catch((err) => {
-        if (id !== requestId.current) return;
-        setRows([]);
-        setPagination(null);
-        setError(err.message);
-      })
-      .finally(() => id === requestId.current && setLoading(false));
-  }, [search]);
-
-  const definitions = useMemo(() => buildFilterDefinitions(options, query.studentType), [options, query.studentType]);
-  const filterValues = Object.fromEntries(FILTER_KEYS.map((key) => [key, query[key] ?? '']));
-
-  function handleFilterChange(key, value) {
-    const changes = { [key]: value };
-    // Normal and advising students have different status lists: drop a status the new type cannot have
-    if (key === 'studentType' && query.workflowStatus) {
-      const allowed = workflowStatusesFor(options, value);
-      if (!allowed.includes(query.workflowStatus)) changes.workflowStatus = '';
-    }
-    setQuery(changes);
-  }
-
-  const hasCriteria = Boolean(query.search) || FILTER_KEYS.some((key) => query[key]);
+  const [query, setQuery, clearQuery] = useQueryState();
+  const page = Number(query.page) || 1;
+  const criteria = { search: query.search, page, limit: PAGE_SIZE, ...Object.fromEntries(FILTER_KEYS.map((k) => [k, query[k]])) };
+  const { data, loading, error } = useLoad(() => api.get('/students', criteria), [JSON.stringify(criteria)]);
+  const { data: options } = useLoad(() => api.get('/students/filter-options').then((d) => d.data), []);
+  const narrowed = Boolean(query.search) || FILTER_KEYS.some((k) => query[k]);
+  const statuses = options
+    ? query.studentType === 'normal'
+      ? options.workflowStatuses.normal
+      : query.studentType === 'advising'
+        ? options.workflowStatuses.advising
+        : [...options.workflowStatuses.normal, ...options.workflowStatuses.advising]
+    : [];
+  const total = data?.pagination?.total ?? 0;
 
   return (
-    <div className="page students-page" data-testid="students-page">
-      <header className="page-header">
-        <div>
-          <h1>Students</h1>
-          <p>
-            {pagination
-              ? `${pagination.total} ${pagination.total === 1 ? 'student' : 'students'}${hasCriteria ? ' match' : ''}`
-              : 'Every normal and advising student.'}
-          </p>
-        </div>
-      </header>
-
-      <div className="list-tools">
-        <SearchBar
-          value={query.search ?? ''}
-          onChange={(value) => setQuery({ search: value })}
-          placeholder="Search by student ID, name or GUC email"
-          testId="students-search"
+    <>
+      <PageHeader title="Students" subtitle={data ? `${total} ${total === 1 ? 'student' : 'students'}${narrowed ? ' match' : ''}` : 'Every student, normal and advising.'} />
+      {error && <Notice tone="danger">{error.message}</Notice>}
+      <Panel padded={false}>
+        <Toolbar>
+          <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by name, student ID or email" />
+          <FilterChips>
+            <FilterSelect
+              label="Semester"
+              value={query.currentSemester}
+              onChange={(v) => setQuery({ currentSemester: v })}
+              options={(options?.semesters ?? []).map((n) => ({ value: n, label: `Semester ${n}` }))}
+            />
+            <ClearFilters visible={narrowed} onClear={() => clearQuery([...FILTER_KEYS, 'search'])} />
+          </FilterChips>
+        </Toolbar>
+        <DataTable
+          label="Students"
+          columnFilters={{
+            studentType: (
+              <FilterSelect
+                label="Type"
+                value={query.studentType}
+                onChange={(v) => setQuery({ studentType: v, workflowStatus: '' })}
+                options={(options?.studentTypes ?? ['normal', 'advising']).map((t) => ({ value: t, label: studentTypeLabel(t) }))}
+              />
+            ),
+            program: (
+              <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(options?.majors ?? []).map((m) => ({ value: m, label: m }))} />
+            ),
+            standing: (
+              <FilterSelect
+                label="Standing"
+                value={query.academicStanding}
+                onChange={(v) => setQuery({ academicStanding: v })}
+                options={(options?.academicStandings ?? []).map((s) => ({ value: s, label: standingLabel(s) }))}
+              />
+            ),
+            advisor: (
+              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
+            ),
+            workflowStatus: (
+              <FilterSelect label="Status" value={query.workflowStatus} onChange={(v) => setQuery({ workflowStatus: v })} options={statuses.map((s) => ({ value: s, label: s }))} />
+            ),
+            account: (
+              <FilterSelect
+                label="Account"
+                value={query.accountStatus}
+                onChange={(v) => setQuery({ accountStatus: v })}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
+            ),
+          }}
+          columns={COLUMNS}
+          rows={data?.data ?? []}
+          rowKey={(s) => s.id}
+          loading={loading && !data}
+          onRowClick={(s) => navigate(`/students/${s.id}`, { state: { fromList: location.search } })}
+          empty={narrowed ? { icon: 'search', title: 'No students match', text: 'Try another search or clear the filters.' } : { icon: 'students', title: 'No students yet' }}
         />
-        <FilterPanel
-          definitions={definitions}
-          values={filterValues}
-          onChange={handleFilterChange}
-          onClearAll={() => clearQuery([...FILTER_KEYS, 'search'])}
-          testId="students-filters"
+        <Pagination
+          page={page}
+          totalPages={data?.pagination?.totalPages ?? 1}
+          total={total}
+          pageSize={PAGE_SIZE}
+          onPage={(p) => setQuery({ page: p })}
+          noun="students"
         />
-      </div>
-
-      {error && (
-        <p role="alert" className="students-error" data-testid="students-error">
-          {error}
-        </p>
-      )}
-
-      <DataTable
-        columns={COLUMNS}
-        rows={rows}
-        loading={loading}
-        emptyMessage="No students found"
-        pagination={pagination}
-        onPageChange={(page) => setQuery({ page })}
-        onRowClick={(row) => navigate(`/students/${row.id}`, { state: { fromList: location.search } })}
-        caption="Students"
-        testId="students"
-      />
-    </div>
+      </Panel>
+    </>
   );
 }

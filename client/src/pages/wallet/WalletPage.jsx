@@ -1,10 +1,15 @@
 // Req 89: an advising student's wallet balance and every credit and debit. Amounts are stored in
 // piasters. Normal students may open this page, but the API refuses them, so they see a notice.
+// The balance is a charcoal card like a bank card, with what has been credited and debited in
+// total beside it; the history is grouped by month, credits marked with an accent "+", debits with a
+// charcoal "−", each row keeping its source, reference, date and the balance after it.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { DataTable, Spinner, StatusBadge } from '../../components/ui';
+import { Spinner, StatusBadge } from '../../components/ui';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
+import { useSession } from '../../session/SessionContext.jsx';
+import { groupByMonth, walletTotals } from './walletFormat.js';
 import './wallet.css';
 
 const SOURCE_LABELS = {
@@ -14,32 +19,34 @@ const SOURCE_LABELS = {
   opening_balance: 'Opening balance',
 };
 
-function columns(currency) {
-  return [
-    { key: 'createdAt', header: 'Date', render: (e) => formatDateTime(e.createdAt) },
-    {
-      key: 'type',
-      header: 'Type',
-      render: (e) => <StatusBadge status={e.type === 'credit' ? 'Credit' : 'Debit'} tone={e.type === 'credit' ? 'success' : 'neutral'} />,
-    },
-    { key: 'source', header: 'Source', render: (e) => SOURCE_LABELS[e.source] ?? e.source },
-    { key: 'reference', header: 'Reference', render: (e) => <span className="wallet-reference">{e.reference}</span> },
-    {
-      key: 'amount',
-      header: 'Amount',
-      numeric: true,
-      render: (e) => (
-        <span className={e.type === 'credit' ? 'wallet-credit' : 'wallet-debit'} data-testid="wallet-amount">
-          {e.type === 'credit' ? '+' : '−'}
-          {formatMoney(e.amount, currency)}
+function HistoryRow({ entry, currency }) {
+  const credit = entry.type === 'credit';
+  return (
+    <li className={`wallet-row ${credit ? 'is-credit' : 'is-debit'}`} data-testid="wallet-history-row">
+      <span className="wallet-row-mark" aria-hidden="true">
+        {credit ? '+' : '−'}
+      </span>
+      <span className="wallet-row-text">
+        <strong>
+          {credit ? 'Credit' : 'Debit'} · {SOURCE_LABELS[entry.source] ?? entry.source}
+        </strong>
+        <span>
+          <span className="wallet-reference">Ref {entry.reference}</span> · {formatDateTime(entry.createdAt)}
         </span>
-      ),
-    },
-    { key: 'balanceAfter', header: 'Balance after', numeric: true, render: (e) => formatMoney(e.balanceAfter, currency) },
-  ];
+      </span>
+      <span className="wallet-row-amounts">
+        <strong className={`tabular ${credit ? 'wallet-credit' : 'wallet-debit'}`} data-testid="wallet-amount">
+          {credit ? '+' : '−'}
+          {formatMoney(entry.amount, currency)}
+        </strong>
+        <span className="tabular">Balance {formatMoney(entry.balanceAfter, currency)}</span>
+      </span>
+    </li>
+  );
 }
 
 export function WalletPage() {
+  const { profile } = useSession();
   const [wallet, setWallet] = useState(null);
   const [approvedRequests, setApprovedRequests] = useState([]);
   const [error, setError] = useState(null);
@@ -69,6 +76,7 @@ export function WalletPage() {
   const header = (
     <header className="page-header">
       <div>
+        <p className="page-eyebrow">Advising student</p>
         <h1>Wallet</h1>
         <p>Your credit balance for extra-hours payments and refunds.</p>
       </div>
@@ -78,7 +86,7 @@ export function WalletPage() {
   if (error) {
     const notAvailable = error.status === 403;
     return (
-      <div className="page" data-testid="wallet-page">
+      <div className="page lina-page" data-testid="wallet-page">
         {header}
         <div className="panel empty-state" data-testid={notAvailable ? 'wallet-unavailable' : 'wallet-error'}>
           <h2>{notAvailable ? 'Wallet not available' : error.status === 404 ? 'No wallet yet' : 'Could not load your wallet'}</h2>
@@ -96,83 +104,104 @@ export function WalletPage() {
 
   if (!wallet) return <Spinner fullPage label="Loading your wallet" />;
 
+  const totals = walletTotals(wallet.history);
+  const months = groupByMonth(wallet.history);
+
   return (
-    <div className="page" data-testid="wallet-page">
+    <div className="page lina-page" data-testid="wallet-page">
       {header}
 
-      <section className="panel wallet-balance" aria-label="Balance">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <span className="wallet-balance-label">Current balance</span>
-            <span className="wallet-balance-amount tabular" data-testid="wallet-balance">
-              {formatMoney(wallet.balance, wallet.currency)}
-            </span>
-            {wallet.status === 'frozen' && <StatusBadge status="Frozen" tone="warning" testId="wallet-status" />}
-          </div>
-          <Link
-            to="/payment-history"
-            className="btn btn-secondary"
-            style={{ alignSelf: 'center' }}
-            data-testid="view-payment-history-link"
-          >
-            View Payment & Deferred-Charge History →
-          </Link>
-        </div>
-      </section>
-
-      {approvedRequests && approvedRequests.length > 0 && (
-        <section className="stack" aria-labelledby="approved-extra-hours-title">
-          <h2 id="approved-extra-hours-title">Approved Extra-Hours Requests</h2>
-          <div className="grid-cards" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      {/* Team 1: the coordinator-approved extra-hours requests and their bills (req 88) */}
+      {approvedRequests.length > 0 && (
+        <section className="panel stack" aria-labelledby="approved-extra-hours-title">
+          <h2 id="approved-extra-hours-title">Approved extra-hours requests</h2>
+          <ul className="rows">
             {approvedRequests.map((req) => (
-              <div
-                key={req._id}
-                className="panel"
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '1rem',
-                  padding: '1rem 1.25rem',
-                }}
-                data-testid={`approved-extra-hours-${req.reference}`}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
-                    <strong style={{ fontSize: '1.05rem' }}>{req.reference}</strong>
+              <li key={req._id} className="inline-between" data-testid={`approved-extra-hours-${req.reference}`}>
+                <span className="stack-xs">
+                  <span className="inline">
+                    <strong className="tabular">{req.reference}</strong>
                     <StatusBadge status={req.statusLabel || req.status} />
-                  </div>
-                  <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
-                    {req.items?.length || 0} course(s) · {req.items?.reduce((sum, it) => sum + (it.creditHours || 0), 0)} credit hours · Total:{' '}
-                    <strong>{req.formattedTotal || formatMoney(req.totalAmount)}</strong>
-                  </p>
-                </div>
+                  </span>
+                  <span className="text-footnote text-secondary">
+                    {req.items?.length || 0} course(s) · {req.items?.reduce((sum, it) => sum + (it.creditHours || 0), 0)} credit hours ·
+                    Total <strong>{req.formattedTotal || formatMoney(req.totalAmount)}</strong>
+                  </span>
+                </span>
                 <Link
                   to={`/financial-records/${req._id}`}
                   state={{ from: '/wallet' }}
-                  className="btn btn-secondary"
+                  className="btn btn-secondary btn-sm"
                   data-testid="view-extra-hours-btn"
                 >
-                  View Cost Breakdown & Details →
+                  Cost breakdown &amp; details
                 </Link>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
 
-      <section className="stack" aria-labelledby="wallet-history-title">
-        <h2 id="wallet-history-title">History</h2>
-        <DataTable
-          columns={columns(wallet.currency)}
-          rows={wallet.history}
-          rowKey="reference"
-          emptyMessage="No credits or debits yet"
-          caption="Wallet history, newest first"
-          testId="wallet-history"
-        />
-      </section>
+      <div className="wallet-layout">
+        <div className="wallet-side">
+          <section className="wallet-card" aria-label="Balance">
+            <span className="wallet-card-ring" aria-hidden="true" />
+            <div className="wallet-card-top">
+              <strong className="wallet-card-brand">Advisely wallet</strong>
+              {wallet.status === 'frozen' ? (
+                <StatusBadge status="Frozen" tone="warning" testId="wallet-status" />
+              ) : (
+                <span className="wallet-card-status">Active</span>
+              )}
+            </div>
+            <div>
+              <span className="wallet-balance-label">Current balance</span>
+              <span className="wallet-balance-amount tabular" data-testid="wallet-balance">
+                {formatMoney(wallet.balance, wallet.currency)}
+              </span>
+            </div>
+            {profile && (
+              <span className="wallet-card-owner">
+                {profile.fullName} · <span className="tabular">{profile.studentId}</span>
+              </span>
+            )}
+          </section>
+
+          <dl className="wallet-totals">
+            <div>
+              <dt>Credited in total</dt>
+              <dd className="tabular wallet-credit">+{formatMoney(totals.credits, wallet.currency)}</dd>
+            </div>
+            <div>
+              <dt>Debited in total</dt>
+              <dd className="tabular">−{formatMoney(totals.debits, wallet.currency)}</dd>
+            </div>
+          </dl>
+
+          {/* Team 1: payments and deferred charges (req 97) */}
+          <Link to="/payment-history" className="btn btn-secondary btn-md" data-testid="view-payment-history-link">
+            Payment &amp; deferred-charge history
+          </Link>
+        </div>
+
+        <section className="panel wallet-history" aria-labelledby="wallet-history-title" data-testid="wallet-history">
+          <h2 id="wallet-history-title">History</h2>
+          {months.length === 0 ? (
+            <p className="muted">No credits or debits yet</p>
+          ) : (
+            months.map((month) => (
+              <div key={month.key} className="wallet-month">
+                <h3 className="wallet-month-title">{month.label}</h3>
+                <ul className="wallet-rows">
+                  {month.entries.map((entry) => (
+                    <HistoryRow key={entry.reference} entry={entry} currency={wallet.currency} />
+                  ))}
+                </ul>
+              </div>
+            ))
+          )}
+        </section>
+      </div>
     </div>
   );
 }

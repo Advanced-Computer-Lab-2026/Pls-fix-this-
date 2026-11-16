@@ -1,0 +1,329 @@
+/* Page-level layout shared by every screen: stacks, columns and form sections. Spacing comes from
+   the tokens, so screens line up with each other (§16 craft: nothing is random). */
+
+/* Panels one under another */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Two panels side by side; the second narrower (main content + a side column) */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.columns-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .split,
+  .columns-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Things in a line that wrap (buttons, badges, chips) */
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inline-between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* ---------- Forms ---------- */
+/* Every form shares one column grid: fields are --form-col wide with --form-gutter between them, so
+   fields in different sections (and different forms) start and end on the same lines */
+:root {
+  --form-col: 16rem;
+  --form-gutter: var(--space-5);
+  /* How far a field's control sits below its label: a button next to fields lines up with it */
+  --form-label-offset: calc(var(--text-footnote-size) * var(--text-footnote-leading) + var(--space-2));
+}
+
+/* A form is a panel of sections; each section has a short title and its fields in a grid */
+.form-section {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-5);
+  border: 0;
+  margin: 0;
+  /* The stronger separator: sections must read as separate steps at a glance */
+  border-bottom: 1px solid var(--color-separator-strong);
+}
+
+.form-section:last-of-type {
+  border-bottom: 0;
+}
+
+.form-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.form-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--form-col)), var(--form-col)));
+  gap: var(--space-4) var(--form-gutter);
+  align-content: start;
+  align-items: start;
+}
+
+/* A list filter used as a form field (the term picker) takes the field's size, label and look */
+.form-fields .filter-select {
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.form-fields .filter-select-label {
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  letter-spacing: normal;
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.form-fields .filter-select .input,
+.form-fields .filter-select.is-set .input {
+  min-height: 2.5rem;
+  font-size: var(--text-body-size);
+  border-color: var(--color-separator-strong);
+  background: var(--color-surface);
+}
+
+.form-fields .is-wide {
+  grid-column: 1 / -1;
+}
+
+/* The save bar: last in the form, buttons on the right where the eye ends (§16 mapping) */
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-separator-strong);
+  background: var(--color-surface-sunken);
+}
+
+.form-actions .form-actions-note {
+  margin-right: auto;
+}
+
+@media (max-width: 760px) {
+  .form-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+/* A checkbox or radio with its label */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  font-size: var(--text-callout-size);
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+/* Toggle-like chips for picking several options (seasons, days) */
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.chip:has(input:checked),
+.chip.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg);
+}
+
+.chip:active {
+  transform: scale(0.97);
+  transition-duration: 0s;
+}
+
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Text helpers ---------- */
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* A value with a smaller second line under it (a name under an id) */
+.cell-two {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cell-two > :last-child {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+/* A plain list of short items inside a panel, separated by hairlines */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.rows > li:first-child {
+  padding-top: 0;
+}
+
+.rows > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* Stat numbers in a row of small figures */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-4);
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.figure-value {
+  font-family: var(--font-display);
+  font-size: var(--text-title1-size);
+  line-height: var(--text-title1-leading);
+  letter-spacing: var(--text-title1-tracking);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.figure-label {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+/* Errors the server gave that don't belong to one field, at the top of a form panel */
+.form-errors {
+  padding: var(--space-5) var(--space-5) 0;
+}
+
+/* Small spacing nudges, for the rare place a stack would be too much */
+.mt-2 {
+  margin-top: var(--space-2);
+}
+
+.mt-4 {
+  margin-top: var(--space-4);
+}
+
+/* A fieldset that only groups (no box) */
+.fieldset-plain {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A tight stack: a title with a line under it */
+.stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* Pushed to the far end of a toolbar row, centred on it */
+.toolbar-end {
+  margin-left: auto;
+  align-self: center;
+}
+
+.inline-end {
+  justify-content: flex-end;
+}
+
+/* A button in a row of labelled fields, lined up with the controls: below the labels, and level
+   with the inputs even when a field has a hint under it */
+.align-control {
+  align-self: start;
+  margin-top: var(--form-label-offset);
+}

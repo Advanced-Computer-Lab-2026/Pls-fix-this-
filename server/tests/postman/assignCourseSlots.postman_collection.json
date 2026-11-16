@@ -2171,7 +2171,7 @@
     },
     {
       "key": "coordinatorPassword",
-      "value": "Test1234!"
+      "value": "Password1234!"
     },
     {
       "key": "advisorEmail",
@@ -2179,7 +2179,7 @@
     },
     {
       "key": "advisorPassword",
-      "value": "Test1234!"
+      "value": "Password1234!"
     },
     {
       "key": "ahmedId",

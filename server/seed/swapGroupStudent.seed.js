@@ -4,7 +4,7 @@
 // coordinator's "Assign students" page uses (schedule, its slots and the seat counts together).
 // Swap groups are the term's other published groups with exactly the same courses, so the term
 // needs at least two such groups; the script checks that and says which ones he will see.
-// Running it again changes nothing. Password: Password123!
+// Running it again changes nothing. Password: Password1234!
 // Run from server/:  node seed/swapGroupStudent.seed.js   (or npm run seed:swap)
 import dotenv from 'dotenv';
 dotenv.config();
@@ -15,7 +15,7 @@ import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import { LectureGroup, TutorialGroup } from '../src/modules/schedules/schedules.model.js';
 import { assignStudents, getMySwapGroups } from '../src/modules/schedules/schedules.service.js';
 
-const PASSWORD = 'Password123!';
+const PASSWORD = 'Password1234!';
 const STUDENT = {
   fullName: 'Omar Khaled',
   gucEmail: 'omar.khaled@student.guc.edu.eg',

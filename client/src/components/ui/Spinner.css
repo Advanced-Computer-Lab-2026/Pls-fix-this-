@@ -1,16 +1,32 @@
 .spinner {
   display: inline-block;
-  border: 2px solid var(--color-border-strong);
-  border-top-color: var(--color-accent);
+  flex: none;
+  border: 2px solid var(--color-separator);
+  border-top-color: var(--color-text-secondary);
   border-radius: 50%;
-  animation: spin 700ms linear infinite;
-  flex-shrink: 0;
+  animation: spin 800ms linear infinite;
 }
 
 .spinner-page {
-  min-height: 100vh;
   display: grid;
   place-items: center;
+  min-height: 100dvh;
+  /* Appears only if loading takes a moment, so quick loads don't flash a spinner */
+  animation: fade-in var(--duration-base) ease 300ms both;
+}
+
+.skeleton {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-sunken) 25%,
+    var(--neutral-50) 50%,
+    var(--color-surface-sunken) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
 }
 
 @keyframes spin {
@@ -19,8 +35,22 @@
   }
 }
 
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Reduced motion: a slower spin (it still has to say "working"), and a still skeleton */
 @media (prefers-reduced-motion: reduce) {
   .spinner {
-    animation-duration: 2s;
+    animation-duration: 1.6s;
+  }
+
+  .skeleton {
+    animation: none;
   }
 }

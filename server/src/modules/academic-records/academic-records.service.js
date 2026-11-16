@@ -12,6 +12,7 @@ import {
   buildYearTranscript,
   sortAcademicYears,
   toTranscriptRow,
+  buildTermHistory,
 } from './academic-records.rules.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 
@@ -90,6 +91,12 @@ async function findRecord(studentObjectId) {
   return (await AcademicRecord.findOne({ student: studentObjectId }).lean()) || EMPTY_RECORD;
 }
 
+// Every graded attempt in the student's record ([] when there is no record). Used by Team 2's
+// probation warning (req 118) to work out the standing at the end of each semester.
+export async function getRecordEntries(studentObjectId) {
+  return (await findRecord(studentObjectId)).entries;
+}
+
 // Latest failed attempt of each course, codes of passed courses, every course code with any attempt,
 // and this term's registrations
 export async function getCourseOutcomes(studentObjectId) {
@@ -116,7 +123,7 @@ export async function getCumulativeGpa(studentObjectId) {
 
 export async function getAcademicHistory(user, studentId) {
   const { student, record } = await loadAuthorized(user, studentId);
-  const { completed, gpa, completedHours } = summarizeOutcomes(record.entries);
+  const { completed, failed, gpa, completedHours } = summarizeOutcomes(record.entries);
 
   const [curriculum, currentCourses] = await Promise.all([
     findCurriculum(student.major),
@@ -133,6 +140,10 @@ export async function getAcademicHistory(user, studentId) {
     completedCourses: completed.map(toTranscriptRow),
     currentCourses,
     remainingCourses: remaining.map(toRemainingCourse),
+    // Courses whose latest attempt failed (F, FF or FA): the student has to take them again
+    failedCourses: failed.map(toTranscriptRow),
+    // Every attempt by semester, newest first, with each semester's GPA and hours
+    terms: buildTermHistory(record.entries),
   };
 }
 
