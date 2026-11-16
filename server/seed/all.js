@@ -3,6 +3,7 @@
 // Every seeded account's password is Password1234!
 // swapGroupStudent.seed.js is left out: it needs templates made in the app first, and
 // team4.sprint2.seed.js already gives team34.normal1 and team34.normal2 groups they can swap.
+// seedAllAdvisingSchedules.js is left out too: winter-schedules.seed.js rebuilds that term for everyone.
 // Run from server/:  node seed/all.js   (or npm run seed:all)
 import { spawnSync } from 'node:child_process';
 
@@ -14,8 +15,9 @@ const STEPS = [
   'normalStudents.seed.js',
   'teams34.seed.js',
   'createTestUsers.js',
-  'seedAllAdvisingSchedules.js',
   'team4.sprint2.seed.js',
+  // Full Winter 2026/2027 timetables for every student (after Team 4's Spring data, which it leaves alone)
+  'winter-schedules.seed.js',
   'wallet.seed.js',
   'notifications.seed.js',
   'mandatory-removals.seed.js',
