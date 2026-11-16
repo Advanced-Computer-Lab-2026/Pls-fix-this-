@@ -3,12 +3,14 @@
 // The balance is a charcoal card like a bank card, with what has been credited and debited in
 // total beside it; the history is grouped by month, credits marked with an accent "+", debits with a
 // charcoal "−", each row keeping its source, reference, date and the balance after it.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Spinner, StatusBadge } from '../../components/ui';
+import { Button, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { PaymentGateway } from '../../components/gateway/PaymentGateway.jsx';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
 import { useSession } from '../../session/SessionContext.jsx';
+import { TopUpDialog } from './TopUpDialog.jsx';
 import { groupByMonth, walletTotals } from './walletFormat.js';
 import './wallet.css';
 
@@ -17,6 +19,7 @@ const SOURCE_LABELS = {
   refund: 'Refund',
   admin_adjustment: 'Adjustment',
   opening_balance: 'Opening balance',
+  wallet_top_up: 'Card top-up',
 };
 
 function HistoryRow({ entry, currency }) {
@@ -50,6 +53,18 @@ export function WalletPage() {
   const [wallet, setWallet] = useState(null);
   const [approvedRequests, setApprovedRequests] = useState([]);
   const [error, setError] = useState(null);
+  // Topping up: first the amount (a small dialog), then the card gateway with that amount
+  const [choosingAmount, setChoosingAmount] = useState(false);
+  const [topUp, setTopUp] = useState({ open: false, amount: 0, paid: false });
+  const toast = useToast();
+
+  // After a top-up the balance and the history are read again, so both show the new credit
+  const reloadWallet = useCallback(() => api.get('/wallets/me').then(setWallet).catch(() => {}), []);
+
+  const closeGateway = () => {
+    if (topUp.paid) toast.success(`${formatMoney(topUp.amount, wallet?.currency)} added to your wallet`);
+    setTopUp((current) => ({ ...current, open: false }));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -178,6 +193,20 @@ export function WalletPage() {
             </div>
           </dl>
 
+          {/* Adds credit by card through the sandbox payment gateway */}
+          <Button
+            variant="primary"
+            icon="plus"
+            onClick={() => setChoosingAmount(true)}
+            disabled={wallet.status === 'frozen'}
+            data-testid="wallet-top-up"
+          >
+            Top up
+          </Button>
+          {wallet.status === 'frozen' && (
+            <p className="wallet-frozen-note">A frozen wallet cannot be topped up.</p>
+          )}
+
           {/* Team 1: payments and deferred charges (req 97) */}
           <Link to="/payment-history" className="btn btn-secondary btn-md" data-testid="view-payment-history-link">
             Payment &amp; deferred-charge history
@@ -202,6 +231,27 @@ export function WalletPage() {
           )}
         </section>
       </div>
+
+      <TopUpDialog
+        open={choosingAmount}
+        currency={wallet.currency}
+        onClose={() => setChoosingAmount(false)}
+        onContinue={(amount) => {
+          setChoosingAmount(false);
+          setTopUp({ open: true, amount, paid: false });
+        }}
+      />
+      <PaymentGateway
+        open={topUp.open}
+        purpose="wallet_top_up"
+        amount={topUp.amount}
+        currency={wallet.currency}
+        onClose={closeGateway}
+        onPaid={() => {
+          setTopUp((current) => ({ ...current, paid: true }));
+          reloadWallet();
+        }}
+      />
     </div>
   );
 }

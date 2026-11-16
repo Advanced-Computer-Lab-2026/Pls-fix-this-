@@ -1,0 +1,440 @@
+/* The interactive payment card and its form. The card is on the left with what is being paid under
+   it; the form is on the right. Below 900px they stack, card first.
+
+   Everything on the card is sized in cqw (1% of the card's width), so it keeps its proportions
+   at any size: 430px wide at most, the ID-1 bank-card shape (1.586:1) always. */
+
+.pc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100%;
+}
+
+.pc-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-8);
+  background: var(--color-surface-sunken);
+}
+
+.pc-form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-10) var(--space-8);
+  background: var(--color-surface);
+}
+
+.pc-form-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 26rem;
+}
+
+.pc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.pc-expiry-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.pc-submit {
+  width: 100%;
+  min-height: 2.875rem;
+  margin-top: var(--space-2);
+  font-size: var(--text-body-size);
+}
+
+/* ---------- Sandbox test cards ---------- */
+.pc-test-cards {
+  border: 1px dashed var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.pc-test-cards summary {
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.pc-test-cards p {
+  padding: 0 var(--space-4);
+}
+
+.pc-test-cards ul {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-2) var(--space-2);
+  list-style: none;
+}
+
+.pc-test-cards button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pc-test-cards button > :first-child {
+  color: var(--color-text);
+  font-family: var(--font-mono);
+}
+
+.pc-test-cards button:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+}
+
+/* ---------- The card ---------- */
+.pc-card-size {
+  container-type: inline-size;
+  width: min(100%, 430px);
+}
+
+.pc-card {
+  position: relative;
+  aspect-ratio: 1.586;
+  perspective: 1600px;
+  color: #fff;
+  font-size: 3.4cqw;
+  user-select: none;
+}
+
+.pc-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 3.6cqw;
+  box-shadow: 0 5cqw 10cqw -3cqw rgba(15, 15, 16, 0.45);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: transform 0.8s cubic-bezier(0.71, 0.03, 0.56, 0.85);
+}
+
+/* The card's design under a dark layer, so white text on it stays readable (AA) on every design */
+.pc-face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgba(15, 15, 16, 0.28), rgba(15, 15, 16, 0.28)),
+    var(--pc-design);
+}
+
+.pc-front {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5.8cqw 4.6cqw 4.6cqw;
+  transform: rotateY(0deg);
+}
+
+.pc-back {
+  transform: rotateY(-180deg);
+}
+
+.pc-card.is-flipped .pc-front {
+  transform: rotateY(180deg);
+}
+
+.pc-card.is-flipped .pc-back {
+  transform: rotateY(0deg);
+}
+
+/* Four designs in the app's own colours: charcoal and the burnt-orange accent */
+.pc-bg-0 {
+  --pc-design:
+    radial-gradient(circle at 88% -12%, rgba(184, 77, 12, 0.85) 0, rgba(184, 77, 12, 0) 46%),
+    linear-gradient(135deg, #3a3a3d 0%, #1c1c1e 55%, #0f0f10 100%);
+}
+
+.pc-bg-1 {
+  --pc-design: linear-gradient(135deg, #c2551a 0%, #8f3a06 48%, #40200c 100%);
+}
+
+.pc-bg-2 {
+  --pc-design:
+    radial-gradient(circle at 96% 4%, rgba(0, 0, 0, 0) 0 21%, rgba(142, 142, 148, 0.42) 21% 34%, rgba(0, 0, 0, 0) 34%),
+    linear-gradient(160deg, #2c2c2f 0%, #0f0f10 100%);
+}
+
+.pc-bg-3 {
+  --pc-design:
+    repeating-linear-gradient(118deg, rgba(255, 255, 255, 0.05) 0 2.2%, rgba(255, 255, 255, 0) 2.2% 6%),
+    linear-gradient(120deg, #1c1c1e 0%, #3a3a3d 52%, #8f3a06 100%);
+}
+
+/* ---------- Front ---------- */
+.pc-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.pc-chip {
+  width: 12.5cqw;
+}
+
+.pc-brand-slot {
+  display: block;
+  width: 21cqw;
+  height: 10.5cqw;
+}
+
+.pc-brand {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: pc-rise 0.3s var(--ease-out) both;
+}
+
+.pc-number,
+.pc-holder,
+.pc-expiry {
+  cursor: pointer;
+}
+
+.pc-number {
+  align-self: flex-start;
+  padding: 2.3cqw 3.5cqw;
+  font-family: var(--font-mono);
+  font-size: 6.2cqw;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  text-shadow: 0 0.5cqw 1.2cqw rgba(0, 0, 0, 0.35);
+}
+
+.pc-number-chars {
+  display: flex;
+}
+
+.pc-number-char {
+  width: 3.8cqw;
+  text-align: center;
+}
+
+.pc-number-gap {
+  width: 3.4cqw;
+}
+
+.pc-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 3cqw;
+}
+
+.pc-holder {
+  flex: 1;
+  min-width: 0;
+  padding: 2.3cqw 3.5cqw;
+}
+
+.pc-expiry {
+  flex: none;
+  padding: 2.3cqw 2.5cqw;
+}
+
+.pc-label {
+  display: block;
+  margin-bottom: 1.4cqw;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 3cqw;
+  line-height: 1;
+}
+
+.pc-name,
+.pc-expiry-value {
+  display: flex;
+  overflow: hidden;
+  height: 5.4cqw;
+  font-size: 4.2cqw;
+  font-weight: var(--weight-medium);
+  line-height: 5.4cqw;
+  white-space: pre;
+}
+
+.pc-expiry-value {
+  gap: 0.6cqw;
+}
+
+.pc-name-letter {
+  display: inline-block;
+  animation: pc-letter 0.3s var(--ease-out) both;
+}
+
+/* ---------- Characters that slide when they change ---------- */
+.pc-slide {
+  position: relative;
+  display: inline-block;
+}
+
+.pc-slide-in,
+.pc-slide-out {
+  display: inline-block;
+}
+
+.pc-slide-in {
+  animation: pc-rise 0.25s var(--ease-out) both;
+}
+
+.pc-slide-out {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  animation: pc-leave 0.25s ease both;
+}
+
+@keyframes pc-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.55em);
+  }
+}
+
+@keyframes pc-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-0.55em);
+  }
+}
+
+@keyframes pc-letter {
+  from {
+    opacity: 0;
+    transform: translateX(0.5em) rotate(40deg);
+  }
+}
+
+/* ---------- The highlight that follows the focused input ---------- */
+.pc-focus-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: 0.5cqw solid rgba(255, 255, 255, 0.65);
+  border-radius: 1.6cqw;
+  background: rgba(15, 15, 16, 0.3);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.35s cubic-bezier(0.71, 0.03, 0.56, 0.85),
+    width 0.35s cubic-bezier(0.71, 0.03, 0.56, 0.85),
+    height 0.35s cubic-bezier(0.71, 0.03, 0.56, 0.85),
+    opacity 0.35s ease;
+}
+
+.pc-focus-box.is-active {
+  opacity: 1;
+}
+
+/* Everything else on the front sits above the highlight */
+.pc-top,
+.pc-number,
+.pc-bottom {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- Back ---------- */
+.pc-strip {
+  height: 11.6cqw;
+  margin-top: 7cqw;
+  background: rgba(8, 8, 9, 0.88);
+}
+
+.pc-cvv {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 3.5cqw 4.6cqw;
+}
+
+.pc-cvv-band {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: 10.5cqw;
+  padding: 0 3cqw;
+  border-radius: 1cqw;
+  background: #fff;
+  color: var(--neutral-900);
+  font-family: var(--font-mono);
+  font-size: 5cqw;
+  letter-spacing: 0.6cqw;
+  /* The star glyph sits high on its line */
+  line-height: 1;
+  padding-top: 1.6cqw;
+}
+
+.pc-cvv .pc-brand-slot {
+  margin-top: 5cqw;
+  opacity: 0.75;
+}
+
+/* ---------- Narrow screens: card above the form ---------- */
+@media (max-width: 900px) {
+  .pc-layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .pc-stage,
+  .pc-form {
+    padding: var(--space-6) var(--space-4);
+  }
+
+  .pc-stage {
+    gap: var(--space-5);
+  }
+
+  .pc-form {
+    align-items: flex-start;
+  }
+}
+
+/* ---------- Reduced motion: the faces swap at once, nothing slides or travels ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .pc-face,
+  .pc-focus-box {
+    transition: none;
+  }
+
+  .pc-brand,
+  .pc-slide-in,
+  .pc-name-letter {
+    animation: none;
+  }
+
+  /* With no animation there is no animationend to remove it, so it is never shown */
+  .pc-slide-out {
+    display: none;
+  }
+}

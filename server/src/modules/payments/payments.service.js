@@ -101,7 +101,8 @@ async function buildFilter({ search, status, settlementOption, startDate, endDat
         { 'refund.reference': regex },
       ],
     }).select('financialRecord');
-    const paymentRecordIds = matchedPayments.map((p) => p.financialRecord);
+    // A wallet top-up is a payment with no bill
+    const paymentRecordIds = matchedPayments.map((p) => p.financialRecord).filter(Boolean);
 
     // 3. Find matching financial records from DeferredCharge
     const matchedCharges = await DeferredCharge.find({
@@ -768,4 +769,53 @@ export async function exportFinancialRecords(queryParams, stream) {
     ],
     summary: summaryPairs,
   });
+}
+
+// ---------- Card gateway payments (used by the gateway module) ----------
+
+// The student's own gateway payment with this PAY- reference
+export async function findGatewayPayment(reference, studentId) {
+  const payment = await Payment.findOne({ reference, student: studentId, method: 'gateway' }).lean();
+  if (!payment) throw new NotFoundError('Checkout not found');
+  return payment;
+}
+
+// One new pending attempt. A checkout the student left open for the same purpose can no longer be
+// finished from the page that started it, so it is closed as cancelled first.
+export async function createGatewayPayment({ studentId, purpose, amount, provider, sessionId, attemptNo = 1 }) {
+  await Payment.updateMany(
+    { student: studentId, purpose, method: 'gateway', status: 'pending' },
+    { $set: { status: 'cancelled', failureReason: 'Checkout abandoned' } }
+  );
+
+  const reference = await getNextReference('PAY');
+  const payment = await Payment.create({
+    reference,
+    purpose,
+    student: studentId,
+    method: 'gateway',
+    amount,
+    attemptNo,
+    gateway: { provider, sessionId },
+  });
+  return payment.toObject();
+}
+
+// pending -> paid, with the provider's transaction reference. Null when the payment was no longer
+// pending, so two answers for one checkout can never both win.
+export function markGatewayPaymentPaid(paymentId, transactionRef, { session } = {}) {
+  return Payment.findOneAndUpdate(
+    { _id: paymentId, status: 'pending' },
+    { $set: { status: 'paid', paidAt: new Date(), 'gateway.transactionRef': transactionRef } },
+    { returnDocument: 'after', session }
+  ).lean();
+}
+
+// pending -> failed or cancelled, with the reason. Null when the payment was no longer pending.
+export function closeGatewayPayment(paymentId, status, failureReason) {
+  return Payment.findOneAndUpdate(
+    { _id: paymentId, status: 'pending' },
+    { $set: { status, failureReason } },
+    { returnDocument: 'after' }
+  ).lean();
 }

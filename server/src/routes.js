@@ -21,6 +21,7 @@ import advisingScheduleRoutes from './modules/advisingSchedules/advisingSchedule
 
 import walletRoutes from './modules/wallet/wallet.routes.js';
 import paymentRoutes from './modules/payments/payments.routes.js';
+import gatewayRoutes from './modules/gateway/gateway.routes.js';
 import calendarSyncRoutes from './modules/calendar-sync/calendar-sync.routes.js';
 import extraHoursRoutes from './modules/extra-hours/extra-hours.routes.js';
 import activityHistoryRoutes from './modules/activity-history/activity-history.routes.js';
@@ -56,6 +57,7 @@ router.use('/academic-terms', academicTermsRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
 router.use('/financial-records', paymentRoutes);
 router.use('/payments', paymentRoutes);
+router.use('/gateway', gatewayRoutes);
 router.use('/calendar', calendarSyncRoutes);
 router.use('/eligible-courses', eligibleCourseRoutes);
 router.use('/extra-hours-requests', extraHoursRoutes);

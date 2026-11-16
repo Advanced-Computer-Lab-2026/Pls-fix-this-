@@ -15,4 +15,9 @@ export default defineConfig({
       '/api': `http://localhost:${PORT}`,
     },
   },
+  // Vitest: component tests run in jsdom (npm test)
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{js,jsx}'],
+  },
 });

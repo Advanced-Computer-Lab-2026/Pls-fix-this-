@@ -206,6 +206,28 @@
   white-space: nowrap;
 }
 
+.wallet-frozen-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---------- Top up: choosing the amount ---------- */
+.topup-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.topup-presets .chip {
+  font-variant-numeric: tabular-nums;
+}
+
+.topup-amount .input {
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 900px) {
   .wallet-layout {
     grid-template-columns: minmax(0, 1fr);

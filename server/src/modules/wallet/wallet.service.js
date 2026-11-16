@@ -1,9 +1,10 @@
 // Service: all business logic; the only file that uses the model
 import Wallet from './wallet.model.js';
 import LedgerEntry from './ledgerEntry.model.js';
-import { mayHaveWallet } from './wallet.rules.js';
-import { ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
+import { mayHaveWallet, mayReceiveTopUp } from './wallet.rules.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { findUserById } from '../users/users.service.js';
+import { getNextReference } from '../counters/counters.service.js';
 
 // What a student is shown of a ledger entry. The rest of the document is bookkeeping: database
 // ids, the idempotency key and the staff account that processed the entry.
@@ -45,5 +46,54 @@ export async function getMyWalletHistory(studentId) {
     currency: wallet.currency,
     status: wallet.status,
     history,
+  };
+}
+
+// Throws unless this student may top their wallet up: an advising student whose wallet is not frozen.
+// A student with no wallet yet may: the wallet is created by its first credit.
+export async function assertCanTopUp(studentId) {
+  const student = await findUserById(studentId);
+  if (!mayHaveWallet(student)) throw new ForbiddenError('Only advising students have a wallet');
+
+  const wallet = await Wallet.findOne({ student: studentId }).select('status').lean();
+  if (!mayReceiveTopUp(wallet)) throw new ConflictError('A frozen wallet cannot be topped up');
+}
+
+// Credits a paid top-up to the student's wallet: the balance and its ledger entry move together, so
+// the caller passes the session of the transaction that also marks the payment paid.
+//   payment: { id, reference, amount } of the paid gateway payment
+// The idempotency key is unique, so the same payment can never be credited twice.
+export async function creditTopUp(studentId, payment, { session } = {}) {
+  const wallet = await Wallet.findOneAndUpdate(
+    { student: studentId },
+    { $inc: { balance: payment.amount }, $setOnInsert: { currency: 'EGP', status: 'active' } },
+    { returnDocument: 'after', upsert: true, session }
+  );
+
+  const reference = await getNextReference('WTX', { session });
+  const [entry] = await LedgerEntry.create(
+    [
+      {
+        reference,
+        wallet: wallet._id,
+        student: studentId,
+        type: 'credit',
+        amount: payment.amount,
+        balanceAfter: wallet.balance,
+        source: 'wallet_top_up',
+        payment: payment.id,
+        paymentReference: payment.reference,
+        idempotencyKey: `pay:${payment.id}`,
+        description: `Card top-up ${payment.reference}`,
+      },
+    ],
+    { session }
+  );
+
+  return {
+    balance: wallet.balance,
+    currency: wallet.currency,
+    status: wallet.status,
+    ledgerReference: entry.reference,
   };
 }
