@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes } from 'react-router-dom';
 import { GuestRoute, ProtectedRoute } from './session/ProtectedRoute.jsx';
 import { NotificationsProvider } from './session/NotificationsContext.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
+import { FocusLayout } from './components/layout/FocusLayout.jsx';
 import { Spinner } from './components/ui';
 import { Login } from './pages/auth/Login.jsx';
 import { ResetPassword } from './pages/auth/ResetPassword.jsx';
@@ -36,6 +37,10 @@ import { SlotChangeRequestPage } from './pages/requests/SlotChangeRequestPage.js
 import { RemovalRequestPage, RemovalRequestsPage } from './pages/requests/RemovalRequestsPage.jsx';
 import { ExtraHoursRequestPage, ExtraHoursRequestsPage } from './pages/requests/ExtraHoursRequestsPage.jsx';
 import { ActivityHistoryPage } from './pages/requests/ActivityHistoryPage.jsx';
+// Team 2 Sprint 2: exit exams (108, 109, 115), a student's own requests (95, 115), pending-work dashboard (122)
+import { ExitExamRequestPage, ExitExamRequestsPage } from './pages/requests/ExitExamRequestsPage.jsx';
+import { MyRequestsPage } from './pages/requests/MyRequestsPage.jsx';
+import { DashboardPage } from './pages/dashboard/DashboardPage.jsx';
 // Team 3: terms, catalogue, offerings
 import { TermsPage } from './pages/terms/TermsPage.jsx';
 import { TermFormPage } from './pages/terms/TermFormPage.jsx';
@@ -74,21 +79,27 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
       </Route>
 
-      <Route element={<ProtectedRoute />}>
-        <Route
-          element={
+      <Route
+        element={
+          <ProtectedRoute>
             <NotificationsProvider>
-              <AppShell />
+              <Outlet />
             </NotificationsProvider>
-          }
-        >
+          </ProtectedRoute>
+        }
+      >
+        {/* Notifications: a screen of its own, without the menu bar (FocusLayout) */}
+        <Route element={<FocusLayout />}>
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
+        </Route>
+
+        <Route element={<AppShell />}>
           {/* Everyone */}
           <Route path="/" element={<HomePage />} />
           <Route path="/terms/:id" element={<TermDetailsPage />} />
           <Route path="/coming-up" element={<ComingUpPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
 
           {/* Students (reqs 13, 31-42, 49). Normal students see why there's no wallet. */}
           <Route element={<ProtectedRoute roles={['student']} />}>
@@ -104,6 +115,7 @@ export default function App() {
             <Route path="/academic-history" element={<MyAcademicHistoryPage />} />
             <Route path="/transcript" element={<MyTranscriptPage />} />
             <Route path="/preferences" element={<MyPreferencesPage />} />
+            <Route path="/my-requests" element={<MyRequestsPage />} />
             {/* Team 1: Req 97 - Advising student views payment & deferred-charge history */}
             <Route path="/payment-history" element={<PaymentHistoryPage />} />
           </Route>
@@ -130,6 +142,9 @@ export default function App() {
             <Route path="/mandatory-removals/:id" element={<RemovalRequestPage />} />
             <Route path="/extra-hours" element={<ExtraHoursRequestsPage />} />
             <Route path="/extra-hours/:id" element={<ExtraHoursRequestPage />} />
+            <Route path="/exit-exams" element={<ExitExamRequestsPage />} />
+            <Route path="/exit-exams/:id" element={<ExitExamRequestPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/templates/assign" element={<AssignStudentsPage />} />
             {/* The step-by-step flow: lecture group -> lectures -> tutorial group -> tutorials & labs */}
             <Route path="/templates/new" element={<TemplateWizardPage />} />

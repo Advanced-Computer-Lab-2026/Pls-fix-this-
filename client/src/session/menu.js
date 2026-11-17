@@ -33,6 +33,10 @@ const ITEMS = {
   // Team 1: Financial records (reqs 98-101, 127)
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
   paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'wallet' },
+  // Team 2 Sprint 2
+  dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
+  exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
+  myRequests: { to: '/my-requests', label: 'My requests', icon: 'requests' },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
@@ -41,18 +45,19 @@ const MENUS = {
   advisingStudent: [
     'home',
     'profile',
-    'wallet',
-    'paymentHistory',
-    'myAdvisor',
     'schedule',
     'myCourses',
     'academicHistory',
     'transcript',
     'preferences',
+    'wallet',
+    'paymentHistory',
+    'myAdvisor',
+    'myRequests',
   ],
   advisor: ['home', 'advising', 'slotChanges', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'activity', 'financialRecords', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'activity', 'financialRecords', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
 };
 

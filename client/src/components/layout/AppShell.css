@@ -581,3 +581,14 @@
     border-color: var(--color-text);
   }
 }
+
+/* Notifications (FocusLayout): a screen of its own, no menu bar under the top bar */
+.shell-focus .shell-top {
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.shell-focus-close {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}

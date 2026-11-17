@@ -3,6 +3,7 @@
 // URL so a reload or Back keeps them.
 //   student: { id (database id), studentId (university ID), fullName, studentType, ... }
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDate, formatDateTime } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
@@ -19,6 +20,9 @@ import { Transcript } from '../academic/Transcript.jsx';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
 import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studentFormat.js';
 import { DraftSchedule } from './DraftSchedule.jsx';
+import { ExtraHoursHistoryDialog, RequestHistory } from '../requests/RequestHistory.jsx';
+import { CostTotal, SettlementBadge, settlementLabel } from '../requests/ExtraHoursCost.jsx';
+import { activityColumns } from '../requests/ActivityHistoryPage.jsx';
 import '../schedule/schedule.css';
 import '../academic/academic.css';
 import './advising.css';
@@ -31,6 +35,7 @@ const ALL_TABS = [
   { id: 'preferences', label: 'Preferences' },
   { id: 'mandatory', label: 'Mandatory courses' },
   { id: 'extra', label: 'Extra hours' },
+  { id: 'exit', label: 'Exit exam' },
   { id: 'activity', label: 'Activity' },
 ];
 
@@ -75,6 +80,7 @@ export function StudentWorkspace({ student }) {
       {tab === 'preferences' && <PreferencesTab student={student} terms={terms} termId={termId} onTermChange={setTerm} />}
       {tab === 'mandatory' && <MandatoryTab student={student} />}
       {tab === 'extra' && <ExtraHoursTab student={student} terms={terms} termId={termId} />}
+      {tab === 'exit' && <ExitExamTab student={student} />}
       {tab === 'activity' && <ActivityTab student={student} />}
     </>
   );
@@ -432,6 +438,7 @@ function RemovalDialog({ student, course, onClose, onDone }) {
 function ExtraHoursTab({ student, terms, termId }) {
   const { user } = useSession();
   const toast = useToast();
+  const navigate = useNavigate();
   const isAdvisor = user.role === 'advisor';
   const { data: rows, reload } = useLoad(
     () =>
@@ -441,6 +448,7 @@ function ExtraHoursTab({ student, terms, termId }) {
     [student.studentId, isAdvisor]
   );
   const [asking, setAsking] = useState(false);
+  const [historyOf, setHistoryOf] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -478,13 +486,19 @@ function ExtraHoursTab({ student, terms, termId }) {
           rows={rows ?? []}
           rowKey={(r) => r.id}
           loading={!rows}
+          // The coordinator opens the full request (itemized cost, payment, decision); the Advisor its history
+          onRowClick={(r) => (isAdvisor ? setHistoryOf(r.id) : navigate(`/extra-hours/${r.id}`))}
           empty={{ icon: 'hours', title: 'No requests', text: 'Extra-hours requests for this student show here.' }}
           columns={[
-            { key: 'term', header: 'Term', render: (r) => r.term?.name ?? '—' },
-            { key: 'courses', header: 'Courses', render: (r) => r.courses.map((c) => c.courseCode).join(', ') },
+            // Req 84's order (this is one student, so no student column); clicking opens the details
+            { key: 'advisor', header: 'Requesting Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
+            { key: 'courses', header: 'Requested courses', render: (r) => r.courses.map((c) => c.courseCode).join(', ') },
             { key: 'hours', header: 'Hours', align: 'end', render: (r) => r.requestedHours },
-            { key: 'decision', header: 'Status', render: (r) => <StatusBadge status={r.decision} /> },
-            { key: 'submittedAt', header: 'Sent', render: (r) => formatDate(r.submittedAt) },
+            { key: 'cost', header: 'Itemized cost', align: 'end', render: (r) => <CostTotal cost={r.cost} /> },
+            { key: 'decision', header: 'Coordinator decision', render: (r) => <StatusBadge status={r.decision} /> },
+            { key: 'settlementOption', header: 'Settlement option', render: (r) => (r.settlementOption && r.settlementOption !== 'none' ? settlementLabel(r.settlementOption) : <span className="text-secondary">—</span>) },
+            { key: 'settlementStatus', header: 'Settlement status', render: (r) => <SettlementBadge status={r.settlementStatus} /> },
+            { key: 'submittedAt', header: 'Submission date', render: (r) => formatDate(r.submittedAt) },
             {
               key: 'actions',
               header: <span className="visually-hidden">Actions</span>,
@@ -492,7 +506,15 @@ function ExtraHoursTab({ student, terms, termId }) {
               render: (r) =>
                 isAdvisor &&
                 r.decision === 'Pending' && (
-                  <Button size="sm" variant="plain" loading={busy === r.id} onClick={() => withdraw(r)}>
+                  <Button
+                    size="sm"
+                    variant="plain"
+                    loading={busy === r.id}
+                    onClick={(e) => {
+                      e.stopPropagation(); // the row itself opens the history
+                      withdraw(r);
+                    }}
+                  >
                     Withdraw
                   </Button>
                 ),
@@ -500,6 +522,7 @@ function ExtraHoursTab({ student, terms, termId }) {
           ]}
         />
       </Panel>
+      {historyOf && <ExtraHoursHistoryDialog requestId={historyOf} onClose={() => setHistoryOf(null)} />}
       {asking && (
         <ExtraHoursDialog
           student={student}
@@ -588,9 +611,164 @@ function ExtraHoursDialog({ student, terms, termId: initialTerm, onClose, onDone
   );
 }
 
-// ---------- Activity (req 123 for one student) ----------
-const ACTIONS = { processed: 'Processed', reopened: 'Reopened' };
+// ---------- Exit exam (reqs 108-109) ----------
+const EXIT_REASONS = [
+  { value: 'not_offered', label: 'The course is not offered in the next Winter, Spring or Summer term' },
+  { value: 'no_valid_placement', label: 'No valid placement remains in the next Winter, Spring or Summer term' },
+  { value: 'other', label: 'Another reason (explain below)' },
+];
 
+function ExitExamTab({ student }) {
+  const { user } = useSession();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const isAdvisor = user.role === 'advisor';
+  // Advisors see their own students' requests; coordinators search all of them by this student's ID
+  const { data: rows, error, reload } = useLoad(
+    () =>
+      (isAdvisor ? api.get('/exit-exam-requests/mine') : api.get('/exit-exam-requests', { studentId: student.studentId, limit: 100 }))
+        .then((d) => (d.data ?? []).filter((r) => r.student?.studentId === student.studentId)),
+    [student.studentId, isAdvisor]
+  );
+  const [asking, setAsking] = useState(false);
+  const [open, setOpen] = useState(null);
+
+  return (
+    <div className="stack">
+      {error && <Notice tone="danger">{error.message}</Notice>}
+      <Panel
+        padded={false}
+        title="Exit-exam requests"
+        description="When the student's one remaining failed course cannot be placed before graduation, an approved exit exam can cover it in the graduation plan."
+        actions={
+          isAdvisor && (
+            <Button size="sm" icon="plus" onClick={() => setAsking(true)}>
+              Request exit exam
+            </Button>
+          )
+        }
+      >
+        <DataTable
+          label="Exit-exam requests"
+          rows={rows ?? []}
+          rowKey={(r) => r.id}
+          loading={!rows && !error}
+          onRowClick={(r) => (isAdvisor ? setOpen(r) : navigate(`/exit-exams/${r.id}`))}
+          empty={{ icon: 'requests', title: 'No requests', text: 'Exit-exam requests for this student show here.' }}
+          columns={[
+            { key: 'course', header: 'Course', render: (r) => <strong className="tabular">{r.course.courseCode}</strong> },
+            { key: 'reason', header: 'Why', render: (r) => r.reasonLabel },
+            { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status ?? r.decision} /> },
+            { key: 'submittedAt', header: 'Sent', render: (r) => formatDate(r.submittedAt) },
+          ]}
+        />
+      </Panel>
+      {open && (
+        <Dialog open title={`Exit exam in ${open.course.courseCode}`} description={`Status: ${open.status}`} onClose={() => setOpen(null)} cancelLabel="Close">
+          <p className="text-callout">
+            <span className="text-secondary">Why: </span>
+            {open.reasonLabel}. {open.explanation}
+          </p>
+          {open.coordinatorResponse && (
+            <p className="text-callout">
+              <span className="text-secondary">Coordinator’s response: </span>
+              {open.coordinatorResponse.note}
+            </p>
+          )}
+          <RequestHistory entries={open.history} />
+        </Dialog>
+      )}
+      {asking && (
+        <ExitExamDialog
+          student={student}
+          onClose={() => setAsking(false)}
+          onDone={() => {
+            setAsking(false);
+            toast.success('Exit exam requested');
+            reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ExitExamDialog({ student, onClose, onDone }) {
+  // The student's failed courses (Team 5's academic history); the server checks there is exactly one left
+  const { data: failed, error: loadError } = useLoad(
+    () => api.get(`/academic-records/${student.studentId}/history`).then((d) => d.failedCourses ?? []),
+    [student.studentId]
+  );
+  const { data: catalogue } = useLoad(() => api.get('/courses').then((d) => d.courses), []);
+  const [code, setCode] = useState('');
+  const [reason, setReason] = useState('not_offered');
+  const [explanation, setExplanation] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const course = (catalogue ?? []).find((c) => c.code === code);
+
+  useEffect(() => {
+    if (failed?.length === 1) setCode(failed[0].courseCode);
+  }, [failed]);
+
+  async function send() {
+    setSaving(true);
+    setError('');
+    try {
+      await api.post('/exit-exam-requests', { studentId: student.studentId, courseId: course._id, reason, explanation: explanation.trim() });
+      onDone();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title="Request an exit exam"
+      description="For the student's one remaining failed course, when it cannot be placed in the next Winter, Spring or Summer term."
+      onClose={onClose}
+      submitLabel="Request exit exam"
+      onSubmit={send}
+      submitting={saving}
+      submitDisabled={!course || !explanation.trim()}
+    >
+      {(error || loadError) && <Notice tone="danger">{error || loadError.message}</Notice>}
+      {failed?.length === 0 && <Notice tone="warning">This student has no failed course, so an exit exam is not possible.</Notice>}
+      {failed && failed.length > 1 && (
+        <Notice tone="warning">
+          This student has {failed.length} failed courses. An exit exam is only possible when exactly one remains (one being retaken this term does not count).
+        </Notice>
+      )}
+      <Field label="Failed course">
+        <Select value={code} onChange={(e) => setCode(e.target.value)} disabled={!failed?.length}>
+          <option value="">Choose the course…</option>
+          {(failed ?? []).map((c) => (
+            <option key={c.courseCode} value={c.courseCode}>
+              {c.courseCode} · {c.courseName} ({c.grade})
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Why it cannot be placed">
+        <Select value={reason} onChange={(e) => setReason(e.target.value)}>
+          {EXIT_REASONS.map((r) => (
+            <option key={r.value} value={r.value}>
+              {r.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Explanation" hint={`${explanation.length}/1000`}>
+        <TextArea value={explanation} maxLength={1000} rows={3} onChange={(e) => setExplanation(e.target.value)} />
+      </Field>
+    </Dialog>
+  );
+}
+
+// ---------- Activity (req 123 for one student) ----------
 function ActivityTab({ student }) {
   const { data, error } = useLoad(() => api.get(`/activity-history/students/${student.studentId}`, { limit: 100 }), [student.studentId]);
   return (
@@ -606,13 +784,7 @@ function ActivityTab({ student }) {
         rowKey={(r) => r.id}
         loading={!data && !error}
         empty={{ icon: 'history', title: 'No activity yet' }}
-        columns={[
-          { key: 'occurredAt', header: 'When', render: (r) => <span className="nowrap">{formatDateTime(r.occurredAt)}</span> },
-          { key: 'action', header: 'Action', render: (r) => <StatusBadge status={ACTIONS[r.action] ?? r.action} /> },
-          { key: 'version', header: 'Version', align: 'end', render: (r) => r.scheduleVersion ?? '—' },
-          { key: 'staff', header: 'By', render: (r) => `${r.staff.fullName} (${r.staff.role})` },
-          { key: 'reason', header: 'Reason', render: (r) => r.reopenReason ?? '—' },
-        ]}
+        columns={activityColumns({ withStudent: false })}
       />
     </Panel>
   );

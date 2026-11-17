@@ -11,6 +11,7 @@
     "seed:teams12": "node seed/teams12.seed.js",
     "seed:wallet": "node seed/wallet.seed.js",
     "seed:schedule": "node seed/seedAllAdvisingSchedules.js",
+    "seed:winter": "node seed/winter-schedules.seed.js",
     "seed:notifications": "node seed/notifications.seed.js",
     "seed:removals": "node seed/mandatory-removals.seed.js",
     "seed:swap": "node seed/swapGroupStudent.seed.js",

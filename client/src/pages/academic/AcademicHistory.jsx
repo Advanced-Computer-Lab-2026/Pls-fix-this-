@@ -111,7 +111,12 @@ export function AcademicHistory({ studentId }) {
                 aria-label={`GPA ${gpaText(student.gpa)} on a scale from 0.7 (best) to 5.0 (worst); probation from 3.70`}
               >
                 <span className="history-scale-good" style={{ width: scalePos(2.3) }} />
+                <span
+                  className="history-scale-middle"
+                  style={{ left: scalePos(2.3), right: `calc(100% - ${scalePos(PROBATION_GPA)})` }}
+                />
                 <span className="history-scale-probation" style={{ left: scalePos(PROBATION_GPA) }} />
+                <span className="history-scale-tick" style={{ left: scalePos(PROBATION_GPA) }} />
                 <span className="history-scale-marker" style={{ left: scalePos(student.gpa) }} />
               </div>
               <div className="history-scale-labels">

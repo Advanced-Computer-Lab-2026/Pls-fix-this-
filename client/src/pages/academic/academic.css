@@ -114,35 +114,57 @@
 
 .history-scale-track {
   position: relative;
-  height: 0.5rem;
+  height: 0.75rem;
+  margin-block: var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--color-surface-sunken);
+  background: color-mix(in srgb, var(--neutral-400) 22%, transparent);
+}
+
+/* Three translucent bands: very good or better (to 2.3), good / sufficient, probation (3.70 and above) */
+.history-scale-good,
+.history-scale-middle,
+.history-scale-probation {
+  position: absolute;
+  top: 0;
+  bottom: 0;
 }
 
 .history-scale-good {
-  position: absolute;
-  inset: 0 auto 0 0;
+  left: 0;
   border-radius: var(--radius-pill) 0 0 var(--radius-pill);
-  background: var(--tone-success-bg);
+  background: color-mix(in srgb, var(--green-600) 38%, transparent);
+}
+
+.history-scale-middle {
+  background: color-mix(in srgb, var(--neutral-400) 22%, transparent);
 }
 
 .history-scale-probation {
-  position: absolute;
-  inset: 0 0 0 auto;
   right: 0;
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
-  background: var(--tone-danger-bg);
+  background: color-mix(in srgb, var(--red-500) 38%, transparent);
+}
+
+/* The probation line, standing out above and below the track */
+.history-scale-tick {
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 2px;
+  background: var(--red-600);
+  transform: translateX(-50%);
 }
 
 .history-scale-marker {
   position: absolute;
   top: 50%;
-  width: 0.875rem;
-  height: 0.875rem;
-  border: 2px solid var(--color-surface);
+  z-index: 1;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 3px solid var(--color-text);
   border-radius: var(--radius-pill);
-  background: var(--color-text);
-  box-shadow: var(--shadow-1);
+  background: var(--color-surface);
+  box-shadow: 0 0 0 2px var(--color-surface), var(--shadow-1);
   transform: translate(-50%, -50%);
 }
 
@@ -152,14 +174,16 @@
   justify-content: space-between;
   min-height: 1rem;
   font-size: var(--text-caption-size);
-  color: var(--color-text-secondary);
+  font-weight: 500;
+  color: var(--color-text);
 }
 
 .history-scale-line {
   position: absolute;
   top: 0;
   transform: translateX(-50%);
-  color: var(--tone-danger-fg);
+  font-weight: 600;
+  color: var(--red-600);
   white-space: nowrap;
 }
 

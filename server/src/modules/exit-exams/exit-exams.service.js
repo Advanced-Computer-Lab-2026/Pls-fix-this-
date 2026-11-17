@@ -195,6 +195,9 @@ export async function decideRequest(coordinator, id, { decision, note }) {
 function toStudentView(request) {
   return {
     id: request._id,
+    student: request.student?.studentId
+      ? { studentId: request.student.studentId, fullName: request.student.fullName }
+      : null,
     course: { courseCode: request.courseCode, courseName: request.courseName ?? null, creditHours: request.creditHours ?? null },
     requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
     reason: request.reason,
@@ -220,10 +223,18 @@ function toStudentView(request) {
   };
 }
 
-// student = the logged-in user { id }; newest first
-export async function listMyRequests(student) {
-  const requests = await ExitExamRequest.find({ student: student.id })
+// user = the logged-in user { id, role }; newest first. Student (req 115): the requests for them.
+// Advisor (reqs 108-109 in the student's workspace): the requests they submitted and those of their
+// current advising students, in the same shape
+export async function listMyRequests(user) {
+  let filter = { student: user.id };
+  if (user.role === 'advisor') {
+    const students = await findStudents({ advisorId: user.id });
+    filter = { $or: [{ requestedBy: user.id }, { student: { $in: students.map((s) => s._id) } }] };
+  }
+  const requests = await ExitExamRequest.find(filter)
     .sort({ createdAt: -1, _id: -1 })
+    .populate('student', 'fullName studentId')
     .populate('requestedBy', 'fullName')
     .lean();
   return requests.map(toStudentView);
