@@ -8,11 +8,18 @@ const card = () => screen.getByTestId('card-preview');
 const numberOnCard = () => screen.getByTestId('card-number-display').dataset.value;
 const type = (testId, value) => fireEvent.change(screen.getByTestId(testId), { target: { value } });
 
+// Opens a themed dropdown and clicks one of its options
+function choose(testId, value) {
+  fireEvent.click(screen.getByTestId(testId));
+  const list = screen.getByTestId(`${testId}-list`);
+  fireEvent.click(list.querySelector(`[data-value="${value}"]`));
+}
+
 function fillValidCard() {
   type('card-number-input', '4111 1111 1111 1111');
   type('card-name-input', 'Sara Ali');
-  type('card-year-select', String(new Date().getFullYear() + 2));
-  type('card-month-select', '08');
+  choose('card-year-select', String(new Date().getFullYear() + 2));
+  choose('card-month-select', '08');
   type('card-cvv-input', '123');
 }
 
@@ -106,11 +113,76 @@ describe('PaymentCardForm', () => {
   it('cannot pick a month of this year that has already passed', () => {
     render(<PaymentCardForm />);
     const now = new Date();
-    type('card-year-select', String(now.getFullYear()));
-    const options = [...screen.getByTestId('card-month-select').options].filter((option) => option.value);
+    choose('card-year-select', String(now.getFullYear()));
+    fireEvent.click(screen.getByTestId('card-month-select'));
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(12);
     for (const option of options) {
-      expect(option.disabled, `month ${option.value}`).toBe(Number(option.value) < now.getMonth() + 1);
+      const past = Number(option.dataset.value) < now.getMonth() + 1;
+      expect(option.getAttribute('aria-disabled') === 'true', `month ${option.dataset.value}`).toBe(past);
     }
+
+    // Clicking a past month does nothing
+    if (now.getMonth() > 0) {
+      fireEvent.click(options[0]);
+      expect(screen.getByTestId('card-month-select').dataset.value).toBe('');
+    }
+  });
+
+  it('opens the expiry dropdowns as themed listboxes with the keyboard, like a native select', () => {
+    render(<PaymentCardForm />);
+    const month = screen.getByTestId('card-month-select');
+    expect(month.getAttribute('role')).toBe('combobox');
+    expect(month.getAttribute('aria-expanded')).toBe('false');
+    expect(month.textContent).toBe('Month');
+
+    fireEvent.keyDown(month, { key: 'ArrowDown' });
+    expect(month.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('listbox')).toBeTruthy();
+    // Each month shows its name beside the number
+    expect(screen.getAllByRole('option')[7].textContent).toBe('08August');
+
+    // Escape closes only the list, and stops there so a dialog around it stays open
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
+    fireEvent.keyDown(month, { key: 'Escape' });
+    document.removeEventListener('keydown', outer);
+    expect(outer).not.toHaveBeenCalled();
+    expect(month.getAttribute('aria-expanded')).toBe('false');
+
+    // Typing "1", "2" on the closed control picks December straight away
+    fireEvent.keyDown(month, { key: '1' });
+    fireEvent.keyDown(month, { key: '2' });
+    expect(month.dataset.value).toBe('12');
+    expect(month.textContent).toBe('12');
+
+    // Open on the chosen one, move up, pick with Enter
+    fireEvent.keyDown(month, { key: 'Enter' });
+    expect(month.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[11].id);
+    fireEvent.keyDown(month, { key: 'ArrowUp' });
+    fireEvent.keyDown(month, { key: 'Enter' });
+    expect(month.dataset.value).toBe('11');
+    expect(month.getAttribute('aria-expanded')).toBe('false');
+
+    // The card shows it
+    expect(screen.getByTestId('card-preview').textContent).toContain('11');
+  });
+
+  it('keeps a hidden native select per dropdown so the browser can autofill the expiry', () => {
+    const { container } = render(<PaymentCardForm />);
+    const natives = container.querySelectorAll('select.pc-select-native');
+    expect([...natives].map((select) => select.getAttribute('autocomplete'))).toEqual(['cc-exp-month', 'cc-exp-year']);
+    for (const select of natives) {
+      expect(select.getAttribute('aria-hidden')).toBe('true');
+      expect(select.tabIndex).toBe(-1);
+    }
+
+    // An autofill writes into the hidden select; the visible dropdown and the card follow
+    const year = String(new Date().getFullYear() + 3);
+    fireEvent.change(natives[1], { target: { value: year } });
+    fireEvent.change(natives[0], { target: { value: '04' } });
+    expect(screen.getByTestId('card-year-select').dataset.value).toBe(year);
+    expect(screen.getByTestId('card-month-select').dataset.value).toBe('04');
   });
 
   it('submits a valid card as digits only, then clears the form', async () => {

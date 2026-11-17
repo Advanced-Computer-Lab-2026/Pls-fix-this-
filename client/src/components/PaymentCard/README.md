@@ -69,6 +69,7 @@ The card is purely presentational, so it can be driven by anything:
 | `CardPreview.jsx` | The card, front and back |
 | `CardNumberDisplay.jsx`, `CardHolderDisplay.jsx`, `SlideText.jsx` | The per-character animations |
 | `FocusBox.jsx` | The moving highlight |
+| `CardSelect.jsx` | The themed expiry month and year dropdowns: a select-only combobox (WAI-ARIA) with native-select keyboard, plus a hidden native `<select>` that keeps card autofill working |
 | `CardArt.jsx` | The chip and brand marks, drawn as SVG |
 | `cardUtils.js` | Brand detection, masks, formatting, Luhn, expiry, validation |
 | `sandboxCards.js` | The sandbox test cards and their outcomes |

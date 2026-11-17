@@ -10,8 +10,9 @@
 // used here with the sandbox gateway, which never receives them. For a real gateway, drive
 // <CardPreview> from the provider's hosted fields instead (see README.md).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Button, Field, Icon, Input, Select } from '../ui';
+import { Button, Field, Icon, Input } from '../ui';
 import { CardPreview, CARD_BACKGROUNDS } from './CardPreview.jsx';
+import { CardSelect } from './CardSelect.jsx';
 import {
   MONTHS,
   cleanName,
@@ -26,6 +27,10 @@ import {
   validateCard,
 } from './cardUtils.js';
 import './paymentCard.css';
+
+const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
+  new Intl.DateTimeFormat('en-GB', { month: 'long' }).format(new Date(2000, i, 1))
+);
 
 const EMPTY_CARD = { number: '', name: '', month: '', year: '', cvv: '' };
 const NO_ERRORS = { number: null, name: null, expiry: null, cvv: null };
@@ -62,7 +67,14 @@ export function PaymentCardForm({
   }, []);
 
   const expiryId = useId();
-  const years = useMemo(() => expiryYears(), []);
+  const yearOptions = useMemo(() => expiryYears().map((year) => ({ value: year, label: year })), []);
+  // Past months of the current year cannot be picked
+  const monthOptions = MONTHS.map((month, index) => ({
+    value: month,
+    label: month,
+    hint: MONTH_NAMES[index],
+    disabled: isMonthPast(month, card.year),
+  }));
   const brand = detectBrand(card.number);
   const cvvLength = getCvvLength(brand);
 
@@ -184,11 +196,13 @@ export function PaymentCardForm({
                 <label className="visually-hidden" htmlFor={`${expiryId}-month`}>
                   Expiry month
                 </label>
-                <Select
+                <CardSelect
                   id={`${expiryId}-month`}
                   ref={inputs.expiry}
                   value={card.month}
-                  onChange={(event) => update({ month: event.target.value }, 'expiry')}
+                  options={monthOptions}
+                  placeholder="Month"
+                  onChange={(month) => update({ month }, 'expiry')}
                   onFocus={focus('expiry')}
                   onBlur={blur('expiry')}
                   autoComplete="cc-exp-month"
@@ -196,23 +210,16 @@ export function PaymentCardForm({
                   aria-describedby={errors.expiry ? `${expiryId}-error` : undefined}
                   disabled={submitting}
                   data-testid="card-month-select"
-                >
-                  <option value="" disabled>
-                    Month
-                  </option>
-                  {MONTHS.map((month) => (
-                    <option key={month} value={month} disabled={isMonthPast(month, card.year)}>
-                      {month}
-                    </option>
-                  ))}
-                </Select>
+                />
                 <label className="visually-hidden" htmlFor={`${expiryId}-year`}>
                   Expiry year
                 </label>
-                <Select
+                <CardSelect
                   id={`${expiryId}-year`}
                   value={card.year}
-                  onChange={(event) => changeYear(event.target.value)}
+                  options={yearOptions}
+                  placeholder="Year"
+                  onChange={changeYear}
                   onFocus={focus('expiry')}
                   onBlur={blur('expiry')}
                   autoComplete="cc-exp-year"
@@ -220,16 +227,7 @@ export function PaymentCardForm({
                   aria-describedby={errors.expiry ? `${expiryId}-error` : undefined}
                   disabled={submitting}
                   data-testid="card-year-select"
-                >
-                  <option value="" disabled>
-                    Year
-                  </option>
-                  {years.map((year) => (
-                    <option key={year} value={year}>
-                      {year}
-                    </option>
-                  ))}
-                </Select>
+                />
               </div>
               {errors.expiry && (
                 <p className="field-error" id={`${expiryId}-error`} role="alert">
