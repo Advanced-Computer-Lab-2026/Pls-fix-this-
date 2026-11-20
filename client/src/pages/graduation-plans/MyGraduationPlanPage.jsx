@@ -1,7 +1,8 @@
 // Req 114: the advising student's own graduation plan, visible only once the Coordinator accepted it
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Spinner } from '../../components/ui';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import { EmptyState, Notice, Skeleton } from '../../components/ui';
 import { PlanView } from './GraduationPlanTab.jsx';
 import './graduationPlans.css';
 
@@ -21,26 +22,19 @@ export function MyGraduationPlanPage() {
   }, []);
 
   return (
-    <div className="page" data-testid="my-graduation-plan-page">
-      <header className="page-header">
-        <div>
-          <h1>Graduation plan</h1>
-          <p>The courses you will take in each term until you graduate, as accepted by the Coordinator.</p>
-        </div>
-      </header>
-      {error && (
-        <p role="alert" className="notice notice-danger" data-testid="my-graduation-plan-error">
-          {error}
-        </p>
-      )}
-      {!error && plan === undefined && <Spinner label="Loading your graduation plan" />}
+    <>
+      <PageHeader
+        title="Graduation plan"
+        subtitle="The courses you will take in each term until you graduate, as accepted by the Coordinator."
+      />
+      {error && <Notice tone="danger">{error}</Notice>}
+      {!error && plan === undefined && <Skeleton width="100%" height="20rem" radius="var(--radius-lg)" />}
       {plan === null && (
-        <p className="notice" data-testid="my-graduation-plan-none">
-          You do not have an accepted graduation plan yet. Your Advisor prepares it, and it appears here once the
-          Coordinator accepts it.
-        </p>
+        <EmptyState icon="history" title="No accepted graduation plan yet">
+          Your Advisor prepares it, and it appears here once the Coordinator accepts it.
+        </EmptyState>
       )}
       {plan && <PlanView plan={plan} testId="my-graduation-plan" />}
-    </div>
+    </>
   );
 }

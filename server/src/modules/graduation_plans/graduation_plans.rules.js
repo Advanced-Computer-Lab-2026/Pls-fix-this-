@@ -130,6 +130,92 @@ export const electivesStillNeeded = (passedElectives) => Math.max(REQUIRED_ELECT
 
 export const sumHours = (courses) => courses.reduce((sum, course) => sum + course.creditHours, 0);
 
+// ---------- The bachelor semester ----------
+// The bachelor project is the catalogue course BACH 800. A student who has not passed it yet must
+// place it in a Winter or Spring term of the plan (usually semester 8, but any later one works):
+// that term is the bachelor semester. Besides the project the student may take up to four courses
+// there: at most 2 core courses and 2 humanities, nothing else (no electives, no English courses).
+// That term has no credit-hour limit: its courses are extra hours (req 60).
+export const BACHELOR_PROJECT_CODE = 'BACH 800';
+export const BACHELOR_SEASONS = ['Winter', 'Spring'];
+export const BACHELOR_USUAL_SEMESTER = 8;
+export const BACHELOR_MAX_HUMA = 2;
+export const BACHELOR_MAX_CORE = 2;
+// The humanities a bachelor student may take: German (DE), Seminar and Project Management (HUMA),
+// Introduction to Management (MNGT)
+const BACHELOR_HUMA_PREFIXES = ['DE', 'HUMA', 'MNGT'];
+
+const codePrefix = (code = '') => (/^[A-Za-z]+/.exec(String(code).trim())?.[0] ?? '').toUpperCase();
+export const isBachelorHuma = (code) => BACHELOR_HUMA_PREFIXES.includes(codePrefix(code));
+export const isBachelorProject = (code) => String(code).trim().toUpperCase() === BACHELOR_PROJECT_CODE;
+
+// The bachelor semester: the term the bachelor project is placed in, or null
+export function bachelorTermOf(assignments) {
+  const project = assignments.find((a) => isBachelorProject(a.courseCode));
+  return project ? { academicYear: project.academicYear, season: project.season } : null;
+}
+
+// The term suggested for the bachelor project: the Winter or Spring term in which the student is in
+// semester 8, or null when the plan has none
+export function suggestBachelorTerm(places) {
+  const place = places.find((p) => BACHELOR_SEASONS.includes(p.season) && p.semester === BACHELOR_USUAL_SEMESTER);
+  return place ? { academicYear: place.academicYear, season: place.season } : null;
+}
+
+const sameTerm = (a, b) => Boolean(a && b) && a.academicYear === b.academicYear && a.season === b.season;
+export const isBachelorPlace = (place, bachelorTerm) => sameTerm(place, bachelorTerm);
+
+// The courses that are done before the bachelor semester: passed, taken this term, or placed in a
+// plan term before it
+export function doneBeforeBachelor({ bachelorTerm, assignments, places, passedCodes, currentCodes }) {
+  const index = places.findIndex((p) => sameTerm(p, bachelorTerm));
+  const before = new Set(places.slice(0, Math.max(index, 0)).map(seasonLabel));
+  return [...new Set([...passedCodes, ...currentCodes, ...assignments.filter((a) => before.has(seasonLabel(a))).map((a) => a.courseCode)])];
+}
+
+// What the bachelor semester breaks, as messages: it must be a Winter or Spring term of the plan,
+// holding only humanities (at most 2) and core courses (at most 2)
+//   remainingCourses: [{ code, courseType }] to tell core courses from the rest
+export function checkBachelorTerm({ bachelorTerm, assignments, places, remainingCourses = [] }) {
+  if (!bachelorTerm) return [];
+  const label = seasonLabel(bachelorTerm);
+  if (!BACHELOR_SEASONS.includes(bachelorTerm.season)) return [`The bachelor semester must be a Winter or Spring term, not ${label}`];
+  if (!places.some((p) => sameTerm(p, bachelorTerm))) return [`The bachelor semester ${label} is not one of the plan's terms`];
+
+  const typeOf = new Map(remainingCourses.map((c) => [c.code, c.courseType]));
+  const codes = assignments
+    .filter((a) => sameTerm(a, bachelorTerm) && !isBachelorProject(a.courseCode))
+    .map((a) => a.courseCode);
+  const huma = codes.filter(isBachelorHuma);
+  const core = codes.filter((code) => !isBachelorHuma(code) && typeOf.get(code) === 'core');
+  const notAllowed = codes.filter((code) => !isBachelorHuma(code) && typeOf.get(code) !== 'core');
+  const errors = [];
+  if (notAllowed.length) {
+    errors.push(
+      `The bachelor semester ${label} only takes core courses and humanities (German, Seminar, Introduction to Management, Project Management); move ${notAllowed.join(', ')} to another term`
+    );
+  }
+  if (huma.length > BACHELOR_MAX_HUMA) {
+    errors.push(`The bachelor semester ${label} allows at most ${BACHELOR_MAX_HUMA} humanities; it has ${huma.length} (${huma.join(', ')})`);
+  }
+  if (core.length > BACHELOR_MAX_CORE) {
+    errors.push(`The bachelor semester ${label} allows at most ${BACHELOR_MAX_CORE} core courses; it has ${core.length} (${core.join(', ')})`);
+  }
+  return errors;
+}
+
+// Req 59's eligibility (passed to it as `eligibility`), as messages for submitting the plan
+export function bachelorEligibilityProblems(eligibility, bachelorTerm) {
+  if (!eligibility || eligibility.eligible) return [];
+  const label = seasonLabel(bachelorTerm);
+  const codes = (list) => list.map((c) => c.courseCode).join(', ');
+  const parts = [];
+  if (eligibility.missingEnglish.length) parts.push(`every English course (missing ${codes(eligibility.missingEnglish)})`);
+  if (eligibility.incompleteCourses.length) parts.push(`every semester 1-6 course (missing ${codes(eligibility.incompleteCourses)})`);
+  if (eligibility.failedCourses.length > 2) parts.push(`no more than 2 failed semester 1-6 courses (${codes(eligibility.failedCourses)})`);
+  return [`The student is not bachelor-eligible by ${label}: it needs ${parts.join(', ')} to be passed or placed before it`];
+}
+
 // Checks every placed course (reqs 103-104). Completeness is NOT checked here: an unfinished plan
 // is a valid draft, and submission (107) checks that every remaining course is placed.
 //   assignments:      [{ courseCode, academicYear, season }] from the Advisor
@@ -138,7 +224,8 @@ export const sumHours = (courses) => courses.reduce((sum, course) => sum + cours
 //   passedCodes / currentCodes: courses passed, and registered in the running term (count as passed)
 //   hourLimits:       [{ name, places, maxHours }], one per planHourTerms() term
 // Returns a list of error messages; empty means the placements are valid.
-export function checkPlacements({ assignments, places, remainingCourses, passedCodes, currentCodes, hourLimits }) {
+//   bachelorTerm:     { academicYear, season } of the bachelor semester (bachelorTermOf), or null
+export function checkPlacements({ assignments, places, remainingCourses, passedCodes, currentCodes, hourLimits, bachelorTerm = null }) {
   const errors = [];
   const remaining = new Map(remainingCourses.map((course) => [course.code, course]));
   const placeIndex = new Map(places.map((place, i) => [seasonLabel(place), i]));
@@ -177,7 +264,11 @@ export function checkPlacements({ assignments, places, remainingCourses, passedC
     }
   }
 
+  errors.push(...checkBachelorTerm({ bachelorTerm, assignments, places, remainingCourses }));
+
   for (const limit of hourLimits) {
+    // The bachelor semester has no credit-hour limit: only its course counts above
+    if (bachelorTerm && limit.places.includes(seasonLabel(bachelorTerm))) continue;
     const hours = sumHours(
       [...placedAt]
         .filter(([, index]) => limit.places.includes(seasonLabel(places[index])))
@@ -209,8 +300,19 @@ export function graduatesOnTime({ assignments, places }) {
 // covered by an approved exit exam.
 //   approvedExitExamCodes: failed courses with an approved exit-exam request (Team 2)
 // Returns the reasons the plan cannot be submitted; empty means it can.
-export function checkComplete({ assignments, remainingCourses, failedCodes, passedElectives, approvedExitExamCodes }) {
+//   bachelorTerm / bachelorEligibility: the bachelor semester (where BACH 800 is placed) and req 59's
+//   eligibility by it; an unplaced bachelor project is reported like any unassigned course
+export function checkComplete({
+  assignments,
+  remainingCourses,
+  failedCodes,
+  passedElectives,
+  approvedExitExamCodes,
+  bachelorTerm = null,
+  bachelorEligibility = null,
+}) {
   const errors = [];
+  errors.push(...bachelorEligibilityProblems(bachelorEligibility, bachelorTerm));
   const placed = new Set(assignments.map((a) => a.courseCode));
   const unassigned = remainingCourses.filter((c) => c.courseType !== 'elective' && !placed.has(c.code));
 

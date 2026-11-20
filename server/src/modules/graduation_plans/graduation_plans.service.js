@@ -6,13 +6,24 @@ import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { startOfCairoDay, startOfNextCairoDay } from '../../core/utils/cairoDate.js';
 import { findStudentByStudentId, findStudents, findUserById } from '../users/users.service.js';
 import { listTerms } from '../academicTerms/academicTerms.service.js';
-import { getRemainingCourseContext } from '../academic-records/academic-records.service.js';
-import { calcAllowance, canIncreaseAllowance } from '../advising/advising.rules.js';
+import {
+  findCurriculum,
+  getCourseOutcomes,
+  getRemainingCourseContext,
+} from '../academic-records/academic-records.service.js';
+import { calcAllowance, canIncreaseAllowance, isBachelorEligible } from '../advising/advising.rules.js';
 import {
   GRADUATION_SEMESTER,
   REQUIRED_ELECTIVES,
   canViewPlan,
   checkComplete,
+  BACHELOR_PROJECT_CODE,
+  bachelorTermOf,
+  doneBeforeBachelor,
+  isBachelorHuma,
+  isBachelorPlace,
+  isBachelorProject,
+  suggestBachelorTerm,
   checkPlacements,
   electivesStillNeeded,
   exitExamCandidate,
@@ -78,8 +89,10 @@ async function findPlanPlaces(student, extraSemesters) {
 // student's passed, current and remaining courses
 async function loadPlanningContext(student, extraSemesters) {
   const places = await findPlanPlaces(student, extraSemesters);
-  const [courses, hourLimits] = await Promise.all([
+  const [courses, outcomes, curriculum, hourLimits] = await Promise.all([
     getRemainingCourseContext(student._id, student.major),
+    getCourseOutcomes(student._id),
+    findCurriculum(student.major),
     Promise.all(
       planHourTerms(places).map(async (term) => {
         const standardAllowance = calcAllowance(term.semester, student.academicStanding);
@@ -101,12 +114,28 @@ async function loadPlanningContext(student, extraSemesters) {
       })
     ),
   ]);
-  return { places, hourLimits, extraSemesters, ...courses };
+  // failedAttempts: the latest failing attempts with their grades (req 59 tells F / FF from FA)
+  return { places, hourLimits, extraSemesters, ...courses, curriculum, failedAttempts: outcomes.failed };
 }
+
+// Req 59's bachelor eligibility by the plan's bachelor semester: what is passed, taken now or
+// placed before it counts as done. null when no bachelor semester is chosen.
+function bachelorEligibilityOf(context, assignments, bachelorTerm) {
+  if (!bachelorTerm) return null;
+  const done = doneBeforeBachelor({ bachelorTerm, assignments, ...context });
+  const doneSet = new Set(done);
+  return isBachelorEligible({
+    curriculum: context.curriculum,
+    passedCodes: done,
+    failed: context.failedAttempts.filter((attempt) => !doneSet.has(attempt.courseCode)),
+  });
+}
+
+
 
 // Throws 400 with every problem found, or returns the plan's terms with their courses
 function buildTerms(assignments, context) {
-  const errors = checkPlacements({ assignments, ...context });
+  const errors = checkPlacements({ assignments, ...context, bachelorTerm: bachelorTermOf(assignments) });
   if (errors.length) throw new AppError(400, errors.join('; '));
 
   const remaining = new Map(context.remainingCourses.map((course) => [course.code, course]));
@@ -215,12 +244,19 @@ export async function submitPlan(advisor, planId) {
 
   const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
   const assignments = assignmentsOf(plan);
+  const bachelorTerm = bachelorTermOf(assignments);
   const terms = buildTerms(assignments, context); // 400 if a placement is no longer valid
 
   const candidate = exitExamCandidate({ assignments, ...context });
   const approvedExitExamCodes =
     candidate && (await hasApprovedExitExam(student._id, candidate)) ? [candidate] : [];
-  const errors = checkComplete({ assignments, ...context, approvedExitExamCodes });
+  const errors = checkComplete({
+    assignments,
+    ...context,
+    approvedExitExamCodes,
+    bachelorTerm,
+    bachelorEligibility: bachelorEligibilityOf(context, assignments, bachelorTerm),
+  });
   if (errors.length) throw new AppError(400, `The plan cannot be submitted: ${errors.join('; ')}`);
 
   const submitted = await GraduationPlan.findOneAndUpdate(
@@ -279,6 +315,12 @@ export async function getPlanningOptions(advisor, studentId, { extraSemesters } 
     extraSemesters: extra,
     terms: context.places.map(toPlace),
     hourLimits: context.hourLimits.map(toHourLimit),
+    // The bachelor project: done already, or where it would usually go (the semester-8 term)
+    bachelorProject: {
+      courseCode: BACHELOR_PROJECT_CODE,
+      done: context.passedCodes.includes(BACHELOR_PROJECT_CODE) || context.currentCodes.includes(BACHELOR_PROJECT_CODE),
+      suggestedTerm: suggestBachelorTerm(context.places),
+    },
     remainingCourses: context.remainingCourses.map(
       ({ code, name, creditHours, courseType, offeringSeasons, prerequisites }) => ({
         courseCode: code,
@@ -438,6 +480,12 @@ function toPlanResponse(plan, { student, createdBy, context }) {
   const unassigned = context.remainingCourses.filter((c) => !placed.has(c.code));
   const assignedElectives = plan.terms.flatMap((t) => t.courses).filter((c) => c.courseType === 'elective');
   const semesterOf = new Map(context.places.map((place) => [seasonLabel(place), place.semester]));
+  const bachelorTerm = bachelorTermOf(assignments);
+  const bachelorCourses = plan.terms
+    .filter((t) => isBachelorPlace(t, bachelorTerm))
+    .flatMap((t) => t.courses)
+    .filter((c) => !isBachelorProject(c.courseCode));
+  const eligibility = bachelorEligibilityOf(context, assignments, bachelorTerm);
 
   return {
     id: plan._id,
@@ -446,6 +494,23 @@ function toPlanResponse(plan, { student, createdBy, context }) {
     createdBy: { id: createdBy.id, fullName: createdBy.name, gucEmail: createdBy.email },
     extraSemesters: plan.extraSemesters ?? 0,
     graduatesOnTime: graduatesOnTime({ assignments, places: context.places }),
+    // The bachelor-project semester: its courses (at most 2 core and 2 humanities, taken as extra
+    // hours) and whether the student is bachelor-eligible by then (req 59)
+    // Whether the student has already passed (or is taking) the bachelor project
+    bachelorDone: context.passedCodes.includes(BACHELOR_PROJECT_CODE) || context.currentCodes.includes(BACHELOR_PROJECT_CODE),
+    bachelorTerm: bachelorTerm && {
+      ...bachelorTerm,
+      name: seasonLabel(bachelorTerm),
+      semester: semesterOf.get(seasonLabel(bachelorTerm)) ?? null,
+      humaCourses: bachelorCourses.filter((c) => isBachelorHuma(c.courseCode)).length,
+      coreCourses: bachelorCourses.filter((c) => !isBachelorHuma(c.courseCode) && c.courseType === 'core').length,
+    },
+    bachelorEligibility: eligibility && {
+      eligible: eligibility.eligible,
+      missingEnglish: eligibility.missingEnglish.map((c) => c.courseCode),
+      incompleteCourses: eligibility.incompleteCourses.map((c) => c.courseCode),
+      failedCourses: eligibility.failedCourses.map((c) => c.courseCode),
+    },
     terms: plan.terms.map((term) => {
       const semester = semesterOf.get(seasonLabel(term)) ?? null;
       return {
@@ -454,6 +519,7 @@ function toPlanResponse(plan, { student, createdBy, context }) {
         name: seasonLabel(term),
         semester,
         afterGraduation: semester != null && semester > GRADUATION_SEMESTER,
+        isBachelor: isBachelorPlace(term, bachelorTerm),
         creditHours: sumHours(term.courses),
         courses: term.courses.map(({ courseCode, courseName, creditHours, courseType }) => ({
           courseCode,
@@ -465,6 +531,8 @@ function toPlanResponse(plan, { student, createdBy, context }) {
     }),
     hourLimits: context.hourLimits.map((limit) => ({
       ...toHourLimit(limit),
+      // The bachelor semester has no hour limit, only its course counts
+      bachelor: Boolean(bachelorTerm) && limit.places.includes(seasonLabel(bachelorTerm)),
       assignedHours: sumHours(
         plan.terms.filter((t) => limit.places.includes(seasonLabel(t))).flatMap((t) => t.courses)
       ),

@@ -3,7 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  bachelorEligibilityProblems,
+  bachelorTermOf,
   canViewPlan,
+  checkBachelorTerm,
+  doneBeforeBachelor,
+  isBachelorHuma,
+  suggestBachelorTerm,
   checkComplete,
   checkPlacements,
   electivesStillNeeded,
@@ -232,6 +238,7 @@ const complete = (assignments, extra = {}) =>
     failedCodes: [],
     passedElectives: 0,
     approvedExitExamCodes: [],
+    bachelorTerm: { academicYear: '2027/2028', season: 'Spring' },
     ...extra,
   });
 const ALL = ['C 1', 'C 2', 'E 1', 'E 2', 'E 3', 'E 4'].map((code) => at(code, 'Spring'));
@@ -312,4 +319,76 @@ test('the last planned semester is the latest one with a course', () => {
   assert.equal(lastPlannedSemester({ assignments: [at('A', 'Spring'), at('B', 'Winter')], places }), 10);
   assert.equal(lastPlannedSemester({ assignments: [at('A', 'Spring', '2027/2028')], places }), 11);
   assert.equal(lastPlannedSemester({ assignments: [], places }), null);
+});
+
+// --- The bachelor semester (req 60's limits, req 59's eligibility) -----------------------
+
+test('the suggested bachelor semester is the Winter or Spring term of semester 8', () => {
+  assert.deepEqual(suggestBachelorTerm(planPlaces({ current: WINTER, currentSemester: 5 })), { academicYear: '2027/2028', season: 'Spring' });
+  assert.equal(suggestBachelorTerm(planPlaces({ current: WINTER, currentSemester: 8 })), null);
+});
+
+test('only German, Seminar, Introduction to Management and Project Management are humanities', () => {
+  assert.deepEqual(['DE 202', 'HUMA 1002', 'MNGT 601', 'RPW 401', 'CSEN 701'].map(isBachelorHuma), [true, true, true, false, false]);
+});
+
+test('the bachelor semester takes at most 2 core courses and 2 humanities, nothing else', () => {
+  const bachelorTerm = { academicYear: '2026/2027', season: 'Spring' };
+  const remainingCourses = [
+    course('CSEN 1'), course('CSEN 2'), course('CSEN 3'),
+    course('DE 1', { courseType: 'huma' }), course('HUMA 1', { courseType: 'huma' }), course('MNGT 1', { courseType: 'huma' }),
+    course('E 1', { courseType: 'elective' }),
+  ];
+  const ok = ['CSEN 1', 'CSEN 2', 'DE 1', 'HUMA 1'].map((c) => at(c, 'Spring'));
+  assert.deepEqual(checkBachelorTerm({ bachelorTerm, assignments: ok, places: PLACES, remainingCourses }), []);
+  const tooMany = [...ok, at('CSEN 3', 'Spring'), at('MNGT 1', 'Spring'), at('E 1', 'Spring')];
+  const errors = checkBachelorTerm({ bachelorTerm, assignments: tooMany, places: PLACES, remainingCourses });
+  assert.equal(errors.length, 3);
+  assert.match(errors[0], /only takes core courses and humanities.*E 1/);
+  assert.match(errors[1], /at most 2 humanities; it has 3/);
+  assert.match(errors[2], /at most 2 core courses; it has 3/);
+});
+
+test('the bachelor semester must be a Winter or Spring term of the plan', () => {
+  assert.match(checkBachelorTerm({ bachelorTerm: { academicYear: '2026/2027', season: 'Summer Round 1' }, assignments: [], places: PLACES })[0], /Winter or Spring/);
+  assert.match(checkBachelorTerm({ bachelorTerm: { academicYear: '2030/2031', season: 'Spring' }, assignments: [], places: PLACES })[0], /not one of the plan's terms/);
+});
+
+test('the bachelor semester has no credit-hour limit', () => {
+  const bachelorTerm = { academicYear: '2026/2027', season: 'Spring' };
+  const remainingCourses = ['A', 'B'].map((c) => course(c, { creditHours: 20 }));
+  const assignments = [at('A', 'Spring'), at('B', 'Spring')];
+  const hourLimits = LIMITS;
+  assert.match(check(assignments, { remainingCourses, hourLimits })[0], /above its limit/);
+  assert.deepEqual(check(assignments, { remainingCourses, hourLimits, bachelorTerm }), []);
+});
+
+test('courses placed before the bachelor semester count as done for its eligibility', () => {
+  const done = doneBeforeBachelor({
+    bachelorTerm: { academicYear: '2027/2028', season: 'Winter' },
+    assignments: [at('A', 'Spring'), at('B', 'Winter')],
+    places: PLACES,
+    passedCodes: ['P'],
+    currentCodes: ['C'],
+  });
+  assert.deepEqual(done.sort(), ['A', 'C', 'P']);
+});
+
+test('the bachelor semester is where BACH 800 is placed', () => {
+  assert.deepEqual(bachelorTermOf([at('CSEN 1', 'Spring'), at('BACH 800', 'Winter')]), { academicYear: '2027/2028', season: 'Winter' });
+  assert.equal(bachelorTermOf([at('CSEN 1', 'Spring')]), null);
+});
+
+test('the bachelor project itself does not count toward the 2 + 2', () => {
+  const bachelorTerm = { academicYear: '2026/2027', season: 'Spring' };
+  const remainingCourses = [course('BACH 800'), course('CSEN 1'), course('CSEN 2')];
+  const assignments = ['BACH 800', 'CSEN 1', 'CSEN 2'].map((c) => at(c, 'Spring'));
+  assert.deepEqual(checkBachelorTerm({ bachelorTerm, assignments, places: PLACES, remainingCourses }), []);
+});
+
+test('submitting needs eligibility by the bachelor semester', () => {
+  const notEligible = { eligible: false, missingEnglish: [{ courseCode: 'RPW 401' }], incompleteCourses: [], failedCourses: [] };
+  const [problem] = bachelorEligibilityProblems(notEligible, { academicYear: '2027/2028', season: 'Spring' });
+  assert.match(problem, /not bachelor-eligible by Spring 2027\/2028: it needs every English course \(missing RPW 401\)/);
+  assert.deepEqual(bachelorEligibilityProblems({ eligible: true }, null), []);
 });

@@ -3,63 +3,57 @@
 // sees every submitted plan; an Advisor the ones they submitted and those of their students.
 // Private drafts never appear. The API returns every match at once, so the table is paged here.
 // List state lives in the URL.
-import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
+import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { usePagedRows } from '../../hooks/usePagedRows.js';
 import { useSession } from '../../session/SessionContext.jsx';
-import { DataTable, Field, FilterPanel, SearchBar, StatusBadge } from '../../components/ui';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import {
+  DataTable, FilterBar, FilterDate, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, StatusBadge, Toolbar,
+} from '../../components/ui';
 import { PLAN_TONES } from './GraduationPlanTab.jsx';
-import '../mandatory-removals/removals.css';
 import './graduationPlans.css';
 
-const PAGE_SIZE = 20;
 const STATUSES = ['Submitted', 'Accepted', 'Rejected'];
-const FILTER_KEYS = ['status', 'advisor'];
-const DATE_KEYS = ['submittedOn'];
+const KEYS = ['search', 'status', 'advisor', 'submittedOn'];
 
 const COLUMNS = [
-  { key: 'submittedAt', header: 'Submitted', render: (row) => (row.submittedAt ? formatDateTime(row.submittedAt) : '—') },
   {
     key: 'student',
     header: 'Student',
-    render: (row) => (
-      <>
-        {row.student.studentId}
-        <span className="gplan-sub">{row.student.fullName ?? '—'}</span>
-      </>
-    ),
+    render: (row) => <PersonCell name={row.student.fullName ?? '—'} detail={row.student.studentId} />,
   },
   {
     key: 'submittedBy',
     header: 'Advisor',
     render: (row) => (
-      <>
-        {row.submittedBy?.fullName ?? '—'}
-        <span className="gplan-sub">{row.submittedBy?.gucEmail}</span>
-      </>
+      <span className="cell-two">
+        <span>{row.submittedBy?.fullName ?? '—'}</span>
+        <span className="text-secondary">{row.submittedBy?.gucEmail}</span>
+      </span>
     ),
   },
   {
     key: 'status',
     header: 'Status',
-    render: (row) => <StatusBadge status={row.status} tone={PLAN_TONES[row.status]} testId="graduation-plans-status" />,
+    render: (row) => <StatusBadge status={row.status} tone={PLAN_TONES[row.status]} />,
   },
   {
     key: 'graduatesOnTime',
     header: 'Graduation',
     render: (row) => (
-      <>
-        <StatusBadge
-          status={row.graduatesOnTime ? 'On time' : 'Not on time'}
-          tone={row.graduatesOnTime ? 'success' : 'danger'}
-          testId="graduation-plans-on-time"
-        />
-        <span className="gplan-sub">{row.lastSemester ? `Ends in semester ${row.lastSemester}` : 'No courses yet'}</span>
-      </>
+      <span className="cell-two">
+        <StatusBadge status={row.graduatesOnTime ? 'On time' : 'Not on time'} tone={row.graduatesOnTime ? 'success' : 'danger'} />
+        <span className="text-secondary">{row.lastSemester ? `Ends in semester ${row.lastSemester}` : 'No courses yet'}</span>
+      </span>
     ),
+  },
+  {
+    key: 'submittedAt',
+    header: 'Submitted',
+    render: (row) => <span className="nowrap">{row.submittedAt ? formatDateTime(row.submittedAt) : '—'}</span>,
   },
 ];
 
@@ -68,124 +62,65 @@ export function GraduationPlansPage() {
   const location = useLocation();
   const { user } = useSession();
   const [query, setQuery, clearQuery] = useQueryState();
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [advisors, setAdvisors] = useState([]);
-  const requestId = useRef(0);
-
-  useEffect(() => {
-    api
-      .get('/advising/advisors')
-      .then((data) => setAdvisors(data.advisors ?? []))
-      .catch((err) => setError(err.message));
-  }, []);
-
-  // Only search and filters go to the server; the page is applied here. Only the newest request
-  // may update the table, so a slow answer to an older search cannot replace a newer one.
-  const criteria = useMemo(() => {
-    const params = {};
-    for (const key of ['search', ...FILTER_KEYS, ...DATE_KEYS]) if (query[key]) params[key] = query[key];
-    return params;
-  }, [query]);
-  const criteriaKey = JSON.stringify(criteria);
-
-  useEffect(() => {
-    const id = ++requestId.current;
-    setLoading(true);
-    setError('');
-    api
-      .get('/graduation-plans', JSON.parse(criteriaKey))
-      .then((data) => id === requestId.current && setRows(data.graduationPlans ?? []))
-      .catch((err) => {
-        if (id !== requestId.current) return;
-        setRows([]);
-        setError(err.message);
-      })
-      .finally(() => id === requestId.current && setLoading(false));
-  }, [criteriaKey]);
-
-  const { pageRows, pagination } = usePagedRows(rows, query.page, PAGE_SIZE);
-  const definitions = useMemo(
-    () => [
-      { key: 'status', label: 'Status', options: STATUSES.map((s) => ({ value: s, label: s })) },
-      { key: 'advisor', label: 'Advisor', options: advisors.map((a) => ({ value: String(a.id), label: a.fullName })) },
-    ],
-    [advisors]
+  const criteria = Object.fromEntries(KEYS.filter((k) => query[k]).map((k) => [k, query[k]]));
+  const { data: rows, loading, error } = useLoad(
+    () => api.get('/graduation-plans', criteria).then((d) => d.graduationPlans ?? []),
+    [JSON.stringify(criteria)]
   );
-  const filterValues = Object.fromEntries(FILTER_KEYS.map((key) => [key, query[key] ?? '']));
-  const hasCriteria = Object.keys(criteria).length > 0;
-  const hasDates = DATE_KEYS.some((key) => query[key]);
-  const isCoordinator = user?.role === 'coordinator';
+  const { data: advisors } = useLoad(() => api.get('/advising/advisors').then((d) => d.advisors ?? []), []);
+  const paged = usePaged(rows ?? [], query.page);
+  const narrowed = KEYS.some((k) => query[k]);
+  const intro =
+    user?.role === 'coordinator'
+      ? 'Every submitted graduation plan and its status.'
+      : 'The graduation plans you submitted and those of your students.';
 
   return (
-    <div className="page graduation-plans-page" data-testid="graduation-plans-page">
-      <header className="page-header">
-        <div>
-          <h1>Graduation plans</h1>
-          <p data-testid="graduation-plans-count">
-            {loading
-              ? isCoordinator
-                ? 'Every submitted graduation plan and its status.'
-                : 'The graduation plans you submitted and those of your students.'
-              : `${rows.length} ${rows.length === 1 ? 'plan' : 'plans'}${hasCriteria ? ' match' : ''}`}
-          </p>
-        </div>
-      </header>
-
-      <div className="list-tools">
-        <SearchBar
-          value={query.search ?? ''}
-          onChange={(value) => setQuery({ search: value })}
-          placeholder="Search by student ID, or advisor name or email"
-          testId="graduation-plans-search"
-        />
-        <FilterPanel
-          definitions={definitions}
-          values={filterValues}
-          onChange={(key, value) => setQuery({ [key]: value })}
-          onClearAll={() => clearQuery([...FILTER_KEYS, ...DATE_KEYS, 'search'])}
-          testId="graduation-plans-filters"
-        />
-        <div className="removal-dates" role="group" aria-label="Submission date">
-          <Field
-            label="Submission date"
-            type="date"
-            value={query.submittedOn ?? ''}
-            onChange={(event) => setQuery({ submittedOn: event.target.value })}
-            testId="graduation-plans-date"
-          />
-          {hasDates && (
-            <button
-              type="button"
-              className="removal-link"
-              onClick={() => clearQuery(DATE_KEYS)}
-              data-testid="graduation-plans-date-clear"
-            >
-              Clear date
-            </button>
-          )}
-        </div>
-      </div>
-
-      {error && (
-        <p role="alert" className="notice notice-danger" data-testid="graduation-plans-error">
-          {error}
-        </p>
-      )}
-
-      <DataTable
-        columns={COLUMNS}
-        rows={pageRows}
-        rowKey="id"
-        loading={loading}
-        emptyMessage="No submitted graduation plans found"
-        pagination={pagination}
-        onPageChange={(page) => setQuery({ page })}
-        onRowClick={(row) => navigate(`/graduation-plans/${row.id}`, { state: { fromList: location.search } })}
-        caption="Submitted graduation plans"
-        testId="graduation-plans"
+    <>
+      <PageHeader
+        title="Graduation plans"
+        subtitle={rows ? `${rows.length} ${rows.length === 1 ? 'plan' : 'plans'}${narrowed ? ' match' : ''}` : intro}
       />
-    </div>
+      {error && <Notice tone="danger">{error.message}</Notice>}
+      <Panel padded={false}>
+        <Toolbar>
+          <SearchField
+            value={query.search ?? ''}
+            onChange={(search) => setQuery({ search })}
+            placeholder="Search by student ID, or advisor name or email"
+          />
+          <FilterBar
+            count={rows ? rows.length : undefined}
+            noun="plans"
+            onClearAll={() => clearQuery(KEYS)}
+            filters={[
+              <FilterSelect
+                label="Status"
+                value={query.status}
+                onChange={(v) => setQuery({ status: v })}
+                options={STATUSES.map((s) => ({ value: s, label: s }))}
+              />,
+              <FilterSelect
+                label="Advisor"
+                value={query.advisor}
+                onChange={(v) => setQuery({ advisor: v })}
+                options={(advisors ?? []).map((a) => ({ value: String(a.id), label: a.fullName }))}
+              />,
+              <FilterDate label="Submitted on" value={query.submittedOn} onChange={(v) => setQuery({ submittedOn: v })} />,
+            ]}
+          />
+        </Toolbar>
+        <DataTable
+          label="Submitted graduation plans"
+          columns={COLUMNS}
+          rows={paged.pageRows}
+          rowKey={(r) => r.id}
+          loading={loading && !rows}
+          onRowClick={(r) => navigate(`/graduation-plans/${r.id}`, { state: { fromList: location.search } })}
+          empty={narrowed ? { icon: 'search', title: 'No plans match' } : { icon: 'history', title: 'No submitted graduation plans yet' }}
+        />
+        <Pagination {...paged} onPage={(page) => setQuery({ page })} noun="plans" />
+      </Panel>
+    </>
   );
 }

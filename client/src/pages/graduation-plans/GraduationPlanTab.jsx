@@ -6,13 +6,13 @@
 // the server re-checks everything.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, DataTable, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, DataTable, Icon, Notice, Spinner, StatusBadge, useToast } from '../../components/ui';
 import './graduationPlans.css';
 
 // "Summer Round 1" -> "Summer": the catalogue's offering seasons are Winter, Spring and Summer
 const termOf = (season) => (season.startsWith('Summer') ? 'Summer' : season);
 const sumHours = (courses) => courses.reduce((sum, c) => sum + c.creditHours, 0);
-export const PLAN_TONES = { Draft: 'info', Submitted: 'warning', Accepted: 'success', Rejected: 'danger' };
+export const PLAN_TONES = { Draft: 'neutral', Submitted: 'warning', Accepted: 'success', Rejected: 'danger' };
 // A draft or a plan the Coordinator rejected can still be changed by the Advisor (104, 113)
 const isEditable = (plan) => plan.status === 'Draft' || plan.status === 'Rejected';
 
@@ -111,22 +111,37 @@ const sameChoices = (a, b) => {
   return set(a) === set(b);
 };
 
+// The bachelor semester: besides the project, at most 2 core courses and 2 humanities (German,
+// Seminar, Introduction to Management, Project Management); no hour limit (they are extra hours)
+const BACHELOR_MAX = { core: 2, huma: 2 };
+const isBachelorHuma = (code = '') => ['DE', 'HUMA', 'MNGT'].includes((/^[A-Za-z]+/.exec(code)?.[0] ?? '').toUpperCase());
+const termName = (term) => (term ? `${term.season} ${term.academicYear}` : '');
+
 // --- Building a new plan (103) or editing a draft (104-107) ----------------------------
 
 function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, onChangeExtraSemesters }) {
   const toast = useToast();
   const { terms, hourLimits, remainingCourses, electives, extraSemesters, graduationSemester } = planning;
   const initialChoices = useMemo(() => choicesOf(plan), [plan]);
-  // courseCode -> term name ('' = not assigned)
-  const [choices, setChoices] = useState(initialChoices);
+  // The bachelor project: where it is placed is the bachelor semester (usually semester 8)
+  const project = planning.bachelorProject ?? { courseCode: 'BACH 800', done: false, suggestedTerm: null };
+  const projectRemaining = remainingCourses.some((c) => c.courseCode === project.courseCode);
+  // courseCode -> term name ('' = not assigned). A new plan starts with the project in the suggested term.
+  const [choices, setChoices] = useState(() =>
+    !plan && projectRemaining && project.suggestedTerm
+      ? { ...initialChoices, [project.courseCode]: termName(project.suggestedTerm) }
+      : initialChoices
+  );
   const [saving, setSaving] = useState(false);
   const [changingTerms, setChangingTerms] = useState(false);
   const [saveErrors, setSaveErrors] = useState([]);
   const [errorTitle, setErrorTitle] = useState('');
   // 'submit' | 'delete' | null: the confirm dialog that is open
   const [confirming, setConfirming] = useState(null);
-
   const termByName = useMemo(() => new Map(terms.map((t) => [t.name, t])), [terms]);
+  // The bachelor semester ('' = the project is not placed yet)
+  const bachelorName = choices[project.courseCode] || '';
+  const savedBachelorName = termName(plan?.bachelorTerm);
   const termIndex = useMemo(() => new Map(terms.map((t, i) => [t.name, i])), [terms]);
   const byCode = useMemo(() => new Map(remainingCourses.map((c) => [c.courseCode, c])), [remainingCourses]);
 
@@ -137,7 +152,21 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
       return { courseCode, academicYear, season };
     });
   const unchanged =
-    Boolean(plan) && sameChoices(choices, initialChoices) && extraSemesters === (plan.extraSemesters ?? 0);
+    Boolean(plan) &&
+    sameChoices(choices, initialChoices) &&
+    extraSemesters === (plan.extraSemesters ?? 0);
+
+  // What is in the bachelor semester: core courses, humanities, and anything that is not allowed there
+  const inBachelor = bachelorName
+    ? assignments
+        .filter((a) => termName(a) === bachelorName && a.courseCode !== project.courseCode)
+        .map((a) => byCode.get(a.courseCode))
+    : [];
+  const bachelorHuma = inBachelor.filter((c) => isBachelorHuma(c.courseCode));
+  const bachelorCore = inBachelor.filter((c) => !isBachelorHuma(c.courseCode) && c.courseType === 'core');
+  const bachelorOther = inBachelor.filter((c) => !isBachelorHuma(c.courseCode) && c.courseType !== 'core');
+  const bachelorBroken =
+    bachelorHuma.length > BACHELOR_MAX.huma || bachelorCore.length > BACHELOR_MAX.core || bachelorOther.length > 0;
 
   // A prerequisite that is not a remaining course is passed or being taken now
   function prerequisiteIssues(course) {
@@ -154,6 +183,8 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
 
   const limits = hourLimits.map((limit) => ({
     ...limit,
+    bachelor: Boolean(bachelorName) && limit.places.includes(bachelorName),
+    bachelorCounts: { core: bachelorCore.length, huma: bachelorHuma.length, other: bachelorOther.length },
     assignedHours: sumHours(
       assignments
         .filter((a) => limit.places.includes(`${a.season} ${a.academicYear}`))
@@ -174,7 +205,8 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   const canRemoveSemester = extraSemesters > 0 && !Object.values(choices).some((name) => lastTerms.has(name));
 
   const hasIssues =
-    limits.some((l) => l.assignedHours > l.maxHours) ||
+    limits.some((l) => !l.bachelor && l.assignedHours > l.maxHours) ||
+    bachelorBroken ||
     remainingCourses.some((c) => prerequisiteIssues(c).length > 0);
 
   function choose(courseCode, name) {
@@ -237,7 +269,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   const columns = (selectLabel) => [
     { key: 'courseCode', header: 'Code' },
     { key: 'courseName', header: 'Course' },
-    { key: 'creditHours', header: 'Hours', numeric: true },
+    { key: 'creditHours', header: 'Hours', align: 'end' },
     { key: 'offeringSeasons', header: 'Offered', render: (c) => c.offeringSeasons.join(', ') || '—' },
     {
       key: 'prerequisites',
@@ -251,6 +283,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         <TermSelect
           course={course}
           terms={terms}
+          bachelorName={bachelorName}
           value={choices[course.courseCode] ?? ''}
           emptyLabel={selectLabel}
           issues={prerequisiteIssues(course)}
@@ -288,6 +321,48 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
       </p>
 
       <HourLimits limits={limits} graduationSemester={graduationSemester} testId={testId} />
+
+      <section className="gplan-bachelor" aria-labelledby={`${testId}-bachelor`}>
+        <div className="gplan-bachelor-head">
+          <h3 id={`${testId}-bachelor`}>Bachelor semester</h3>
+          <p className="muted">
+            The term the Bachelor Project is placed in, usually semester 8. Besides the project the student may take at most {BACHELOR_MAX.core} core courses and{' '}
+            {BACHELOR_MAX.huma} humanities (German, Seminar, Introduction to Management, Project Management). That term has
+            no hour limit: its courses are extra hours and go through the extra-hours approval and payment.
+          </p>
+        </div>
+        <div className="gplan-bachelor-status" data-testid={`${testId}-bachelor-term`}>
+          {!projectRemaining ? (
+            <StatusBadge status="Bachelor project done" tone="success" />
+          ) : bachelorName ? (
+            <>
+              <StatusBadge status={`${bachelorName} · semester ${termByName.get(bachelorName)?.semester ?? '—'}`} tone="accent" />
+              <span className="muted">Set by where {project.courseCode} is placed below.</span>
+            </>
+          ) : (
+            <>
+              <StatusBadge status="Not placed yet" tone="warning" />
+              <span className="muted">
+                Place {project.courseCode} (Bachelor Project) in a Winter or Spring term below
+                {project.suggestedTerm ? `, usually ${termName(project.suggestedTerm)}` : ''}.
+              </span>
+            </>
+          )}
+        </div>
+        {bachelorOther.length > 0 && (
+          <p className="gplan-issue">
+            Only core courses and humanities can go in the bachelor semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.
+          </p>
+        )}
+        {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
+          <p className="gplan-issue" data-testid={`${testId}-bachelor-eligibility`}>
+            Not bachelor-eligible by then. Pass or place before it:{' '}
+            {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses].join(', ') ||
+              'at most 2 failed semester 1-6 courses may be left'}
+            .
+          </p>
+        )}
+      </section>
 
       <div className="gplan-semesters">
         <span className="muted" data-testid={`${testId}-extra-count`}>
@@ -327,9 +402,9 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         <DataTable
           columns={columns('Not assigned')}
           rows={required}
-          rowKey="courseCode"
-          emptyMessage="No remaining core or humanities courses"
-          caption="Remaining courses"
+          rowKey={(r) => r.courseCode}
+          empty={{ icon: 'info', title: 'No remaining core or humanities courses' }}
+          label="Remaining courses"
           testId={`${testId}-courses`}
         />
       </section>
@@ -345,9 +420,9 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         <DataTable
           columns={columns('Not taking')}
           rows={electivePool}
-          rowKey="courseCode"
-          emptyMessage="No electives left to choose from"
-          caption="Electives"
+          rowKey={(r) => r.courseCode}
+          empty={{ icon: 'info', title: 'No electives left to choose from' }}
+          label="Electives"
           testId={`${testId}-electives`}
         />
       </section>
@@ -366,7 +441,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
       <div className="gplan-actions">
         {plan && (
           <Button
-            variant="danger"
+            variant="destructive"
             onClick={() => setConfirming('delete')}
             disabled={saving}
             testId={`${testId}-delete`}
@@ -405,6 +480,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         </Button>
         {plan && (
           <Button
+            variant="success"
             onClick={() => setConfirming('submit')}
             disabled={hasIssues || saving || changingTerms}
             testId={`${testId}-submit`}
@@ -439,7 +515,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         title="Delete graduation plan?"
         message="This draft will be permanently deleted. This cannot be undone."
         confirmLabel="Delete plan"
-        tone="danger"
+        destructive
         loading={saving}
         onConfirm={remove}
         onCancel={() => setConfirming(null)}
@@ -449,12 +525,13 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   );
 }
 
-function TermSelect({ course, terms, value, emptyLabel, issues, onChange, testId }) {
+function TermSelect({ course, terms, bachelorName, value, emptyLabel, issues, onChange, testId }) {
   const allowed = terms.filter((t) => course.offeringSeasons.includes(termOf(t.season)));
   return (
     <div className="gplan-select">
+      <span className="select">
       <select
-        className={`field-control ${issues.length ? 'is-invalid' : ''}`}
+        className={`input${issues.length ? ' is-invalid' : ''}`}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-label={`Term for ${course.courseCode}`}
@@ -466,10 +543,13 @@ function TermSelect({ course, terms, value, emptyLabel, issues, onChange, testId
         {allowed.map((t) => (
           <option key={t.name} value={t.name}>
             {t.name} · semester {t.semester}
+            {t.name === bachelorName ? ' · bachelor' : ''}
             {t.afterGraduation ? ' (after graduation)' : ''}
           </option>
         ))}
       </select>
+      <Icon name="chevron-down" size={16} className="select-chevron" />
+      </span>
       {issues.map((issue) => (
         <span key={issue} className="gplan-issue">
           {issue}
@@ -483,6 +563,19 @@ function HourLimits({ limits, graduationSemester, testId }) {
   return (
     <ul className="gplan-limits" data-testid={`${testId}-limits`}>
       {limits.map((limit) => {
+        if (limit.bachelor) {
+          const counts = limit.bachelorCounts;
+          const broken = counts.core > BACHELOR_MAX.core || counts.huma > BACHELOR_MAX.huma || counts.other > 0;
+          return (
+            <li key={limit.name} className={`gplan-limit is-bachelor${broken ? ' is-over' : ''}`} data-testid={`${testId}-limit`}>
+              <span className="gplan-limit-name">{limit.name}</span>
+              <span className="gplan-limit-hours">Bachelor semester</span>
+              <span className="muted gplan-limit-detail">
+                Core {counts.core} / {BACHELOR_MAX.core} · Humanities {counts.huma} / {BACHELOR_MAX.huma} · no hour limit
+              </span>
+            </li>
+          );
+        }
         const over = limit.assignedHours > limit.maxHours;
         const late = limit.semester > graduationSemester;
         return (
@@ -531,16 +624,21 @@ export function PlanView({ plan, testId }) {
         </span>
       </div>
       <DecisionNote plan={plan} testId={testId} />
+      <p className="muted gplan-note" data-testid={`${testId}-bachelor-summary`}>
+        {plan.bachelorDone
+          ? 'Bachelor project already done.'
+          : plan.bachelorTerm
+            ? `Bachelor semester: ${plan.bachelorTerm.name} (semester ${plan.bachelorTerm.semester ?? '—'}) · ${plan.bachelorTerm.coreCourses} core, ${plan.bachelorTerm.humaCourses} humanities`
+            : 'The bachelor project is not placed yet.'}
+      </p>
       {plan.status === 'Submitted' && (
-        <p className="notice" data-testid={`${testId}-awaiting`}>
-          Submitted and awaiting the Coordinator&apos;s decision. The plan is read-only until then.
-        </p>
+        <Notice tone="warning">Submitted and awaiting the Coordinator&apos;s decision. The plan is read-only until then.</Notice>
       )}
 
       {used.map((term) => (
         <section key={term.name} className="gplan-section">
           <h3>
-            {term.name}{' '}
+            {term.name} {term.isBachelor && <StatusBadge status="Bachelor semester" tone="accent" />}{' '}
             <span className="muted gplan-count">
               semester {term.semester ?? '—'}
               {term.afterGraduation ? ' (after graduation)' : ''} · {term.creditHours} hours
@@ -551,12 +649,12 @@ export function PlanView({ plan, testId }) {
               { key: 'courseCode', header: 'Code' },
               { key: 'courseName', header: 'Course' },
               { key: 'courseType', header: 'Type' },
-              { key: 'creditHours', header: 'Hours', numeric: true },
+              { key: 'creditHours', header: 'Hours', align: 'end' },
             ]}
             rows={term.courses}
-            rowKey="courseCode"
-            emptyMessage="No courses in this term"
-            caption={term.name}
+            rowKey={(r) => r.courseCode}
+            empty={{ icon: 'info', title: 'No courses in this term' }}
+            label={term.name}
             testId={`${testId}-term`}
           />
         </section>

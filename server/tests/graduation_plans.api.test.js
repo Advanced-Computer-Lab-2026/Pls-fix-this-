@@ -309,6 +309,7 @@ describe('Req 103: creating a plan', () => {
       standardAllowance: 30,
       approvedExtraHours: 0,
       maxHours: 30,
+      bachelor: false,
       assignedHours: 0,
     });
   });
@@ -378,6 +379,7 @@ describe('Req 104: the assigned Advisor updates a draft plan', () => {
       standardAllowance: 18,
       approvedExtraHours: 0,
       maxHours: 18,
+      bachelor: false,
       assignedHours: 4,
     });
   });
@@ -469,7 +471,7 @@ const OMAR_COMPLETE = [
   a('CSEN 201', 'Winter', '2027/2028'),
   a('ELEC 902', 'Winter', '2027/2028'),
   a('ELEC 903', 'Winter', '2027/2028'),
-  a('ELEC 904', 'Spring', '2027/2028'),
+  a('ELEC 904', 'Winter', '2028/2029'),
 ];
 
 // --- Req 106 ---------------------------------------------------------------------------
@@ -612,9 +614,9 @@ describe('Req 110: view submitted graduation plans and their statuses', () => {
     assert.deepEqual(row.submittedBy, { fullName: 'Hoda Samir', gucEmail: 'hoda.samir@guc.edu.eg' });
     assert.equal(row.status, 'Accepted');
     assert.ok(row.submittedAt);
-    // OMAR_COMPLETE ends with ELEC 904 in Spring 2027/2028: semester 8, on time
+    // OMAR_COMPLETE ends with ELEC 904 in Winter 2028/2029: semester 9, on time
     assert.equal(row.graduatesOnTime, true);
-    assert.equal(row.lastSemester, 8);
+    assert.equal(row.lastSemester, 9);
   });
 
   it('an Advisor sees the plans they submitted and those of their students; not other drafts', SLOW, async () => {
@@ -764,5 +766,63 @@ describe('Req 114: the advising student views their accepted plan', () => {
     assert.deepEqual(res.body, { graduationPlan: null });
     assertError(await mine('advisor'), 403);
     assertError(await mine(), 401);
+  });
+});
+
+// --- The bachelor semester (minimal) -----------------------------------------------------
+// BACH 800 (the bachelor project) joins the catalogue here. Nour (DMET semester 4) is in semester 8
+// in Winter 2028/2029; her plan (otherAdvisor) is editable. Where BACH 800 goes is her bachelor semester.
+
+describe('Graduation plans: the bachelor semester', () => {
+  const W8 = (code) => a(code, 'Winter', '2028/2029');
+  const nourPatch = async (assignments) => patch(await planOf('58-1002'), { extraSemesters: 0, assignments }, 'otherAdvisor');
+
+  before(async () => {
+    await Course.create({
+      code: 'BACH 800',
+      name: 'Bachelor Project',
+      lectureHours: 2,
+      creditHours: 2,
+      courseType: 'core',
+      faculty: 'MET',
+      recommendedFor: [{ major: 'CSEN', semester: 8 }, { major: 'DMET', semester: 8 }],
+      offeringSeasons: ['Winter', 'Spring'],
+    });
+  });
+
+  it('is a remaining course, usually placed in the semester-8 term', SLOW, async () => {
+    const res = await planning('58-1002', 'otherAdvisor');
+    assert.ok(res.body.planning.remainingCourses.some((c) => c.courseCode === 'BACH 800'));
+    assert.deepEqual(res.body.planning.bachelorProject, {
+      courseCode: 'BACH 800',
+      done: false,
+      suggestedTerm: { academicYear: '2028/2029', season: 'Winter' },
+    });
+  });
+
+  it('allows at most 2 core courses and 2 humanities beside it, and nothing else', SLOW, async () => {
+    assertError(await nourPatch([W8('BACH 800'), W8('ELEC 901')]), 400, /only takes core courses and humanities.*ELEC 901/);
+    assertError(await nourPatch(['BACH 800', 'MATH 101', 'PHYS 101', 'CSEN 102'].map(W8)), 400, /at most 2 core courses; it has 3/);
+    assertError(await nourPatch([a('BACH 800', 'Summer Round 1', '2026/2027')]), 400, /BACH 800 is not offered in Summer/);
+  });
+
+  it('has no hour limit, and the plan says whether the student is eligible by then', SLOW, async () => {
+    const res = await nourPatch(['BACH 800', 'MATH 101', 'PHYS 101'].map(W8));
+    assert.equal(res.status, 200, res.text);
+    const plan = res.body.graduationPlan;
+    assert.equal(plan.bachelorDone, false);
+    assert.deepEqual([plan.bachelorTerm.name, plan.bachelorTerm.semester, plan.bachelorTerm.coreCourses], ['Winter 2028/2029', 8, 2]);
+    assert.ok(plan.terms.find((t) => t.name === 'Winter 2028/2029').isBachelor);
+    assert.ok(plan.hourLimits.find((l) => l.name === 'Winter 2028/2029').bachelor);
+    // DMET 501 (semester 5) is neither passed nor placed before it
+    assert.equal(plan.bachelorEligibility.eligible, false);
+    assert.ok(plan.bachelorEligibility.incompleteCourses.includes('DMET 501'));
+  });
+
+  it('cannot be submitted while the bachelor project is not placed', SLOW, async () => {
+    const saved = await nourPatch([]);
+    assert.equal(saved.status, 200, saved.text);
+    assert.equal(saved.body.graduationPlan.bachelorTerm, null);
+    assertError(await submit(await planOf('58-1002'), 'otherAdvisor'), 400, /not assigned: .*BACH 800/);
   });
 });

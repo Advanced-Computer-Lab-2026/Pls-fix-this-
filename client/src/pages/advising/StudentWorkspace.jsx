@@ -20,6 +20,7 @@ import { Transcript } from '../academic/Transcript.jsx';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
 import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studentFormat.js';
 import { DraftSchedule } from './DraftSchedule.jsx';
+import { GraduationPlanTab } from '../graduation-plans/GraduationPlanTab.jsx';
 import { ExtraHoursHistoryDialog, RequestHistory } from '../requests/RequestHistory.jsx';
 import { CostTotal, SettlementBadge, settlementLabel } from '../requests/ExtraHoursCost.jsx';
 import { activityColumns } from '../requests/ActivityHistoryPage.jsx';
@@ -36,6 +37,7 @@ const ALL_TABS = [
   { id: 'mandatory', label: 'Mandatory courses' },
   { id: 'extra', label: 'Extra hours' },
   { id: 'exit', label: 'Exit exam' },
+  { id: 'graduation', label: 'Graduation plan' }, // Team 5: reqs 103-107
   { id: 'activity', label: 'Activity' },
 ];
 
@@ -81,6 +83,7 @@ export function StudentWorkspace({ student }) {
       {tab === 'mandatory' && <MandatoryTab student={student} />}
       {tab === 'extra' && <ExtraHoursTab student={student} terms={terms} termId={termId} />}
       {tab === 'exit' && <ExitExamTab student={student} />}
+      {tab === 'graduation' && <GraduationPlanTab studentId={student.studentId} />}
       {tab === 'activity' && <ActivityTab student={student} />}
     </>
   );
