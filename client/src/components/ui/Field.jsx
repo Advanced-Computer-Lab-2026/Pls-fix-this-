@@ -1,88 +1,58 @@
-import { useId, useState } from 'react';
+import { cloneElement, useId } from 'react';
+import { Icon } from './Icon.jsx';
 import './Field.css';
 
-// A labelled input or select with an optional hint and error. Extra props go to the control.
-export function Field({ label, hint, error, as = 'input', type, options, testId, className = '', ...rest }) {
+// A labelled form control with an optional hint and an inline error (§16: validate inline, not on
+// submit). Wrap one control:
+//   <Field label="Email" error={errors.email}><Input type="email" ... /></Field>
+// The label, hint and error are linked to the control for screen readers.
+export function Field({ label, hint, error, optional = false, children }) {
   const id = useId();
-  const [showPassword, setShowPassword] = useState(false);
-  
-  const isPassword = type === 'password';
-  const inputType = isPassword ? (showPassword ? 'text' : 'password') : type;
-
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
-  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
-  const controlProps = {
-    id,
-    className: 'field-control',
-    type: inputType,
+  const control = cloneElement(children, {
+    id: children.props.id ?? id,
     'aria-invalid': error ? true : undefined,
-    'aria-describedby': describedBy,
-    'data-testid': testId,
-    ...rest,
-  };
+    'aria-describedby': [hintId, errorId].filter(Boolean).join(' ') || undefined,
+  });
 
   return (
-    <div className={`field ${error ? 'field-has-error' : ''} ${className}`.trim()}>
-      <label htmlFor={id} className="field-label">
+    <div className={`field${error ? ' field-has-error' : ''}`}>
+      <label className="field-label" htmlFor={children.props.id ?? id}>
         {label}
+        {optional && <span className="field-optional"> (optional)</span>}
       </label>
-      {as === 'select' ? (
-        <select {...controlProps}>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      ) : isPassword ? (
-        <div style={{ position: 'relative' }}>
-          <input {...controlProps} style={{ ...controlProps.style, paddingRight: '2.5rem' }} />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              style={{
-                position: 'absolute',
-                right: '0.5rem',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'var(--color-accent)',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '0.25rem',
-              }}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? (
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                  <line x1="3" y1="21" x2="21" y2="3"></line>
-                </svg>
-              ) : (
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
-                  <circle cx="12" cy="12" r="3"></circle>
-                </svg>
-              )}
-            </button>
-        </div>
-      ) : (
-        <input {...controlProps} />
-      )}
-      {hint && (
-        <p id={hintId} className="field-hint">
+      {control}
+      {hint && !error && (
+        <p className="field-hint" id={hintId}>
           {hint}
         </p>
       )}
       {error && (
-        <p id={errorId} className="field-error" data-testid={testId ? `${testId}-error` : undefined}>
+        <p className="field-error" id={errorId} role="alert">
+          <Icon name="alert" size={14} />
           {error}
         </p>
       )}
     </div>
   );
+}
+
+export function Input(props) {
+  return <input className="input" {...props} />;
+}
+
+export function Select({ children, ...props }) {
+  return (
+    <span className="select">
+      <select className="input" {...props}>
+        {children}
+      </select>
+      <Icon name="chevron-down" size={16} className="select-chevron" />
+    </span>
+  );
+}
+
+export function TextArea(props) {
+  return <textarea className="input input-area" rows={4} {...props} />;
 }

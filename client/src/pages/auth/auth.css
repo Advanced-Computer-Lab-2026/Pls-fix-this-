@@ -1,76 +1,282 @@
-/* Login and reset password: one centred card on the page background */
+/* Login and reset password, in the same light surfaces as the app they lead into: the page colour
+   with the tinted campus photo (the banner of every page) fading in from the top, faint GUC course
+   names over it, and the logo and one bordered card in the middle */
 .auth {
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  place-items: start center;
-  padding: var(--space-12) var(--gutter);
+  place-items: center;
+  /* clip, not hidden: hidden makes .auth a scroll container that focus() can scroll by itself */
+  overflow: clip;
+  padding: var(--space-10) var(--gutter);
+  background: var(--color-page);
+  /* Read by WordBackground: the course names are faint black at rest, and light up in the accent orange around the pointer */
+  --word-base: var(--neutral-950);
+  --word-lit: var(--accent-500);
 }
 
+/* The campus photo behind everything: tinted like the app's banner at the top, washed out to the
+   page colour below, so the form sits on a calm surface */
+.auth-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.auth-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 37%;
+}
+
+.auth-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(245, 245, 247, 0.72) 0%, rgba(245, 245, 247, 0.93) 45%, var(--color-page) 78%),
+    linear-gradient(90deg, rgba(184, 77, 12, 0.22), rgba(28, 28, 30, 0.12));
+}
+
+/* ---------- The background ---------- */
+.auth-words {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Bigger than the screen on every side, so the slow drift never shows an edge */
+.auth-words-drift {
+  position: absolute;
+  inset: -14% -10%;
+  animation: word-drift 48s ease-in-out infinite;
+  will-change: transform;
+}
+
+.auth-words canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-sans);
+}
+
+@keyframes word-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-2%, -1.5%, 0);
+  }
+}
+
+/* ---------- Over it ---------- */
 .auth-inner {
   width: 100%;
-  max-width: 26rem;
+  max-width: 24rem;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
 }
 
+/* The wordmark, centred: an accent tile with the initial, the name, then the institution */
 .auth-brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1);
+  text-align: center;
+  color: var(--color-text);
+  animation: auth-rise 500ms var(--ease-out) both;
 }
 
 .auth-brand-mark {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: var(--radius-md);
-  background: var(--color-accent);
-  color: var(--white);
-  font-weight: var(--weight-bold);
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: var(--space-2);
+  object-fit: contain;
 }
 
 .auth-brand-name {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: var(--weight-bold);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
 }
 
+.auth-brand-tag {
+  color: var(--neutral-950);
+  font-size: var(--text-xs);
+  letter-spacing: 0.01em;
+}
+
+/* The card: a light frosted material. It arrives as a material would: from a little blur and
+   slightly smaller, not just a fade */
 .auth-card {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  padding: var(--space-8) var(--space-8) var(--space-6);
+  border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-lg);
-  padding: var(--space-8) var(--space-6);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+  animation: auth-materialize 520ms var(--ease-out) 60ms both;
 }
 
-.auth-header p {
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
+@keyframes auth-materialize {
+  from {
+    opacity: 0;
+    transform: translateY(calc(12px * var(--motion-on))) scale(var(--motion-scale));
+    filter: blur(calc(8px * var(--motion-on)));
+  }
 }
 
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(8px * var(--motion-on)));
+  }
+}
+
+.auth-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+.auth-card-head h1 {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.auth-subtitle {
+  margin: 0;
+  color: var(--neutral-950);
+}
+
+/* The one secondary link, under a hairline */
+.auth-card-foot {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.auth-card .auth-foot-link {
+  color: var(--ink-950);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--mint-500);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--duration-fast) ease;
+}
+
+.auth-card .auth-foot-link:hover {
+  color: var(--ink-950);
+  text-decoration-color: var(--ink-950);
+}
+
+.auth-footnote {
+  color: var(--neutral-950);
+  font-size: var(--text-sm);
+  text-align: center;
+  animation: auth-rise 500ms var(--ease-out) 160ms both;
+}
+
+/* ---------- The form ---------- */
 .auth-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
+/* Taller fields with 16px text: comfortable to hit, and phones do not zoom in on focus */
+.auth .field-label {
+  font-weight: var(--weight-semibold);
+}
+
+.auth .field-control {
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 10px;
+  background: var(--color-surface);
+  font-size: 1rem;
+}
+
+.auth .field-control::placeholder {
+  color: var(--gray-400);
+}
+
+.auth .field-control:focus-visible {
+  border-color: var(--ink-950);
+  background: var(--white);
+  box-shadow: 0 0 0 4px rgba(184, 77, 12, 0.22);
+}
+
+.auth .field-has-error .field-control,
+.auth .field-has-error .field-control:focus-visible {
+  border-color: var(--color-danger);
+}
+
+/* The main action: the site's glass primary button, taller and full width */
 .auth-form .btn {
   width: 100%;
 }
 
+.auth .btn-primary {
+  min-height: 3rem;
+  margin-top: var(--space-2);
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: var(--weight-semibold);
+}
+
+.auth .btn-primary:focus-visible {
+  outline: 2px solid var(--mint-600);
+  outline-offset: 2px;
+}
+
+.auth .btn-primary:not(:disabled):active {
+  transform: scale(0.98);
+}
+
 .auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--tone-danger-border);
+  border-radius: 10px;
   font-size: var(--text-sm);
   background: var(--tone-danger-bg);
   color: var(--tone-danger-fg);
+  animation: auth-rise 240ms var(--ease-out);
+}
+
+.auth-alert svg {
+  flex: none;
+  margin-top: 1px;
 }
 
 .auth-alert-info {
+  border-color: transparent;
   background: var(--tone-info-bg);
   color: var(--tone-info-fg);
 }
@@ -83,42 +289,91 @@
   font-size: var(--text-sm);
 }
 
-.auth-forgot {
-  font-size: var(--text-sm);
-}
-
-.auth-label-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
 .auth-link-button {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-accent);
+  color: var(--ink-950);
   font-size: var(--text-sm);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: var(--mint-500);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .auth-link-button:hover:not(:disabled) {
-  color: var(--color-accent-hover);
+  text-decoration-color: var(--ink-950);
 }
 
 .auth-link-button:disabled {
-  color: var(--color-text-muted);
+  color: var(--neutral-950);
   text-decoration: none;
   cursor: not-allowed;
 }
 
-.auth-code-field .field-control {
-  font-size: var(--text-lg);
-  letter-spacing: 0.3em;
+/* ---------- Reset password ---------- */
+/* The emailed code: one square per digit, spread across the card */
+.code-input {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.code-input-boxes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.code-input-box {
+  width: 100%;
+  aspect-ratio: 1 / 1.15;
+  min-width: 0;
+  padding: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--ink-950);
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--mint-500);
+  transition:
+    border-color var(--duration-fast) ease,
+    box-shadow var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+.code-input-box:hover {
+  border-color: var(--gray-400);
+}
+
+/* A filled box: ink border, so progress through the code is visible at a glance */
+.code-input-box.is-filled {
+  border-color: var(--ink-950);
+  background: var(--white);
+}
+
+/* The box being typed in: the accent halo of every focused field here */
+.code-input-box:focus-visible,
+.code-input-box:focus {
+  outline: none;
+  border-color: var(--ink-950);
+  background: var(--white);
+  box-shadow: 0 0 0 4px rgba(184, 77, 12, 0.22);
+}
+
+.code-input.has-error .code-input-box {
+  border-color: var(--color-danger);
+}
+
+@media (max-width: 380px) {
+  .code-input-box {
+    font-size: 1.375rem;
+  }
 }
 
 .auth-steps {
@@ -128,7 +383,7 @@
   padding: 0;
   list-style: none;
   font-size: var(--text-xs);
-  color: var(--color-text-muted);
+  color: var(--neutral-950);
 }
 
 .auth-steps li {
@@ -138,13 +393,13 @@
 }
 
 .auth-steps li[aria-current='step'] {
-  border-top-color: var(--color-accent);
+  border-top-color: var(--mint-500);
   color: var(--color-text);
   font-weight: var(--weight-medium);
 }
 
 .auth-steps li.is-done {
-  border-top-color: var(--jade-100);
+  border-top-color: var(--mint-100);
 }
 
 .password-rules {
@@ -161,7 +416,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--color-text-muted);
+  color: var(--neutral-950);
 }
 
 .password-rule::before {
@@ -182,12 +437,53 @@
   border-color: var(--color-success);
 }
 
+/* ---------- Small screens, preferences ---------- */
 @media (max-width: 480px) {
   .auth {
     padding-top: var(--space-8);
   }
 
   .auth-card {
-    padding: var(--space-6) var(--space-4);
+    padding: var(--space-6) var(--space-5) var(--space-5);
+  }
+}
+
+/* Reduced motion: the words stay still and things fade in without travelling or blurring */
+@media (prefers-reduced-motion: reduce) {
+  .auth-words-drift {
+    animation: none;
+  }
+
+  .auth-card {
+    animation-name: auth-fade;
+  }
+}
+
+@keyframes auth-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced transparency or more contrast: a solid card with a defined edge */
+@media (prefers-reduced-transparency: reduce) {
+  .auth-card {
+    background: var(--white);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .auth-card {
+    background: var(--white);
+    border: 2px solid var(--ink-950);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .auth .field-control,
+  .code-input-box {
+    border-color: var(--ink-950);
   }
 }

@@ -46,9 +46,43 @@ function unwrap(body) {
   return body;
 }
 
+// What each status means for the user, when the server gave no message of its own
+const STATUS_MESSAGES = {
+  400: 'Some of the information sent was not accepted. Check the form and try again.',
+  401: 'Your session has ended. Please log in again.',
+  403: 'You do not have permission to do this.',
+  404: 'What you were looking for could not be found. It may have been removed.',
+  408: 'The server took too long to answer. Check your connection and try again.',
+  409: 'This conflicts with the current data. Refresh the page and try again.',
+  413: 'What you sent is too large.',
+  429: 'Too many attempts. Please wait a moment and try again.',
+  500: 'Something went wrong on the server. Please try again in a moment.',
+  502: 'The server is not responding right now. It may be restarting or offline; please try again in a moment.',
+  503: 'The service is temporarily unavailable. Please try again in a moment.',
+  504: 'The server took too long to respond. Check your connection and try again.',
+};
+
+// A server message is used only when it is a real sentence: not an HTML error page or the dev
+// proxy's raw text (e.g. "Error occurred while proxying request ... ECONNREFUSED")
+function serverMessage(body) {
+  const message = typeof body?.message === 'string' ? body.message.trim() : '';
+  if (!message || message.startsWith('<') || /ECONNREFUSED|ECONNRESET|ETIMEDOUT|proxying/i.test(message)) return '';
+  return message;
+}
+
+// A 5xx with no JSON message did not come from our API: the dev proxy or a gateway answered because
+// the API server is not running or not reachable (e.g. 500/502/504 from the proxy, 505 from a gateway)
+function serverUnreachable(res, body) {
+  return res.status >= 500 && !serverMessage(body) && !res.headers.get('Content-Type')?.includes('json');
+}
+
 function toError(res, body) {
   const retryAfter = Number(res.headers.get('Retry-After')) || null;
-  const message = body?.message || `Request failed (${res.status})`;
+  let message = serverMessage(body);
+  if (!message && serverUnreachable(res, body)) {
+    message = 'Cannot connect to the server. It may be offline or restarting; please try again in a moment.';
+  }
+  if (!message) message = STATUS_MESSAGES[res.status] ?? `Something went wrong (error ${res.status}). Please try again.`;
   return new ApiError(res.status, message, { retryAfter, body });
 }
 
@@ -76,7 +110,13 @@ async function open(path, { method = 'GET', body, query, headers = {} } = {}) {
       credentials: 'same-origin',
     });
   } catch {
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    throw new ApiError(
+      0,
+      offline
+        ? 'You appear to be offline. Check your internet connection and try again.'
+        : 'Cannot connect to the server. Check your connection, or try again in a moment if the server is restarting.'
+    );
   }
 }
 

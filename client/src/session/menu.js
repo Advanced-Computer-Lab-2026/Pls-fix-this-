@@ -2,6 +2,8 @@
 // Pure: role and studentType in, menu out.
 
 const ITEMS = {
+  // Every role's home page (welcome, current term, deadlines, shortcuts); also where they land
+  home: { to: '/', label: 'Home', icon: 'home' },
   students: { to: '/students', label: 'Students', icon: 'students' },
   advisors: { to: '/advisors', label: 'Advisors', icon: 'advisors' },
   accounts: { to: '/admin/accounts', label: 'Accounts', icon: 'accounts' },
@@ -23,31 +25,44 @@ const ITEMS = {
   academicHistory: { to: '/academic-history', label: 'Academic history', icon: 'history' },
   transcript: { to: '/transcript', label: 'Transcript', icon: 'transcript' },
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
-  removals: { to: '/mandatory-removals', label: 'Mandatory removals', icon: 'transcript' },
+  // Sprint 2: the requests staff answer, and the schedule history
+  slotChanges: { to: '/slot-change-requests', label: 'Slot changes', icon: 'swap' },
+  removals: { to: '/mandatory-removals', label: 'Removals', icon: 'requests' },
+  extraHours: { to: '/extra-hours', label: 'Extra hours', icon: 'hours' },
+  activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
+  // Team 1: Financial records (reqs 98-101, 127)
+  financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
+  paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'wallet' },
+  // Team 2 Sprint 2
+  dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
+  exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
+  myRequests: { to: '/my-requests', label: 'My requests', icon: 'requests' },
+  // Team 5: graduation plans (reqs 110-114)
   graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'history' },
   myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'history' },
 };
 
-// Team 4's student entries come after the existing ones, so a student still lands on the same
-// page after login (homeFor takes the first entry)
+// Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
 const MENUS = {
-  student: ['profile', 'schedule', 'myCourses', 'swapGroups'],
+  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups'],
   advisingStudent: [
+    'home',
     'profile',
-    'wallet',
-    'myAdvisor',
     'schedule',
     'myCourses',
     'academicHistory',
     'transcript',
     'preferences',
+    'wallet',
+    'paymentHistory',
+    'myAdvisor',
+    'myRequests',
     'myGraduationPlan',
   ],
-  // Team 5's 'graduationPlans' (req 110) after the advising list, so the Advisor still lands there
-  advisor: ['advising', 'graduationPlans', 'profile'],
-  // Team 5's 'removals' (reqs 65-68) after the advisors, so the coordinator still lands on Students
-  coordinator: ['students', 'advisors', 'removals', 'graduationPlans', 'templates', 'assign', 'profile'],
-  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'profile'],
+  // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'graduationPlans', 'activity', 'financialRecords', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
 };
 
 export function menuFor(role, studentType) {
@@ -66,3 +81,11 @@ export const ROLE_LABELS = {
   coordinator: 'Coordinator',
   administrator: 'Administrator',
 };
+
+// The menu icon of a top-level page (e.g. '/exit-exams' -> 'requests'), or null; Home has none.
+// The page header shows it beside the title, so every list screen carries its menu icon.
+export function iconForPath(pathname) {
+  if (pathname === '/') return null;
+  const item = Object.values(ITEMS).find((entry) => entry.to === pathname);
+  return item?.icon ?? null;
+}

@@ -9,6 +9,7 @@ import {
   LECTURE_GROUP_TYPES, TUTORIAL_GROUP_TYPES, allOfType, findClashes, slotLabel, templateBlocker,
   missingMeetings, duplicateGroups, missingLectures, wrongLectureGroup,
   freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,
+  processBlockers, reopenBlockers,
 } from './schedules.rules.js';
 import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
@@ -17,6 +18,14 @@ import {
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { findUserById, findStudents } from '../users/users.service.js';
+// req 81: pending slot-change requests (the slot-changes module also imports this service; that's fine
+// because each only calls the other inside functions, never while the files are loading)
+import { countPendingSlotChanges } from '../slot-changes/slot-changes.service.js';
+// req 81 blockers and history (Teams 2 and 5), and notifications
+import { listRequests as listExtraHoursRequests } from '../extra-hours/extra-hours.service.js';
+import { findStudentsWithPendingRemoval } from '../mandatory-removals/mandatory-removals.service.js';
+import { logScheduleAction } from '../activity-history/activity-history.service.js';
+import { notifyUser } from '../notifications/notifications.service.js';
 
 
 // req.user only has { id, name, email, role }; students also need their studentType for the rule
@@ -132,8 +141,75 @@ export async function getMyCourseDetails(user, courseCode, termId) {
   };
 }
 
+// Helper (reqs 34, 35-39): the full weekly timetable of tutorial groups (their lecture group's slots +
+// their own slots), loaded in one go (no query per group). Groups whose lecture group is missing are
+// left out. Returns [{ tutorialGroupId, termId, status, group, lectureGroupNum, tutorialNum, slots, week, daysOff }]
+async function loadGroupTimetables(tutorialGroups) {
+  if (tutorialGroups.length === 0) return [];
+  const lectureGroups = await LectureGroup.find({
+    _id: { $in: tutorialGroups.map((group) => group.lectureGroupId) },
+  }).lean();
+  const lectureGroupById = new Map(lectureGroups.map((group) => [String(group._id), group]));
+
+  const [lectureLinks, tutorialLinks] = await Promise.all([
+    LectureGroupSlot.find({ lectureGroupId: { $in: lectureGroups.map((group) => group._id) } }).lean(),
+    TutorialGroupSlot.find({ tutorialGroupId: { $in: tutorialGroups.map((group) => group._id) } }).lean(),
+  ]);
+  const allSlotIds = [...new Set([...lectureLinks, ...tutorialLinks].map((link) => String(link.slotId)))];
+  const slotById = new Map(toStudentSlots(await findSlotsByIds(allSlotIds)).map((slot) => [String(slot.slotId), slot]));
+
+  const slotsOf = (links, key, id) => links
+    .filter((link) => String(link[key]) === String(id))
+    .map((link) => slotById.get(String(link.slotId)))
+    .filter(Boolean);
+
+  const timetables = [];
+  for (const group of tutorialGroups) {
+    const lectureGroup = lectureGroupById.get(String(group.lectureGroupId));
+    if (!lectureGroup) continue;
+    const slots = [
+      ...slotsOf(lectureLinks, 'lectureGroupId', group.lectureGroupId),
+      ...slotsOf(tutorialLinks, 'tutorialGroupId', group._id),
+    ];
+    timetables.push({
+      tutorialGroupId: group._id,
+      termId: lectureGroup.termId,
+      status: group.status,
+      group: groupLabel(lectureGroup.lectureGroupNum, group.tutorialNum),
+      lectureGroupNum: lectureGroup.lectureGroupNum,
+      tutorialNum: group.tutorialNum,
+      slots,
+      week: buildWeek(slots),
+      daysOff: daysOff(slots),
+    });
+  }
+  return timetables.sort((a, b) => a.lectureGroupNum - b.lectureGroupNum || a.tutorialNum - b.tutorialNum);
+}
+
+// Helper (reqs 34, 35, 36): a normal student's current group label, and the other published groups of
+// the same term whose course-code set is exactly theirs (no extra, no missing course)
+async function findSwapOptions(schedule) {
+  const myCourses = courseCodeSet(await loadScheduleSlots(schedule._id));
+  const lectureGroups = await LectureGroup.find({ termId: schedule.termId }).lean();
+  const tutorialGroups = await TutorialGroup.find({
+    lectureGroupId: { $in: lectureGroups.map((group) => group._id) },
+    status: 'Published', // only groups students can actually be assigned to (req 30)
+  }).lean();
+
+  const mine = tutorialGroups.find((group) => String(group._id) === String(schedule.tutorialGroupId))
+    ?? await TutorialGroup.findById(schedule.tutorialGroupId).lean();
+  const myLectureGroup = mine && (lectureGroups.find((g) => String(g._id) === String(mine.lectureGroupId))
+    ?? await LectureGroup.findById(mine.lectureGroupId).lean());
+  const currentGroup = myLectureGroup ? groupLabel(myLectureGroup.lectureGroupNum, mine.tutorialNum) : null;
+
+  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId));
+  const groups = (await loadGroupTimetables(candidates))
+    .filter((timetable) => sameCourseSet(myCourses, courseCodeSet(timetable.slots)));
+  return { currentGroup, groups };
+}
+
 // req 34 — other groups in my term with exactly my courses, each with its full weekly timetable
-// (read-only in Sprint 1; submitting a swap is Sprint 2, which reuses this matching)
+// (the same matching decides which groups a swap request may ask for, req 35)
 export async function getMySwapGroups(user) {
   // only normal students swap groups (403), whether or not they have a schedule yet
   const viewer = await toViewer(user);
@@ -145,62 +221,79 @@ export async function getMySwapGroups(user) {
     return { termId: schedule.termId, currentGroup: null, groups: [] };
   }
 
-  // 1. my course set
-  const myCourses = courseCodeSet(await loadScheduleSlots(schedule._id));
-
-  // 2. every other published tutorial group in the same term (with its lecture group)
-  const lectureGroups = await LectureGroup.find({ termId: schedule.termId }).lean();
-  const lectureGroupById = new Map(lectureGroups.map((group) => [String(group._id), group]));
-  const tutorialGroups = await TutorialGroup.find({
-    lectureGroupId: { $in: lectureGroups.map((group) => group._id) },
-    status: 'Published', // only groups students can actually be assigned to (req 30)
-  }).lean();
-
-  const mine = tutorialGroups.find((group) => String(group._id) === String(schedule.tutorialGroupId))
-    ?? await TutorialGroup.findById(schedule.tutorialGroupId).lean();
-  const myLectureGroup = mine && (lectureGroupById.get(String(mine.lectureGroupId))
-    ?? await LectureGroup.findById(mine.lectureGroupId).lean());
-  const currentGroup = myLectureGroup ? groupLabel(myLectureGroup.lectureGroupNum, mine.tutorialNum) : null;
-
-  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId));
-  if (candidates.length === 0) return { termId: schedule.termId, currentGroup, groups: [] };
-
-  // 3. their slots: lecture group slots + tutorial group slots, loaded in one go (no query per group)
-  const [lectureLinks, tutorialLinks] = await Promise.all([
-    LectureGroupSlot.find({ lectureGroupId: { $in: candidates.map((group) => group.lectureGroupId) } }).lean(),
-    TutorialGroupSlot.find({ tutorialGroupId: { $in: candidates.map((group) => group._id) } }).lean(),
-  ]);
-  const allSlotIds = [...new Set([...lectureLinks, ...tutorialLinks].map((link) => String(link.slotId)))];
-  const slotById = new Map(toStudentSlots(await findSlotsByIds(allSlotIds)).map((slot) => [String(slot.slotId), slot]));
-
-  const slotsOf = (links, key, id) => links
-    .filter((link) => String(link[key]) === String(id))
-    .map((link) => slotById.get(String(link.slotId)))
-    .filter(Boolean);
-
-  // 4. keep groups whose course set is exactly mine (no extra, no missing course)
-  const groups = [];
-  for (const group of candidates) {
-    const lectureGroup = lectureGroupById.get(String(group.lectureGroupId));
-    const slots = [
-      ...slotsOf(lectureLinks, 'lectureGroupId', group.lectureGroupId),
-      ...slotsOf(tutorialLinks, 'tutorialGroupId', group._id),
-    ];
-    if (!sameCourseSet(myCourses, courseCodeSet(slots))) continue;
-
-    groups.push({
-      tutorialGroupId: group._id,
-      group: groupLabel(lectureGroup.lectureGroupNum, group.tutorialNum),
-      lectureGroupNum: lectureGroup.lectureGroupNum,
-      tutorialNum: group.tutorialNum,
-      slots,
-      week: buildWeek(slots),
-      daysOff: daysOff(slots),
-    });
-  }
-  groups.sort((a, b) => a.lectureGroupNum - b.lectureGroupNum || a.tutorialNum - b.tutorialNum);
-
+  const { currentGroup, groups } = await findSwapOptions(schedule);
   return { termId: schedule.termId, currentGroup, groups };
+}
+
+// ---------- Used by the swaps module (reqs 35-39) ----------
+
+// A normal student's swap situation: their latest Processed schedule that has a group, the group's
+// label, and the groups they may ask for. null when they have no such schedule (no viewer check here:
+// the swaps service only calls this for the logged-in student)
+export async function getSwapProfile(studentId) {
+  const schedule = await Schedule.findOne({
+    student: studentId, studentType: 'normal', status: 'Processed', tutorialGroupId: { $ne: null },
+  }).sort({ createdAt: -1 }).lean();
+  if (!schedule) return null;
+
+  const { currentGroup, groups } = await findSwapOptions(schedule);
+  return {
+    scheduleId: schedule._id,
+    termId: schedule.termId,
+    currentGroupId: schedule.tutorialGroupId,
+    currentGroup,
+    eligibleGroups: groups,
+  };
+}
+
+// The full timetable of each tutorial group, by id (Map id -> timetable); unknown ids are left out
+export async function getGroupTimetables(tutorialGroupIds) {
+  const tutorialGroups = await TutorialGroup.find({ _id: { $in: tutorialGroupIds } }).lean();
+  const timetables = await loadGroupTimetables(tutorialGroups);
+  return new Map(timetables.map((timetable) => [String(timetable.tutorialGroupId), timetable]));
+}
+
+// req 37 — exchange two normal students' groups in a term: their tutorial groups (and with them the
+// lecture groups) and every lecture, tutorial and lab slot. Runs inside the caller's transaction
+// (pass its session). Both schedules must still be Processed in the expected groups, or it throws 409
+// and the caller's transaction is undone. Status, version and seat counts don't change: each slot
+// loses one of the two students and gains the other; slots both groups share stay where they are.
+//   first, second: { studentId, groupId } — each student and the group they are in now
+export async function exchangeStudentGroups(termId, first, second, { session } = {}) {
+  // 1. both schedules, still Processed in the groups the caller checked
+  const find = ({ studentId, groupId }) => Schedule.findOne({
+    student: studentId, termId, studentType: 'normal', status: 'Processed', tutorialGroupId: groupId,
+  }).session(session ?? null).lean();
+  const a = await find(first);
+  const b = await find(second);
+  if (!a || !b) throw new ConflictError('A schedule changed meanwhile, so the swap was not made; reload and try again');
+
+  // 2. swap the groups (each update only if the group is still the expected one)
+  const moved = [
+    await Schedule.updateOne({ _id: a._id, tutorialGroupId: first.groupId }, { $set: { tutorialGroupId: second.groupId } }, { session }),
+    await Schedule.updateOne({ _id: b._id, tutorialGroupId: second.groupId }, { $set: { tutorialGroupId: first.groupId } }, { session }),
+  ];
+  if (moved.some((result) => result.modifiedCount !== 1)) {
+    throw new ConflictError('A schedule changed meanwhile, so the swap was not made; reload and try again');
+  }
+
+  // 3. exchange the slots: the ones only A has go to B, the ones only B has go to A
+  const aSlots = (await ScheduleSlot.distinct('slotId', { scheduleId: a._id }).session(session ?? null)).map(String);
+  const bSlots = (await ScheduleSlot.distinct('slotId', { scheduleId: b._id }).session(session ?? null)).map(String);
+  const onlyA = aSlots.filter((id) => !bSlots.includes(id));
+  const onlyB = bSlots.filter((id) => !aSlots.includes(id));
+  await ScheduleSlot.updateMany({ scheduleId: a._id, slotId: { $in: onlyA } }, { $set: { scheduleId: b._id } }, { session });
+  await ScheduleSlot.updateMany({ scheduleId: b._id, slotId: { $in: onlyB } }, { $set: { scheduleId: a._id } }, { session });
+
+  return { firstScheduleId: a._id, secondScheduleId: b._id };
+}
+
+// Each student's schedule status and group in a term (Map studentId -> { status, tutorialGroupId }),
+// used by req 36 to check a requester is still Processed and still in the group they asked from
+export async function findStudentGroups(studentIds, termId) {
+  const schedules = await Schedule.find({ student: { $in: studentIds }, termId })
+    .select('student status tutorialGroupId').lean();
+  return new Map(schedules.map((s) => [String(s.student), { status: s.status, tutorialGroupId: s.tutorialGroupId }]));
 }
 
 // Helper (req 32 and other modules): the distinct courses in a schedule, sorted by code.
@@ -240,6 +333,18 @@ export async function getMyCourses(user, termId) {
     courses,
     totalCreditHours: totalCreditHours(courses),
   };
+}
+
+// ---------- Used by the slot-changes module (reqs 40-42) ----------
+
+// A student's latest schedule, whatever its status, or null (no viewer check: the caller checks access)
+export async function findLatestSchedule(studentId) {
+  return Schedule.findOne({ student: studentId }).sort({ createdAt: -1 }).lean();
+}
+
+// Does this schedule contain this slot?
+export async function scheduleHasSlot(scheduleId, slotId) {
+  return Boolean(await ScheduleSlot.exists({ scheduleId, slotId }));
 }
 
 // ---------- Req 28: standard schedule templates ----------
@@ -761,9 +866,11 @@ export async function listTemplates({ termId, major, semester }) {
   const timetables = await loadTimetables(lectureGroups, tutorialGroups);
   const counts = await Schedule.aggregate([
     { $match: { tutorialGroupId: { $in: tutorialGroups.map((group) => group._id) } } },
-    { $group: { _id: '$tutorialGroupId', count: { $sum: 1 } } },
+    { $group: { _id: '$tutorialGroupId', count: { $sum: 1 }, students: { $push: '$student' } } },
   ]);
   const studentCount = new Map(counts.map((row) => [String(row._id), row.count]));
+  // Who is in each group (database ids), so Assign students can mark them
+  const studentIds = new Map(counts.map((row) => [String(row._id), row.students.map(String)]));
 
   return {
     termId,
@@ -781,6 +888,7 @@ export async function listTemplates({ termId, major, semester }) {
           tutorialNum: timetable.tutorialGroup.tutorialNum,
           status: timetable.tutorialGroup.status,
           studentCount: studentCount.get(String(timetable.tutorialGroup._id)) ?? 0,
+          studentIds: studentIds.get(String(timetable.tutorialGroup._id)) ?? [],
           slots: toTemplateSlots(timetable.ownSlots),
         })),
     })),
@@ -1096,4 +1204,177 @@ export function writeSchedulePdf(schedule, stream) {
       ),
     },
   });
+
+  
+}
+// ---------- Req 81: process an advising schedule ----------
+// The facts owned by other teams, read through their services.
+
+// Team 2 (extra-hours): does this student have a request in this term with these filters?
+// listRequests searches by university ID (a partial match), so the rows are narrowed to this exact
+// student. TODO (Team 2): swap for a dedicated check (e.g. hasPendingExtraHours) if they add one.
+async function hasExtraHoursRequest(student, termId, filters) {
+  if (!student?.studentId) return false;
+  const { rows } = await listExtraHoursRequests({ studentId: student.studentId, termId, limit: 100, ...filters });
+  return rows.some((row) => String(row.student?.id) === String(student._id));
+}
+
+// still waiting for the Coordinator's decision (Team 2, req 87)
+const hasUnresolvedExtraHours = (student, termId) =>
+  hasExtraHoursRequest(student, termId, { decision: 'Pending' });
+
+// approved, but the student has not chosen how to pay yet (Team 1, req 90). 'none' = not set
+const hasUnresolvedPaymentChoice = (student, termId) =>
+  hasExtraHoursRequest(student, termId, { decision: 'Approved', settlementOption: 'none' });
+
+// a mandatory-course removal request still waiting for approval (Team 5)
+async function hasPendingRemoval(studentId) {
+  const pending = await findStudentsWithPendingRemoval([studentId]);
+  return pending.has(String(studentId));
+}
+
+// Team 1 / req 117: an in-app notification. The schedule is already saved when this runs, so a
+// failed notification is logged instead of failing the whole action.
+async function notifyQuietly(userId, notification) {
+  try {
+    await notifyUser(userId, notification);
+  } catch (err) {
+    console.error('Notification failed:', err.message);
+  }
+}
+
+// req 81 — an Advisor or Coordinator processes (finalizes) an advising schedule.
+// staff is the logged-in user ({ id, name, email, role }), also needed for the history entry.
+export async function processSchedule(scheduleId, staff) {
+  // 1. the schedule (404)
+  const schedule = await Schedule.findById(scheduleId).lean();
+  if (!schedule) throw new NotFoundError('Schedule not found');
+
+  // 2. the facts the rule needs: our slot changes, Team 2's extra hours, Team 5's removals
+  const student = await findUserById(schedule.student);
+  const [pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemoval] = await Promise.all([
+    countPendingSlotChanges(schedule._id),
+    hasUnresolvedExtraHours(student, schedule.termId),
+    hasUnresolvedPaymentChoice(student, schedule.termId),
+    hasPendingRemoval(schedule.student),
+  ]);
+  const facts = { pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemoval };
+
+  // 3. anything stopping it (409 with every reason)
+  const reasons = processBlockers(schedule, facts);
+  if (reasons.length) throw new ConflictError(reasons.join(', '));
+
+  // 4. save only if it is still Ready for Student Review at this moment, so two clicks (or a
+  //    change made in between) can't both pass; $inc counts versions on the database side
+  const { modifiedCount } = await Schedule.updateOne(
+    { _id: schedule._id, status: 'Ready for Student Review' },
+    { status: 'Processed', processedAt: new Date(), updatedBy: staff.id, $inc: { version: 1 } }
+  );
+  if (!modifiedCount) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
+
+  // 5. history entry (Team 2, req 123) with the new version, then tell the student
+  await logScheduleAction({ ...schedule, version: (schedule.version ?? 0) + 1 }, 'processed', staff);
+  await notifyQuietly(schedule.student, {
+    title: 'Your schedule is final',
+    message: 'Your advisor processed your schedule. You can now view and download it.',
+  });
+
+  // 6. the processed schedule, in the same shape as req 31's view
+  return getScheduleView(schedule.student, schedule.termId, staff);
+}
+
+// ---------- Req 82: reopen a processed advising schedule ----------
+
+// req 82 — an Advisor or Coordinator reopens a Processed advising schedule, with a reason.
+// The spec: reopening returns it to Draft, so it is hidden from the student again (canViewSchedule)
+// until it is completed, validated and marked Ready for Student Review (req 80). reopenReason and
+// reopenedAt record that it was reopened. version stays the same: only processing makes a new final
+// version (req 81).
+export async function reopenSchedule(scheduleId, reason, staff) {
+  // 1. the schedule (404)
+  const schedule = await Schedule.findById(scheduleId).lean();
+  if (!schedule) throw new NotFoundError('Schedule not found');
+
+  // 2. only a Processed advising schedule (409)
+  const reasons = reopenBlockers(schedule);
+  if (reasons.length) throw new ConflictError(reasons.join(', '));
+
+  // 3. save only if it is still Processed at this moment (two clicks can't both pass)
+  const now = new Date();
+  const { modifiedCount } = await Schedule.updateOne(
+    { _id: schedule._id, status: 'Processed' },
+    { status: 'Draft', reopenReason: reason, reopenedAt: now, updatedBy: staff.id }
+  );
+  if (!modifiedCount) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
+
+  // 4. history entry with the reason (Team 2, req 123), then tell the student
+  await logScheduleAction(schedule, 'reopened', staff, reason);
+  await notifyQuietly(schedule.student, {
+    title: 'Your schedule was reopened',
+    message: 'Your advisor reopened your schedule to make changes. You will see it again once it is ready for your review.',
+  });
+
+  // 5. the reopened schedule (req 31's view) with the reason
+  const view = await getScheduleView(schedule.student, schedule.termId, staff);
+  return { ...view, reopenReason: reason, reopenedAt: now };
+}
+
+// ---------- Used by the advisingSchedules module (req 62) ----------
+
+// The student's schedule in a term, or null (one schedule per student per term)
+export async function findStudentSchedule(studentId, termId) {
+  return Schedule.findOne({ student: studentId, termId }).lean();
+}
+
+// A new, empty Draft schedule for an advising student
+export async function createDraftSchedule(studentId, termId, userId) {
+  const schedule = await Schedule.create({
+    student: studentId, termId, studentType: 'advising', status: 'Draft',
+    createdBy: userId, updatedBy: userId,
+  });
+  return schedule.toObject();
+}
+
+// Records who changed the schedule last (updatedAt is set with it), e.g. a course added (req 71)
+export async function touchSchedule(scheduleId, userId) {
+  await Schedule.updateOne({ _id: scheduleId }, { $set: { updatedBy: userId } });
+}
+
+// req 80 — mark an advising schedule Ready for Student Review, only if it is still in one of
+// fromStatuses at this moment (so two clicks, or a change made in between, can't both pass).
+// The version does not change here (it goes up at processing, req 81). Returns false when the
+// schedule was changed meanwhile.
+export async function markScheduleReady(scheduleId, fromStatuses, userId) {
+  const { modifiedCount } = await Schedule.updateOne(
+    { _id: scheduleId, status: { $in: fromStatuses } },
+    { $set: { status: 'Ready for Student Review', updatedBy: userId } }
+  );
+  return modifiedCount === 1;
+}
+
+// A schedule's slots, with its weekly calendar and days off
+export async function getScheduleWeek(scheduleId) {
+  const slots = await loadScheduleSlots(scheduleId);
+  return { slots, week: buildWeek(slots), daysOff: daysOff(slots) };
+}
+
+// req 76 (called by Team 3's assign endpoint, eligible-courses module) — adds slots to a student's
+// schedule. Runs inside the caller's transaction (pass its session), which also takes the seats with
+// Team 3's reserveSeats, so the rows and the seats are saved together or not at all. Only the
+// schedule's slot rows are written; the checks (status, overlaps, seats) are done by the caller.
+export async function addSlotsToSchedule(scheduleId, slotIds, { session } = {}) {
+  await ScheduleSlot.insertMany(slotIds.map((slotId) => ({ scheduleId, slotId })), { session });
+}
+
+// req 77 (called by Team 3's change endpoint, eligible-courses module; later also by req 48) —
+// swaps slots in a student's schedule: removes removeIds and adds addIds. Runs inside the caller's
+// transaction (pass its session), which also gives back and takes the seats with Team 3's
+// releaseSeats / reserveSeats. If a slot to remove is no longer there (changed meanwhile), it throws
+// and the caller's transaction is undone. Only the schedule's slot rows are written.
+export async function replaceScheduleSlots(scheduleId, removeIds, addIds, { session } = {}) {
+  const { deletedCount } = await ScheduleSlot.deleteMany({ scheduleId, slotId: { $in: removeIds } }, { session });
+  if (deletedCount !== removeIds.length) {
+    throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
+  }
+  await ScheduleSlot.insertMany(addIds.map((slotId) => ({ scheduleId, slotId })), { session });
 }

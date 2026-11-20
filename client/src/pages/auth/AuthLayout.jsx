@@ -1,23 +1,35 @@
+import { WordBackground } from './WordBackground.jsx';
+import { WORDS } from '../../data/words.js';
+import campus from '../../assets/guc-campus.jpg';
+import logo from '../../assets/guc-logo.png';
 import './auth.css';
 
-// The frame for the pages a guest sees (login, reset password): brand above one centred card
-export function AuthLayout({ title, subtitle, testId, children }) {
+// The frame for the pages a guest sees (login, reset password): the logo and name, then one card
+// over the tinted campus photo and a field of GUC course names that light up in the accent orange
+// around the pointer, in the same light surfaces as the app. The card holds the title,
+// the form, and an optional `footer` under a hairline for the one secondary link.
+export function AuthLayout({ title, subtitle, footer, testId, children }) {
   return (
     <main className="auth" data-testid={testId}>
+      <div className="auth-photo" aria-hidden="true">
+        <img src={campus} alt="" decoding="async" />
+      </div>
+      <WordBackground words={WORDS} />
       <div className="auth-inner">
         <div className="auth-brand">
-          <span className="auth-brand-mark" aria-hidden="true">
-            A
-          </span>
+          <img src={logo} alt="" className="auth-brand-mark" />
           <span className="auth-brand-name">Advisely</span>
+          <span className="auth-brand-tag">German University in Cairo · Academic Advising</span>
         </div>
-        <section className="auth-card">
-          <header className="auth-header">
-            <h1>{title}</h1>
-            {subtitle && <p>{subtitle}</p>}
+        <section className="auth-card" aria-labelledby="auth-title">
+          <header className="auth-card-head">
+            <h1 id="auth-title">{title}</h1>
+            {subtitle && <p className="auth-subtitle">{subtitle}</p>}
           </header>
           {children}
+          {footer && <div className="auth-card-foot">{footer}</div>}
         </section>
+        <p className="auth-footnote">Can't sign in? Contact the Academic Advising Office.</p>
       </div>
     </main>
   );

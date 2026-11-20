@@ -9,7 +9,7 @@
 // It refuses to run if any user exists, so it never creates duplicates.
 //
 // Accounts: the checklist ones keep their documented passwords (docs/UI_PLAN_*.md); every other
-// account uses Password123!. david.hanna and lilian.eskaros are real inboxes, for the email features.
+// account uses Password1234!. david.hanna and lilian.eskaros are real inboxes, for the email features.
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
@@ -19,8 +19,8 @@ import Course from '../src/modules/courses/courses.model.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
 import { summarizeOutcomes } from '../src/modules/academic-records/academic-records.rules.js';
 
-const PASSWORD = 'Password123!';
-const CHECKLIST_PASSWORD = 'Test1234!';
+const PASSWORD = 'Password1234!';
+const CHECKLIST_PASSWORD = 'Password1234!';
 
 // --- Staff -------------------------------------------------------------------------------------
 

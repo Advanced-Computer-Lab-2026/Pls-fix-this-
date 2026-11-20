@@ -8,7 +8,7 @@ import mongoose from 'mongoose';
 import { connectDB } from '../src/config/db.js';
 import User from '../src/modules/users/user.model.js';
 
-const PASSWORD = 'Test1234!';
+const PASSWORD = 'Password1234!';
 
 const student = (data) => ({
   role: 'student',

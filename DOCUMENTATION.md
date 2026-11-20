@@ -15,6 +15,8 @@ The rules for folder structure and layers (routes, controller, service, rules, m
    - [Authentication (login)](#21-authentication-login)
    - [Password reset by email code](#22-password-reset-by-email-code)
    - [My profile](#23-my-profile)
+   - [Financial records](#24-financial-records)
+   - [Sandbox card gateway and wallet top-up](#25-sandbox-card-gateway-and-wallet-top-up)
 3. [Adding your feature to this file](#3-adding-your-feature-to-this-file)
 
 ---
@@ -749,6 +751,119 @@ Nothing new. The profile is read from the existing `users` collection.
 
 - The schedule status is only as complete as the data behind it. Until the schedule, swap and extra-hours collections exist, every student shows the starting status for their type.
 - The profile is read-only. There is no endpoint to edit it.
+
+### 2.4 Financial records
+
+**Owner:** Team 1 · **Code:** [server/src/modules/payments/](server/src/modules/payments/) and [client/src/pages/financial/](client/src/pages/financial/) · **Base URL:** `/api/financial-records`
+
+#### What it does
+
+Coordinators and Administrators view, search, filter, inspect details, and export extra-hours financial records. It tracks students' extra-hours charges, itemized course subtotals, settlement decisions (Pay now or Next university installment), payment attempts or deferred charges, and status audit histories.
+
+#### Endpoints
+
+Accessible only by `coordinator` and `administrator` (`auth, requireRole('coordinator', 'administrator')`).
+
+| Method and path | Purpose | Query / Params |
+|---|---|---|
+| `GET /api/financial-records` | List financial records with search & filtering (Reqs 98, 99, 100) | `page`, `limit`, `search`, `status`, `settlementOption`, `startDate`, `endDate` |
+| `GET /api/financial-records/:id` | View full financial record details (Req 101) | `:id` (record ObjectId or unique reference) |
+| `GET /api/financial-records/export` | Export filtered financial records as PDF (Req 127) | `search`, `status`, `settlementOption`, `startDate`, `endDate` |
+
+#### How it works
+
+1. **Filtering (Req 100):** Supports filtering by status (`awaiting_payment_choice`, `awaiting_payment`, `paid`, `deferred`, `refunded`, `deferred_cancelled`), settlement option (`pay_now`, `next_installment`), and date ranges (`startDate` / `endDate`).
+2. **Search (Req 99):** Supports search by student ID, student full name/email, request ID, record reference (`FIN-...`), transaction reference (`PAY-...` or gateway ref), or deferred-charge reference (`DEF-...`).
+3. **Record Details (Req 101):** Displays the student overview, itemized breakdown of approved courses (credit hours, price per hour, subtotal), total amount, settlement option, related payment attempt(s) or deferred charge info, and full chronological status audit log. In the UI, in-app back navigation preserves the active search and filter criteria.
+4. **PDF Export (Req 127):** Uses the shared PDF utility (`renderTablesPdf` from `server/src/shared/services/pdf.service.js`) to generate and stream an A4 landscape/portrait PDF report containing the filtered records table and financial summary.
+
+---
+
+### 2.5 Sandbox card gateway and wallet top-up
+
+**Owner:** Team 1 · **Code:** [server/src/modules/gateway/](server/src/modules/gateway/), [client/src/components/gateway/](client/src/components/gateway/) and [client/src/components/PaymentCard/](client/src/components/PaymentCard/) · **Base URL:** `/api/gateway`
+
+#### What it does
+
+A pretend card payment provider. An advising student presses **Top up** on the wallet page, chooses an amount, and pays on a card page that slides in over the wallet. Every attempt is saved the way a real gateway would save it (pending, paid, failed or cancelled, with a `PAY-` reference and a provider transaction id), and an approved payment credits the wallet. No money moves.
+
+**No card data ever reaches the server.** The card form decides the outcome in the browser from the card number (see the test cards below) and sends only that outcome. The API accepts no card fields, and unknown keys are stripped before the controller runs.
+
+> **Sandbox only.** Because the browser reports the outcome, anyone signed in as an advising student can credit their own wallet. Before real money is involved, `completeCheckout` must be driven by a real provider's server-to-server callback instead of the client.
+
+#### Using it from another screen
+
+The card page is one component that takes a fixed amount:
+
+```jsx
+import { PaymentGateway } from '../../components/gateway/PaymentGateway.jsx';
+
+<PaymentGateway
+  open={open}
+  purpose="wallet_top_up"   // what is being paid; new purposes are added on both sides (see below)
+  amount={25000}            // whole piasters
+  onClose={() => setOpen(false)}
+  onPaid={({ checkout, wallet }) => reload()}
+/>
+```
+
+To pay something else by card (e.g. an extra-hours bill): add the purpose to `CHECKOUT_PURPOSES` and `AMOUNT_LIMITS` in `gateway.rules.js`, handle it in `gateway.service.js` (`createCheckout` checks who may pay, `completeCheckout` does what a paid payment means), and add its label to `PURPOSES` in `PaymentGateway.jsx`.
+
+#### Endpoints
+
+All three need `auth` and the `student` role, and only advising students pass (`403 Only advising students have a wallet` otherwise). A student only ever reaches their own checkouts (`404 Checkout not found` for anyone else's).
+
+| Method and path | Purpose | Body | Success |
+|---|---|---|---|
+| `POST /api/gateway/checkouts` | Open a checkout: a pending payment | `{ purpose: "wallet_top_up", amount, retryOf? }`. `amount` is in piasters, 1000 to 2000000. `retryOf` is the `PAY-` reference of a failed or cancelled attempt. | `201 { checkout }` |
+| `POST /api/gateway/checkouts/:reference/complete` | The sandbox provider's answer for the card | `{ outcome }`: `approved`, `declined`, `insufficient_funds` or `expired_card` | `200 { checkout, wallet }`. `wallet` is `{ balance, currency, status, ledgerReference }` when this call credited it, else `null`. |
+| `POST /api/gateway/checkouts/:reference/cancel` | The student left without paying | none | `200 { checkout }` |
+
+`checkout` is `{ reference, purpose, amount, currency, status, attemptNo, provider, sessionId, transactionRef, failureReason, paidAt, createdAt }`.
+
+Errors: `400` for an amount outside the limits or a malformed body, `409 A frozen wallet cannot be topped up`, `409 This checkout is already paid|failed|cancelled`, `409 Only a failed or cancelled checkout can be retried`.
+
+#### How it works
+
+1. **Open.** `POST /checkouts` saves a `Payment` with `purpose: wallet_top_up`, `method: gateway`, `gateway.provider: sandbox`, a `gateway.sessionId` and status `pending`. A checkout the student left open earlier is closed as `cancelled` ("Checkout abandoned").
+2. **Pay.** The card form validates the card (Luhn, expiry, CVV length), works out the sandbox outcome, and calls `complete` with only that outcome.
+3. **Approved.** In one MongoDB transaction the payment becomes `paid` (with `paidAt` and `gateway.transactionRef`), the wallet balance goes up, and a credit `LedgerEntry` with `source: wallet_top_up` and idempotency key `pay:<paymentId>` is added. A student with no wallet gets one. Sending the same answer twice changes nothing.
+4. **Declined.** The payment becomes `failed` with a `failureReason` and nothing is credited. The page opens a new checkout with `retryOf`, so the retry is `attemptNo` 2 with its own reference and both attempts stay on record.
+5. **Closed.** Closing the page calls `cancel`.
+
+**Test cards.** Any valid card number is approved. These answer in a fixed way, with any future expiry and any CVV:
+
+| Number | Result |
+|---|---|
+| `4242 4242 4242 4242` (Visa), `5555 5555 5555 4444` (Mastercard), `3782 822463 10005` (Amex) | Approved |
+| `4000 0000 0000 0002` | Declined |
+| `4000 0000 0000 9995` | Insufficient funds |
+| `4000 0000 0000 0069` | Expired card |
+
+#### What is stored
+
+Two changes to the wallet and payments collections:
+
+- **payments:** new field `purpose` (`extra_hours` by default, or `wallet_top_up`). `financialRecord` is required only for `extra_hours`. The two "one paid / one pending payment per bill" unique indexes now cover only payments that have a bill, under new names (`one_paid_per_bill`, `one_pending_per_bill`).
+- **ledgerentries:** new `source` value `wallet_top_up`, always a credit with a payment.
+
+> **One-off migration.** A database created before this change still has the old indexes (`one_paid_per_financialRecord`, `one_pending_per_financialRecord`), which treat every top-up as the same bill and refuse the second one with a duplicate-key error. Run `npm run migrate:payment-indexes` in `server/` once per database. It only drops those two indexes and creates the new pair.
+
+Transactions need a replica set (Atlas is one). On a standalone local `mongod` the approve step fails; start it with `--replSet` for local work.
+
+#### Where the code is
+
+| File | Job |
+|---|---|
+| `server/src/modules/gateway/gateway.rules.js` | Purposes, amount limits, outcome to status, what a checkout shows |
+| `server/src/modules/gateway/gateway.service.js` | Open, complete and cancel a checkout. Owns no collection: it calls the payments and wallet services. |
+| `server/src/modules/payments/payments.service.js` | `createGatewayPayment`, `findGatewayPayment`, `markGatewayPaymentPaid`, `closeGatewayPayment` |
+| `server/src/modules/wallet/wallet.service.js` | `assertCanTopUp`, `creditTopUp` (balance and ledger entry together) |
+| `client/src/components/gateway/PaymentGateway.jsx` | The sliding card page and the checkout flow |
+| `client/src/components/PaymentCard/` | The interactive card and its form (see its `README.md`) |
+| `client/src/pages/wallet/TopUpDialog.jsx` | The amount step before the card page |
+
+Tests: `server/tests/gateway.api.test.js`, `server/tests/gateway.rules.test.js`, and `npm test` in `client/` (card rules and the card form).
 
 ---
 

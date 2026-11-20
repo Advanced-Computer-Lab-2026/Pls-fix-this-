@@ -90,7 +90,7 @@ const seedUsers = async () => {
         fullName: 'Advisor 2',
         gucEmail: 'advisor2@guc.edu.eg',
         role: 'advisor',
-        password: 'Password123!',
+        password: 'Password1234!',
         isActive: true,
         inAdvisingSystem: true,
       });
@@ -112,7 +112,7 @@ const seedUsers = async () => {
         fullName: 'Mohamed Amr Omar',
         gucEmail: 'mohamed.amr-omar@guc.edu.eg',
         role: 'advisor',
-        password: 'Password123!',
+        password: 'Password1234!',
         isActive: true,
         inAdvisingSystem: true,
       });
@@ -134,7 +134,7 @@ const seedUsers = async () => {
         fullName: 'Meriam Khalifa',
         gucEmail: 'meriam.khalifa@guc.edu.eg',
         role: 'advisor',
-        password: 'Password123!',
+        password: 'Password1234!',
         isActive: true,
         inAdvisingSystem: true,
       });
@@ -156,7 +156,7 @@ const seedUsers = async () => {
         fullName: 'Test Advising Student',
         gucEmail: 'test.advising@student.guc.edu.eg',
         role: 'student',
-        password: 'Password123!',
+        password: 'Password1234!',
         studentId: '64-90001',
         studentType: 'advising',
         faculty: 'MET',
@@ -193,7 +193,7 @@ const seedUsers = async () => {
         fullName: 'Test Normal Student',
         gucEmail: 'test.normal@student.guc.edu.eg',
         role: 'student',
-        password: 'Password123!',
+        password: 'Password1234!',
         studentId: '64-90002',
         studentType: 'normal',
         faculty: 'MET',
@@ -230,7 +230,7 @@ const seedUsers = async () => {
         fullName: 'Lilian Eskaros',
         gucEmail: 'lilian.eskaros@student.guc.edu.eg',
         role: 'student',
-        password: 'Password123!',
+        password: 'Password1234!',
         studentId: '64-90003',
         studentType: 'normal',
         faculty: 'MET',
@@ -281,37 +281,37 @@ const seedUsers = async () => {
     console.log('\nAdvisor Meriam Khalifa');
     console.log('Name:', meriamKhalifa.fullName);
     console.log('Email:', meriamKhalifa.gucEmail);
-    console.log('Password: Password123!');
+    console.log('Password: Password1234!');
     console.log('ID:', meriamKhalifa._id);
 
     console.log('\nAdvisor Mohamed Amr Omar');
     console.log('Name:', mohamedAmr.fullName);
     console.log('Email:', mohamedAmr.gucEmail);
-    console.log('Password: Password123!');
+    console.log('Password: Password1234!');
     console.log('ID:', mohamedAmr._id);
 
     console.log('\nAdvisor 2');
     console.log('Name:', advisor2.fullName);
     console.log('Email:', advisor2.gucEmail);
-    console.log('Password: Password123!');
+    console.log('Password: Password1234!');
     console.log('ID:', advisor2._id);
 
     console.log('\nAdvising Student');
     console.log('Name:', advisingStudent.fullName);
     console.log('Email:', advisingStudent.gucEmail);
-    console.log('Password: Password123!');
+    console.log('Password: Password1234!');
     console.log('ID:', advisingStudent._id);
 
     console.log('\nNormal Student');
     console.log('Name:', normalStudent.fullName);
     console.log('Email:', normalStudent.gucEmail);
-    console.log('Password: Password123!');
+    console.log('Password: Password1234!');
     console.log('ID:', normalStudent._id);
     
     console.log('\nLilian Eskaros');
     console.log('Name:', lilian.fullName);
     console.log('Email:', lilian.gucEmail);
-    console.log('Password: Password123!');
+    console.log('Password: Password1234!');
     console.log('ID:', lilian._id);
 
     console.log('\n================================');

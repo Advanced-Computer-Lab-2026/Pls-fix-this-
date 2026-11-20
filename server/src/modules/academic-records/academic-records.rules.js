@@ -154,6 +154,29 @@ export function buildYearTranscript(entries, academicYear) {
   };
 }
 
+// Req 54 (history by semester): every graded attempt grouped by term (academic year + season),
+// newest term first, each with its GPA (every attempt in it, failed ones too) and its hours.
+// Inside a term: regular results first, then makeups, by course code.
+export function buildTermHistory(entries) {
+  const terms = new Map();
+  for (const e of entries) {
+    const key = `${e.academicYear}|${e.season}`;
+    if (!terms.has(key)) terms.set(key, { academicYear: e.academicYear, season: e.season, entries: [] });
+    terms.get(key).entries.push(e);
+  }
+  return [...terms.values()]
+    .sort((a, b) => -compareAttempts({ ...a, attempt: 'Regular' }, { ...b, attempt: 'Regular' }))
+    .map(({ academicYear, season, entries: termEntries }) => ({
+      academicYear,
+      season,
+      gpa: computeGpa(termEntries),
+      creditHours: termEntries.reduce((sum, e) => sum + e.creditHours, 0),
+      courses: [...termEntries]
+        .sort((a, b) => ATTEMPTS.indexOf(a.attempt) - ATTEMPTS.indexOf(b.attempt) || a.courseCode.localeCompare(b.courseCode))
+        .map(toTranscriptRow),
+    }));
+}
+
 export function toTranscriptRow(e) {
   return {
     courseCode: e.courseCode,

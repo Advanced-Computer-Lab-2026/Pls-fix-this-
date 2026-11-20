@@ -56,7 +56,7 @@ tutorialGroupSlotSchema.index({ slotId: 1 });
 /* ------------------------------------------------------------------ *
  * 5. Schedule  — one per student per term (shared with Teams 2 & 5)
  *    Normal student:   created from a published template, status Processed
- *    Advising student: Draft -> Ready for Student Review -> Processed (-> Reopened) (Sprint 2)
+ *    Advising student: Draft -> Ready for Student Review -> Processed (-> reopened back to Draft, req 82) (Sprint 2)
  *
  *    Field names and values match what Team 2's workflow status reads
  *    (student_list/services/workflowContext.service.js, workflowStatus.service.js)
@@ -73,6 +73,8 @@ const scheduleSchema = new Schema(
     status:          { type: String, enum: SCHEDULE_STATUSES, default: 'Draft' },
     version:         { type: Number, default: 0 }, // +1 on every processing (Sprint 2 reqs 81, 123)
     processedAt:     { type: Date },
+    reopenReason:    { type: String, trim: true }, // req 82: why it was last reopened
+    reopenedAt:      { type: Date },
     createdBy:       { type: ObjectId, ref: 'User' },
     updatedBy:       { type: ObjectId, ref: 'User' },
   },

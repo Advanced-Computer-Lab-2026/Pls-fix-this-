@@ -8,7 +8,7 @@ await User.create({
   fullName: 'Test Advisor',
   gucEmail: 'test.advisor@guc.edu.eg',
   role: 'advisor',
-  password: 'Password123!',
+  password: 'Password1234!',
 });
 console.log('created');
 process.exit(0);

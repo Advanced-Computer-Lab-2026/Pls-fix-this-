@@ -1,68 +1,65 @@
-// Req 16: the administrator's list of academic terms. A row opens the term for editing (req 17).
-import { useEffect, useState } from 'react';
+// Req 16: the administrator's academic terms. A row opens the term; New term creates one.
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, DataTable, StatusBadge } from '../../components/ui';
 import { formatDate } from '../../lib/format.js';
+import { useLoad } from '../../hooks/useLoad.js';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import { Badge, Button, DataTable, Notice, Panel } from '../../components/ui';
 import { PHASES } from './termFields.js';
 
 const COLUMNS = [
-  { key: 'name', header: 'Term' },
-  { key: 'academicYear', header: 'Academic year', render: (term) => <span className="tabular">{term.academicYear}</span> },
-  { key: 'season', header: 'Season' },
+  { key: 'name', header: 'Term', render: (t) => <strong>{t.name}</strong> },
   {
     key: 'phase',
     header: 'Phase',
-    render: (term) => <StatusBadge status={PHASES[term.phase]?.label ?? term.phase} tone={PHASES[term.phase]?.tone} testId="terms-phase" />,
+    render: (t) => <Badge tone={PHASES[t.phase]?.tone}>{PHASES[t.phase]?.label ?? t.phase}</Badge>,
   },
-  { key: 'startDate', header: 'Starts', render: (term) => formatDate(term.startDate) },
-  { key: 'endDate', header: 'Ends', render: (term) => formatDate(term.endDate) },
+  { key: 'startDate', header: 'Starts', render: (t) => <span className="tabular">{formatDate(t.startDate)}</span> },
+  { key: 'endDate', header: 'Ends', render: (t) => <span className="tabular">{formatDate(t.endDate)}</span> },
+  { key: 'registration', header: 'Registration closes', render: (t) => <span className="tabular">{formatDate(t.registrationEndDate)}</span> },
+  { key: 'advising', header: 'Advising deadline', render: (t) => <span className="tabular">{formatDate(t.advisingDeadline)}</span> },
 ];
 
 export function TermsPage() {
   const navigate = useNavigate();
-  const [terms, setTerms] = useState(null);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get('/academic-terms')
-      .then((data) => !cancelled && setTerms(data.terms))
-      .catch((err) => !cancelled && setError(err));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { data: terms, loading, error } = useLoad(() => api.get('/academic-terms').then((d) => d.terms), []);
 
   return (
-    <div className="page" data-testid="terms-page">
-      <header className="page-header">
-        <div>
-          <h1>Academic terms</h1>
-          <p>Each term sets the dates that registration, advising and schedule swaps follow.</p>
-        </div>
-        <Button onClick={() => navigate('/admin/terms/new')} testId="terms-new">
-          New term
-        </Button>
-      </header>
-
+    <>
+      <PageHeader
+        title="Academic terms"
+        subtitle="Each term sets the dates registration, advising and swaps follow."
+        actions={
+          <Button to="/admin/terms/new" variant="primary" icon="plus">
+            New term
+          </Button>
+        }
+      />
       {error ? (
-        <p className="notice notice-danger" data-testid="terms-error">
+        <Notice tone="danger" title="Couldn’t load the terms">
           {error.message}
-        </p>
+        </Notice>
       ) : (
-        <DataTable
-          columns={COLUMNS}
-          rows={terms ?? []}
-          rowKey="_id"
-          loading={terms === null}
-          onRowClick={(term) => navigate(`/admin/terms/${term._id}`)}
-          emptyMessage="No academic terms yet. Create the first one with New term."
-          caption="Academic terms"
-          testId="terms"
-        />
+        <Panel padded={false}>
+          <DataTable
+            label="Academic terms"
+            columns={COLUMNS}
+            rows={terms ?? []}
+            loading={loading && !terms}
+            onRowClick={(t) => navigate(`/terms/${t._id}`)}
+            empty={{
+              icon: 'terms',
+              title: 'No terms yet',
+              text: 'Create the first academic term to open registration and advising.',
+              action: (
+                <Button to="/admin/terms/new" variant="primary" icon="plus">
+                  New term
+                </Button>
+              ),
+            }}
+          />
+        </Panel>
       )}
-    </div>
+    </>
   );
 }

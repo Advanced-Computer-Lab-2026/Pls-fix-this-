@@ -17,18 +17,18 @@ const student = (data) => ({ role: 'student', faculty: 'MET', academicStanding: 
 
 // The checklist's accounts and passwords
 const ACCOUNTS = {
-  admin: { password: 'Test1234!', data: { fullName: 'Test Admin', gucEmail: 'admin@guc.edu.eg', role: 'administrator' } },
-  coordinator: { password: 'Test1234!', data: { fullName: 'Test Coordinator', gucEmail: 'coordinator@guc.edu.eg', role: 'coordinator' } },
+  admin: { password: 'Password1234!', data: { fullName: 'Test Admin', gucEmail: 'admin@guc.edu.eg', role: 'administrator' } },
+  coordinator: { password: 'Password1234!', data: { fullName: 'Test Coordinator', gucEmail: 'coordinator@guc.edu.eg', role: 'coordinator' } },
   // Starts outside the advising system: T28 adds it
-  advisor: { password: 'Test1234!', data: { fullName: 'Test Advisor', gucEmail: 'advisor@guc.edu.eg', role: 'advisor', inAdvisingSystem: false } },
+  advisor: { password: 'Password1234!', data: { fullName: 'Test Advisor', gucEmail: 'advisor@guc.edu.eg', role: 'advisor', inAdvisingSystem: false } },
   // In the advising system with one student: T29 (already added) and T30 (remove, unassigns a student)
-  advisor2: { password: 'Password123!', data: { fullName: 'Advisor 2', gucEmail: 'advisor2@guc.edu.eg', role: 'advisor', inAdvisingSystem: true } },
+  advisor2: { password: 'Password1234!', data: { fullName: 'Advisor 2', gucEmail: 'advisor2@guc.edu.eg', role: 'advisor', inAdvisingSystem: true } },
   normal: {
-    password: 'Test1234!',
+    password: 'Password1234!',
     data: student({ fullName: 'Test Student', gucEmail: 'student@student.guc.edu.eg', studentId: '64-12345', studentType: 'normal', major: 'CS', currentSemester: 5 }),
   },
   advising: {
-    password: 'Password123!',
+    password: 'Password1234!',
     data: student({ fullName: 'Test Advising Student', gucEmail: 'test.advising@student.guc.edu.eg', studentId: '64-90001', studentType: 'advising', major: 'CSEN', currentSemester: 7 }),
   },
 };

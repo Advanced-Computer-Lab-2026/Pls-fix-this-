@@ -1,0 +1,2257 @@
+{
+  "info": {
+    "name": "Assign, change and remove a course's slots (reqs 76 + 77 + 78)",
+    "description": "Assigns CSEN 501's Lecture 1 + Tutorial 1 + Lab 1 to Ahmed Tarek's (61-0874) Spring 2026/2027 draft: refused cases first, then the assignment (one seat taken per slot), \"already assigned\", and an overlap if the data has one. The last-seat race (two users, one seat) can't be fired in parallel from the Postman runner; it was tested with a script.\n\nTHIS CHANGES DATA. Before every run (and when you are done) reset Ahmed's Spring draft:\n  node \"C:\\Users\\janae\\AppData\\Local\\Temp\\claude\\d02618ed91e36aea\\3a725d1a-488b-482f-bc7e-7943590539a1\\scratchpad\\req76Reset.mjs\"\nStart the server with `node server.js`. Passwords are filled in (Variables tab).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 Setup",
+      "item": [
+        {
+          "name": "Log in as coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in as coordinator (check coordinatorEmail / coordinatorPassword if this fails)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('coordinator');",
+                  "});",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('coordinatorToken', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('coordinatorToken', '');",
+                  "if (!pm.collectionVariables.get('coordinatorPassword')) { console.log('coordinatorPassword is empty: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{coordinatorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as advisor (not Ahmed's advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in as advisor (check advisorEmail / advisorPassword if this fails)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('advisor');",
+                  "});",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('advisorToken', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('advisorToken', '');",
+                  "if (!pm.collectionVariables.get('advisorPassword')) { console.log('advisorPassword is empty: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisorEmail}}\",\n  \"password\": \"{{advisorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Find the Spring 2026/2027 term",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const term = pm.response.json().terms.find((t) => t.name === 'Spring 2026/2027');",
+                  "pm.test('Spring 2026/2027 exists', () => pm.expect(term).to.exist);",
+                  "pm.collectionVariables.set('springTermId', term?._id ?? '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "CSEN 501 slots for Ahmed (req 75): remember the groups and their seats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const groups = body.offerings.flatMap((o) => [...o.lectureGroups.flatMap((l) => [l, ...l.sections]), ...o.sections]);",
+                  "const meetings = groups.flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "pm.collectionVariables.set('ahmedDbId', body.student.id);",
+                  "const ofGroup = (type, n) => meetings.filter((m) => m.group.type === type && m.group.groupNumber === n).map((m) => m.slotId);",
+                  "const lecture = ofGroup('Lecture', 1), tut1 = ofGroup('Tutorial', 1), tut2 = ofGroup('Tutorial', 2), lab1 = ofGroup('Lab', 1);",
+                  "pm.test('CSEN 501 has Lecture 1, Tutorial 1 and Lab 1 in Spring', () => { pm.expect(lecture.length).to.be.above(0); pm.expect(tut1.length).to.be.above(0); pm.expect(lab1.length).to.be.above(0); });",
+                  "pm.test('nothing of CSEN 501 is in the schedule yet (else run the reset script)', () => meetings.forEach((m) => pm.expect(m.inSchedule).to.eql(false)));",
+                  "pm.collectionVariables.set('fullSet', JSON.stringify([...lecture, ...tut1, ...lab1]));",
+                  "pm.collectionVariables.set('twoTutorials', JSON.stringify([...tut1, ...tut2]));",
+                  "pm.collectionVariables.set('hasTut2', tut2.length ? 'yes' : '');",
+                  "const lab2 = ofGroup('Lab', 2);",
+                  "pm.collectionVariables.set('lecture1', JSON.stringify(lecture));",
+                  "pm.collectionVariables.set('tut1', JSON.stringify(tut1));",
+                  "pm.collectionVariables.set('tut2', JSON.stringify(tut2));",
+                  "pm.collectionVariables.set('lab2', JSON.stringify(lab2));",
+                  "pm.collectionVariables.set('lab1', JSON.stringify(lab1));",
+                  "pm.collectionVariables.set('seatsBefore', JSON.stringify(Object.fromEntries(meetings.map((m) => [m.slotId, m.remainingCapacity]))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/slots?termId={{springTermId}}&courseCode=CSEN 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "CSEN 503 slots: a slot of another course",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const groups = body.offerings.flatMap((o) => [...o.lectureGroups.flatMap((l) => [l, ...l.sections]), ...o.sections]);",
+                  "const meetings = groups.flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "pm.test('CSEN 503 has slots in Spring', () => pm.expect(meetings.length).to.be.above(0));",
+                  "pm.collectionVariables.set('otherCourseSlot', JSON.stringify([meetings[0]?.slotId]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/slots?termId={{springTermId}}&courseCode=CSEN 503",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 503"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Ahmed has no Spring schedule yet (else run the reset script)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('no schedule yet: 404 (if 200, run the reset script and run again)', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/students/{{ahmedDbId}}/schedule?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{ahmedDbId}}",
+                "schedule"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Refused (nothing is saved)",
+      "item": [
+        {
+          "name": "E1 Not logged in -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{fullSet}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "E2 Not Ahmed's advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('message matches /not one of your advising students/', () => pm.expect(pm.response.json().message).to.match(/not one of your advising students/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('advisorToken')) { console.log('No advisorToken: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{fullSet}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E3 slotIds missing -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /slotIds/', () => pm.expect(pm.response.json().message).to.match(/slotIds/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E4 A slot id that is not an id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /each slot id must be a valid id/', () => pm.expect(pm.response.json().message).to.match(/each slot id must be a valid id/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": [\n    \"abc\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E5 Unknown course -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message matches /Course ZZZ 999 not found/', () => pm.expect(pm.response.json().message).to.match(/Course ZZZ 999 not found/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"ZZZ 999\",\n  \"slotIds\": [\n    \"000000000000000000000000\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "E6 No draft yet -> 404 \"open the draft first\" (req 62)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('message matches /open the draft first/', () => pm.expect(pm.response.json().message).to.match(/open the draft first/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{fullSet}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Open Ahmed's draft (req 62, Team 4)",
+      "item": [
+        {
+          "name": "Open the Spring draft",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('draft opened (201)', () => pm.response.to.have.status(201));",
+                  "pm.test('it is a Draft with no slots', () => { const s = pm.response.json().schedule; pm.expect(s.status).to.eql('Draft'); pm.expect(s.slots).to.eql([]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/students/{{ahmedDbId}}/draft-schedule",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{ahmedDbId}}",
+                "draft-schedule"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Rules (400, nothing saved)",
+      "item": [
+        {
+          "name": "R1 Unknown slot -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /Unknown slot\\(s\\): 000000000000000000000000/', () => pm.expect(pm.response.json().message).to.match(/Unknown slot\\(s\\): 000000000000000000000000/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('unknownSlot', JSON.stringify(['000000000000000000000000']));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{unknownSlot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "R2 Another course's slot -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is not a slot of CSEN 501/', () => pm.expect(pm.response.json().message).to.match(/is not a slot of CSEN 501/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{otherCourseSlot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "R3 Two tutorial groups -> 400 (one group per type)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /Choose one Tutorial group/', () => pm.expect(pm.response.json().message).to.match(/Choose one Tutorial group/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('hasTut2')) { console.log('CSEN 501 has no Tutorial 2: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{twoTutorials}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Assign (201) and what it changes",
+      "item": [
+        {
+          "name": "A1 Assign CSEN 501 Lecture 1 + Tutorial 1 + Lab 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "const chosen = JSON.parse(pm.collectionVariables.get('fullSet'));",
+                  "const before = JSON.parse(pm.collectionVariables.get('seatsBefore'));",
+                  "pm.test('every chosen slot is assigned', () => pm.expect(body.assigned.map((a) => a.slotId).sort()).to.eql([...chosen].sort()));",
+                  "pm.test('each slot took exactly one seat (atomic update)', () => body.assigned.forEach((a) => pm.expect(a.remainingCapacity, a.type).to.eql(before[a.slotId] - 1)));",
+                  "pm.test('the draft now holds them', () => { pm.expect(body.schedule.status).to.eql('Draft'); chosen.forEach((id) => pm.expect(body.schedule.slots.map((s) => s.slotId)).to.include(id)); });",
+                  "pm.test('warnings is a list', () => pm.expect(body.warnings).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{fullSet}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A2 Same course again -> 409 already assigned",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message matches /CSEN 501 is already assigned in this schedule/', () => pm.expect(pm.response.json().message).to.match(/CSEN 501 is already assigned in this schedule/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{fullSet}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A3 Slots view (req 75) now marks them In schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const groups = body.offerings.flatMap((o) => [...o.lectureGroups.flatMap((l) => [l, ...l.sections]), ...o.sections]);",
+                  "const meetings = groups.flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "const chosen = JSON.parse(pm.collectionVariables.get('fullSet'));",
+                  "const before = JSON.parse(pm.collectionVariables.get('seatsBefore'));",
+                  "pm.test('assigned meetings are In schedule with one seat less', () => meetings.filter((m) => chosen.includes(m.slotId)).forEach((m) => {",
+                  "  pm.expect(m.inSchedule).to.eql(true);",
+                  "  pm.expect(m.remainingCapacity).to.eql(before[m.slotId] - 1);",
+                  "}));",
+                  "pm.test('the other groups kept their seats', () => meetings.filter((m) => !chosen.includes(m.slotId)).forEach((m) => pm.expect(m.remainingCapacity).to.eql(before[m.slotId])));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/slots?termId={{springTermId}}&courseCode=CSEN 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A4 CSEN 503 slots: find one that overlaps the new CSEN 501 slots (req 75 flags it)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const groups = body.offerings.flatMap((o) => [...o.lectureGroups.flatMap((l) => [l, ...l.sections]), ...o.sections]);",
+                  "const meetings = groups.flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "const clashing = meetings.find((m) => m.clashes.length);",
+                  "pm.collectionVariables.set('clashingSlot', clashing ? JSON.stringify([clashing.slotId]) : '');",
+                  "if (!clashing) console.log('No CSEN 503 slot overlaps CSEN 501 in this data: A5 will be skipped');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/slots?termId={{springTermId}}&courseCode=CSEN 503",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 503"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A5 An overlapping slot -> 409 (no overlaps allowed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message matches /Overlapping slots: .* overlaps CSEN 501/', () => pm.expect(pm.response.json().message).to.match(/Overlapping slots: .* overlaps CSEN 501/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('clashingSlot')) { console.log('Nothing overlaps: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 503\",\n  \"slotIds\": {{clashingSlot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Change the assigned slots (req 77)",
+      "item": [
+        {
+          "name": "X1 Not Ahmed's advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('message matches /not one of your advising students/', () => pm.expect(pm.response.json().message).to.match(/not one of your advising students/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('advisorToken')) { console.log('No advisorToken: skipped'); pm.execution.skipRequest(); }",
+                  "if (!pm.collectionVariables.get('hasTut2')) { console.log('CSEN 501 has no Tutorial 2: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"fromSlotIds\": {{tut1}},\n  \"toSlotIds\": {{tut2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X2 fromSlotIds missing -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /fromSlotIds/', () => pm.expect(pm.response.json().message).to.match(/fromSlotIds/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"toSlotIds\": [\n    \"000000000000000000000000\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X3 Take a slot already in the schedule (Lecture 1) -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is already in the student.s schedule/', () => pm.expect(pm.response.json().message).to.match(/is already in the student.s schedule/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"fromSlotIds\": {{tut1}},\n  \"toSlotIds\": {{lecture1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X4 Take an unknown slot -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /Unknown slot\\(s\\)/', () => pm.expect(pm.response.json().message).to.match(/Unknown slot\\(s\\)/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"fromSlotIds\": {{tut1}},\n  \"toSlotIds\": {{unknownSlot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X5 Change Tutorial 1 -> Tutorial 2 (200): the seat moves",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const before = JSON.parse(pm.collectionVariables.get('seatsBefore'));",
+                  "const tut1 = JSON.parse(pm.collectionVariables.get('tut1')), tut2 = JSON.parse(pm.collectionVariables.get('tut2'));",
+                  "pm.test('Tutorial 1 got its seat back', () => body.removed.forEach((s) => pm.expect(s.remainingCapacity).to.eql(before[s.slotId])));",
+                  "pm.test('Tutorial 2 lost one seat', () => body.added.forEach((s) => pm.expect(s.remainingCapacity).to.eql(before[s.slotId] - 1)));",
+                  "pm.test('the draft has Tutorial 2 and not Tutorial 1', () => {",
+                  "  const ids = body.schedule.slots.map((s) => s.slotId);",
+                  "  tut2.forEach((id) => pm.expect(ids).to.include(id));",
+                  "  tut1.forEach((id) => pm.expect(ids).to.not.include(id));",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('hasTut2')) { console.log('CSEN 501 has no Tutorial 2: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"fromSlotIds\": {{tut1}},\n  \"toSlotIds\": {{tut2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X6 Give up Tutorial 1 again (no longer in the schedule) -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is not a CSEN 501 slot in the student.s schedule/', () => pm.expect(pm.response.json().message).to.match(/is not a CSEN 501 slot in the student.s schedule/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('hasTut2')) { console.log('CSEN 501 has no Tutorial 2: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"fromSlotIds\": {{tut1}},\n  \"toSlotIds\": {{tut2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X7 Tutorial 2 -> Lab 2 while keeping Lab 1 -> 400 (one group per type)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /would have Lab 1 and Lab 2/', () => pm.expect(pm.response.json().message).to.match(/would have Lab 1 and Lab 2/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('hasTut2')) { console.log('CSEN 501 has no Tutorial 2: skipped'); pm.execution.skipRequest(); }",
+                  "if (JSON.parse(pm.collectionVariables.get('lab2') || '[]').length === 0) { console.log('CSEN 501 has no Lab 2: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"fromSlotIds\": {{tut2}},\n  \"toSlotIds\": {{lab2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X8 Slots view: find a CSEN 501 slot that overlaps the student's other slots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const groups = body.offerings.flatMap((o) => [...o.lectureGroups.flatMap((l) => [l, ...l.sections]), ...o.sections]);",
+                  "const meetings = groups.flatMap((g) => g.meetings.map((m) => ({ ...m, group: g })));",
+                  "const clashing = meetings.find((m) => !m.inSchedule && m.clashes.length);",
+                  "pm.collectionVariables.set('clashing501', clashing ? JSON.stringify([clashing.slotId]) : '');",
+                  "if (!clashing) console.log('No CSEN 501 slot overlaps in this data: X9 will be skipped');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/slots?termId={{springTermId}}&courseCode=CSEN 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "X9 Change into an overlapping slot -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refused: 409 overlap, or 400 if the overlapping slot is of a type the student already has', () => pm.expect(pm.response.code).to.be.oneOf([400, 409]));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('hasTut2')) { console.log('CSEN 501 has no Tutorial 2: skipped'); pm.execution.skipRequest(); }",
+                  "if (!pm.collectionVariables.get('clashing501')) { console.log('Nothing overlaps: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"fromSlotIds\": {{tut2}},\n  \"toSlotIds\": {{clashing501}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 Remove the assigned slots (req 78)",
+      "item": [
+        {
+          "name": "Y1 Not Ahmed's advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));",
+                  "pm.test('message matches /not one of your advising students/', () => pm.expect(pm.response.json().message).to.match(/not one of your advising students/));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('advisorToken')) { console.log('No advisorToken: skipped'); pm.execution.skipRequest(); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{lab1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Y2 courseCode missing -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /courseCode/', () => pm.expect(pm.response.json().message).to.match(/courseCode/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Y3 A slot that is not his -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is not a CSEN 501 slot in the student.s schedule/', () => pm.expect(pm.response.json().message).to.match(/is not a CSEN 501 slot in the student.s schedule/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{unknownSlot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Y4 Remove Lab 1 (200): its seat comes back, with a warning",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const before = JSON.parse(pm.collectionVariables.get('seatsBefore'));",
+                  "const lab1 = JSON.parse(pm.collectionVariables.get('lab1'));",
+                  "pm.test('Lab 1 has its seat back', () => body.removed.forEach((s) => pm.expect(s.remainingCapacity).to.eql(before[s.slotId])));",
+                  "pm.test('Lab 1 is no longer in the draft', () => lab1.forEach((id) => pm.expect(body.schedule.slots.map((s) => s.slotId)).to.not.include(id)));",
+                  "pm.test('warns that the course has no lab now', () => pm.expect(body.warnings.join()).to.match(/CSEN 501 now has .* but no Lab/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{lab1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Y5 Remove Lab 1 again -> 400 (already gone)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is not a CSEN 501 slot in the student.s schedule/', () => pm.expect(pm.response.json().message).to.match(/is not a CSEN 501 slot in the student.s schedule/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{lab1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Y6 Remove the whole course (no slotIds) -> 200, every seat back",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const before = JSON.parse(pm.collectionVariables.get('seatsBefore'));",
+                  "pm.test('no CSEN 501 slot is left in the draft', () => pm.expect(body.schedule.slots.filter((s) => s.courseCode === 'CSEN 501')).to.eql([]));",
+                  "pm.test('every removed slot is back to its seats before the run', () => body.removed.forEach((s) => pm.expect(s.remainingCapacity).to.eql(before[s.slotId])));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Y7 Remove the course again -> 400 (not in the schedule)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /CSEN 501 is not in the student.s schedule/', () => pm.expect(pm.response.json().message).to.match(/CSEN 501 is not in the student.s schedule/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{ahmedId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{ahmedId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "coordinatorEmail",
+      "value": "coordinator@guc.edu.eg"
+    },
+    {
+      "key": "coordinatorPassword",
+      "value": "Password1234!"
+    },
+    {
+      "key": "advisorEmail",
+      "value": "advisor@guc.edu.eg"
+    },
+    {
+      "key": "advisorPassword",
+      "value": "Password1234!"
+    },
+    {
+      "key": "ahmedId",
+      "value": "61-0874"
+    },
+    {
+      "key": "coordinatorToken",
+      "value": ""
+    },
+    {
+      "key": "advisorToken",
+      "value": ""
+    },
+    {
+      "key": "springTermId",
+      "value": ""
+    },
+    {
+      "key": "ahmedDbId",
+      "value": ""
+    },
+    {
+      "key": "fullSet",
+      "value": ""
+    },
+    {
+      "key": "twoTutorials",
+      "value": ""
+    },
+    {
+      "key": "hasTut2",
+      "value": ""
+    },
+    {
+      "key": "seatsBefore",
+      "value": ""
+    },
+    {
+      "key": "otherCourseSlot",
+      "value": ""
+    },
+    {
+      "key": "unknownSlot",
+      "value": ""
+    },
+    {
+      "key": "clashingSlot",
+      "value": ""
+    },
+    {
+      "key": "lecture1",
+      "value": ""
+    },
+    {
+      "key": "tut1",
+      "value": ""
+    },
+    {
+      "key": "tut2",
+      "value": ""
+    },
+    {
+      "key": "lab2",
+      "value": ""
+    },
+    {
+      "key": "clashing501",
+      "value": ""
+    },
+    {
+      "key": "lab1",
+      "value": ""
+    }
+  ]
+}

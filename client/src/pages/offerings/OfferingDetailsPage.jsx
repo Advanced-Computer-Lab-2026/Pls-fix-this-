@@ -1,121 +1,107 @@
-// Reqs 23, 25, 26: one course offering with every field and all of its slots, grouped by lecture,
-// tutorial and lab, and the actions on them: change the instructors and eligible groups, add,
-// change or delete a slot, delete the offering. The server decides what is allowed; a refusal
-// (students still assigned, a clash) is shown where the action was started.
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+// Reqs 23, 25, 26, 27: one course offering with all of its slots, grouped by lecture, tutorial and
+// lab, and what can be done to it: publish, edit instructors and groups, add / change / delete a
+// slot, delete the offering. The server decides what's allowed; a refusal shows where it started.
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, DataTable, Icon, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { useLoad } from '../../hooks/useLoad.js';
+import { useQueryState } from '../../hooks/useQueryState.js';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
+import {
+  Button, ConfirmDialog, DataTable, DescriptionList, Notice, Panel, Skeleton, StatusBadge, Tabs, useToast,
+} from '../../components/ui';
 import { OfferingEditDialog } from './OfferingEditDialog.jsx';
 import { SlotDialog } from './SlotDialog.jsx';
 import { SLOT_TYPES, STATUSES, bySchedule, dayLabel, groupsText, missingText, slotName, termName, timeText } from './offeringFields.js';
 import './offerings.css';
 
-// severalMajors: the offering is open to more than one major, so each section says which it is for
-const slotColumns = (type, onEdit, onDelete, severalMajors) => [
-  { key: 'groupNumber', header: 'Group', render: (slot) => `${type} ${slot.groupNumber}` },
-  // tutorials and labs belong to a lecture group
-  ...(type === 'Lecture' ? [] : [{ key: 'lectureGroup', header: 'Lecture group', render: (slot) => slot.lectureGroup ?? '—' }]),
-  ...(type === 'Lecture' || !severalMajors ? [] : [{ key: 'major', header: 'For', render: (slot) => slot.major ?? 'Either major' }]),
-  { key: 'day', header: 'Day', render: (slot) => dayLabel(slot.day) },
-  { key: 'time', header: 'Time', render: (slot) => <span className="tabular">{timeText(slot)}</span> },
-  { key: 'room', header: 'Room' },
-  { key: 'instructor', header: 'Instructor', render: (slot) => slot.instructor?.name ?? '—' },
-  { key: 'maxCapacity', header: 'Capacity', numeric: true },
-  { key: 'assignedCount', header: 'Assigned', numeric: true },
-  { key: 'remainingCapacity', header: 'Remaining', numeric: true },
-  {
-    key: 'actions',
-    header: 'Actions',
-    render: (slot) => (
-      <span className="offering-actions">
-        <Button variant="secondary" size="sm" onClick={() => onEdit(slot)} aria-label={`Change ${slotName(slot)}`} testId="slot-edit">
-          Change
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => onDelete(slot)} aria-label={`Delete ${slotName(slot)}`} testId="slot-delete">
-          Delete
-        </Button>
-      </span>
-    ),
-  },
-];
+function slotColumns(type, onEdit, onDelete, severalMajors) {
+  return [
+    { key: 'group', header: 'Group', render: (s) => <strong>{`${type} ${s.groupNumber}`}</strong> },
+    ...(type === 'Lecture' ? [] : [{ key: 'lectureGroup', header: 'Lecture', render: (s) => (s.lectureGroup ? `Lecture ${s.lectureGroup}` : '—') }]),
+    ...(type === 'Lecture' || !severalMajors ? [] : [{ key: 'major', header: 'For', render: (s) => s.major ?? 'Either' }]),
+    { key: 'day', header: 'Day', render: (s) => dayLabel(s.day) },
+    { key: 'time', header: 'Time', render: (s) => <span className="tabular">{timeText(s)}</span> },
+    { key: 'room', header: 'Room' },
+    { key: 'instructor', header: 'Instructor', render: (s) => s.instructor?.name ?? '—' },
+    {
+      key: 'seats',
+      header: 'Seats',
+      align: 'end',
+      render: (s) => (
+        <span className="tabular nowrap">
+          {s.assignedCount}/{s.maxCapacity}
+          <span className="text-secondary"> · {s.remainingCapacity} left</span>
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: <span className="visually-hidden">Actions</span>,
+      align: 'end',
+      render: (s) => (
+        <span className="inline nowrap inline-end">
+          <Button size="sm" variant="plain" icon="edit" iconOnly label={`Change ${slotName(s)}`} onClick={() => onEdit(s)} />
+          <Button size="sm" variant="plain" icon="trash" iconOnly label={`Delete ${slotName(s)}`} onClick={() => onDelete(s)} />
+        </span>
+      ),
+    },
+  ];
+}
 
 export function OfferingDetailsPage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
-  const [offering, setOffering] = useState(null);
-  const [error, setError] = useState(null);
+  const { data: offering, error, reload, setData: setOffering } = useLoad(
+    () => api.get(`/course-offerings/${id}`).then((d) => d.offering),
+    [id]
+  );
+  const { data: gaps } = useLoad(
+    () => (offering ? api.get(`/course-offerings/${offering._id}/missing-groups`).then((d) => d.offerings).catch(() => []) : null),
+    [offering]
+  );
   const [warnings, setWarnings] = useState(location.state?.warnings ?? []);
-  // Which action is open: { kind: 'edit' | 'slot' | 'delete-slot' | 'delete', slot? }
-  const [dialog, setDialog] = useState(null);
+  const [dialog, setDialog] = useState(null); // { kind: 'edit' | 'slot' | 'delete-slot' | 'delete', slot? }
   const [working, setWorking] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [statusError, setStatusError] = useState('');
-
-  const load = useCallback(
-    () =>
-      api
-        .get(`/course-offerings/${id}`)
-        .then((data) => setOffering(data.offering))
-        .catch(setError),
-    [id]
-  );
-  useEffect(() => {
-    setOffering(null);
-    setError(null);
-    load();
-  }, [load]);
-
-  // The other courses of the study group that have fewer tutorial or lab groups than this one
-  // (after a group was added here): offered as one step, never required
-  const [gaps, setGaps] = useState([]);
-  useEffect(() => {
-    if (!offering) return undefined;
-    let cancelled = false;
-    api
-      .get(`/course-offerings/${offering._id}/missing-groups`)
-      .then((data) => !cancelled && setGaps(data.offerings))
-      .catch(() => !cancelled && setGaps([]));
-    return () => {
-      cancelled = true;
-    };
-  }, [offering]);
+  // The open tab lives in the URL (?tab=week), so it can be reloaded, linked to and left with Back
+  const [query, setQuery] = useQueryState();
+  const tab = query.tab === 'week' ? 'week' : 'slots';
+  const setTab = (next) => setQuery({ tab: next === 'slots' ? '' : next });
 
   const close = () => {
     setDialog(null);
     setDialogError('');
   };
 
-  // Add / change a slot, or change the offering: the server answers the whole offering again
-  function handleSaved(result, what) {
+  function saved(result, what) {
     setOffering(result.offering);
     setWarnings(result.warnings ?? []);
     toast.success(what === 'added' ? 'Slot added' : what === 'changed' ? 'Slot changed' : 'Offering saved');
     close();
   }
 
-  // Req 27: publish, or take back to draft. The server refuses an offering without slots (400)
-  // and unpublishing while a schedule still uses it (409); its message is shown under the header
-  async function handleStatus() {
+  async function toggleStatus() {
     const next = offering.status === 'published' ? 'draft' : 'published';
     setPublishing(true);
     setStatusError('');
     try {
       await api.patch(`/offerings/${id}/status`, { status: next });
       toast.success(next === 'published' ? 'Offering published' : 'Offering is a draft again');
-      await load();
-    } catch (err) {
-      setStatusError(err.message);
+      reload();
+    } catch (e) {
+      setStatusError(e.message);
     } finally {
       setPublishing(false);
     }
   }
 
-  async function handleDeleteSlot() {
+  async function deleteSlot() {
     setWorking(true);
     setDialogError('');
     try {
@@ -123,204 +109,206 @@ export function OfferingDetailsPage() {
       toast.success(result.message);
       setWarnings(result.warnings ?? []);
       close();
-      await load();
-    } catch (err) {
-      setDialogError(err.message); // e.g. 409: students are still assigned
+      reload();
+    } catch (e) {
+      setDialogError(e.message);
     } finally {
       setWorking(false);
     }
   }
 
-  async function handleDeleteOffering() {
+  async function deleteOffering() {
     setWorking(true);
     setDialogError('');
     try {
       const result = await api.del(`/course-offerings/${id}`);
       toast.success(result.message);
       navigate(`/admin/offerings?termId=${offering.term._id}`);
-    } catch (err) {
-      setDialogError(err.message);
+    } catch (e) {
+      setDialogError(e.message);
       setWorking(false);
     }
   }
 
-  // Back to the list of the offering's own term (or exactly where the user came from)
-  const backTo = `/admin/offerings${location.state?.fromList ?? (offering ? `?termId=${offering.term._id}` : '')}`;
-  const back = (
-    <Link to={backTo} className="offering-back" data-testid="offering-back">
-      <Icon name="chevronLeft" size={16} /> Course offerings
-    </Link>
-  );
+  const back = {
+    to: `/admin/offerings${location.state?.fromList ?? (offering ? `?termId=${offering.term._id}` : '')}`,
+    label: 'Course offerings',
+  };
 
   if (error) {
     return (
-      <div className="page" data-testid="offering-page">
-        {back}
-        <p className="notice notice-danger" data-testid="offering-error">
-          {error.message}
-        </p>
-      </div>
+      <>
+        <PageHeader title="Offering" back={back} />
+        <Notice tone="danger" title={error.status === 404 ? 'Offering not found' : 'Couldn’t load this offering'}>
+          {error.status === 404 ? 'It may have been deleted.' : error.message}
+        </Notice>
+      </>
     );
   }
-  if (!offering) return <Spinner fullPage />;
 
-  const { course } = offering;
-  const status = STATUSES[offering.status];
-  const facts = [
-    { key: 'course', label: 'Course', value: `${course.code} ${course.name}` },
-    { key: 'creditHours', label: 'Credit hours', value: course.creditHours },
-    { key: 'term', label: 'Term', value: termName(offering.term) },
-    { key: 'eligibleGroups', label: 'Eligible groups', value: groupsText(offering.eligibleGroups) },
-    { key: 'instructors', label: 'Instructors', value: offering.instructors.map((instructor) => instructor.name).join(', ') || '—' },
-  ];
-  const gridSlots = offering.slots.map((slot) => ({ ...slot, slotId: slot._id, courseCode: course.code, courseName: '' }));
+  const course = offering?.course;
+  const severalMajors = offering ? new Set(offering.eligibleGroups.map((g) => g.major)).size > 1 : false;
   const onEdit = (slot) => setDialog({ kind: 'slot', slot });
   const onDelete = (slot) => setDialog({ kind: 'delete-slot', slot });
 
   return (
-    <div className="page" data-testid="offering-page">
-      {back}
-      <header className="page-header">
-        <div>
-          <h1>
-            <span className="tabular">{course.code}</span> {course.name}
-          </h1>
-          <p>
-            {termName(offering.term)} <StatusBadge status={status?.label ?? offering.status} tone={status?.tone} testId="offering-status" />
-          </p>
-        </div>
-        <div className="row">
-          <Button variant={offering.status === 'published' ? 'secondary' : 'primary'} onClick={handleStatus} loading={publishing} testId="offering-publish">
-            {offering.status === 'published' ? 'Unpublish' : 'Publish'}
-          </Button>
-          <Button variant="secondary" onClick={() => navigate(`/admin/offerings/${id}/adjust`)} testId="offering-adjust">
-            Check against course hours
-          </Button>
-          <Button variant="secondary" onClick={() => setDialog({ kind: 'edit' })} testId="offering-edit-open">
-            Edit
-          </Button>
-          <Button variant="danger" onClick={() => setDialog({ kind: 'delete' })} testId="offering-delete">
-            Delete
-          </Button>
-        </div>
-      </header>
+    <>
+      <PageHeader
+        title={course ? `${course.code} · ${course.name}` : 'Offering'}
+        subtitle={offering && termName(offering.term)}
+        back={back}
+        actions={
+          offering && (
+            <>
+              <StatusBadge status={offering.status} label={STATUSES[offering.status]?.label} />
+              <Button icon="edit" onClick={() => setDialog({ kind: 'edit' })}>
+                Edit
+              </Button>
+              <Button to={`/admin/offerings/${id}/adjust`}>Check against course hours</Button>
+              <Button variant="destructive" icon="trash" onClick={() => setDialog({ kind: 'delete' })}>
+                Delete
+              </Button>
+              <Button variant={offering.status === 'published' ? 'secondary' : 'primary'} onClick={toggleStatus} loading={publishing}>
+                {offering.status === 'published' ? 'Unpublish' : 'Publish'}
+              </Button>
+            </>
+          )
+        }
+      />
 
-      {statusError && (
-        <p role="alert" className="notice notice-danger" data-testid="offering-publish-error">
-          {statusError}
-        </p>
-      )}
+      <div className="stack">
+        {statusError && <Notice tone="danger" title="The status couldn’t change">{statusError}</Notice>}
+        {warnings.length > 0 && (
+          <Notice tone="warning" title="Saved. Worth checking:">
+            <ul>
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+        {gaps?.length > 0 && (
+          <Notice
+            tone="info"
+            title={`${gaps.length === 1 ? 'Another course' : `${gaps.length} other courses`} of this study group ${gaps.length === 1 ? 'has' : 'have'} fewer groups`}
+            action={
+              <Button size="sm" to={`/admin/offerings/${id}/groups`}>
+                Add them
+              </Button>
+            }
+          >
+            {gaps.map((g) => `${g.course.code} lacks ${missingText(g.missing)}`).join('; ')}.
+          </Notice>
+        )}
 
-      {warnings.length > 0 && (
-        <div className="notice offering-warnings" data-testid="offering-warnings">
-          <p>Saved. Worth checking:</p>
-          <ul>
-            {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+        <Panel title="Details">
+          {!offering ? (
+            <Skeleton width="70%" />
+          ) : (
+            <DescriptionList
+              items={[
+                { label: 'Course', value: `${course.code} ${course.name}` },
+                { label: 'Credit hours', value: course.creditHours },
+                { label: 'Term', value: termName(offering.term) },
+                { label: 'Eligible groups', value: groupsText(offering.eligibleGroups) },
+                { label: 'Instructors', value: offering.instructors.map((i) => i.name).join(', ') },
+                { label: 'Slots', value: offering.slots.length },
+              ]}
+            />
+          )}
+        </Panel>
 
-      {gaps.length > 0 && (
-        <div className="notice offering-gaps" data-testid="offering-gaps">
-          <p>
-            {gaps.length === 1 ? 'Another course' : `${gaps.length} other courses`} of this study group {gaps.length === 1 ? 'has' : 'have'} fewer
-            groups than {course.code}: {gaps.map((other) => `${other.course.code} lacks ${missingText(other.missing)}`).join('; ')}.
-          </p>
-          <Button size="sm" onClick={() => navigate(`/admin/offerings/${id}/groups`)} testId="offering-gaps-add">
-            Add them to the other courses
-          </Button>
-        </div>
-      )}
-
-      <section className="panel stack">
-        <dl className="facts">
-          {facts.map((fact) => (
-            <div className="fact" key={fact.key}>
-              <dt>{fact.label}</dt>
-              <dd data-testid={`offering-${fact.key}`}>{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <div className="row offering-slots-head">
-        <h2>Slots</h2>
-        <Button variant="secondary" size="sm" onClick={() => setDialog({ kind: 'slot', slot: null })} testId="slot-add-open">
-          Add a slot
-        </Button>
+        <Panel
+          padded={false}
+          title="Slots"
+          description="Each row is one weekly meeting."
+          actions={
+            offering && (
+              <Button size="sm" icon="plus" onClick={() => setDialog({ kind: 'slot', slot: null })}>
+                Add a slot
+              </Button>
+            )
+          }
+        >
+          {offering && (
+            <>
+              <div className="offering-tabs">
+                <Tabs
+                  label="Slots"
+                  value={tab}
+                  onChange={setTab}
+                  tabs={[{ id: 'slots', label: 'By group', count: offering.slots.length }, { id: 'week', label: 'Week' }]}
+                />
+              </div>
+              {tab === 'week' ? (
+                <div className="panel-body">
+                  <WeeklySchedule slots={offering.slots.map((s) => ({ ...s, slotId: s._id, courseCode: course.code }))} emptyText="No slots yet." />
+                </div>
+              ) : offering.slots.length === 0 ? (
+                <div className="panel-body">
+                  <p className="text-callout text-secondary">No slots yet. Add the lecture, tutorial and lab meetings.</p>
+                </div>
+              ) : (
+                SLOT_TYPES.map((type) => {
+                  const slots = offering.slots.filter((s) => s.type === type).sort(bySchedule);
+                  if (!slots.length) return null;
+                  return (
+                    <section key={type} className="offering-type">
+                      <h3 className="offering-type-title text-footnote">
+                        {type}s <span className="text-secondary">· {slots.length}</span>
+                      </h3>
+                      <DataTable label={`${type} slots`} columns={slotColumns(type, onEdit, onDelete, severalMajors)} rows={slots} />
+                    </section>
+                  );
+                })
+              )}
+            </>
+          )}
+        </Panel>
       </div>
 
-      {SLOT_TYPES.map((type) => {
-        const slots = offering.slots.filter((slot) => slot.type === type).sort(bySchedule);
-        if (slots.length === 0) return null;
-        return (
-          <section className="stack" key={type} data-testid={`offering-slots-${type}`}>
-            <h3>
-              {type} slots <span className="muted">({slots.length})</span>
-            </h3>
-            <DataTable columns={slotColumns(type, onEdit, onDelete, new Set(offering.eligibleGroups.map((group) => group.major)).size > 1)} rows={slots} rowKey="_id" caption={`${type} slots`} testId={`offering-${type.toLowerCase()}`} />
-          </section>
-        );
-      })}
-
-      <section className="panel stack">
-        <h2>Week</h2>
-        <WeeklySchedule slots={gridSlots} testId="offering-week" />
-      </section>
-
-      {dialog?.kind === 'edit' && <OfferingEditDialog offering={offering} onDone={handleSaved} onCancel={close} />}
-      {dialog?.kind === 'slot' && <SlotDialog offering={offering} slot={dialog.slot} onDone={handleSaved} onCancel={close} />}
+      {dialog?.kind === 'edit' && <OfferingEditDialog offering={offering} onDone={saved} onCancel={close} />}
+      {dialog?.kind === 'slot' && <SlotDialog offering={offering} slot={dialog.slot} onDone={saved} onCancel={close} />}
 
       <ConfirmDialog
         open={dialog?.kind === 'delete-slot'}
+        destructive
         title={dialog?.slot ? `Delete ${slotName(dialog.slot)}?` : ''}
-        tone="danger"
         confirmLabel="Delete slot"
         loading={working}
-        onConfirm={handleDeleteSlot}
+        onConfirm={deleteSlot}
         onCancel={close}
-        testId="slot-delete-dialog"
         message={
-          <div className="stack">
+          <div className="stack-sm">
             {dialog?.slot && (
               <p>
                 {dayLabel(dialog.slot.day)} {timeText(dialog.slot)}, room {dialog.slot.room}. This weekly meeting is removed from the offering.
               </p>
             )}
-            {dialogError && (
-              <p role="alert" className="notice notice-danger" data-testid="slot-delete-error">
-                {dialogError}
-              </p>
-            )}
+            {dialogError && <Notice tone="danger">{dialogError}</Notice>}
           </div>
         }
       />
-
-      <ConfirmDialog
-        open={dialog?.kind === 'delete'}
-        title={`Delete the ${course.code} offering?`}
-        tone="danger"
-        confirmLabel="Delete offering"
-        loading={working}
-        onConfirm={handleDeleteOffering}
-        onCancel={close}
-        testId="offering-delete-dialog"
-        message={
-          <div className="stack">
-            <p>
-              The offering of {course.name} in {termName(offering.term)} is removed with its {offering.slots.length} slot
-              {offering.slots.length === 1 ? '' : 's'} and instructor links. The course stays in the catalogue.
-            </p>
-            {dialogError && (
-              <p role="alert" className="notice notice-danger" data-testid="offering-delete-error">
-                {dialogError}
+      {offering && (
+        <ConfirmDialog
+          open={dialog?.kind === 'delete'}
+          destructive
+          title={`Delete the ${course.code} offering?`}
+          confirmLabel="Delete offering"
+          loading={working}
+          onConfirm={deleteOffering}
+          onCancel={close}
+          message={
+            <div className="stack-sm">
+              <p>
+                The offering in {termName(offering.term)} is removed with its {offering.slots.length} slot{offering.slots.length === 1 ? '' : 's'}.
+                The course stays in the catalogue.
               </p>
-            )}
-          </div>
-        }
-      />
-    </div>
+              {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+            </div>
+          }
+        />
+      )}
+    </>
   );
 }

@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, Field, useToast } from '../../components/ui';
+import {Button, useToast } from '../../components/ui';
+import { AuthField } from './AuthField.jsx';
 import { GUC_EMAIL_MESSAGE, OTP_CODE, checkPassword, isGucEmail } from '../../lib/authRules.js';
 import { AuthLayout } from './AuthLayout.jsx';
+import { CodeInput } from './CodeInput.jsx';
 
 // The API allows one code per email per minute
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -125,16 +127,19 @@ export function ResetPassword() {
     }
   }
 
-  async function handleCodeSubmit(event) {
-    event.preventDefault();
+  // From the Continue button, or straight from the boxes when the last digit is typed (entered then
+  // holds the full code, since the state update has not arrived yet)
+  async function handleCodeSubmit(event, entered = code) {
+    event?.preventDefault();
+    if (busy) return;
     resetMessages();
-    if (!OTP_CODE.test(code.trim())) {
+    if (!OTP_CODE.test(entered.trim())) {
       setFieldError('Enter the 6-digit code from the email');
       return;
     }
     setBusy(true);
     try {
-      const data = await api.post('/auth/password-reset/verify', { email: email.trim(), code: code.trim() });
+      const data = await api.post('/auth/password-reset/verify', { email: email.trim(), code: entered.trim() });
       setResetToken(data.resetToken);
       setStep('password');
     } catch (err) {
@@ -195,26 +200,31 @@ export function ResetPassword() {
             ? `Enter the code sent to ${email.trim()}.`
             : 'Choose a new password.'
       }
+      footer={
+        <Link to="/login" className="auth-foot-link" data-testid="reset-back-to-login">
+          Back to log in
+        </Link>
+      }
       testId="reset-page"
     >
       <StepIndicator current={step} />
 
       {step === 'email' && (
         <form className="auth-form" onSubmit={handleEmailSubmit} noValidate>
-          <Field
+          <AuthField
             label="GUC email"
             type="email"
             autoComplete="username"
             inputMode="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            hint={fieldError ? undefined : 'Ends in @guc.edu.eg or @student.guc.edu.eg'}
+            placeholder="name@guc.edu.eg or name@student.guc.edu.eg"
             error={fieldError}
             testId="reset-email"
             autoFocus
           />
           {alerts}
-          <Button type="submit" loading={busy} disabled={secondsLeft > 0} testId="reset-request">
+          <Button variant="primary" type="submit" loading={busy} disabled={secondsLeft > 0} data-testid="reset-request">
             {secondsLeft > 0 ? `Send code (wait ${secondsLeft} s)` : 'Send code'}
           </Button>
         </form>
@@ -222,21 +232,23 @@ export function ResetPassword() {
 
       {step === 'code' && (
         <form className="auth-form" onSubmit={handleCodeSubmit} noValidate>
-          <Field
-            ref={codeRef}
-            label="Verification code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            className="auth-code-field"
+          <CodeInput
+            inputRef={codeRef}
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+            onChange={(next) => {
+              setCode(next);
+              // Correcting the code clears what was wrong with it
+              if (fieldError) setFieldError('');
+              if (error) setError('');
+            }}
+            onComplete={(full) => handleCodeSubmit(null, full)}
             error={fieldError}
+            invalid={Boolean(error)}
             testId="reset-code"
             autoFocus
           />
           {alerts}
-          <Button type="submit" loading={busy} testId="reset-verify">
+          <Button variant="primary" type="submit" loading={busy} data-testid="reset-verify">
             Continue
           </Button>
           <div className="auth-links">
@@ -258,7 +270,7 @@ export function ResetPassword() {
 
       {step === 'password' && (
         <form className="auth-form" onSubmit={handlePasswordSubmit} noValidate>
-          <Field
+          <AuthField
             label="New password"
             type="password"
             autoComplete="new-password"
@@ -281,7 +293,7 @@ export function ResetPassword() {
               </li>
             ))}
           </ul>
-          <Field
+          <AuthField
             label="Confirm new password"
             type="password"
             autoComplete="new-password"
@@ -291,7 +303,7 @@ export function ResetPassword() {
             testId="reset-confirm-password"
           />
           {alerts}
-          <Button type="submit" loading={busy} disabled={!allRulesMet || !matches} testId="reset-submit">
+          <Button variant="primary" type="submit" loading={busy} disabled={!allRulesMet || !matches} data-testid="reset-submit">
             Set new password
           </Button>
           {error && (
@@ -302,11 +314,6 @@ export function ResetPassword() {
         </form>
       )}
 
-      <p className="auth-links">
-        <Link to="/login" data-testid="reset-back-to-login">
-          Back to log in
-        </Link>
-      </p>
     </AuthLayout>
   );
 }

@@ -74,3 +74,9 @@ export async function getOffering(req, res) {
   const offering = await service.getOfferingDetails(req.params.id);
   res.json({ offering });
 }
+
+// POST /api/course-offerings/duplicate (req 24): 201 when copies were saved, 200 for a dry run
+export async function duplicateOfferings(req, res) {
+  const result = await service.duplicateOfferings(req.body, req.user.id);
+  res.status(result.dryRun ? 200 : 201).json(result);
+}

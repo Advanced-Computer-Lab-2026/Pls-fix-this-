@@ -1,55 +1,68 @@
-// Small stroke icon set, so no icon library is needed. 20px, inherits currentColor.
+// Line icons on a 24px grid, drawn with the text colour (currentColor). Decorative by default;
+// pass `label` when the icon is the only thing that says what a control does.
 const PATHS = {
-  students: 'M3 8l7-4 7 4-7 4-7-4z M6 10v4c1.5 1.3 2.8 2 4 2s2.5-.7 4-2v-4',
-  advisors: 'M7 9a3 3 0 100-6 3 3 0 000 6z M2 17c0-3 2.2-5 5-5s5 2 5 5 M14 4.5a2.5 2.5 0 010 5 M15 12c1.8.4 3 2.1 3 5',
-  accounts: 'M10 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M3 17.5c.8-3.4 3.6-5 7-5s6.2 1.6 7 5',
-  profile: 'M4 3h12v14H4z M10 9a2.2 2.2 0 100-4.4A2.2 2.2 0 0010 9z M7 13.5c.6-1.4 1.7-2 3-2s2.4.6 3 2',
-  notifications: 'M5 14V9a5 5 0 0110 0v5l1.5 2h-13L5 14z M8.5 18a1.6 1.6 0 003 0',
-  wallet: 'M3 6h13a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V6z M3 6l10-3v3 M13 11.5h4',
-  advisor: 'M10 9a3 3 0 100-6 3 3 0 000 6z M4 17c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5 M10 12.5v2.5',
-  terms: 'M4 5h12v11H4z M4 8.5h12 M7 3v3 M13 3v3',
-  courses: 'M4 4h9a3 3 0 013 3v10H7a3 3 0 01-3-3V4z M4 14a3 3 0 013-3h9 M8 7.5h4',
-  offerings: 'M3 7l7-3.5L17 7l-7 3.5L3 7z M3 10.5l7 3.5 7-3.5 M3 14l7 3.5 7-3.5',
-  templates: 'M3 4h14v12H3z M3 8h14 M8 8v8 M12.5 8v8',
-  assign: 'M8 9a3 3 0 100-6 3 3 0 000 6z M2.5 17c0-3 2.4-5 5.5-5 1 0 2 .2 2.8.6 M15 11v6 M12 14h6',
-  swap: 'M4 7h11 M12 4l3 3-3 3 M16 13H5 M8 10l-3 3 3 3',
-  menu: 'M3 6h14 M3 10h14 M3 14h14',
-  close: 'M5 5l10 10 M15 5L5 15',
-  logout: 'M8 4H4v12h4 M12 6l4 4-4 4 M16 10H8',
-  search: 'M9 15a6 6 0 100-12 6 6 0 000 12z M13.5 13.5L17 17',
-  chevronLeft: 'M12 5l-5 5 5 5',
-  chevronRight: 'M8 5l5 5-5 5',
-  filter: 'M3 5h14 M6 10h8 M8.5 15h3',
-  check: 'M4.5 10.5l3.5 3.5 7.5-8',
-  alert: 'M10 3l8 14H2L10 3z M10 8v4 M10 14.5v.5',
-  info: 'M10 18a8 8 0 100-16 8 8 0 000 16z M10 9v5 M10 6v.5',
-  download: 'M10 3v10 M6 9.5l4 4 4-4 M4 16.5h12',
-  arrowUp: 'M10 16V4 M5.5 8.5L10 4l4.5 4.5',
-  arrowDown: 'M10 4v12 M5.5 11.5L10 16l4.5-4.5',
-  plus: 'M10 4v12 M4 10h12',
-  history: 'M3.5 10a6.5 6.5 0 106.5-6.5 6.6 6.6 0 00-5 2.3 M4 3.5v3h3 M10 6.5V10l2.5 1.5',
-  transcript: 'M5 3h7l3 3v11H5z M12 3v3h3 M7.5 9.5h5 M7.5 12.5h5',
-  preferences: 'M4 6h7 M15 6h1 M4 14h1 M9 14h7 M13 4v4 M7 12v4',
+  // Interface
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
+  'chevron-right': 'M9 6l6 6-6 6',
+  'chevron-left': 'M15 6l-6 6 6 6',
+  'chevron-down': 'M6 9l6 6 6-6',
+  'chevron-up': 'M6 15l6-6 6 6',
+  arrowLeft: 'M20 12H4M10 6l-6 6 6 6',
+  download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+  filter: 'M4 5h16l-6 8v6l-4-2v-4z',
+  clock: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2',
+  requests: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 9h8M8 13h8M8 17h5',
+  shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
+  hours: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5h4M17 3l2 2',
+  search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM20 20l-4-4',
+  plus: 'M12 5v14M5 12h14',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  alert: 'M12 8v5M12 16.5v.5M10.3 4.3L2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z',
+  info: 'M12 11v6M12 7.5v.5M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z',
+  logout: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
+  edit: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+
+  // Menu entries (session/menu.js)
+  home: 'M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z',
+  students: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M17 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.7',
+  advisors: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1M12 14l-1.5 3 1.5 4 1.5-4z',
+  advisor: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
+  accounts: 'M4 5h16v14H4zM8 10a2 2 0 1 0 0 .01M6 16a2 2 0 0 1 4 0M13 9h4M13 13h4',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  notifications: 'M18 16V11a6 6 0 0 0-12 0v5l-2 2h16zM10 21h4',
+  wallet: 'M4 7h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 7l12-3v3M16 13.5h.5',
+  terms: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4',
+  courses: 'M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h6',
+  offerings: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  templates: 'M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z',
+  assign: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 6-6h2M16 15l2 2 4-4',
+  swap: 'M7 4L3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3',
+  transcript: 'M6 3h9l5 5v13H6zM14 3v6h6M9 13h7M9 17h7',
+  preferences: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
 };
 
-export function Icon({ name, size = 20, className, title }) {
-  const d = PATHS[name];
-  if (!d) return null;
+export function Icon({ name, size = 20, label, className, strokeWidth = 1.75 }) {
+  const d = PATHS[name] ?? PATHS.info;
   return (
     <svg
+      className={className}
       width={size}
       height={size}
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={className}
-      aria-hidden={title ? undefined : true}
-      role={title ? 'img' : undefined}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      focusable="false"
     >
-      {title && <title>{title}</title>}
       <path d={d} />
     </svg>
   );

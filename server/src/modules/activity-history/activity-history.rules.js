@@ -59,13 +59,14 @@ const ACTION_LABELS = { processed: 'Processed', reopened: 'Reopened' };
 // Req 126: the columns of an export, in order. Widths are PDF points and add up to 742,
 // the printable width of a landscape A4 page with the shared PDF utility's margins.
 export const EXPORT_COLUMNS = [
-  { header: 'Date and time', key: 'occurredAt', width: 90 },
+  // Req 123's order and names, the same as the table on screen
   { header: 'Student ID', key: 'studentId', width: 58 },
   { header: 'Action', key: 'action', width: 55 },
-  { header: 'Version', key: 'scheduleVersion', width: 42 },
-  { header: 'Staff member', key: 'staffName', width: 135 },
+  { header: 'Schedule version', key: 'scheduleVersion', width: 42 },
+  { header: 'Full name', key: 'staffName', width: 135 },
   { header: 'GUC email', key: 'staffEmail', width: 160 },
   { header: 'Role', key: 'staffRole', width: 62 },
+  { header: 'Date and time', key: 'occurredAt', width: 90 },
   { header: 'Reopening reason', key: 'reopenReason', width: 140 },
 ];
 

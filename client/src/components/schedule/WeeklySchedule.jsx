@@ -1,22 +1,21 @@
-// A week of classes as a grid: the six teaching days down the side, the five GUC periods across
-// the top. Presentational only (props in, no fetching), so every page that has a list of slots can
-// show it: My schedule, a student's schedule for staff, swap groups, the template builder.
+// A week of classes as a grid: the six teaching days down the side, the five GUC periods across.
+// Presentational (props in, nothing fetched): My schedule, a student's schedule for staff, swap
+// groups, templates and the draft builder all show slots the same way (§16 familiarity).
 //
-//   <WeeklySchedule slots={schedule.slots} testId="schedule-week" />
-//
+//   <WeeklySchedule slots={slots} />
 // A slot: { slotId, courseCode, courseName, type, groupNumber, day, startTime, endTime, room, instructor }
+// highlight(slot) -> true marks a slot (e.g. the one a request is about).
 import './WeeklySchedule.css';
 
 export const DAYS = [
-  { key: 'Sat', label: 'Saturday' },
-  { key: 'Sun', label: 'Sunday' },
-  { key: 'Mon', label: 'Monday' },
-  { key: 'Tue', label: 'Tuesday' },
-  { key: 'Wed', label: 'Wednesday' },
-  { key: 'Thu', label: 'Thursday' },
+  { key: 'Sat', label: 'Saturday', short: 'Sat' },
+  { key: 'Sun', label: 'Sunday', short: 'Sun' },
+  { key: 'Mon', label: 'Monday', short: 'Mon' },
+  { key: 'Tue', label: 'Tuesday', short: 'Tue' },
+  { key: 'Wed', label: 'Wednesday', short: 'Wed' },
+  { key: 'Thu', label: 'Thursday', short: 'Thu' },
 ];
 
-// The five teaching periods of a GUC day
 export const PERIODS = [
   { number: 1, startTime: '08:15', endTime: '09:45' },
   { number: 2, startTime: '10:00', endTime: '11:30' },
@@ -26,32 +25,36 @@ export const PERIODS = [
 ];
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
+const periodOf = (slot) => PERIODS.find((p) => p.startTime === slot.startTime) ?? null;
+const inGrid = (slot) => DAYS.some((d) => d.key === slot.day) && periodOf(slot) !== null;
+const keyOf = (slot) => slot.slotId ?? slot._id ?? `${slot.courseCode}-${slot.type}-${slot.groupNumber}-${slot.day}-${slot.startTime}`;
 
-// Which period a slot sits in (by its start time), or null when its time is not a GUC period
-const periodOf = (slot) => PERIODS.find((period) => period.startTime === slot.startTime) ?? null;
-const inGrid = (slot) => DAYS.some((day) => day.key === slot.day) && periodOf(slot) !== null;
-
-function SlotCard({ slot, testId }) {
+function SlotCard({ slot, highlighted, showInstructor }) {
   return (
-    <div className={`week-slot week-slot-${String(slot.type).toLowerCase()}`} data-testid={`${testId}-slot`}>
+    <div className={`week-slot week-slot-${String(slot.type).toLowerCase()}${highlighted ? ' is-highlighted' : ''}`}>
       <span className="week-slot-code">{slot.courseCode}</span>
-      <span className="week-slot-name">{slot.courseName}</span>
+      {slot.courseName && <span className="week-slot-name">{slot.courseName}</span>}
       <span className="week-slot-meta">
         {slot.type} {slot.groupNumber}
         {slot.room ? ` · ${slot.room}` : ''}
       </span>
+      {showInstructor && slot.instructor && <span className="week-slot-meta">{slot.instructor}</span>}
     </div>
   );
 }
 
-export function WeeklySchedule({ slots = [], testId = 'week' }) {
+// emptyDayText: what a day with none of these slots says ("Day off" for a whole week; a single
+// course's week says "No class"). showInstructor: each card also names its lecturer or TA.
+export function WeeklySchedule({ slots = [], highlight, emptyText = 'No classes yet.', emptyDayText = 'Day off', showInstructor = false }) {
   const placed = slots.filter(inGrid);
-  const unplaced = slots.filter((slot) => !inGrid(slot));
-  const at = (day, period) => placed.filter((slot) => slot.day === day.key && periodOf(slot) === period);
+  const unplaced = slots.filter((s) => !inGrid(s));
+  const at = (day, period) => placed.filter((s) => s.day === day.key && periodOf(s) === period);
+
+  if (!slots.length) return <p className="week-empty text-callout text-secondary">{emptyText}</p>;
 
   return (
-    <div className="week" data-testid={testId}>
-      {/* The grid scrolls sideways inside this box on narrow screens; the page itself never does */}
+    <div className="week">
+      {/* The grid scrolls sideways inside this box on narrow screens; the page never does */}
       <div className="week-scroll" tabIndex={0} role="group" aria-label="Weekly schedule">
         <table className="week-table">
           <thead>
@@ -59,11 +62,11 @@ export function WeeklySchedule({ slots = [], testId = 'week' }) {
               <th scope="col" className="week-corner">
                 <span className="visually-hidden">Day</span>
               </th>
-              {PERIODS.map((period) => (
-                <th scope="col" key={period.number}>
-                  <span className="week-period-name">{ORDINALS[period.number - 1]}</span>
-                  <span className="week-period-time">
-                    {period.startTime}–{period.endTime}
+              {PERIODS.map((p) => (
+                <th scope="col" key={p.number}>
+                  <span className="week-period-name">{ORDINALS[p.number - 1]}</span>
+                  <span className="week-period-time tabular">
+                    {p.startTime}–{p.endTime}
                   </span>
                 </th>
               ))}
@@ -71,19 +74,19 @@ export function WeeklySchedule({ slots = [], testId = 'week' }) {
           </thead>
           <tbody>
             {DAYS.map((day) => {
-              const dayOff = !placed.some((slot) => slot.day === day.key);
+              const dayOff = !placed.some((s) => s.day === day.key);
               return (
-                <tr key={day.key} data-testid={`${testId}-day-${day.key}`} data-day-off={dayOff || undefined}>
+                <tr key={day.key}>
                   <th scope="row">{day.label}</th>
                   {dayOff ? (
                     <td colSpan={PERIODS.length} className="week-day-off">
-                      Day off
+                      {emptyDayText}
                     </td>
                   ) : (
-                    PERIODS.map((period) => (
-                      <td key={period.number} data-testid={`${testId}-cell-${day.key}-${period.number}`}>
-                        {at(day, period).map((slot) => (
-                          <SlotCard key={slot.slotId ?? `${slot.courseCode}-${slot.type}-${slot.groupNumber}`} slot={slot} testId={testId} />
+                    PERIODS.map((p) => (
+                      <td key={p.number}>
+                        {at(day, p).map((slot) => (
+                          <SlotCard key={keyOf(slot)} slot={slot} highlighted={highlight?.(slot)} showInstructor={showInstructor} />
                         ))}
                       </td>
                     ))
@@ -97,13 +100,13 @@ export function WeeklySchedule({ slots = [], testId = 'week' }) {
 
       {/* Nothing is hidden: a class outside the five periods is listed with its own time */}
       {unplaced.length > 0 && (
-        <div className="week-other" data-testid={`${testId}-other`}>
-          <h3>Other times</h3>
-          <ul>
-            {unplaced.map((slot) => (
-              <li key={slot.slotId ?? `${slot.courseCode}-${slot.day}-${slot.startTime}`}>
-                {slot.day} {slot.startTime}–{slot.endTime}: {slot.courseCode} {slot.courseName}, {slot.type} {slot.groupNumber}
-                {slot.room ? `, ${slot.room}` : ''}
+        <div className="week-other">
+          <h3 className="text-footnote">Other times</h3>
+          <ul className="text-footnote">
+            {unplaced.map((s) => (
+              <li key={keyOf(s)}>
+                {s.day} {s.startTime}–{s.endTime}: {s.courseCode} {s.type} {s.groupNumber}
+                {s.room ? `, ${s.room}` : ''}
               </li>
             ))}
           </ul>

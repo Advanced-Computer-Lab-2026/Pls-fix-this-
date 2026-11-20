@@ -1,104 +1,201 @@
-// Req 34: the other groups a normal student could swap into: groups of the same term with exactly
-// the student's courses. Choosing one shows its whole week next to the student's own.
-// Read-only in Sprint 1: there is nothing to submit yet.
-import { useEffect, useState } from 'react';
+// Reqs 34-39: a normal student's group swaps. "Groups" lists every group with exactly their courses,
+// each with its week; pick one or more and request a swap (req 35). "My requests" shows them with
+// their status and lets an open one be withdrawn (38-39). "Open requests" lists other students'
+// requests that want this student's group, without saying who (36).
+import { useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Spinner } from '../../components/ui';
+import { formatDateTime } from '../../lib/format.js';
+import { useLoad } from '../../hooks/useLoad.js';
+import { useQueryState } from '../../hooks/useQueryState.js';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
+import { Badge, Button, EmptyState, Notice, Panel, Skeleton, StatusBadge, Tabs, useToast } from '../../components/ui';
 import './schedule.css';
 
 export function SwapGroupsPage() {
-  const [result, setResult] = useState(null); // { termId, currentGroup, groups }
-  const [mine, setMine] = useState(null);
-  const [chosenId, setChosenId] = useState('');
-  const [unavailable, setUnavailable] = useState(false);
-  const [error, setError] = useState('');
+  const toast = useToast();
+  const [query, setQuery] = useQueryState();
+  const tab = query.tab ?? 'groups';
+  const { data: options, error } = useLoad(() => api.get('/schedules/me/swap-groups'), []);
+  const { data: mine, reload: reloadMine } = useLoad(() => api.get('/swap-requests/me').then((d) => d.requests).catch(() => []), []);
+  const { data: open } = useLoad(() => api.get('/swap-requests/open').catch(() => ({ requests: [] })), []);
+  const [picked, setPicked] = useState([]);
+  const [busy, setBusy] = useState('');
+  const [actionError, setActionError] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .get('/schedules/me/swap-groups')
-      .then(async (data) => {
-        const { schedule } = await api.get('/schedules/me', { termId: data.termId });
-        if (cancelled) return;
-        setResult(data);
-        setMine(schedule);
-        setChosenId(data.groups[0]?.tutorialGroupId ?? '');
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        if (err.status === 404) setUnavailable(true); // no schedule yet
-        else setError(err.message); // 403: only normal students swap groups
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const openRequest = (mine ?? []).find((r) => r.status === 'Open');
+  const toggle = (id) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
-  const chosen = result?.groups.find((group) => group.tutorialGroupId === chosenId) ?? null;
+  async function request() {
+    setBusy('request');
+    setActionError('');
+    try {
+      await api.post('/swap-requests', { desiredGroupIds: picked });
+      toast.success('Swap request opened');
+      setPicked([]);
+      reloadMine();
+      setQuery({ tab: 'mine' });
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function withdraw(r) {
+    setBusy(r.requestId);
+    setActionError('');
+    try {
+      await api.patch(`/swap-requests/${r.requestId}/withdraw`);
+      toast.success('Swap request withdrawn');
+      reloadMine();
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  if (error?.status === 403) {
+    return (
+      <>
+        <PageHeader title="Swap groups" />
+        <Panel>
+          <EmptyState icon="swap" title="Swaps are for normal students">
+            Advising students ask their advisor to change a slot from My schedule instead.
+          </EmptyState>
+        </Panel>
+      </>
+    );
+  }
 
   return (
-    <div className="page" data-testid="swap-page">
-      <header className="page-header">
-        <div>
-          <h1>Swap groups</h1>
-          <p>Groups with exactly your courses. Compare a group's week with yours; swap requests open in a later release.</p>
-        </div>
-      </header>
+    <>
+      <PageHeader
+        title="Swap groups"
+        subtitle={options?.currentGroup ? `You’re in group ${options.currentGroup}.` : 'Swap your whole schedule with a group that has exactly your courses.'}
+        actions={
+          tab === 'groups' &&
+          options?.groups.length > 0 && (
+            <Button variant="primary" icon="swap" onClick={request} loading={busy === 'request'} disabled={!picked.length || Boolean(openRequest)}>
+              {picked.length ? `Request a swap (${picked.length})` : 'Pick groups to swap to'}
+            </Button>
+          )
+        }
+      />
+      <div className="stack">
+        {(error && error.status !== 404) || actionError ? <Notice tone="danger">{actionError || error.message}</Notice> : null}
+        {openRequest && tab === 'groups' && (
+          <Notice tone="info" title="You already have an open swap request">
+            Withdraw it under My requests before asking for another.
+          </Notice>
+        )}
 
-      {error && (
-        <p role="alert" className="notice notice-danger" data-testid="swap-error">
-          {error}
-        </p>
-      )}
-      {unavailable && (
-        <p className="panel empty-state" data-testid="swap-unavailable">
-          Your schedule is not available yet, so there are no groups to compare.
-        </p>
-      )}
-      {!result && !error && !unavailable && <Spinner />}
-
-      {result && result.groups.length === 0 && (
-        <p className="panel empty-state" data-testid="swap-empty">
-          No other group has exactly your courses{result.currentGroup ? ` (you are in ${result.currentGroup})` : ''}.
-        </p>
-      )}
-
-      {result && result.groups.length > 0 && (
-        <>
-          <div className="swap-groups" role="group" aria-label="Eligible groups" data-testid="swap-groups">
-            {result.groups.map((group) => (
-              <button
-                key={group.tutorialGroupId}
-                type="button"
-                className="swap-group tabular"
-                aria-pressed={group.tutorialGroupId === chosenId}
-                onClick={() => setChosenId(group.tutorialGroupId)}
-                data-testid="swap-group"
-              >
-                {group.group}
-              </button>
-            ))}
+        <Panel padded={false}>
+          <div className="schedule-tabs">
+            <Tabs
+              value={tab}
+              onChange={(t) => setQuery({ tab: t === 'groups' ? '' : t })}
+              tabs={[
+                { id: 'groups', label: 'Groups', count: options?.groups.length },
+                { id: 'mine', label: 'My requests', count: mine?.length || undefined },
+                { id: 'open', label: 'Requests for my group', count: open?.requests.length || undefined },
+              ]}
+            />
           </div>
+          <div className="panel-body">
+            {tab === 'groups' &&
+              (!options && !error ? (
+                <Skeleton width="100%" height="14rem" radius="var(--radius-md)" />
+              ) : !options || options.groups.length === 0 ? (
+                <EmptyState icon="swap" title="No group to swap to">
+                  {options?.currentGroup ? 'No other published group has exactly your courses.' : 'You need a processed schedule with a group first.'}
+                </EmptyState>
+              ) : (
+                <div className="group-cards">
+                  {options.groups.map((g) => {
+                    const on = picked.includes(g.tutorialGroupId);
+                    return (
+                      <article key={g.tutorialGroupId} className={`group-card${on ? ' is-picked' : ''}`}>
+                        <div className="group-card-head">
+                          <h3 className="text-title3">Group {g.group}</h3>
+                          <label className={`chip${on ? ' is-on' : ''}`}>
+                            <input type="checkbox" checked={on} onChange={() => toggle(g.tutorialGroupId)} disabled={Boolean(openRequest)} />
+                            {on ? 'Picked' : 'Pick'}
+                          </label>
+                        </div>
+                        <WeeklySchedule slots={g.slots} />
+                        <p className="text-footnote text-secondary">Days off: {g.daysOff?.join(', ') || 'none'}</p>
+                      </article>
+                    );
+                  })}
+                </div>
+              ))}
 
-          <div className="swap-compare">
-            <section className="panel stack" data-testid="swap-mine">
-              <h2>
-                My group <span className="tabular">{result.currentGroup}</span>
-              </h2>
-              <WeeklySchedule slots={mine.slots} testId="swap-mine-week" />
-            </section>
-            {chosen && (
-              <section className="panel stack" data-testid="swap-other">
-                <h2>
-                  Group <span className="tabular" data-testid="swap-other-label">{chosen.group}</span>
-                </h2>
-                <WeeklySchedule slots={chosen.slots} testId="swap-other-week" />
-              </section>
-            )}
+            {tab === 'mine' &&
+              (!mine ? (
+                <Skeleton width="60%" />
+              ) : mine.length === 0 ? (
+                <EmptyState icon="swap" title="No swap requests yet">
+                  Pick groups under Groups and request a swap.
+                </EmptyState>
+              ) : (
+                <ul className="rows">
+                  {mine.map((r) => (
+                    <li key={r.requestId} className="inline-between">
+                      <span className="stack-xs">
+                        <span className="inline">
+                          <strong>From {r.currentGroup.group ?? '—'}</strong>
+                          <span className="text-secondary">to</span>
+                          {r.desiredGroups.map((g) => (
+                            <Badge key={g.tutorialGroupId}>{g.group ?? 'removed group'}</Badge>
+                          ))}
+                        </span>
+                        <span className="text-footnote text-secondary">Sent {formatDateTime(r.createdAt)}</span>
+                      </span>
+                      <span className="inline">
+                        <StatusBadge status={r.status} />
+                        {r.status === 'Open' && (
+                          <Button size="sm" variant="plain" loading={busy === r.requestId} onClick={() => withdraw(r)}>
+                            Withdraw
+                          </Button>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+
+            {tab === 'open' &&
+              (!open ? (
+                <Skeleton width="60%" />
+              ) : open.requests.length === 0 ? (
+                <EmptyState icon="swap" title="Nobody wants your group right now" />
+              ) : (
+                <div className="group-cards">
+                  {open.requests.map((r) => (
+                    <article key={r.requestId} className="group-card">
+                      <div className="group-card-head">
+                        <h3 className="text-title3">A student in {r.requesterGroup.group ?? '—'}</h3>
+                        <span className="text-footnote text-secondary">{formatDateTime(r.createdAt)}</span>
+                      </div>
+                      <div className="inline">
+                        <span className="text-footnote text-secondary">Wants</span>
+                        {r.desiredGroups.map((g) => (
+                          <Badge key={g.tutorialGroupId} tone={g.isYourGroup ? 'accent' : 'neutral'}>
+                            {g.group}
+                            {g.isYourGroup ? ' (yours)' : ''}
+                          </Badge>
+                        ))}
+                      </div>
+                      <WeeklySchedule slots={r.requesterGroup.slots ?? []} />
+                    </article>
+                  ))}
+                </div>
+              ))}
           </div>
-        </>
-      )}
-    </div>
+        </Panel>
+      </div>
+    </>
   );
 }

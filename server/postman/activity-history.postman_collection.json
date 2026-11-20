@@ -1208,7 +1208,7 @@
                   "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"is a CSV\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/csv\"));",
                   "const lines = pm.response.text().replace(/^\\uFEFF/, \"\").trim().split(/\\r?\\n/);",
-                  "pm.test(\"header row\", () => pm.expect(lines[0]).to.equal(\"Date and time,Student ID,Action,Version,Staff member,GUC email,Role,Reopening reason\"));",
+                  "pm.test(\"header row\", () => pm.expect(lines[0]).to.equal(\"Student ID,Action,Schedule version,Full name,GUC email,Role,Date and time,Reopening reason\"));",
                   "pm.test(\"only processed rows\", () => lines.slice(1).forEach((l) => pm.expect(l).to.include(\",Processed,\")));",
                   "pm.test(\"has rows\", () => pm.expect(lines.length).to.be.above(1));"
                 ]
