@@ -5,6 +5,7 @@ import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import {
   Button, ClearFilters, DataTable, FilterChips, FilterDate, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+  PersonCell,
 } from '../../components/ui';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
@@ -88,17 +89,14 @@ export function FinancialRecordsPage() {
   }
 
   const columns = [
-    { key: 'reference', header: 'Reference' },
     {
       key: 'student',
       header: 'Student',
       render: (row) => (
-        <div>
-          <div>{row.student?.fullName ?? '—'}</div>
-          <div className="muted">{row.student?.studentId ?? ''}</div>
-        </div>
+        <PersonCell name={row.student?.fullName} detail={row.student?.studentId} />
       ),
     },
+    { key: 'reference', header: 'Reference' },
     {
       key: 'extraHoursRequest',
       header: 'Request',

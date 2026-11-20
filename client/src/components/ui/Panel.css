@@ -110,3 +110,20 @@
 .empty-state-action {
   margin-top: var(--space-3);
 }
+
+/* ---------- List panels (a table inside): a thin brand line along the top ---------- */
+.panel:has(.table-frame) {
+  border-top: 3px solid var(--accent-500);
+}
+
+/* Status badges lead with a dot in their colour, so a column of statuses scans by colour first */
+.badge-success::before,
+.badge-warning::before,
+.badge-danger::before,
+.badge-accent::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}

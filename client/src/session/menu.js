@@ -77,3 +77,11 @@ export const ROLE_LABELS = {
   coordinator: 'Coordinator',
   administrator: 'Administrator',
 };
+
+// The menu icon of a top-level page (e.g. '/exit-exams' -> 'requests'), or null; Home has none.
+// The page header shows it beside the title, so every list screen carries its menu icon.
+export function iconForPath(pathname) {
+  if (pathname === '/') return null;
+  const item = Object.values(ITEMS).find((entry) => entry.to === pathname);
+  return item?.icon ?? null;
+}

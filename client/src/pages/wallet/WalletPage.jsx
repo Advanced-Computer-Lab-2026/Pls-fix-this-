@@ -126,37 +126,6 @@ export function WalletPage() {
     <div className="page lina-page" data-testid="wallet-page">
       {header}
 
-      {/* Team 1: the coordinator-approved extra-hours requests and their bills (req 88) */}
-      {approvedRequests.length > 0 && (
-        <section className="panel stack" aria-labelledby="approved-extra-hours-title">
-          <h2 id="approved-extra-hours-title">Approved extra-hours requests</h2>
-          <ul className="rows">
-            {approvedRequests.map((req) => (
-              <li key={req._id} className="inline-between" data-testid={`approved-extra-hours-${req.reference}`}>
-                <span className="stack-xs">
-                  <span className="inline">
-                    <strong className="tabular">{req.reference}</strong>
-                    <StatusBadge status={req.statusLabel || req.status} />
-                  </span>
-                  <span className="text-footnote text-secondary">
-                    {req.items?.length || 0} course(s) · {req.items?.reduce((sum, it) => sum + (it.creditHours || 0), 0)} credit hours ·
-                    Total <strong>{req.formattedTotal || formatMoney(req.totalAmount)}</strong>
-                  </span>
-                </span>
-                <Link
-                  to={`/financial-records/${req._id}`}
-                  state={{ from: '/wallet' }}
-                  className="btn btn-secondary btn-sm"
-                  data-testid="view-extra-hours-btn"
-                >
-                  Cost breakdown &amp; details
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       <div className="wallet-layout">
         <div className="wallet-side">
           <section className="wallet-card" aria-label="Balance">
@@ -231,6 +200,37 @@ export function WalletPage() {
           )}
         </section>
       </div>
+
+      {/* Below the card and history. Team 1: the coordinator-approved extra-hours requests and their bills (req 88) */}
+      {approvedRequests.length > 0 && (
+        <section className="panel stack" aria-labelledby="approved-extra-hours-title">
+          <h2 id="approved-extra-hours-title">Approved extra-hours requests</h2>
+          <ul className="rows">
+            {approvedRequests.map((req) => (
+              <li key={req._id} className="inline-between" data-testid={`approved-extra-hours-${req.reference}`}>
+                <span className="stack-xs">
+                  <span className="inline">
+                    <strong className="tabular">{req.reference}</strong>
+                    <StatusBadge status={req.statusLabel || req.status} />
+                  </span>
+                  <span className="text-footnote text-secondary">
+                    {req.items?.length || 0} course(s) · {req.items?.reduce((sum, it) => sum + (it.creditHours || 0), 0)} credit hours ·
+                    Total <strong>{req.formattedTotal || formatMoney(req.totalAmount)}</strong>
+                  </span>
+                </span>
+                <Link
+                  to={`/financial-records/${req._id}`}
+                  state={{ from: '/wallet' }}
+                  className="btn btn-secondary btn-sm"
+                  data-testid="view-extra-hours-btn"
+                >
+                  Cost breakdown &amp; details
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <TopUpDialog
         open={choosingAmount}

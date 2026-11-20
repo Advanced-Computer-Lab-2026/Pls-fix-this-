@@ -9,7 +9,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  ClearFilters, DataTable, FilterDate, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+  DataTable, FilterBar, FilterDate, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, StatusBadge, Toolbar,
 } from '../../components/ui';
 import { slotText } from '../schedule/scheduleFormat.js';
 
@@ -35,10 +35,7 @@ export function SlotChangeRequestsPage() {
       key: 'student',
       header: 'Student',
       render: (r) => (
-        <span className="cell-two">
-          <strong>{r.student.fullName ?? '—'}</strong>
-          <span className="tabular">{r.student.studentId}</span>
-        </span>
+        <PersonCell name={r.student.fullName} detail={r.student.studentId} />
       ),
     },
     ...(isCoordinator ? [{ key: 'advisor', header: 'Advisor', render: (r) => r.student.advisor?.fullName ?? '—' }] : []),
@@ -56,7 +53,6 @@ export function SlotChangeRequestsPage() {
         ),
     },
     { key: 'slot', header: 'Current slot', render: (r) => slotText(r.currentSlot) },
-    { key: 'note', header: 'Preference', render: (r) => r.preferenceNote || <span className="text-secondary">—</span> },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
     { key: 'createdAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.createdAt)}</span> },
   ];
@@ -77,29 +73,29 @@ export function SlotChangeRequestsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by student ID, name or course code" />
-          <FilterChips>
-            <FilterSelect label="Term" value={query.termId} onChange={(v) => setQuery({ termId: v })} options={(terms ?? []).map((t) => ({ value: t._id, label: t.name }))} />
-            {isCoordinator && (
-              <FilterSelect label="Advisor" value={query.advisorId} onChange={(v) => setQuery({ advisorId: v })} options={(advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
-            )}
-            <FilterSelect label="Course" value={query.courseCode} onChange={(v) => setQuery({ courseCode: v })} options={(courses ?? []).map((c) => ({ value: c.code, label: `${c.code} ${c.name}` }))} />
-            <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />
-            <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />
-            <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
-          </FilterChips>
-        </Toolbar>
-        <DataTable
-          label="Slot-change requests"
-          columnFilters={{
-            status: (
+          <FilterBar
+            count={requests ? requests.length : undefined}
+            noun="requests"
+            onClearAll={() => clearQuery(KEYS)}
+            filters={[
               <FilterSelect
                 label="Status"
                 value={query.status}
                 onChange={(v) => setQuery({ status: v })}
                 options={['Pending', 'Approved', 'Rejected', 'Withdrawn'].map((s) => ({ value: s, label: s }))}
-              />
-            ),
-          }}
+              />,
+              isCoordinator && (
+                <FilterSelect label="Advisor" value={query.advisorId} onChange={(v) => setQuery({ advisorId: v })} options={(advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
+              ),
+              <FilterSelect label="Course" value={query.courseCode} onChange={(v) => setQuery({ courseCode: v })} options={(courses ?? []).map((c) => ({ value: c.code, label: `${c.code} ${c.name}` }))} />,
+              <FilterSelect label="Term" value={query.termId} onChange={(v) => setQuery({ termId: v })} options={(terms ?? []).map((t) => ({ value: t._id, label: t.name }))} />,
+              <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />,
+              <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />,
+            ]}
+          />
+        </Toolbar>
+        <DataTable
+          label="Slot-change requests"
           columns={columns}
           rows={paged.pageRows}
           rowKey={(r) => r.requestId}

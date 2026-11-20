@@ -358,8 +358,14 @@ function AskChangeDialog({ slots, pendingSlotIds, onClose, onSent }) {
           ))}
         </Select>
       </Field>
-      <Field label="Preference" optional hint={`${note.length}/${NOTE_MAX}. For example: any tutorial on Tuesday.`}>
-        <TextArea value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} rows={3} />
+      <Field label="Preference" optional hint={`${note.length}/${NOTE_MAX}`}>
+        <TextArea
+          value={note}
+          maxLength={NOTE_MAX}
+          onChange={(e) => setNote(e.target.value)}
+          rows={3}
+          placeholder="For example: any tutorial on Tuesday"
+        />
       </Field>
       {slotId && (
         <p className="text-footnote text-secondary">

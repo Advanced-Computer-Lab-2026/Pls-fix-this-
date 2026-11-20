@@ -27,6 +27,29 @@ export function errorHandler(err, req, res, next) {
     const fields = Object.keys(err.keyValue || {}).join(', ');
     return res.status(409).json({ message: `Duplicate value for ${fields}` });
   }
+  if (isDatabaseUnavailable(err)) {
+    console.error(err);
+    return res.status(503).json({
+      message: 'The server cannot reach the database right now. Please wait a moment and try again.',
+    });
+  }
   console.error(err);
-  res.status(500).json({ message: 'Server Error' });
+  res.status(500).json({
+    message: 'Something went wrong on the server while handling this request. Please try again; if it keeps happening, contact support.',
+  });
+}
+
+// The database is down or unreachable: no server found, the network dropped, or a query waited for a
+// connection that never came (Mongoose buffers queries while disconnected, then times out)
+const DB_UNAVAILABLE_ERRORS = new Set([
+  'MongooseServerSelectionError',
+  'MongoServerSelectionError',
+  'MongoNetworkError',
+  'MongoNetworkTimeoutError',
+  'MongoNotConnectedError',
+  'MongoTopologyClosedError',
+]);
+
+function isDatabaseUnavailable(err) {
+  return DB_UNAVAILABLE_ERRORS.has(err?.name) || /buffering timed out/i.test(err?.message ?? '');
 }

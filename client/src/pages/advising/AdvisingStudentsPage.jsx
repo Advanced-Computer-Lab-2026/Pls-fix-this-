@@ -7,9 +7,9 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+  Badge, Button, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, StatusBadge, Toolbar,
 } from '../../components/ui';
-import { REASON_LABELS, reasonLabel } from '../students/studentFormat.js';
+import { REASON_LABELS } from '../students/studentFormat.js';
 
 const FILTER_KEYS = ['advisor', 'major', 'reason', 'status', 'pendingType'];
 const STATUSES = ['Not Started', 'Draft', 'Ready for Student Review', 'Change Request Pending', 'Pending Approval', 'Awaiting Payment Choice', 'Deferred to Next Installment', 'Ready to Process', 'Processed', 'Reopened'];
@@ -20,14 +20,10 @@ const COLUMNS = [
     key: 'student',
     header: 'Student',
     render: (s) => (
-      <span className="cell-two">
-        <strong>{s.fullName}</strong>
-        <span className="tabular">{s.studentId}</span>
-      </span>
+      <PersonCell name={s.fullName} detail={s.studentId} />
     ),
   },
   { key: 'program', header: 'Major', render: (s) => `${s.major} · semester ${s.currentSemester}` },
-  { key: 'reasons', header: 'Why advising', render: (s) => s.advisingReasons.map(reasonLabel).join(', ') || '—' },
   { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? '—' },
   { key: 'workflowStatus', header: 'Status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
   {
@@ -57,6 +53,7 @@ export function AdvisingStudentsPage() {
   const paged = usePaged(students ?? [], query.page);
   const narrowed = Boolean(query.search) || FILTER_KEYS.some((k) => query[k]);
   const majors = [...new Set((students ?? []).map((s) => s.major))].sort();
+  const onlyMine = query.advisor === String(user.id);
 
   return (
     <>
@@ -64,43 +61,42 @@ export function AdvisingStudentsPage() {
         title="Advising students"
         subtitle={students ? `${students.length} ${students.length === 1 ? 'student' : 'students'}${narrowed ? ' match' : ''}` : 'Students who need an advised schedule.'}
         actions={
-          query.advisor !== String(user.id) && (
-            <Button onClick={() => setQuery({ advisor: user.id })} icon="advisor">
-              Only my students
-            </Button>
-          )
+          // A toggle: stays on screen, filled while it is on; clicking again shows every student
+          <Button
+            variant={onlyMine ? 'primary' : 'secondary'}
+            onClick={() => setQuery({ advisor: onlyMine ? '' : user.id })}
+            icon={onlyMine ? 'check' : 'advisor'}
+            aria-pressed={onlyMine}
+            data-testid="only-my-students"
+          >
+            Only my students
+          </Button>
         }
       />
       {error && <Notice tone="danger">{error.message}</Notice>}
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by name, student ID or email" />
-          <FilterChips>
-            <FilterSelect label="Waiting on" value={query.pendingType} onChange={(v) => setQuery({ pendingType: v })} options={Object.entries(PENDING).map(([value, label]) => ({ value, label }))} />
-            <ClearFilters visible={narrowed} onClear={() => clearQuery([...FILTER_KEYS, 'search'])} />
-          </FilterChips>
-        </Toolbar>
-        <DataTable
-          label="Advising students"
-          columnFilters={{
-            program: (
-              <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(majors.length ? majors : ['CSEN', 'DMET']).map((m) => ({ value: m, label: m }))} />
-            ),
-            reasons: (
-              <FilterSelect label="Reason" value={query.reason} onChange={(v) => setQuery({ reason: v })} options={Object.entries(REASON_LABELS).map(([value, label]) => ({ value, label }))} />
-            ),
-            advisor: (
+          <FilterBar
+            count={students ? students.length : undefined}
+            noun="students"
+            onClearAll={() => clearQuery([...FILTER_KEYS, 'search'])}
+            filters={[
+              <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={STATUSES.map((s) => ({ value: s, label: s }))} />,
+              <FilterSelect label="Waiting on" value={query.pendingType} onChange={(v) => setQuery({ pendingType: v })} options={Object.entries(PENDING).map(([value, label]) => ({ value, label }))} />,
+              <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(majors.length ? majors : ['CSEN', 'DMET']).map((m) => ({ value: m, label: m }))} />,
+              <FilterSelect label="Reason" value={query.reason} onChange={(v) => setQuery({ reason: v })} options={Object.entries(REASON_LABELS).map(([value, label]) => ({ value, label }))} />,
               <FilterSelect
                 label="Advisor"
                 value={query.advisor}
                 onChange={(v) => setQuery({ advisor: v })}
                 options={(advisors ?? []).map((a) => ({ value: a.id, label: String(a.id) === String(user.id) ? `${a.fullName} (you)` : a.fullName }))}
-              />
-            ),
-            workflowStatus: (
-              <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={STATUSES.map((s) => ({ value: s, label: s }))} />
-            ),
-          }}
+              />,
+            ]}
+          />
+        </Toolbar>
+        <DataTable
+          label="Advising students"
           columns={COLUMNS}
           rows={paged.pageRows}
           rowKey={(s) => s.studentId}

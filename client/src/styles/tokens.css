@@ -33,6 +33,10 @@
   --green-600: #1a7f3c;
   --amber-50: #fdf3e2;
   --amber-700: #8a5300;
+  /* Avatar colours only (PersonCell): people in a list told apart at a glance */
+  --blue-600: #2f5fb3;
+  --violet-600: #6a4cb5;
+  --teal-600: #0f766e;
 
   /* ---------- Roles ---------- */
   --color-page: var(--neutral-50);

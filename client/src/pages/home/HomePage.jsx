@@ -8,7 +8,7 @@ import { formatDate } from '../../lib/format.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { Button, EmptyState, Icon, Panel, Skeleton } from '../../components/ui';
 import { daysLeft, firstName, pickTerm, relativeDay, teachingProgress, termAfter, upcomingDates } from './homeRules.js';
-import { DetailsPanel, NotificationsPanel, TodayPanel } from './StudentPanels.jsx';
+import { TodayPanel } from './StudentPanels.jsx';
 import campus from '../../assets/guc-campus.jpg';
 import './home.css';
 
@@ -56,8 +56,6 @@ export function HomePage() {
         <div className="home-student">
           <TodayPanel />
           <DeadlinesPanel terms={terms} compact />
-          <NotificationsPanel />
-          <DetailsPanel />
         </div>
       ) : (
         <div className="home-grid">

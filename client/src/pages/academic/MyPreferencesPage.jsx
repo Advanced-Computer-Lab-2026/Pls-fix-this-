@@ -31,20 +31,63 @@ const toBody = (sections, note) => ({
   note: note.trim(),
 });
 
-// A row of the form: what it is on the left, the controls on the right
-function FormRow({ id, title, hint, aside, children }) {
+// A collapsible row of the form. Every row is optional: closed, it shows what is set (or "Not set");
+// open, what it is on the left and the controls on the right.
+function FormRow({ id, title, hint, aside, summary, open, onToggle, children }) {
+  const set = Boolean(summary);
   return (
-    <section className="prefs-row" aria-labelledby={`prefs-${id}`}>
-      <div className="prefs-row-head">
-        <h2 id={`prefs-${id}`} className="prefs-row-title">
-          {title}
-        </h2>
-        {hint && <p className="prefs-row-hint">{hint}</p>}
-        {aside}
-      </div>
-      <div className="prefs-row-body">{children}</div>
+    <section className={`prefs-row${open ? ' is-open' : ''}`} aria-labelledby={`prefs-${id}`}>
+      <h2 className="prefs-row-heading">
+        <button
+          type="button"
+          id={`prefs-${id}`}
+          className="prefs-row-toggle"
+          aria-expanded={open}
+          aria-controls={`prefs-${id}-body`}
+          onClick={onToggle}
+          data-testid={`prefs-toggle-${id}`}
+        >
+          <span className="prefs-row-title">{title}</span>
+          <span className="prefs-row-optional">Optional</span>
+          <span className={`prefs-row-summary${set ? ' is-set' : ''}`}>{set ? summary : 'Not set'}</span>
+          <Icon name="chevron-down" size={18} className="prefs-row-chevron" />
+        </button>
+      </h2>
+      {open && (
+        <div className="prefs-row-content" id={`prefs-${id}-body`}>
+          <div className="prefs-row-head">
+            {hint && <p className="prefs-row-hint">{hint}</p>}
+            {aside}
+          </div>
+          <div className="prefs-row-body">{children}</div>
+        </div>
+      )}
     </section>
   );
+}
+
+// What a closed row says it holds, e.g. "Prefer Sunday, Tuesday" or "2 periods to avoid"
+const short = (day) => (day ? day.slice(0, 3) : 'Any day');
+const listText = (items, key, fmt = (v) => v) => items.map((i) => fmt(i[key])).join(', ');
+function rowSummaries(sections, note) {
+  const days = sections.preferredDays.length
+    ? `Prefer ${listText(sections.preferredDays, 'day', short)}`
+    : sections.avoidedDays.length
+      ? `Avoid ${listText(sections.avoidedDays, 'day', short)}`
+      : '';
+  const timeCount = (n, word) => `${n} period${n === 1 ? '' : 's'} ${word}`;
+  const times = sections.preferredTimes.length
+    ? timeCount(sections.preferredTimes.length, 'preferred')
+    : sections.avoidedTimes.length
+      ? timeCount(sections.avoidedTimes.length, 'to avoid')
+      : '';
+  return {
+    days,
+    'days-off': listText(sections.daysOff, 'day', short),
+    times,
+    groups: listText(sections.preferredGroups, 'group', (g) => `Group ${g}`),
+    note: note.trim() ? (note.trim().length > 40 ? `${note.trim().slice(0, 40)}…` : note.trim()) : '',
+  };
 }
 
 // Pills tapped in order of importance: a chosen pill shows its rank; tapping it again removes it
@@ -190,6 +233,9 @@ export function MyPreferencesPage() {
   const [timeMode, setTimeMode] = useState('avoidedTimes');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  // Which rows are open: the ones already filled when the preferences load; the rest stay closed
+  const [openRows, setOpenRows] = useState({});
+  const toggleRow = (id) => setOpenRows((rows) => ({ ...rows, [id]: !rows[id] }));
 
   useEffect(() => {
     if (!data) return;
@@ -198,6 +244,8 @@ export function MyPreferencesPage() {
     setNote(data.preferences?.note ?? '');
     setDayMode(loaded.avoidedDays.length ? 'avoidedDays' : 'preferredDays');
     setTimeMode(loaded.preferredTimes.length ? 'preferredTimes' : 'avoidedTimes');
+    const filled = rowSummaries(loaded, data.preferences?.note ?? '');
+    setOpenRows(Object.fromEntries(Object.entries(filled).map(([id, text]) => [id, Boolean(text)])));
   }, [data]);
 
   const open = data?.term.isOpen;
@@ -209,6 +257,8 @@ export function MyPreferencesPage() {
   const groups = data?.availableGroups ?? [];
   const otherDays = sections[OPPOSITE[dayMode]].length;
   const otherTimes = sections[OPPOSITE[timeMode]].length;
+  const summaries = rowSummaries(sections, note);
+  const row = (id) => ({ id, summary: summaries[id], open: Boolean(openRows[id]), onToggle: () => toggleRow(id) });
 
   async function save() {
     setSaving(true);
@@ -256,8 +306,12 @@ export function MyPreferencesPage() {
             </div>
           ) : (
             <div className="prefs-form">
+              <p className="prefs-intro">
+                <Icon name="info" size={16} />
+                Every section is optional. Open only the ones that matter to you; anything left closed is simply not a preference.
+              </p>
               <FormRow
-                id="days"
+                {...row('days')}
                 title="Days"
                 hint={dayMode === 'preferredDays' ? 'Days you’d like your classes on.' : 'Days you’d rather not have classes.'}
                 aside={
@@ -287,7 +341,7 @@ export function MyPreferencesPage() {
                 )}
               </FormRow>
 
-              <FormRow id="days-off" title="Days off" hint="Days you want completely free.">
+              <FormRow {...row('days-off')} title="Days off" hint="Days you want completely free.">
                 <RankedPills
                   label="Days off"
                   options={dayOptions}
@@ -298,7 +352,7 @@ export function MyPreferencesPage() {
               </FormRow>
 
               <FormRow
-                id="times"
+                {...row('times')}
                 title="Times"
                 hint={timeMode === 'preferredTimes' ? 'Periods you’d like classes in.' : 'Periods you’d rather keep free.'}
                 aside={
@@ -322,7 +376,7 @@ export function MyPreferencesPage() {
                 )}
               </FormRow>
 
-              <FormRow id="groups" title="Groups" hint="Tutorial groups you’d like to join.">
+              <FormRow {...row('groups')} title="Groups" hint="Tutorial groups you’d like to join.">
                 {groups.length ? (
                   <RankedPills
                     label="Preferred groups"
@@ -336,7 +390,7 @@ export function MyPreferencesPage() {
                 )}
               </FormRow>
 
-              <FormRow id="note" title="Note" hint={`Optional · ${note.length}/${NOTE_MAX}`}>
+              <FormRow {...row('note')} title="Note" hint={`${note.length}/${NOTE_MAX}`}>
                 <TextArea
                   value={note}
                   maxLength={NOTE_MAX}
@@ -344,7 +398,7 @@ export function MyPreferencesPage() {
                   onChange={(e) => setNote(e.target.value)}
                   disabled={disabled}
                   placeholder="Anything else your advisor should know, e.g. you work on Saturdays."
-                  aria-labelledby="prefs-note"
+                  aria-label="Note"
                 />
               </FormRow>
 

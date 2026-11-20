@@ -168,3 +168,65 @@
   position: absolute;
   inset: -0.4rem;
 }
+
+/* ---------- A warmer list (PM feedback: the lists looked too white and plain) ---------- */
+/* The header band carries a hint of the brand colour, with an accent line under it */
+.table th {
+  background: color-mix(in srgb, var(--accent-500) 5%, var(--color-surface-sunken));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent-500) 22%, var(--color-separator-strong));
+  color: var(--neutral-700);
+}
+
+.table td {
+  padding-top: 0.875rem;
+  padding-bottom: 0.875rem;
+}
+
+/* Every other row is lightly shaded, so long rows are easy to follow across */
+.table tbody tr:nth-child(even):not(.table-skeleton-row) {
+  background: color-mix(in srgb, var(--neutral-400) 5%, transparent);
+}
+
+/* Clickable rows: an accent edge and a warm tint under the pointer */
+@media (hover: hover) {
+  .table-clickable tbody tr:hover {
+    background: color-mix(in srgb, var(--accent-500) 5%, var(--color-surface));
+    box-shadow: inset 3px 0 0 var(--accent-500);
+  }
+}
+
+/* A course code in a list reads as the course's label */
+.table .cell-two > strong.tabular {
+  color: var(--accent-700);
+}
+
+/* ---------- A person: initials avatar, name, ID ---------- */
+.person-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.person-avatar {
+  --tone: var(--accent-500);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone) 13%, var(--color-surface));
+  color: var(--tone);
+  font-size: 0.75rem;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.person-tone-0 { --tone: var(--accent-600); }
+.person-tone-1 { --tone: var(--blue-600); }
+.person-tone-2 { --tone: var(--green-600); }
+.person-tone-3 { --tone: var(--violet-600); }
+.person-tone-4 { --tone: var(--teal-600); }
+.person-tone-5 { --tone: var(--amber-700); }

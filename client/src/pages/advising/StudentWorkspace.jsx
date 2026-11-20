@@ -255,6 +255,7 @@ function MandatoryTab({ student }) {
   const { data: removals, reload } = useLoad(() => api.get(`/mandatory-removals/students/${student.studentId}`), [student.studentId]);
   const [requesting, setRequesting] = useState(null);
   const requestOf = (code) => removals?.removalRequests.find((r) => r.courseCode === code && r.status !== 'Rejected');
+  const approvedRemovals = (removals?.removalRequests ?? []).filter((r) => r.status === 'Approved');
 
   return (
     <div className="stack">
@@ -266,8 +267,16 @@ function MandatoryTab({ student }) {
           loading={!candidates}
           empty={{ icon: 'check', title: 'No mandatory courses', text: 'Nothing failed or unattended.' }}
           columns={[
-            { key: 'courseCode', header: 'Code', render: (c) => <strong className="tabular">{c.courseCode}</strong> },
-            { key: 'courseName', header: 'Course' },
+            {
+              key: 'courseCode',
+              header: 'Course',
+              render: (c) => (
+                <span className="cell-two">
+                  <strong className="tabular">{c.courseCode}</strong>
+                  <span>{c.courseName}</span>
+                </span>
+              ),
+            },
             { key: 'reason', header: 'Why', render: (c) => <Badge tone={c.reason === 'failed' ? 'danger' : 'warning'}>{c.reason}</Badge> },
             {
               key: 'last',
@@ -293,19 +302,23 @@ function MandatoryTab({ student }) {
           ]}
         />
       </Panel>
-      {removals?.removalRequests.length > 0 && (
-        <Panel title="Removal requests">
+      {/* Only courses whose removal the coordinator approved: they are no longer mandatory. A pending
+          request shows on its course's row above; a rejected one leaves the course mandatory. */}
+      {approvedRemovals.length > 0 && (
+        <Panel title="Removed mandatory courses" description="Removals the coordinator approved: these courses are no longer mandatory.">
           <ul className="rows">
-            {removals.removalRequests.map((r) => (
+            {approvedRemovals.map((r) => (
               <li key={r.id} className="stack-xs">
                 <span className="inline-between">
                   <span>
                     <strong className="tabular">{r.courseCode}</strong> {r.courseName} · {REMOVAL_REASONS[r.reason] ?? r.reason}
                   </span>
-                  <StatusBadge status={r.status} />
+                  <Badge tone="success">Removed</Badge>
                 </span>
                 <span className="text-footnote text-secondary">
-                  {r.requestedBy?.fullName} · {formatDate(r.submittedAt)}
+                  Requested by {r.requestedBy?.fullName ?? '—'} · approved
+                  {r.decidedBy?.fullName ? ` by ${r.decidedBy.fullName}` : ''}
+                  {r.decidedAt ? ` on ${formatDate(r.decidedAt)}` : ''}
                   {r.responseNote ? ` · Coordinator: ${r.responseNote}` : ''}
                 </span>
               </li>
@@ -350,7 +363,9 @@ function RemovalDialog({ student, course, onClose, onDone }) {
   }, [reasons, reason]);
 
   const chosen = reasons?.find((r) => r.reason === reason);
-  const noneApplies = reasons && !reasons.some((r) => r.applicable);
+  const applicable = (reasons ?? []).filter((r) => r.applicable);
+  const notApplicable = (reasons ?? []).filter((r) => !r.applicable);
+  const noneApplies = reasons && !applicable.length;
 
   async function send() {
     setSaving(true);
@@ -371,6 +386,28 @@ function RemovalDialog({ student, course, onClose, onDone }) {
     }
   }
 
+  // No reason applies to this course for this student: a message instead of the form, saying why
+  if (noneApplies) {
+    return (
+      <Dialog
+        open
+        title="Removal not applicable"
+        description={`A removal can’t be requested for ${course.courseCode} for this student: none of the removal reasons apply.`}
+        onClose={onClose}
+        cancelLabel="Close"
+      >
+        <ul className="reason-why-list">
+          {reasons.map((r) => (
+            <li key={r.reason}>
+              <strong>{REMOVAL_REASONS[r.reason] ?? r.reason}</strong>
+              {r.why ? <span>{r.why}</span> : null}
+            </li>
+          ))}
+        </ul>
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog
       open
@@ -383,42 +420,62 @@ function RemovalDialog({ student, course, onClose, onDone }) {
       submitDisabled={!chosen?.applicable || details.trim().length < 10 || (reason === 'restricted_pair' && !paired)}
     >
       {(error || reasonsError) && <Notice tone="danger">{error || reasonsError.message}</Notice>}
+
+      {/* The course being removed, in one line */}
+      <div className="removal-course">
+        <span className="removal-course-name">
+          <strong className="tabular">{course.courseCode}</strong> {course.courseName}
+        </span>
+        <span className="removal-course-meta">
+          <Badge tone={course.reason === 'failed' ? 'danger' : 'warning'}>{course.reason}</Badge>
+          {course.lastAttempt
+            ? `Last attempt ${course.lastAttempt.season} ${course.lastAttempt.academicYear} · ${course.lastAttempt.grade}`
+            : 'Never taken'}
+        </span>
+      </div>
+
+      {/* Only the reasons that apply can be picked; the others fold into one line that says why not */}
       <fieldset className="reason-options">
         <legend className="field-label">Reason</legend>
         {!reasons ? (
-          <Skeleton width="70%" />
+          <Skeleton width="70%" height="2.75rem" />
         ) : (
-          reasons.map((r) => (
-            <label
-              key={r.reason}
-              className={`reason-option${r.applicable ? '' : ' is-disabled'}${reason === r.reason ? ' is-on' : ''}`}
-            >
-              <input
-                type="radio"
-                name="removal-reason"
-                value={r.reason}
-                checked={reason === r.reason}
-                disabled={!r.applicable}
-                onChange={() => setReason(r.reason)}
-              />
-              <span className="reason-option-body">
+          <div className="reason-grid">
+            {applicable.map((r) => (
+              <label key={r.reason} className={`reason-option${reason === r.reason ? ' is-on' : ''}`}>
+                <input
+                  type="radio"
+                  name="removal-reason"
+                  value={r.reason}
+                  checked={reason === r.reason}
+                  onChange={() => setReason(r.reason)}
+                />
                 <span className="reason-option-title">{REMOVAL_REASONS[r.reason] ?? r.reason}</span>
-              </span>
-              <Badge tone={r.applicable ? 'success' : 'danger'}>
-                <Icon name={r.applicable ? 'check' : 'close'} size={12} />
-                {r.applicable ? 'Applicable' : 'Not applicable'}
-              </Badge>
-            </label>
-          ))
+              </label>
+            ))}
+          </div>
+        )}
+        {notApplicable.length > 0 && (
+          <details className="reason-unavailable">
+            <summary>
+              {notApplicable.length} other reason{notApplicable.length === 1 ? ' doesn’t' : 's don’t'} apply
+            </summary>
+            <ul>
+              {notApplicable.map((r) => (
+                <li key={r.reason}>
+                  <strong>{REMOVAL_REASONS[r.reason] ?? r.reason}</strong>
+                  {r.why ? <span>{r.why}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </fieldset>
-      {noneApplies && (
-        <Notice tone="warning">None of the removal reasons apply to {course.courseCode} for this student, so no request can be sent.</Notice>
-      )}
+
       {reason === 'restricted_pair' && chosen?.applicable && (
-        <Field label="The other course" hint="The CS, Math or Physics course it can’t be taken with in the same term">
+        <Field label="Can’t be taken with">
           <Select value={paired} onChange={(e) => setPaired(e.target.value)}>
-            <option value="">Choose a course</option>
+            <option value="">Choose the CS, Math or Physics course</option>
             {chosen.pairOptions.map((c) => (
               <option key={c.courseCode} value={c.courseCode}>
                 {c.courseCode} {c.courseName}
@@ -427,8 +484,15 @@ function RemovalDialog({ student, course, onClose, onDone }) {
           </Select>
         </Field>
       )}
-      <Field label="Explanation" hint={`At least 10 characters (${details.trim().length}/1000)`}>
-        <TextArea value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} />
+
+      <Field label="Explanation" hint={`${details.trim().length}/1000 · at least 10 characters`}>
+        <TextArea
+          value={details}
+          maxLength={1000}
+          rows={3}
+          onChange={(e) => setDetails(e.target.value)}
+          placeholder="Why this course should leave the student’s mandatory list"
+        />
       </Field>
     </Dialog>
   );
@@ -656,8 +720,16 @@ function ExitExamTab({ student }) {
           onRowClick={(r) => (isAdvisor ? setOpen(r) : navigate(`/exit-exams/${r.id}`))}
           empty={{ icon: 'requests', title: 'No requests', text: 'Exit-exam requests for this student show here.' }}
           columns={[
-            { key: 'course', header: 'Course', render: (r) => <strong className="tabular">{r.course.courseCode}</strong> },
-            { key: 'reason', header: 'Why', render: (r) => r.reasonLabel },
+            {
+              key: 'course',
+              header: 'Course',
+              render: (r) => (
+                <span className="cell-two">
+                  <strong className="tabular">{r.course.courseCode}</strong>
+                  <span>{r.course.courseName}</span>
+                </span>
+              ),
+            },
             { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status ?? r.decision} /> },
             { key: 'submittedAt', header: 'Sent', render: (r) => formatDate(r.submittedAt) },
           ]}

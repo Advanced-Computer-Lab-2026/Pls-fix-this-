@@ -29,7 +29,7 @@ const periodOf = (slot) => PERIODS.find((p) => p.startTime === slot.startTime) ?
 const inGrid = (slot) => DAYS.some((d) => d.key === slot.day) && periodOf(slot) !== null;
 const keyOf = (slot) => slot.slotId ?? slot._id ?? `${slot.courseCode}-${slot.type}-${slot.groupNumber}-${slot.day}-${slot.startTime}`;
 
-function SlotCard({ slot, highlighted }) {
+function SlotCard({ slot, highlighted, showInstructor }) {
   return (
     <div className={`week-slot week-slot-${String(slot.type).toLowerCase()}${highlighted ? ' is-highlighted' : ''}`}>
       <span className="week-slot-code">{slot.courseCode}</span>
@@ -38,11 +38,14 @@ function SlotCard({ slot, highlighted }) {
         {slot.type} {slot.groupNumber}
         {slot.room ? ` · ${slot.room}` : ''}
       </span>
+      {showInstructor && slot.instructor && <span className="week-slot-meta">{slot.instructor}</span>}
     </div>
   );
 }
 
-export function WeeklySchedule({ slots = [], highlight, emptyText = 'No classes yet.' }) {
+// emptyDayText: what a day with none of these slots says ("Day off" for a whole week; a single
+// course's week says "No class"). showInstructor: each card also names its lecturer or TA.
+export function WeeklySchedule({ slots = [], highlight, emptyText = 'No classes yet.', emptyDayText = 'Day off', showInstructor = false }) {
   const placed = slots.filter(inGrid);
   const unplaced = slots.filter((s) => !inGrid(s));
   const at = (day, period) => placed.filter((s) => s.day === day.key && periodOf(s) === period);
@@ -77,13 +80,13 @@ export function WeeklySchedule({ slots = [], highlight, emptyText = 'No classes 
                   <th scope="row">{day.label}</th>
                   {dayOff ? (
                     <td colSpan={PERIODS.length} className="week-day-off">
-                      Day off
+                      {emptyDayText}
                     </td>
                   ) : (
                     PERIODS.map((p) => (
                       <td key={p.number}>
                         {at(day, p).map((slot) => (
-                          <SlotCard key={keyOf(slot)} slot={slot} highlighted={highlight?.(slot)} />
+                          <SlotCard key={keyOf(slot)} slot={slot} highlighted={highlight?.(slot)} showInstructor={showInstructor} />
                         ))}
                       </td>
                     ))

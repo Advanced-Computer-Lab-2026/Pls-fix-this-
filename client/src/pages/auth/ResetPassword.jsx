@@ -218,7 +218,7 @@ export function ResetPassword() {
             inputMode="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            hint={fieldError ? undefined : 'Ends in @guc.edu.eg or @student.guc.edu.eg'}
+            placeholder="name@guc.edu.eg or name@student.guc.edu.eg"
             error={fieldError}
             testId="reset-email"
             autoFocus

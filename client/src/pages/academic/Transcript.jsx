@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { Badge, Button, DataTable, EmptyState, FilterSelect, Notice, Panel, Skeleton, Toolbar } from '../../components/ui';
+import { Badge, Button, DataTable, EmptyState, Notice, Panel, Skeleton, Toolbar } from '../../components/ui';
 import { gpaText } from '../students/studentFormat.js';
 
 const COLUMNS = [
@@ -23,6 +23,7 @@ export function Transcript({ studentId }) {
     [studentId]
   );
   const year = years?.includes(query.year) ? query.year : years?.[years.length - 1];
+  const index = years ? years.indexOf(year) : -1;
   const { data: transcript, error } = useLoad(
     () => (year ? api.get(`/academic-records/${studentId}/transcript`, { year }) : null),
     [studentId, year]
@@ -58,13 +59,53 @@ export function Transcript({ studentId }) {
       {(error || downloadError) && <Notice tone="danger">{downloadError || error.message}</Notice>}
       <Panel padded={false}>
         <Toolbar>
-          <FilterSelect
-            label="Academic year"
-            anyLabel={years ? 'Choose a year' : 'Loading…'}
-            value={year ?? ''}
-            onChange={(y) => setQuery({ year: y })}
-            options={(years ?? []).map((y) => ({ value: y, label: y }))}
-          />
+          {/* The year this transcript is for, in large type, with arrows and a button per attended year */}
+          <div className="transcript-year">
+            <span className="transcript-year-eyebrow">Academic year</span>
+            <div className="transcript-year-row">
+              <Button
+                iconOnly
+                icon="chevron-left"
+                label="Previous academic year"
+                size="sm"
+                disabled={index <= 0}
+                onClick={() => setQuery({ year: years[index - 1] })}
+                data-testid="transcript-prev"
+              />
+              <h2 className="transcript-year-value tabular" aria-live="polite">
+                {year ?? '…'}
+              </h2>
+              <Button
+                iconOnly
+                icon="chevron-right"
+                label="Next academic year"
+                size="sm"
+                disabled={!years || index >= years.length - 1}
+                onClick={() => setQuery({ year: years[index + 1] })}
+                data-testid="transcript-next"
+              />
+            </div>
+            {years && index >= 0 && (
+              <span className="transcript-year-meta">
+                Year {index + 1} of {years.length}
+              </span>
+            )}
+          </div>
+          {years && years.length > 1 && (
+            <div className="transcript-years" role="group" aria-label="Academic years">
+              {years.map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  className={`transcript-year-pill tabular${y === year ? ' is-current' : ''}`}
+                  aria-pressed={y === year}
+                  onClick={() => setQuery({ year: y })}
+                >
+                  {y}
+                </button>
+              ))}
+            </div>
+          )}
           <span className="toolbar-end">
             <Button icon="download" onClick={download} loading={downloading} disabled={!transcript}>
               Download PDF
@@ -94,14 +135,14 @@ export function Transcript({ studentId }) {
       </Panel>
 
       {transcript?.sections.map((s) => (
-        <Panel key={s.title} title={s.title} padded={false}>
+        <Panel key={s.title} title={`${s.title} ${transcript.academicYear}`} padded={false}>
           {/* The season's GPA is the last entry of its table, under Points, with its total hours */}
           <DataTable
-            label={s.title}
+            label={`${s.title} ${transcript.academicYear}`}
             columns={COLUMNS}
             rows={s.courses}
             rowKey={(r) => `${r.courseCode}-${r.attempt}`}
-            footer={{ courseName: `${s.title} GPA`, creditHours: s.creditHours, gradePoints: gpaText(s.gpa) }}
+            footer={{ courseName: `${s.title} ${transcript.academicYear} GPA`, creditHours: s.creditHours, gradePoints: gpaText(s.gpa) }}
           />
         </Panel>
       ))}

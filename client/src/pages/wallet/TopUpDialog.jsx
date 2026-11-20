@@ -56,7 +56,7 @@ export function TopUpDialog({ open, currency = 'EGP', onClose, onContinue }) {
         ))}
       </div>
       <div className="topup-amount">
-        <Field label={`Amount (${currency})`} error={error} hint="Between 10 and 20,000.">
+        <Field label={`Amount (${currency})`} error={error}>
           <Input
             value={text}
             onChange={(event) => {
@@ -65,7 +65,7 @@ export function TopUpDialog({ open, currency = 'EGP', onClose, onContinue }) {
             }}
             inputMode="decimal"
             autoComplete="off"
-            placeholder="0.00"
+            placeholder="Between 10 and 20,000"
             data-testid="topup-amount-input"
           />
         </Field>

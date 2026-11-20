@@ -24,8 +24,9 @@
   pointer-events: none;
 }
 
-.search-field-input {
-  padding-left: 2.25rem;
+/* .input (Field.css) sets padding too and can load later: the double class keeps the text clear of the icon */
+.input.search-field-input {
+  padding-left: 2.5rem;
   padding-right: 2.25rem;
   background: var(--color-surface-sunken);
   border-color: transparent;
@@ -264,4 +265,341 @@
 .pagination-button:disabled {
   color: var(--color-text-tertiary);
   cursor: not-allowed;
+}
+
+/* The search and filters above a list sit on a faint warm band, set apart from the rows */
+.toolbar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-50) 55%, var(--color-surface)), var(--color-surface));
+}
+
+.toolbar .input.search-field-input {
+  border-color: var(--color-separator-strong);
+  background: var(--color-surface);
+}
+
+/* ---------- FilterBar: a few filters in view, the rest in the "All filters" panel ---------- */
+.filter-bar-all {
+  gap: var(--space-2);
+  border-style: dashed;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  cursor: pointer;
+}
+
+.filter-bar-all.has-active {
+  border-style: solid;
+  border-color: var(--color-accent);
+}
+
+.filter-bar-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+}
+
+/* Active filters: the title, a pill per set filter, Clear all; the result count on the right */
+.filter-active {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 1.75rem;
+}
+
+.filter-active-title {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.filter-active-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.25rem var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-pressed);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .filter-pill:hover {
+    background: color-mix(in srgb, var(--accent-500) 18%, var(--color-surface));
+  }
+}
+
+.filter-active .toolbar-clear {
+  min-height: 0;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.filter-active-count {
+  margin-left: auto;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+/* The panel: slides in from the right over a dimmed page */
+.filter-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 100);
+  display: flex;
+  justify-content: flex-end;
+  background: color-mix(in srgb, var(--neutral-900) 35%, transparent);
+  animation: fade-in var(--duration-fast) ease;
+}
+
+.filter-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(44rem, 100vw);
+  height: 100%;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-3, 0 10px 40px rgb(0 0 0 / 0.2));
+  animation: filter-panel-in var(--duration-base) var(--ease-out);
+}
+
+@keyframes filter-panel-in {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-panel {
+    animation: none;
+  }
+}
+
+.filter-panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.filter-panel-title {
+  margin: 0;
+  font-size: var(--text-title2-size, 1.375rem);
+}
+
+.filter-panel-options {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.filter-panel-close {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .filter-panel-close:hover {
+    background: var(--color-surface-sunken);
+    color: var(--color-text);
+  }
+}
+
+.filter-panel-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  overflow-y: auto;
+}
+
+@media (max-width: 560px) {
+  .filter-panel-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* One filter: its name on the left, its value on the right; the whole row opens the control */
+.filter-panel-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .filter-panel-row:hover {
+    border-color: var(--color-accent);
+  }
+}
+
+.filter-panel-row:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.filter-panel-row.is-set {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.filter-panel-label {
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+}
+
+.filter-panel-value {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-panel-row.is-set .filter-panel-value {
+  color: var(--color-accent-pressed);
+  font-weight: var(--weight-semibold);
+}
+
+.filter-panel-chevron {
+  flex: none;
+  color: var(--color-text-tertiary);
+}
+
+.filter-panel-control {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.filter-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--color-separator);
+}
+
+.filter-panel-foot .toolbar-clear:disabled {
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
+
+/* ---------- Rectangle filters (every list): name on the left, chevron on the right ---------- */
+.filter-chip {
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 9rem;
+  min-height: 2.5rem;
+  padding: 0 var(--space-3);
+  border-color: var(--color-separator-strong);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--neutral-400) 6%, var(--color-surface));
+  font-weight: var(--weight-medium);
+}
+
+.filter-chip.is-set {
+  padding-right: var(--space-2);
+}
+
+.filter-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.filter-chip-chevron {
+  flex: none;
+}
+
+.filter-chip-clear {
+  border-radius: var(--radius-sm);
+}
+
+/* FilterBar: one row of boxes, each as wide as its text (at least 10rem); FilterBar measures them */
+.filter-bar {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  /* Room for the focus ring, which the hidden overflow would otherwise cut */
+  margin: -4px;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.filter-bar > .filter-chip {
+  flex: none;
+  min-width: 10rem;
+  max-width: 18rem;
+}
+
+/* The hidden copy FilterBar measures: laid out like the row, but out of sight and out of the flow */
+.filter-bar-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  width: max-content;
+  overflow: visible;
+}
+
+.toolbar {
+  position: relative;
+}
+
+.filter-bar-all {
+  justify-content: flex-start;
+  border-style: solid;
+}
+
+.filter-bar-all .filter-bar-count {
+  margin-left: auto;
 }

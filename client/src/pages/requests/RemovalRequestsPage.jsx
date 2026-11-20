@@ -8,8 +8,7 @@ import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Button, ClearFilters, DataTable, DescriptionList, FilterDate, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge,
-  Toolbar, useToast,
+  Button, DataTable, DescriptionList, FilterBar, FilterDate, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, Skeleton, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
 import { DecisionDialog } from './DecisionDialog.jsx';
 
@@ -32,15 +31,11 @@ export function RemovalRequestsPage() {
   const narrowed = KEYS.some((k) => query[k]);
 
   const columns = [
-    { key: 'submittedAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
     {
       key: 'student',
       header: 'Student',
       render: (r) => (
-        <span className="cell-two">
-          <strong className="tabular">{r.student.studentId}</strong>
-          <span>{r.student.fullName}</span>
-        </span>
+        <PersonCell name={r.student.fullName} detail={r.student.studentId} />
       ),
     },
     {
@@ -53,9 +48,9 @@ export function RemovalRequestsPage() {
         </span>
       ),
     },
-    { key: 'reason', header: 'Reason', render: (r) => REMOVAL_REASONS[r.reason] ?? r.reason },
     { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'submittedAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
   ];
 
   return (
@@ -65,22 +60,20 @@ export function RemovalRequestsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by student ID, course code or advisor" />
-          <FilterChips>
-            <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />
-            <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />
-            <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
-          </FilterChips>
+          <FilterBar
+            count={rows ? rows.length : undefined}
+            noun="requests"
+            onClearAll={() => clearQuery(KEYS)}
+            filters={[
+              <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={['Pending', 'Approved', 'Rejected'].map((s) => ({ value: s, label: s }))} />,
+              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />,
+              <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />,
+              <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />,
+            ]}
+          />
         </Toolbar>
         <DataTable
           label="Removal requests"
-          columnFilters={{
-            advisor: (
-              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
-            ),
-            status: (
-              <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={['Pending', 'Approved', 'Rejected'].map((s) => ({ value: s, label: s }))} />
-            ),
-          }}
           columns={columns}
           rows={paged.pageRows}
           rowKey={(r) => r.id}

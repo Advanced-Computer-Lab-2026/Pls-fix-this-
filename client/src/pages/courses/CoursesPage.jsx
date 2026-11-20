@@ -13,8 +13,16 @@ import { COURSE_TYPES, MAJORS, SEASONS, majorsText, typeLabel } from './courseFi
 const FILTER_KEYS = ['courseType', 'major', 'offeringSeason'];
 
 const COLUMNS = [
-  { key: 'code', header: 'Code', width: '8rem', render: (c) => <strong className="tabular nowrap">{c.code}</strong> },
-  { key: 'name', header: 'Name' },
+  {
+    key: 'code',
+    header: 'Course',
+    render: (c) => (
+      <span className="cell-two">
+        <strong className="tabular nowrap">{c.code}</strong>
+        <span>{c.name}</span>
+      </span>
+    ),
+  },
   { key: 'courseType', header: 'Type', render: (c) => <Badge tone={c.courseType === 'core' ? 'accent' : 'neutral'}>{typeLabel(c.courseType)}</Badge> },
   { key: 'majors', header: 'Majors', render: (c) => majorsText(c.recommendedFor) },
   { key: 'offeringSeasons', header: 'Offered in', render: (c) => c.offeringSeasons.join(', ') || '—' },

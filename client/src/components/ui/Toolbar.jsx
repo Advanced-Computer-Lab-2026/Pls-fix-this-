@@ -1,9 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, Fragment, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
 import { formatDate } from '../../lib/format.js';
 
 // Set by FilterChips: the filters inside it draw as chips instead of labelled selects
 const ChipContext = createContext(false);
+// Set by FilterBar's "All filters" panel: the filters inside it draw as panel rows (name, value)
+const PanelContext = createContext(false);
 // Set by DataTable for a column header that holds a filter: the filter draws as that header
 export const HeaderFilterContext = createContext(false);
 import './Toolbar.css';
@@ -65,6 +68,22 @@ export function SearchField({ value = '', onChange, placeholder = 'Search', labe
 export function FilterSelect({ label, value = '', onChange, options, anyLabel = 'Any', className = '', style }) {
   const chip = useContext(ChipContext);
   const header = useContext(HeaderFilterContext);
+  const panel = useContext(PanelContext);
+  if (panel) {
+    const chosen = options.find((option) => String(option.value) === String(value));
+    return (
+      <PanelRow label={label} text={value && chosen ? chosen.label : 'Any'} set={Boolean(value)}>
+        <select className="filter-panel-control" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+          <option value="">{anyLabel === 'Any' ? `Any ${label.toLowerCase()}` : anyLabel}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </PanelRow>
+    );
+  }
   if (header) {
     const chosen = options.find((option) => String(option.value) === String(value));
     return (
@@ -123,6 +142,23 @@ export function FilterSelect({ label, value = '', onChange, options, anyLabel = 
 // A compact date input for a toolbar (e.g. "Submitted from")
 export function FilterDate({ label, value = '', onChange, min, max }) {
   const chip = useContext(ChipContext);
+  const panel = useContext(PanelContext);
+  if (panel) {
+    return (
+      <PanelRow label={label} text={value ? formatDate(value) : 'Any'} set={Boolean(value)}>
+        <input
+          type="date"
+          className="filter-panel-control"
+          aria-label={label}
+          value={value}
+          min={min}
+          max={max}
+          onChange={(event) => onChange(event.target.value)}
+          onClick={(event) => event.currentTarget.showPicker?.()}
+        />
+      </PanelRow>
+    );
+  }
   if (chip) {
     return (
       <Chip label={label} text={value ? `${label}: ${formatDate(value)}` : label} set={Boolean(value)} onClear={() => onChange('')}>
@@ -210,5 +246,179 @@ export function Pagination({ page, totalPages, total, pageSize, onPage, noun = '
         </button>
       </div>
     </nav>
+  );
+}
+
+// ---------- Filters for long lists: a few in view, the rest in an "All filters" panel ----------
+
+// One row of the "All filters" panel: the filter's name on the left, its value on the right, the real
+// control laid invisibly over the row (a click anywhere opens it)
+function PanelRow({ label, text, set, children }) {
+  return (
+    <div className={`filter-panel-row${set ? ' is-set' : ''}`}>
+      <span className="filter-panel-label">{label}</span>
+      <span className="filter-panel-value">{text}</span>
+      <Icon name="chevron-down" size={14} className="filter-panel-chevron" />
+      {children}
+    </div>
+  );
+}
+
+// What a set filter reads as in the "Active filters" row: a select shows its value ("Pending"),
+// a date its name and day ("Submitted from: 3 Nov 2026"). [] when the filter is not set.
+function activeOf(element, index) {
+  const { label, value, options, onChange } = element.props;
+  if (value === undefined || value === null || value === '') return [];
+  let text;
+  if (element.type === FilterDate) {
+    text = `${label}: ${formatDate(value)}`;
+  } else {
+    const chosen = options?.find((option) => String(option.value) === String(value));
+    text = chosen ? chosen.label : String(value);
+  }
+  return [{ key: index, label, text, remove: () => onChange('') }];
+}
+
+// The filters of a list with many of them (FilterSelect / FilterDate elements, in order of use):
+//   - as many as fit on one row as fixed-width boxes; only when some don't fit, the last box is
+//     "All filters" (with how many are set), which holds every filter
+//   - "Active filters": each set one as a pill with an x, "Clear all", and the result count
+//   - "All filters" opens a side panel listing every filter as a name and its value; changes apply at
+//     once, and "Show N results" closes it
+// <FilterBar filters={[<FilterSelect ... />, <FilterDate ... />]} count={total} noun="students" onClearAll={...} />
+export function FilterBar({ filters, count, noun = 'results', onClearAll, label = 'Filters' }) {
+  // Each filter in a keyed fragment: the pages pass a plain array, without keys
+  const list = [filters].flat().filter(Boolean);
+  const items = list.map((element, index) => <Fragment key={index}>{element}</Fragment>);
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const closeRef = useRef(null);
+  const titleId = useId();
+  const active = list.flatMap((element, index) => activeOf(element, index));
+  // noun is the plural ("students"); one result reads "1 student"
+  const countText = typeof count === 'number' ? `${count} ${count === 1 ? noun.replace(/s$/, '') : noun}` : null;
+  const rowRef = useRef(null);
+  const measureRef = useRef(null);
+  // How many filters fit on the row. A hidden copy of the row (every box, then "All filters") gives
+  // each box's real width, so a long name or a set value is counted as it really is.
+  const [fit, setFit] = useState(items.length);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const copy = measureRef.current;
+    if (!row || !copy) return undefined;
+    const measure = () => {
+      const boxes = [...copy.children].map((box) => box.getBoundingClientRect().width);
+      const allWidth = boxes.pop();
+      const gap = parseFloat(getComputedStyle(copy).columnGap) || 0;
+      const room = row.clientWidth - parseFloat(getComputedStyle(row).paddingLeft) - parseFloat(getComputedStyle(row).paddingRight);
+      const widthOf = (n) => boxes.slice(0, n).reduce((sum, w) => sum + w, 0) + gap * Math.max(0, n - 1);
+      // Everything fits: no "All filters". Otherwise as many as fit beside the "All filters" box
+      let next = boxes.length;
+      if (widthOf(next) > room) {
+        next = 0;
+        while (next < boxes.length && widthOf(next + 1) + gap + allWidth <= room) next += 1;
+      }
+      setFit(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    observer.observe(copy);
+    return () => observer.disconnect();
+  });
+  const hasPanel = fit < items.length;
+  const allFilters = (props = {}) => (
+    <button
+      type="button"
+      className={`filter-chip filter-bar-all${active.length ? ' has-active' : ''}`}
+      onClick={() => setOpen(true)}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      {...props}
+    >
+      <Icon name="preferences" size={15} />
+      All filters
+      {active.length > 0 && <span className="filter-bar-count">{active.length}</span>}
+    </button>
+  );
+
+  // Open: focus the close button, Escape closes; closed again: focus back on "All filters"
+  useEffect(() => {
+    if (!open) return undefined;
+    closeRef.current?.focus();
+    const onKey = (event) => event.key === 'Escape' && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    const trigger = triggerRef.current;
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      trigger?.focus();
+    };
+  }, [open]);
+
+  return (
+    <>
+      <ChipContext.Provider value>
+        <div ref={rowRef} className="filter-chips filter-bar" role="group" aria-label={label}>
+          {items.slice(0, fit)}
+          {hasPanel && allFilters({ ref: triggerRef, 'data-testid': 'all-filters' })}
+        </div>
+        {/* Only for measuring: never seen, never focused, never read out */}
+        <div ref={measureRef} className="filter-bar filter-bar-measure" aria-hidden="true" inert>
+          {items}
+          {allFilters({ tabIndex: -1 })}
+        </div>
+      </ChipContext.Provider>
+
+      <div className="filter-active">
+        {active.length > 0 && (
+          <>
+            <span className="filter-active-title">Active filters</span>
+            <ul className="filter-active-list">
+              {active.map((item) => (
+                <li key={item.key}>
+                  <button type="button" className="filter-pill" onClick={item.remove} aria-label={`Remove ${item.label} filter: ${item.text}`}>
+                    {item.text}
+                    <Icon name="close" size={12} strokeWidth={2.5} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className="toolbar-clear" onClick={onClearAll}>
+              Clear all
+            </button>
+          </>
+        )}
+        {countText && <span className="filter-active-count tabular">{countText}</span>}
+      </div>
+
+      {open &&
+        createPortal(
+          <div className="filter-panel-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}>
+            <aside className="filter-panel" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+              <header className="filter-panel-head">
+                <h2 id={titleId} className="filter-panel-title">
+                  All filters
+                </h2>
+                <span className="filter-panel-options">{items.length} options</span>
+                <button ref={closeRef} type="button" className="filter-panel-close" onClick={() => setOpen(false)} aria-label="Close filters">
+                  <Icon name="close" size={18} />
+                </button>
+              </header>
+              <PanelContext.Provider value>
+                <div className="filter-panel-grid">{items}</div>
+              </PanelContext.Provider>
+              <footer className="filter-panel-foot">
+                <button type="button" className="toolbar-clear" onClick={onClearAll} disabled={!active.length}>
+                  Clear all
+                </button>
+                <button type="button" className="btn btn-primary btn-md" onClick={() => setOpen(false)} data-testid="show-results">
+                  {countText ? `Show ${countText}` : 'Show results'}
+                </button>
+              </footer>
+            </aside>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }

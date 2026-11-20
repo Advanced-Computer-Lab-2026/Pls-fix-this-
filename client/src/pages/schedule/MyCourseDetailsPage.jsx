@@ -1,19 +1,11 @@
-// Req 33: one registered course: its lecture, tutorial and lab slots, with times, rooms and instructors
+// Req 33: one registered course: its lecture, tutorial and lab slots, with times, rooms and instructors,
+// laid out on the week grid (the same one as My schedule) so the timings read as a timetable
 import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Badge, DataTable, Notice, Panel } from '../../components/ui';
-import { DAYS } from '../../components/schedule/WeeklySchedule.jsx';
-
-const TYPE_TONES = { Lecture: 'accent', Tutorial: 'success', Lab: 'warning' };
-const COLUMNS = [
-  { key: 'type', header: 'Type', render: (s) => <Badge tone={TYPE_TONES[s.type]}>{`${s.type} ${s.groupNumber}`}</Badge> },
-  { key: 'day', header: 'Day', render: (s) => DAYS.find((d) => d.key === s.day)?.label ?? s.day },
-  { key: 'time', header: 'Time', render: (s) => <span className="tabular">{`${s.startTime}–${s.endTime}`}</span> },
-  { key: 'room', header: 'Room' },
-  { key: 'instructor', header: 'Instructor', render: (s) => s.instructor ?? '—' },
-];
+import { Notice, Panel, Skeleton } from '../../components/ui';
+import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 
 export function MyCourseDetailsPage() {
   const { courseCode } = useParams();
@@ -31,8 +23,18 @@ export function MyCourseDetailsPage() {
           {error.message}
         </Notice>
       )}
-      <Panel padded={false} title="Meetings">
-        <DataTable label="Course meetings" columns={COLUMNS} rows={data?.slots ?? []} rowKey={(s) => s.slotId} loading={!data && !error} />
+      <Panel title="Weekly timetable">
+        {data ? (
+          <WeeklySchedule
+            // The course's name is the page title, so each card shows just its code, group, room and instructor
+            slots={data.slots.map((s) => ({ ...s, courseCode: data.course.code, courseName: undefined }))}
+            emptyText="This course has no meetings yet."
+            emptyDayText="No class"
+            showInstructor
+          />
+        ) : (
+          !error && <Skeleton width="100%" height="16rem" />
+        )}
       </Panel>
     </>
   );
