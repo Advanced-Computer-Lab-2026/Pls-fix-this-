@@ -62,6 +62,8 @@ import { TemplateWizardPage } from './pages/templates/TemplateWizardPage.jsx';
 import { FinancialRecordsPage } from './pages/financial/FinancialRecordsPage.jsx';
 import { FinancialRecordDetailsPage } from './pages/financial/FinancialRecordDetailsPage.jsx';
 import { PaymentHistoryPage } from './pages/financial/PaymentHistoryPage.jsx';
+import { PaymentRequestsPage } from './pages/payments/PaymentRequestsPage.jsx';
+import { InvoicePage } from './pages/payments/InvoicePage.jsx';
 
 // The design system on one page; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -118,11 +120,15 @@ export default function App() {
             <Route path="/my-requests" element={<MyRequestsPage />} />
             {/* Team 1: Req 97 - Advising student views payment & deferred-charge history */}
             <Route path="/payment-history" element={<PaymentHistoryPage />} />
+            {/* Team 1: Req 88 - approved extra-hours requests to pay now or defer (reqs 90-92) */}
+            <Route path="/payment-requests" element={<PaymentRequestsPage />} />
           </Route>
 
           {/* Team 1: Financial record / extra-hours details (Req 101 for STAFF, Req 88 for Advising Students) */}
           <Route element={<ProtectedRoute roles={['coordinator', 'administrator', 'student']} />}>
             <Route path="/financial-records/:id" element={<FinancialRecordDetailsPage />} />
+            {/* Team 1: Req 97 - the invoice of a settled extra-hours bill */}
+            <Route path="/payments/invoices/:id" element={<InvoicePage />} />
           </Route>
 
           {/* Coordinators and administrators */}

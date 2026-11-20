@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { DataTable, Icon, Spinner, StatusBadge } from '../../components/ui';
+import { Button, DataTable, Icon, Spinner, StatusBadge } from '../../components/ui';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
 import {
   financialStatusLabel,
@@ -116,15 +116,15 @@ export function PaymentHistoryPage() {
       key: 'actions',
       header: '',
       render: (r) => (
-        <Link
-          to={`/financial-records/${r.id}`}
+        <Button
+          size="sm"
+          icon="invoice"
+          to={`/payments/invoices/${r.id}`}
           state={{ from: '/payment-history' }}
-          className="btn btn-secondary"
-          style={{ fontSize: '0.8rem', padding: '0.25rem 0.6rem' }}
-          data-testid={`history-view-btn-${r.reference}`}
+          data-testid={`history-invoice-btn-${r.reference}`}
         >
-          Details →
-        </Link>
+          View invoice
+        </Button>
       ),
     },
   ];
@@ -198,7 +198,16 @@ export function PaymentHistoryPage() {
           columns={columns}
           rows={filteredHistory}
           rowKey={(row) => row.id}
-          empty={{ icon: 'wallet', title: 'No extra-hours payments or deferred charges found' }}
+          empty={{
+            icon: 'wallet',
+            title: 'No payments or deferred charges yet',
+            text: 'Requests you still have to pay or defer are on the Payment requests page.',
+            action: (
+              <Button to="/payment-requests" size="sm">
+                Open payment requests
+              </Button>
+            ),
+          }}
           label="Payment and deferred-charge history"
         />
       </section>

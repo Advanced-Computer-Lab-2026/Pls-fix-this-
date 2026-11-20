@@ -1,5 +1,6 @@
 // Controller: reads the request, calls the service, sends the response
 import * as paymentsService from './payments.service.js';
+import { asyncHandler } from '../../core/utils/asyncHandler.js';
 
 export async function listFinancialRecords(req, res) {
   const result = await paymentsService.listFinancialRecords(req.query);
@@ -64,3 +65,22 @@ export async function exportFinancialRecords(req, res) {
   res.setHeader('Content-Disposition', 'attachment; filename="financial-records.pdf"');
   await paymentsService.exportFinancialRecords(req.query, res);
 }
+
+// Req 88: the student's payment requests (bills to settle, rejected requests, wallet balance)
+export const getMyPaymentRequests = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await paymentsService.getMyPaymentRequests(req.user) });
+});
+
+// Req 91: pay a bill from the wallet
+export const payWithWallet = asyncHandler(async (req, res) => {
+  const result = await paymentsService.payWithWallet(req.params.id, req.user);
+  res.json({ success: true, message: result.message, data: result.financialRecord, wallet: result.wallet });
+});
+
+// Req 97: a settled bill's invoice as a PDF
+export const downloadInvoice = asyncHandler(async (req, res) => {
+  const invoice = await paymentsService.buildInvoicePdf(req.params.id, req.user);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${invoice.filename}"`);
+  invoice.render(res);
+});

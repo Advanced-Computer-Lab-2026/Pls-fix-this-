@@ -2,10 +2,13 @@
 // page asked for a payment, leaving a strip of that page visible on the left.
 //
 //   <PaymentGateway open purpose="wallet_top_up" amount={25000} onClose={...} onPaid={...} />
+//   <PaymentGateway open purpose="extra_hours" financialRecordId={bill.id} amount={bill.totalAmount} ... />
 //
 //   open       whether the sheet is showing
 //   purpose    what is being paid, one of PURPOSES below (the API's checkout purposes)
-//   amount     whole piasters; fixed by the caller before the sheet opens
+//   amount     whole piasters; fixed by the caller before the sheet opens. For a bill it is only shown:
+//              the server charges the bill's own total
+//   financialRecordId  the bill an extra_hours payment settles (req 91)
 //   onClose    the student left: closed it, or pressed Done after paying
 //   onPaid({ checkout, wallet })  the payment was approved (called before the student presses Done)
 //
@@ -25,7 +28,17 @@ const PURPOSES = {
     label: 'Wallet top-up',
     paid: (amount) => `${amount} was added to your wallet.`,
   },
+  extra_hours: {
+    label: 'Extra credit hours',
+    paid: (amount) => `${amount} was paid. Your extra hours are now active.`,
+  },
 };
+
+// What the API is asked to open: a bill's amount is its total on the server, so only its id is sent
+const checkoutBody = (purpose, amount, financialRecordId, retryOf) =>
+  purpose === 'extra_hours'
+    ? { purpose, financialRecordId, ...(retryOf && { retryOf }) }
+    : { purpose, amount, ...(retryOf && { retryOf }) };
 
 // How long the sheet takes to slide away (gateway.css), after which its content is unmounted
 const EXIT_MS = 320;
@@ -34,7 +47,7 @@ const PROCESSING_MS = 1200;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function PaymentGateway({ open, purpose, amount, currency = 'EGP', onClose, onPaid }) {
+export function PaymentGateway({ open, purpose, amount, financialRecordId, currency = 'EGP', onClose, onPaid }) {
   const dialogRef = useRef(null);
   // Set by the checkout inside: closing has to cancel an open checkout, and is refused mid-payment
   const closeRef = useRef(null);
@@ -83,6 +96,7 @@ export function PaymentGateway({ open, purpose, amount, currency = 'EGP', onClos
           key={session}
           purpose={purpose}
           amount={amount}
+          financialRecordId={financialRecordId}
           currency={currency}
           closeRef={closeRef}
           onClose={onClose}
@@ -93,7 +107,7 @@ export function PaymentGateway({ open, purpose, amount, currency = 'EGP', onClos
   );
 }
 
-function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
+function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onClose, onPaid }) {
   // opening → ready ⇄ processing → paid; unavailable when no checkout could be opened
   const [phase, setPhase] = useState('opening');
   const [checkout, setCheckout] = useState(null);
@@ -108,7 +122,7 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
   // double-run of effects reuses it instead of opening a second checkout.
   useEffect(() => {
     let ignore = false;
-    if (!opening.current) opening.current = api.post('/gateway/checkouts', { purpose, amount });
+    if (!opening.current) opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
     opening.current.then(
       (result) => {
         if (ignore) return;
@@ -124,10 +138,10 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
     return () => {
       ignore = true;
     };
-  }, [purpose, amount]);
+  }, [purpose, amount, financialRecordId]);
 
   const retryOpening = () => {
-    opening.current = api.post('/gateway/checkouts', { purpose, amount });
+    opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
     setProblem(null);
     setPhase('opening');
     opening.current.then(
@@ -175,7 +189,7 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
       }
       // Declined: that attempt is on record as failed; the next try is a new attempt
       setProblem(`${result.checkout.failureReason}. Nothing was charged. Check the details or try another card.`);
-      const retry = await api.post('/gateway/checkouts', { purpose, amount, retryOf: checkout.reference });
+      const retry = await api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId, checkout.reference));
       setCheckout(retry.checkout);
       setPhase('ready');
       return false;

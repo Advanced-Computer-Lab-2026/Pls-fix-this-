@@ -2,6 +2,7 @@
 //   a masthead (the system, notifications, the user's account), a navigation bar across the screen
 //   with the user's menu, and the page below. The header is a translucent layer the page scrolls under.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from '../../session/SessionContext.jsx';
 import { useNotifications } from '../../session/NotificationsContext.jsx';
@@ -191,16 +192,183 @@ function MainNav({ menu, pathname }) {
         className={`shell-nav shell-width${edges.start ? ' fade-start' : ''}${edges.end ? ' fade-end' : ''}`}
       >
         <div ref={listRef} className="shell-nav-list">
-          {menu.map((item) => (
-            <NavLink key={item.id} to={item.to} className="shell-nav-link" data-testid={item.testId} end={item.to === '/' || item.to === '/schedule'}>
-              <Icon name={item.icon} size={17} />
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {menu.map((item) =>
+            item.children ? (
+              <NavGroup key={item.id} group={item} pathname={pathname} />
+            ) : (
+              <NavLink key={item.id} to={item.to} className="shell-nav-link" data-testid={item.testId} end={item.to === '/' || item.to === '/schedule'}>
+                <Icon name={item.icon} size={17} />
+                <span>{item.label}</span>
+              </NavLink>
+            )
+          )}
           <span ref={indicatorRef} className="shell-nav-indicator" aria-hidden="true" />
         </div>
       </div>
     </nav>
+  );
+}
+
+// ---------- A group in the navigation bar (e.g. Payments → Payment history, Payment requests) ----------
+// Hovering opens its pages under it; a click or a tap does too (touch has no hover), and Enter, Space
+// or ↓ open it from the keyboard. It counts as the current item while one of its pages is open.
+// The bar scrolls sideways and fades its edges, which would clip anything inside it, so the menu is
+// drawn at the top of the page (a portal) right under its button.
+const HOVER_CLOSE_MS = 180;
+
+function NavGroup({ group, pathname }) {
+  const [state, setState] = useState('closed'); // closed | open | closing
+  const [place, setPlace] = useState(null);
+  const buttonRef = useRef(null);
+  const menuRef = useRef(null);
+  const closeTimer = useRef(null);
+  // Opened by hovering: leaving closes it. Opened by a click: it stays until a click elsewhere.
+  const openedBy = useRef(null);
+  const open = state === 'open';
+  const active = group.children.some((child) => pathname === child.to || pathname.startsWith(`${child.to}/`));
+
+  const cancelClose = () => clearTimeout(closeTimer.current);
+  const show = (by) => {
+    cancelClose();
+    openedBy.current = by;
+    setState('open');
+  };
+  const hide = (returnFocus = false) => {
+    cancelClose();
+    setState((s) => (s === 'open' ? 'closing' : s));
+    if (returnFocus) buttonRef.current?.focus();
+  };
+
+  // Placed under the button, kept there while the page or the bar scrolls
+  useLayoutEffect(() => {
+    if (state === 'closed') return undefined;
+    const placeMenu = () => {
+      const rect = buttonRef.current.getBoundingClientRect();
+      setPlace({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - 248)) });
+    };
+    placeMenu();
+    window.addEventListener('scroll', placeMenu, true);
+    window.addEventListener('resize', placeMenu);
+    return () => {
+      window.removeEventListener('scroll', placeMenu, true);
+      window.removeEventListener('resize', placeMenu);
+    };
+  }, [state]);
+
+  // The closing animation plays, then the menu is removed
+  useEffect(() => {
+    if (state !== 'closing') return undefined;
+    const timer = setTimeout(() => setState('closed'), prefersReducedMotion() ? 0 : 140);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  // Escape or a click outside closes it
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => event.key === 'Escape' && hide(true);
+    const onPointer = (event) => {
+      if (!buttonRef.current.contains(event.target) && !menuRef.current?.contains(event.target)) hide();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointer);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointer);
+    };
+  }, [open]);
+
+  // Going to another page closes it
+  useEffect(() => {
+    hide();
+  }, [pathname]);
+
+  useEffect(() => cancelClose, []);
+
+  const onHoverEnter = (event) => event.pointerType === 'mouse' && show(openedBy.current === 'click' && open ? 'click' : 'hover');
+  const onHoverLeave = (event) => {
+    if (event.pointerType !== 'mouse' || openedBy.current !== 'hover') return;
+    cancelClose();
+    closeTimer.current = setTimeout(() => hide(), HOVER_CLOSE_MS);
+  };
+
+  const focusItem = (index) => {
+    const items = menuRef.current?.querySelectorAll('[role="menuitem"]');
+    if (!items?.length) return;
+    items[(index + items.length) % items.length].focus();
+  };
+
+  const onButtonKey = (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      show('click');
+      requestAnimationFrame(() => focusItem(0));
+    }
+  };
+
+  const onMenuKey = (event) => {
+    const items = [...menuRef.current.querySelectorAll('[role="menuitem"]')];
+    const index = items.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusItem(index + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusItem(index - 1);
+    } else if (event.key === 'Tab') {
+      hide();
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`shell-nav-link shell-nav-group${open ? ' is-open' : ''}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-current={active ? 'page' : undefined}
+        data-testid={group.testId}
+        onClick={() => (open && openedBy.current === 'click' ? hide() : show('click'))}
+        onKeyDown={onButtonKey}
+        onPointerEnter={onHoverEnter}
+        onPointerLeave={onHoverLeave}
+      >
+        <Icon name={group.icon} size={17} />
+        <span>{group.label}</span>
+        <Icon name="chevron-down" size={14} className="shell-nav-group-chevron" />
+      </button>
+
+      {state !== 'closed' &&
+        place &&
+        createPortal(
+          <div
+            ref={menuRef}
+            className={`shell-nav-menu${state === 'closing' ? ' is-closing' : ''}`}
+            style={{ top: place.top, left: place.left }}
+            role="menu"
+            aria-label={group.label}
+            onPointerEnter={(event) => event.pointerType === 'mouse' && cancelClose()}
+            onPointerLeave={onHoverLeave}
+            onKeyDown={onMenuKey}
+          >
+            {group.children.map((child) => (
+              <NavLink
+                key={child.id}
+                to={child.to}
+                role="menuitem"
+                className="shell-nav-menu-item"
+                data-testid={child.testId}
+                onClick={() => hide()}
+              >
+                <Icon name={child.icon} size={18} />
+                {child.label}
+              </NavLink>
+            ))}
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 // Service: all business logic; the only file that uses the model
 import Wallet from './wallet.model.js';
 import LedgerEntry from './ledgerEntry.model.js';
-import { mayHaveWallet, mayReceiveTopUp } from './wallet.rules.js';
+import { debitProblem, mayHaveWallet, mayReceiveTopUp } from './wallet.rules.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { findUserById } from '../users/users.service.js';
 import { getNextReference } from '../counters/counters.service.js';
@@ -96,4 +96,55 @@ export async function creditTopUp(studentId, payment, { session } = {}) {
     status: wallet.status,
     ledgerReference: entry.reference,
   };
+}
+
+// Req 91: pays an extra-hours bill from the wallet. The balance only goes down when the wallet is
+// active and covers the whole amount, in the same update, so two payments can never overdraw it.
+// The ledger entry moves with it in the caller's transaction (which also marks the bill paid).
+//   charge: { paymentId, paymentReference, financialRecordId, extraHoursRequestId, amount, description }
+export async function debitForExtraHours(studentId, charge, { session } = {}) {
+  const wallet = await Wallet.findOneAndUpdate(
+    { student: studentId, status: 'active', balance: { $gte: charge.amount } },
+    { $inc: { balance: -charge.amount } },
+    { returnDocument: 'after', session }
+  );
+  if (!wallet) {
+    const current = await Wallet.findOne({ student: studentId }).session(session ?? null).lean();
+    throw new ConflictError(debitProblem(current, charge.amount) ?? 'Your wallet could not be charged');
+  }
+
+  const reference = await getNextReference('WTX', { session });
+  const [entry] = await LedgerEntry.create(
+    [
+      {
+        reference,
+        wallet: wallet._id,
+        student: studentId,
+        type: 'debit',
+        amount: charge.amount,
+        balanceAfter: wallet.balance,
+        source: 'extra_hours_payment',
+        payment: charge.paymentId,
+        paymentReference: charge.paymentReference,
+        financialRecord: charge.financialRecordId,
+        extraHoursRequest: charge.extraHoursRequestId,
+        idempotencyKey: `pay:${charge.paymentId}`,
+        description: charge.description,
+      },
+    ],
+    { session }
+  );
+
+  return {
+    balance: wallet.balance,
+    currency: wallet.currency,
+    status: wallet.status,
+    ledgerReference: entry.reference,
+  };
+}
+
+// The student's balance for the Pay now dialog: null when they have no wallet yet
+export async function findMyWalletBalance(studentId) {
+  const wallet = await Wallet.findOne({ student: studentId }).select('balance currency status').lean();
+  return wallet ? { balance: wallet.balance, currency: wallet.currency, status: wallet.status } : null;
 }

@@ -51,7 +51,6 @@ function HistoryRow({ entry, currency }) {
 export function WalletPage() {
   const { profile } = useSession();
   const [wallet, setWallet] = useState(null);
-  const [approvedRequests, setApprovedRequests] = useState([]);
   const [error, setError] = useState(null);
   // Topping up: first the amount (a small dialog), then the card gateway with that amount
   const [choosingAmount, setChoosingAmount] = useState(false);
@@ -72,16 +71,6 @@ export function WalletPage() {
       .get('/wallets/me')
       .then((data) => !cancelled && setWallet(data))
       .catch((err) => !cancelled && setError(err));
-
-    api
-      .get('/financial-records/my-approved')
-      .then((res) => {
-        if (!cancelled) {
-          const list = res?.data ?? res?.records ?? [];
-          setApprovedRequests(list);
-        }
-      })
-      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -125,37 +114,6 @@ export function WalletPage() {
   return (
     <div className="page lina-page" data-testid="wallet-page">
       {header}
-
-      {/* Team 1: the coordinator-approved extra-hours requests and their bills (req 88) */}
-      {approvedRequests.length > 0 && (
-        <section className="panel stack" aria-labelledby="approved-extra-hours-title">
-          <h2 id="approved-extra-hours-title">Approved extra-hours requests</h2>
-          <ul className="rows">
-            {approvedRequests.map((req) => (
-              <li key={req._id} className="inline-between" data-testid={`approved-extra-hours-${req.reference}`}>
-                <span className="stack-xs">
-                  <span className="inline">
-                    <strong className="tabular">{req.reference}</strong>
-                    <StatusBadge status={req.statusLabel || req.status} />
-                  </span>
-                  <span className="text-footnote text-secondary">
-                    {req.items?.length || 0} course(s) · {req.items?.reduce((sum, it) => sum + (it.creditHours || 0), 0)} credit hours ·
-                    Total <strong>{req.formattedTotal || formatMoney(req.totalAmount)}</strong>
-                  </span>
-                </span>
-                <Link
-                  to={`/financial-records/${req._id}`}
-                  state={{ from: '/wallet' }}
-                  className="btn btn-secondary btn-sm"
-                  data-testid="view-extra-hours-btn"
-                >
-                  Cost breakdown &amp; details
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <div className="wallet-layout">
         <div className="wallet-side">
@@ -207,7 +165,10 @@ export function WalletPage() {
             <p className="wallet-frozen-note">A frozen wallet cannot be topped up.</p>
           )}
 
-          {/* Team 1: payments and deferred charges (req 97) */}
+          {/* Team 1: what is still to pay (req 88) and what was paid or deferred (req 97) */}
+          <Link to="/payment-requests" className="btn btn-secondary btn-md" data-testid="view-payment-requests-link">
+            Payment requests
+          </Link>
           <Link to="/payment-history" className="btn btn-secondary btn-md" data-testid="view-payment-history-link">
             Payment &amp; deferred-charge history
           </Link>

@@ -6,8 +6,8 @@
 
 export const GATEWAY_PROVIDER = 'sandbox';
 
-// What a checkout can pay for. Paying an extra-hours bill by card will be added here.
-export const CHECKOUT_PURPOSES = ['wallet_top_up'];
+// What a checkout can pay for: a wallet top-up, or an extra-hours bill (req 91)
+export const CHECKOUT_PURPOSES = ['wallet_top_up', 'extra_hours'];
 
 // The answers the sandbox provider can give for a card
 export const SANDBOX_OUTCOMES = ['approved', 'declined', 'insufficient_funds', 'expired_card'];
@@ -41,9 +41,11 @@ export function resultOf(outcome) {
   return { status: 'failed', failureReason: FAILURE_REASONS[outcome] ?? FAILURE_REASONS.declined };
 }
 
-// A failed or cancelled attempt can be tried again, as long as it is for the same thing
-export function mayRetry(previous, purpose) {
-  return previous.purpose === purpose && ['failed', 'cancelled'].includes(previous.status);
+// A failed or cancelled attempt can be tried again, as long as it is for the same thing (for a bill:
+// the same bill)
+export function mayRetry(previous, purpose, financialRecordId = null) {
+  if (previous.purpose !== purpose || !['failed', 'cancelled'].includes(previous.status)) return false;
+  return String(previous.financialRecord ?? null) === String(financialRecordId ?? null);
 }
 
 // What the client is shown of a payment attempt
@@ -51,6 +53,7 @@ export function publicCheckout(payment) {
   return {
     reference: payment.reference,
     purpose: payment.purpose,
+    financialRecord: payment.financialRecord ?? null,
     amount: payment.amount,
     currency: 'EGP',
     status: payment.status,
