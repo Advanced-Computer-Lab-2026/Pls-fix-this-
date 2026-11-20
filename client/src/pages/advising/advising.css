@@ -129,7 +129,25 @@
   color: var(--tone-success-fg);
 }
 
-/* ---------- Removal request (req 64): each reason marked applicable or not for the student ---------- */
+/* ---------- Removal request (req 64): the course, the reasons that apply, an explanation ---------- */
+.removal-course {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.removal-course-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
 .reason-options {
   display: flex;
   flex-direction: column;
@@ -143,11 +161,18 @@
   margin-bottom: var(--space-2);
 }
 
+/* The reasons that apply: compact cards, two to a row when there is room */
+.reason-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-2);
+}
+
 .reason-option {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -157,37 +182,88 @@
     background-color var(--duration-fast) ease;
 }
 
+@media (hover: hover) {
+  .reason-option:hover {
+    border-color: var(--color-accent);
+  }
+}
+
 .reason-option.is-on {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
 }
 
-/* Not applicable: still readable (with why), but it cannot be picked */
-.reason-option.is-disabled {
-  cursor: not-allowed;
-  background: var(--color-surface-sunken);
+.reason-option:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
-.reason-option.is-disabled .reason-option-title {
-  color: var(--color-text-secondary);
-}
-
-.reason-option-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  flex: 1;
-  min-width: 0;
+.reason-option input {
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 .reason-option-title {
+  font-size: var(--text-callout-size);
   font-weight: var(--weight-medium);
 }
 
-.reason-option .badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  flex: none;
-  white-space: nowrap;
+/* The reasons that don't apply, folded into one line; open, each says why */
+.reason-unavailable {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.reason-unavailable summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+
+.reason-unavailable ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reason-unavailable li {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-separator-strong);
+}
+
+.reason-unavailable strong {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+/* Removal not applicable: each reason and why it doesn't apply */
+.reason-why-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reason-why-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.reason-why-list strong {
+  color: var(--color-text);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
 }

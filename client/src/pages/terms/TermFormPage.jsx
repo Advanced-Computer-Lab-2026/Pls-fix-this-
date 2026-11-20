@@ -104,8 +104,8 @@ export function TermFormPage() {
                 <Skeleton width="100%" height="2.5rem" />
               ) : (
                 <>
-                  <Field label="Academic year" hint="Two years in a row, like 2026/2027" error={errors.byField.academicYear}>
-                    <Input value={values.academicYear} onChange={set('academicYear')} placeholder="2026/2027" inputMode="numeric" required />
+                  <Field label="Academic year" error={errors.byField.academicYear}>
+                    <Input value={values.academicYear} onChange={set('academicYear')} placeholder="e.g. 2026/2027" inputMode="numeric" required />
                   </Field>
                   <Field label="Season" error={errors.byField.season}>
                     <Select value={values.season} onChange={set('season')}>

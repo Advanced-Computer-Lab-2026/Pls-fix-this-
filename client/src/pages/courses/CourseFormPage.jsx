@@ -138,11 +138,11 @@ export function CourseFormPage() {
                 <Skeleton width="100%" height="2.5rem" />
               ) : (
                 <>
-                  <Field label="Code" hint="Like CSEN 102, in any case or spacing." error={err('code')}>
-                    <Input value={values.code} onChange={set('code')} autoCapitalize="characters" required />
+                  <Field label="Code" error={err('code')}>
+                    <Input value={values.code} onChange={set('code')} autoCapitalize="characters" placeholder="e.g. CSEN 102" required />
                   </Field>
                   <Field label="Name" error={err('name')}>
-                    <Input value={values.name} onChange={set('name')} required />
+                    <Input value={values.name} onChange={set('name')} placeholder="e.g. Introduction to Computer Science" required />
                   </Field>
                   <Field label="Type" error={err('courseType')}>
                     <Select value={values.courseType} onChange={set('courseType')}>

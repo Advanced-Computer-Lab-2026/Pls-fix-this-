@@ -80,7 +80,7 @@ export function AppShell() {
               <Icon name="notifications" size={20} />
               {unreadCount > 0 && <span className="shell-count">{unreadCount > 9 ? '9+' : unreadCount}</span>}
             </NavLink>
-            <AccountMenu user={user} />
+            <AccountMenu user={user} studentType={studentType} />
           </div>
         </div>
       </header>
@@ -375,7 +375,7 @@ function NavGroup({ group, pathname }) {
 // ---------- The account menu ----------
 // Opens from its own button (§7: transform-origin at the trigger) and materializes (§12).
 // Closing follows the same path back, quicker. Escape or a click outside closes it.
-function AccountMenu({ user }) {
+function AccountMenu({ user, studentType }) {
   const { logout } = useSession();
   const location = useLocation();
   const [state, setState] = useState('closed'); // closed | open | closing
@@ -433,7 +433,9 @@ function AccountMenu({ user }) {
         </span>
         <span className="account-button-text">
           <span className="account-name">{user.name}</span>
-          <span className="account-role">{ROLE_LABELS[user.role]}</span>
+          <span className="account-role">
+            {user.role === 'student' && studentType === 'advising' ? 'Advising student' : ROLE_LABELS[user.role]}
+          </span>
         </span>
         <Icon name="chevron-down" size={16} className="account-chevron" />
       </button>

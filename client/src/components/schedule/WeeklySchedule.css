@@ -81,7 +81,6 @@
   gap: 0.0625rem;
   padding: var(--space-2);
   border-radius: var(--radius-sm);
-  border-left: 3px solid var(--color-separator-strong);
   background: var(--color-surface-sunken);
   font-size: var(--text-caption-size);
   line-height: var(--text-caption-leading);
@@ -93,17 +92,14 @@
 }
 
 .week-slot-lecture {
-  border-left-color: var(--color-accent);
   background: var(--color-accent-soft);
 }
 
 .week-slot-tutorial {
-  border-left-color: var(--green-600);
   background: var(--green-50);
 }
 
 .week-slot-lab {
-  border-left-color: var(--amber-700);
   background: var(--amber-50);
 }
 

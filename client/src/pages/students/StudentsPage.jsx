@@ -6,7 +6,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+  Badge, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, StatusBadge, Toolbar,
 } from '../../components/ui';
 import { standingLabel, studentTypeLabel } from './studentFormat.js';
 
@@ -18,10 +18,7 @@ const COLUMNS = [
     key: 'student',
     header: 'Student',
     render: (s) => (
-      <span className="cell-two">
-        <strong>{s.fullName}</strong>
-        <span className="tabular">{s.studentId}</span>
-      </span>
+      <PersonCell name={s.fullName} detail={s.studentId} />
     ),
   },
   { key: 'studentType', header: 'Type', render: (s) => <Badge tone={s.studentType === 'advising' ? 'accent' : 'neutral'}>{s.studentType === 'advising' ? 'Advising' : 'Normal'}</Badge> },
@@ -29,7 +26,11 @@ const COLUMNS = [
   { key: 'standing', header: 'Standing', render: (s) => standingLabel(s.academicStanding) },
   { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? <span className="text-secondary">—</span> },
   { key: 'workflowStatus', header: 'Status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
-  { key: 'account', header: 'Account', render: (s) => (s.accountStatus === 'inactive' ? <Badge tone="danger">Inactive</Badge> : null) },
+  {
+    key: 'account',
+    header: 'Account',
+    render: (s) => (s.accountStatus === 'inactive' ? <Badge tone="danger">Inactive</Badge> : <Badge tone="success">Active</Badge>),
+  },
 ];
 
 export function StudentsPage() {
@@ -57,45 +58,32 @@ export function StudentsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by name, student ID or email" />
-          <FilterChips>
-            <FilterSelect
-              label="Semester"
-              value={query.currentSemester}
-              onChange={(v) => setQuery({ currentSemester: v })}
-              options={(options?.semesters ?? []).map((n) => ({ value: n, label: `Semester ${n}` }))}
-            />
-            <ClearFilters visible={narrowed} onClear={() => clearQuery([...FILTER_KEYS, 'search'])} />
-          </FilterChips>
-        </Toolbar>
-        <DataTable
-          label="Students"
-          columnFilters={{
-            studentType: (
+          <FilterBar
+            count={data ? total : undefined}
+            noun="students"
+            onClearAll={() => clearQuery([...FILTER_KEYS, 'search'])}
+            filters={[
               <FilterSelect
                 label="Type"
                 value={query.studentType}
                 onChange={(v) => setQuery({ studentType: v, workflowStatus: '' })}
                 options={(options?.studentTypes ?? ['normal', 'advising']).map((t) => ({ value: t, label: studentTypeLabel(t) }))}
-              />
-            ),
-            program: (
-              <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(options?.majors ?? []).map((m) => ({ value: m, label: m }))} />
-            ),
-            standing: (
+              />,
+              <FilterSelect label="Status" value={query.workflowStatus} onChange={(v) => setQuery({ workflowStatus: v })} options={statuses.map((s) => ({ value: s, label: s }))} />,
+              <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(options?.majors ?? []).map((m) => ({ value: m, label: m }))} />,
+              <FilterSelect
+                label="Semester"
+                value={query.currentSemester}
+                onChange={(v) => setQuery({ currentSemester: v })}
+                options={(options?.semesters ?? []).map((n) => ({ value: n, label: `Semester ${n}` }))}
+              />,
               <FilterSelect
                 label="Standing"
                 value={query.academicStanding}
                 onChange={(v) => setQuery({ academicStanding: v })}
                 options={(options?.academicStandings ?? []).map((s) => ({ value: s, label: standingLabel(s) }))}
-              />
-            ),
-            advisor: (
-              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
-            ),
-            workflowStatus: (
-              <FilterSelect label="Status" value={query.workflowStatus} onChange={(v) => setQuery({ workflowStatus: v })} options={statuses.map((s) => ({ value: s, label: s }))} />
-            ),
-            account: (
+              />,
+              <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />,
               <FilterSelect
                 label="Account"
                 value={query.accountStatus}
@@ -104,9 +92,12 @@ export function StudentsPage() {
                   { value: 'active', label: 'Active' },
                   { value: 'inactive', label: 'Inactive' },
                 ]}
-              />
-            ),
-          }}
+              />,
+            ]}
+          />
+        </Toolbar>
+        <DataTable
+          label="Students"
           columns={COLUMNS}
           rows={data?.data ?? []}
           rowKey={(s) => s.id}

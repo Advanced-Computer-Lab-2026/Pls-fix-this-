@@ -8,6 +8,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   Button, ClearFilters, DataTable, FilterDate, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
+  PersonCell,
 } from '../../components/ui';
 
 const PAGE_SIZE = 20;
@@ -24,11 +25,19 @@ export function activityColumns({ withStudent = true } = {}) {
     withStudent && { key: 'studentId', header: 'Student ID', render: (r) => <strong className="tabular">{r.studentId}</strong> },
     { key: 'action', header: 'Action', render: (r) => <StatusBadge status={ACTIONS[r.action] ?? r.action} /> },
     { key: 'scheduleVersion', header: 'Schedule version', align: 'end', render: (r) => r.scheduleVersion ?? none },
-    { key: 'fullName', header: 'Full name', render: (r) => r.staff?.fullName ?? none },
-    { key: 'gucEmail', header: 'GUC email', render: (r) => r.staff?.gucEmail ?? none },
+    {
+      key: 'staff',
+      header: 'Staff member',
+      render: (r) =>
+        r.staff ? (
+          <PersonCell name={r.staff.fullName} detail={r.staff.gucEmail} />
+        ) : (
+          none
+        ),
+    },
     { key: 'role', header: 'Role', render: (r) => ROLES[r.staff?.role] ?? r.staff?.role ?? none },
-    { key: 'occurredAt', header: 'Date and time', render: (r) => <span className="nowrap tabular">{formatDateTime(r.occurredAt)}</span> },
     { key: 'reopenReason', header: 'Reopening reason', render: (r) => r.reopenReason ?? none },
+    { key: 'occurredAt', header: 'Date and time', render: (r) => <span className="nowrap tabular">{formatDateTime(r.occurredAt)}</span> },
   ].filter(Boolean);
 }
 

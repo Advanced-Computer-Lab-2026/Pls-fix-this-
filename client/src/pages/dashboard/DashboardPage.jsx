@@ -10,6 +10,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   Badge, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, Skeleton, StatusBadge, Toolbar,
+  PersonCell,
 } from '../../components/ui';
 import './dashboard.css';
 
@@ -55,10 +56,7 @@ export function DashboardPage() {
       key: 'student',
       header: 'Student',
       render: (s) => (
-        <span className="cell-two">
-          <strong>{s.fullName}</strong>
-          <span className="tabular">{s.studentId}</span>
-        </span>
+        <PersonCell name={s.fullName} detail={s.studentId} />
       ),
     },
     { key: 'type', header: 'Type', render: (s) => (s.studentType === 'advising' ? 'Advising' : 'Normal') },

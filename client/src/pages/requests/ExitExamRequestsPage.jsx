@@ -10,6 +10,7 @@ import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   Button, ClearFilters, DataTable, DescriptionList, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton,
   StatusBadge, Toolbar, useToast,
+  PersonCell,
 } from '../../components/ui';
 import { DecisionDialog } from './DecisionDialog.jsx';
 import { RequestHistory } from './RequestHistory.jsx';
@@ -29,15 +30,11 @@ export function ExitExamRequestsPage() {
   const total = data?.pagination?.total ?? 0;
 
   const columns = [
-    { key: 'submittedAt', header: 'Sent', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
     {
       key: 'student',
       header: 'Student',
       render: (r) => (
-        <span className="cell-two">
-          <strong>{r.student?.fullName ?? '—'}</strong>
-          <span className="tabular">{r.student?.studentId}</span>
-        </span>
+        <PersonCell name={r.student?.fullName} detail={r.student?.studentId} />
       ),
     },
     {
@@ -50,9 +47,9 @@ export function ExitExamRequestsPage() {
         </span>
       ),
     },
-    { key: 'reason', header: 'Why', render: (r) => r.reasonLabel },
     { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
     { key: 'decision', header: 'Status', render: (r) => <StatusBadge status={r.decision} /> },
+    { key: 'submittedAt', header: 'Sent', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
   ];
 
   return (

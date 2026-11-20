@@ -92,7 +92,7 @@ export default function DevUi() {
 
       <Panel title="Fields" description="Errors appear as you type, beside the field.">
         <div className="dev-grid">
-          <Field label="Course code" hint="Like CSEN 102" error={/^[A-Za-z]{2,5}\s*\d{3,4}$/.test(code) ? '' : 'Use letters then numbers, e.g. CSEN 102'}>
+          <Field label="Course code" error={/^[A-Za-z]{2,5}\s*\d{3,4}$/.test(code) ? '' : 'Use letters then numbers, e.g. CSEN 102'}>
             <Input value={code} onChange={(event) => setCode(event.target.value)} />
           </Field>
           <Field label="Course type">

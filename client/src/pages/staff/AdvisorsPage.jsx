@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Badge, Button, ConfirmDialog, DataTable, Dialog, Field, Input, Notice, Panel, useToast } from '../../components/ui';
+import { Badge, Button, ConfirmDialog, DataTable, Dialog, Field, Input, Notice, Panel, useToast, PersonCell } from '../../components/ui';
 
 export function AdvisorsPage() {
   const toast = useToast();
@@ -34,10 +34,7 @@ export function AdvisorsPage() {
       key: 'name',
       header: 'Advisor',
       render: (a) => (
-        <span className="cell-two">
-          <strong>{a.fullName}</strong>
-          <span>{a.gucEmail}</span>
-        </span>
+        <PersonCell name={a.fullName} detail={a.gucEmail} />
       ),
     },
     { key: 'students', header: 'Students', align: 'end', render: (a) => a.assignedStudentCount },
@@ -160,7 +157,7 @@ function AddAdvisorDialog({ onClose, onDone }) {
       <Field
         label="GUC email"
         error={lookupError || undefined}
-        hint={found ? `${found.fullName}${found.inAdvisingSystem ? ' is already an advisor' : ''}${found.accountStatus === 'inactive' ? ' (inactive account)' : ''}` : 'name@guc.edu.eg'}
+        hint={found ? `${found.fullName}${found.inAdvisingSystem ? ' is already an advisor' : ''}${found.accountStatus === 'inactive' ? ' (inactive account)' : ''}` : undefined}
       >
         <Input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@guc.edu.eg" />
       </Field>

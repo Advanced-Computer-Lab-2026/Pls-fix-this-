@@ -8,8 +8,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, DataTable, DescriptionList, FilterChips, FilterSelect, Icon, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge,
-  Toolbar, useToast,
+  Badge, Button, DataTable, DescriptionList, FilterBar, FilterSelect, Icon, Notice, Pagination, Panel, PersonCell, SearchField, Skeleton, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
 import { DecisionDialog } from './DecisionDialog.jsx';
 import { CostTotal, SettlementBadge, settlementLabel as label } from './ExtraHoursCost.jsx';
@@ -34,10 +33,7 @@ export function ExtraHoursRequestsPage() {
       key: 'student',
       header: 'Student',
       render: (r) => (
-        <span className="cell-two">
-          <strong>{r.student?.fullName ?? '—'}</strong>
-          <span className="tabular">{r.student?.studentId}</span>
-        </span>
+        <PersonCell name={r.student?.fullName} detail={r.student?.studentId} />
       ),
     },
     // Req 84, in its order: student, requesting Advisor, requested courses and hours, eligibility checks,
@@ -62,14 +58,18 @@ export function ExtraHoursRequestsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.studentId ?? ''} onChange={(v) => setQuery({ studentId: v })} placeholder="Search by student ID" />
-          {/* Req 86: every filter in view; they combine (AND) */}
-          <FilterChips>
-            <FilterSelect label="Requesting Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />
-            <FilterSelect label="Coordinator decision" value={query.decision} onChange={(v) => setQuery({ decision: v })} options={(options?.decisions ?? []).map((d) => ({ value: d, label: d }))} />
-            <FilterSelect label="Settlement option" value={query.settlementOption} onChange={(v) => setQuery({ settlementOption: v })} options={(options?.settlementOptions ?? []).map((d) => ({ value: d, label: label(d) }))} />
-            <FilterSelect label="Settlement status" value={query.settlementStatus} onChange={(v) => setQuery({ settlementStatus: v })} options={(options?.settlementStatuses ?? []).map((d) => ({ value: d, label: label(d) }))} />
-            <ClearFilters visible={narrowed} onClear={() => clearQuery(KEYS)} />
-          </FilterChips>
+          {/* Req 86: every filter, combined (AND): the first three in view, all of them under All filters */}
+          <FilterBar
+            count={data ? total : undefined}
+            noun="requests"
+            onClearAll={() => clearQuery(KEYS)}
+            filters={[
+              <FilterSelect label="Coordinator decision" value={query.decision} onChange={(v) => setQuery({ decision: v })} options={(options?.decisions ?? []).map((d) => ({ value: d, label: d }))} />,
+              <FilterSelect label="Requesting Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />,
+              <FilterSelect label="Settlement status" value={query.settlementStatus} onChange={(v) => setQuery({ settlementStatus: v })} options={(options?.settlementStatuses ?? []).map((d) => ({ value: d, label: label(d) }))} />,
+              <FilterSelect label="Settlement option" value={query.settlementOption} onChange={(v) => setQuery({ settlementOption: v })} options={(options?.settlementOptions ?? []).map((d) => ({ value: d, label: label(d) }))} />,
+            ]}
+          />
         </Toolbar>
         <DataTable
           label="Extra-hours requests"
@@ -137,8 +137,16 @@ export function ExtraHoursRequestPage() {
                 rows={r.courses.map((c) => ({ ...c, ...(r.cost?.items ?? []).find((i) => i.courseCode === c.courseCode) }))}
                 rowKey={(c) => c.courseCode}
                 columns={[
-                  { key: 'courseCode', header: 'Code', render: (c) => <strong className="tabular">{c.courseCode}</strong> },
-                  { key: 'courseName', header: 'Course' },
+                  {
+                    key: 'courseCode',
+                    header: 'Course',
+                    render: (c) => (
+                      <span className="cell-two">
+                        <strong className="tabular">{c.courseCode}</strong>
+                        <span>{c.courseName}</span>
+                      </span>
+                    ),
+                  },
                   { key: 'repeat', header: '', render: (c) => (c.isRepeated ? <Badge tone="warning">Repeated</Badge> : null) },
                   { key: 'creditHours', header: 'Hours', align: 'end' },
                   { key: 'pricePerHour', header: 'Per hour', align: 'end', render: (c) => (c.pricePerHour != null ? formatMoney(c.pricePerHour * 100, r.cost?.currency) : '—') },

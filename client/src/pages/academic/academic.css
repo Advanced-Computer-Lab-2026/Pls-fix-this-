@@ -409,16 +409,89 @@
 
 /* A row: its name and one line about it on the left, the controls on the right */
 .prefs-row {
-  display: grid;
-  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
-  gap: var(--space-3) var(--space-8);
-  padding: var(--space-6) var(--space-5);
   border-bottom: 1px solid var(--color-separator);
 }
 
+/* Closed or open, a row is one bar: title, "Optional", what is set, chevron */
+.prefs-row-heading {
+  margin: 0;
+}
+
+.prefs-row-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .prefs-row-toggle:hover {
+    background: color-mix(in srgb, var(--accent-500) 4%, var(--color-surface));
+  }
+}
+
+.prefs-row-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.prefs-row-optional {
+  padding: 0.0625rem var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-fg);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-medium);
+}
+
+.prefs-row-summary {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-footnote-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prefs-row-summary.is-set {
+  color: var(--accent-700);
+  font-weight: var(--weight-semibold);
+}
+
+.prefs-row-chevron {
+  flex: none;
+  color: var(--color-text-secondary);
+  transition: transform var(--duration-fast) ease;
+}
+
+.prefs-row.is-open .prefs-row-chevron {
+  transform: rotate(180deg);
+}
+
+/* Open: the hint and Prefer/Avoid switch on the left, the controls on the right */
+.prefs-row-content {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-8);
+  padding: 0 var(--space-5) var(--space-6);
+  animation: fade-in var(--duration-fast) ease;
+}
+
 @media (max-width: 760px) {
-  .prefs-row {
+  .prefs-row-content {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .prefs-row-optional {
+    display: none;
   }
 }
 
@@ -430,9 +503,26 @@
 }
 
 .prefs-row-title {
-  margin: 0;
   font-size: var(--text-title3-size);
   font-weight: var(--weight-semibold);
+}
+
+.prefs-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-separator);
+  background: color-mix(in srgb, var(--accent-50) 60%, var(--color-surface));
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.prefs-intro svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent-600);
 }
 
 .prefs-row-hint {
@@ -661,4 +751,79 @@
   margin: 0;
   font-size: var(--text-footnote-size);
   color: var(--color-text-secondary);
+}
+
+/* ---------- Transcript: the academic year as the heading of the page ---------- */
+.transcript-year {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.transcript-year-eyebrow {
+  color: var(--accent-600);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.transcript-year-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.transcript-year-value {
+  margin: 0;
+  min-width: 7ch;
+  font-size: var(--text-title1-size, 1.75rem);
+  font-weight: var(--weight-bold, 700);
+  line-height: 1.15;
+  text-align: center;
+}
+
+.transcript-year-meta {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+/* Every attended year, the shown one filled */
+.transcript-years {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: center;
+  gap: var(--space-2);
+  margin-left: var(--space-4);
+}
+
+.transcript-year-pill {
+  padding: 0.375rem var(--space-3);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+@media (hover: hover) {
+  .transcript-year-pill:not(.is-current):hover {
+    border-color: var(--color-accent);
+  }
+}
+
+.transcript-year-pill.is-current {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+@media (max-width: 640px) {
+  .transcript-years {
+    margin-left: 0;
+  }
 }

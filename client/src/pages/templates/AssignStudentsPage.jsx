@@ -8,7 +8,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Badge, Button, DataTable, EmptyState, FilterSelect, Icon, Notice, Panel, SearchField, StatusBadge, Toolbar, useToast } from '../../components/ui';
+import { Badge, Button, DataTable, EmptyState, FilterSelect, Icon, Notice, Panel, SearchField, StatusBadge, Toolbar, useToast, PersonCell } from '../../components/ui';
 import './templates.css';
 
 const OUTCOMES = { assigned: { label: 'Assigned', tone: 'success' }, reassigned: { label: 'Moved', tone: 'accent' }, unchanged: { label: 'Already there', tone: 'neutral' } };
@@ -82,10 +82,7 @@ export function AssignStudentsPage() {
       key: 'student',
       header: 'Student',
       render: (s) => (
-        <span className="cell-two">
-          <strong>{s.fullName}</strong>
-          <span className="tabular">{s.studentId}</span>
-        </span>
+        <PersonCell name={s.fullName} detail={s.studentId} />
       ),
     },
     {

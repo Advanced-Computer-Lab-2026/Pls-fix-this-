@@ -9,6 +9,7 @@ import { ROLE_LABELS } from '../../session/menu.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   Badge, Button, ClearFilters, ConfirmDialog, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar, useToast,
+  PersonCell,
 } from '../../components/ui';
 
 const PAGE_SIZE = 20;
@@ -45,10 +46,7 @@ export function AccountsPage() {
       key: 'name',
       header: 'Account',
       render: (u) => (
-        <span className="cell-two">
-          <strong>{u.fullName}</strong>
-          <span>{u.gucEmail}</span>
-        </span>
+        <PersonCell name={u.fullName} detail={u.gucEmail} />
       ),
     },
     { key: 'role', header: 'Role', render: (u) => ROLE_LABELS[u.role] ?? u.role },
