@@ -5,14 +5,14 @@
 // to localStorage / sessionStorage / cookies, and leaves only through onSubmit. It is cleared after
 // a successful submit and is gone when the component unmounts.
 //
-// PCI NOTE: a page that collects raw card numbers in its own inputs, as this one does, is in the
-// heavier PCI DSS scope (SAQ A-EP or worse) the moment those numbers go to a real processor. It is
-// used here with the sandbox gateway, which never receives them. For a real gateway, drive
-// <CardPreview> from the provider's hosted fields instead (see README.md).
+// PCI NOTE: a page that collects raw card numbers in its own inputs and sends them to a server, as
+// the sandbox gateway does, is in the heaviest PCI DSS scope (SAQ D). That is fine for the sandbox
+// bank; for a real gateway, drive <CardPreview> from the provider's hosted fields instead (see README.md).
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button, Field, Icon, Input } from '../ui';
 import { CardPreview, CARD_BACKGROUNDS } from './CardPreview.jsx';
 import { CardSelect } from './CardSelect.jsx';
+import { SavedCards, savedCardDesign } from './SavedCards.jsx';
 import {
   MONTHS,
   cleanName,
@@ -41,21 +41,27 @@ const NO_ERRORS = { number: null, name: null, expiry: null, cvv: null };
 //   submitLabel: the button's text, e.g. "Pay EGP 250.00"
 //   submitDisabled: blocks paying (not typing) while the caller is not ready
 //   summary: shown under the card (what is being paid)   notice: shown above the fields
-//   testCards: [{ number, brand, result }] offered as one-click fills (sandbox only)
+//   savedCards: [{ id, brand, number, last4, holderName, expMonth, expYear, expired }] listed above
+//     the fields; picking one fills in everything but the CVV
+//   savedCardsStatus: 'loading' | 'ready' | 'error'
 export function PaymentCardForm({
   onSubmit,
   submitLabel = 'Pay',
   submitDisabled = false,
   summary,
   notice,
-  testCards,
+  savedCards,
+  savedCardsStatus = 'ready',
 }) {
   const [card, setCard] = useState(EMPTY_CARD);
   const [focused, setFocused] = useState(null);
   const [errors, setErrors] = useState(NO_ERRORS);
   const [submitting, setSubmitting] = useState(false);
-  // One of the card designs, picked once per form
-  const [background] = useState(() => Math.floor(Math.random() * CARD_BACKGROUNDS));
+  // One of the card designs, picked once per form; a saved card brings its own
+  const [background, setBackground] = useState(() => Math.floor(Math.random() * CARD_BACKGROUNDS));
+  // The saved card picked last. It stays selected while the number on the form is still its number.
+  const [savedId, setSavedId] = useState(null);
+  const selectedSaved = savedCards?.find((saved) => saved.id === savedId && saved.number === card.number) ?? null;
 
   const inputs = { number: useRef(null), name: useRef(null), expiry: useRef(null), cvv: useRef(null) };
   const mounted = useRef(true);
@@ -67,7 +73,12 @@ export function PaymentCardForm({
   }, []);
 
   const expiryId = useId();
-  const yearOptions = useMemo(() => expiryYears().map((year) => ({ value: year, label: year })), []);
+  // A saved card's year is offered even when it has passed: the server decides whether it expired
+  const yearOptions = useMemo(() => {
+    const years = expiryYears();
+    if (/^\d{4}$/.test(card.year) && !years.includes(card.year)) years.unshift(card.year);
+    return years.map((year) => ({ value: year, label: year }));
+  }, [card.year]);
   // Past months of the current year cannot be picked
   const monthOptions = MONTHS.map((month, index) => ({
     value: month,
@@ -130,9 +141,20 @@ export function PaymentCardForm({
     }
   };
 
-  const fillTestCard = (number) => {
-    update({ number, cvv: '' }, 'number');
-    inputs.name.current?.focus();
+  // Everything but the security code comes from the saved card; the student types the CVV
+  const pickSaved = (saved, index, { byPointer = true } = {}) => {
+    setSavedId(saved.id);
+    setCard({ number: saved.number, name: saved.holderName, month: saved.expMonth, year: saved.expYear, cvv: '' });
+    setErrors(NO_ERRORS);
+    setBackground(savedCardDesign(index));
+    if (byPointer) inputs.cvv.current?.focus();
+  };
+
+  const pickNewCard = ({ byPointer = true } = {}) => {
+    setSavedId(null);
+    setCard(EMPTY_CARD);
+    setErrors(NO_ERRORS);
+    if (byPointer) inputs.number.current?.focus();
   };
 
   return (
@@ -152,6 +174,17 @@ export function PaymentCardForm({
         <div className="pc-form-inner">
           {notice}
 
+          {(savedCards || savedCardsStatus !== 'ready') && (
+            <SavedCards
+              cards={savedCards}
+              status={savedCardsStatus}
+              selectedId={selectedSaved?.id ?? null}
+              onSelect={pickSaved}
+              onNewCard={pickNewCard}
+              disabled={submitting}
+            />
+          )}
+
           <Field label="Card number" error={errors.number}>
             <Input
               ref={inputs.number}
@@ -161,7 +194,7 @@ export function PaymentCardForm({
               onBlur={blur('number')}
               maxLength={getMask(brand).length}
               inputMode="numeric"
-              autoComplete="cc-number"
+              autoComplete="off"
               placeholder="1234 5678 9012 3456"
               disabled={submitting}
               data-testid="card-number-input"
@@ -176,7 +209,7 @@ export function PaymentCardForm({
               onFocus={focus('name')}
               onBlur={blur('name')}
               maxLength={26}
-              autoComplete="cc-name"
+              autoComplete="off"
               placeholder="Name as printed on the card"
               disabled={submitting}
               data-testid="card-name-input"
@@ -205,7 +238,6 @@ export function PaymentCardForm({
                   onChange={(month) => update({ month }, 'expiry')}
                   onFocus={focus('expiry')}
                   onBlur={blur('expiry')}
-                  autoComplete="cc-exp-month"
                   aria-invalid={errors.expiry ? true : undefined}
                   aria-describedby={errors.expiry ? `${expiryId}-error` : undefined}
                   disabled={submitting}
@@ -222,7 +254,6 @@ export function PaymentCardForm({
                   onChange={changeYear}
                   onFocus={focus('expiry')}
                   onBlur={blur('expiry')}
-                  autoComplete="cc-exp-year"
                   aria-invalid={errors.expiry ? true : undefined}
                   aria-describedby={errors.expiry ? `${expiryId}-error` : undefined}
                   disabled={submitting}
@@ -246,7 +277,7 @@ export function PaymentCardForm({
                 onBlur={blur('cvv')}
                 maxLength={cvvLength}
                 inputMode="numeric"
-                autoComplete="cc-csc"
+                autoComplete="off"
                 placeholder={'•'.repeat(cvvLength)}
                 disabled={submitting}
                 data-testid="card-cvv-input"
@@ -264,25 +295,6 @@ export function PaymentCardForm({
           >
             {submitting ? 'Processing…' : submitLabel}
           </Button>
-
-          {testCards?.length > 0 && (
-            <details className="pc-test-cards" data-testid="card-test-cards">
-              <summary>Sandbox test cards</summary>
-              <p>Any valid card number is approved. These ones answer in a fixed way; use any future date and any CVV.</p>
-              <ul>
-                {testCards.map((test) => (
-                  <li key={test.number}>
-                    <button type="button" onClick={() => fillTestCard(test.number)} disabled={submitting}>
-                      <span className="tabular">{formatCardNumber(test.number)}</span>
-                      <span>
-                        {test.brand} · {test.result}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
         </div>
       </form>
     </div>

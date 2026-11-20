@@ -10,10 +10,13 @@ const router = Router();
 
 router.use(auth, requireRole('student'));
 
+// GET /api/gateway/cards — the cards saved to the student's account (all but the security code)
+router.get('/cards', controller.listSavedCards);
+
 // POST /api/gateway/checkouts — open a checkout (a pending payment)
 router.post('/checkouts', validate(createCheckoutSchema), controller.createCheckout);
 
-// POST /api/gateway/checkouts/:reference/complete — the sandbox provider's answer for the card
+// POST /api/gateway/checkouts/:reference/complete — pay with a card; the bank checks it
 router.post(
   '/checkouts/:reference/complete',
   validate(checkoutParamSchema, 'params'),

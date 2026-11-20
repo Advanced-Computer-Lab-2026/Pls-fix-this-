@@ -23,6 +23,7 @@ import { ScheduleCourse } from '../src/modules/advisingSchedules/advisingSchedul
 import { getActiveExtraHours, getApprovedExtraHours } from '../src/modules/extra-hours/extra-hours.service.js';
 import { buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
+import { starterCard } from './helpers/gatewayCards.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -82,7 +83,9 @@ async function settledStudent(how) {
     assert.equal(res.status, 200, res.text);
   } else if (how === 'card') {
     const opened = await student.http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
-    const paid = await student.http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, { outcome: 'approved' });
+    const paid = await student.http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
+      card: await starterCard((path) => student.http.get(path)),
+    });
     assert.equal(paid.body.checkout.status, 'paid', paid.text);
   } else {
     const res = await student.http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });

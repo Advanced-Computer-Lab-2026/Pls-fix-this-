@@ -20,6 +20,7 @@ import Course from '../src/modules/courses/courses.model.js';
 import { getActiveExtraHours } from '../src/modules/extra-hours/extra-hours.service.js';
 import { buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
+import { SLOT, starterCard } from './helpers/gatewayCards.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -310,7 +311,9 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       // Opening the card page confirms pay now (req 90)
       assert.equal((await billOf(bill)).status, 'awaiting_payment');
 
-      const declined = await http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, { outcome: 'declined' });
+      const declined = await http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
+        card: await starterCard((path) => http.get(path), SLOT.blocked),
+      });
       assert.equal(declined.body.checkout.status, 'failed');
       assert.equal((await requestOf(request)).settlementStatus, 'failed');
       assert.equal((await billOf(bill)).status, 'awaiting_payment');
@@ -328,7 +331,9 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       assert.equal(retry.status, 201, retry.text);
       assert.equal(retry.body.checkout.attemptNo, 2);
 
-      const paid = await http.post(`/api/gateway/checkouts/${retry.body.checkout.reference}/complete`, { outcome: 'approved' });
+      const paid = await http.post(`/api/gateway/checkouts/${retry.body.checkout.reference}/complete`, {
+        card: await starterCard((path) => http.get(path)),
+      });
       assert.equal(paid.status, 200, paid.text);
       assert.equal(paid.body.checkout.status, 'paid');
       assert.equal(paid.body.wallet, null);
