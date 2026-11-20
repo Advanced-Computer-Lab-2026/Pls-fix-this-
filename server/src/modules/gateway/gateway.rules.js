@@ -53,7 +53,6 @@ export function publicCheckout(payment) {
   return {
     reference: payment.reference,
     purpose: payment.purpose,
-    financialRecord: payment.financialRecord ?? null,
     amount: payment.amount,
     currency: 'EGP',
     status: payment.status,

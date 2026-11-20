@@ -9,6 +9,7 @@ import {
   exportFinancialRecordsQuerySchema,
   recordIdParamSchema,
   chooseSettlementOptionSchema,
+  reversalSchema,
 } from './payments.validation.js';
 
 const router = Router();
@@ -48,12 +49,28 @@ router.get(
   controller.getFinancialRecordDetails
 );
 
-// Req 97: a settled bill's invoice as a PDF (its student, or staff)
+// Req 94: a settled bill's payment receipt or deferred-payment confirmation as a PDF (its student, or staff)
 router.get(
-  '/:id/invoice',
+  '/:id/receipt',
   requireRole('student', 'coordinator', 'administrator'),
   validate(recordIdParamSchema, 'params'),
-  controller.downloadInvoice
+  controller.downloadReceipt
+);
+
+// Req 102: Coordinator / Administrator refund a paid bill, or cancel an unpaid deferred charge, with a reason
+router.post(
+  '/:id/refund',
+  requireRole('coordinator', 'administrator'),
+  validate(recordIdParamSchema, 'params'),
+  validate(reversalSchema),
+  controller.refundPayment
+);
+router.post(
+  '/:id/cancel-deferral',
+  requireRole('coordinator', 'administrator'),
+  validate(recordIdParamSchema, 'params'),
+  validate(reversalSchema),
+  controller.cancelDeferredCharge
 );
 
 // Req 91: Advising student pays a bill from their wallet (no body; the amount is the bill's total)

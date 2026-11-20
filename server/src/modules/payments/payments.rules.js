@@ -96,7 +96,7 @@ export function summarizeRecords(records = []) {
 
 // Bills still waiting on the student: the Payment requests page (req 88)
 export const UNSETTLED_STATUSES = ['awaiting_payment_choice', 'awaiting_payment'];
-// Bills with an outcome. These are the payment history (req 97) and each one has an invoice.
+// Bills with an outcome: the payment history (req 97). Each has a receipt or a confirmation (req 94).
 export const SETTLED_STATUSES = ['paid', 'deferred', 'refunded', 'deferred_cancelled'];
 
 // Pay now (req 91) works until the bill is paid or deferred, including after a failed card payment
@@ -104,7 +104,6 @@ export const canPayNow = (status) => UNSETTLED_STATUSES.includes(status);
 // Req 90: the next installment can be chosen only while no option is confirmed. Once the student has
 // started paying (pay now), the bill stays pay now.
 export const canDefer = (status) => status === 'awaiting_payment_choice';
-export const hasInvoice = (status) => SETTLED_STATUSES.includes(status);
 
 // The installment a deferred charge is added to (req 92), named after the request's term
 export const installmentLabel = (termName) => (termName ? `Next installment · ${termName}` : 'Next installment');
@@ -136,4 +135,59 @@ export function formatInvoiceDate(value) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+// ---------- Req 94: the student's receipt or deferred-payment confirmation ----------
+
+// A paid bill gets a payment receipt; a deferred one a deferred-payment confirmation, which must
+// never be called a paid receipt. Refunded and cancelled bills keep the document they had.
+// Returns 'receipt', 'deferral' or null (not settled yet: no document)
+export function documentKind(status) {
+  if (['paid', 'refunded'].includes(status)) return 'receipt';
+  if (['deferred', 'deferred_cancelled'].includes(status)) return 'deferral';
+  return null;
+}
+
+export const DOCUMENT_TITLES = {
+  receipt: 'Payment receipt',
+  deferral: 'Deferred-payment confirmation',
+};
+
+// How a payment was made, as printed on its receipt
+export const paymentMethodLabel = (method) => (method === 'wallet' ? 'Wallet balance' : 'Card (sandbox payment gateway)');
+
+// ---------- Req 102: refunding a paid bill or cancelling an unpaid deferred charge ----------
+
+// Why a bill cannot be refunded, or null when it can. payment: its paid payment (or null)
+export function refundRefusal(status, payment) {
+  if (status === 'refunded' || payment?.refund) return 'This payment was already refunded';
+  if (status !== 'paid') return `Only a paid bill can be refunded (this one is ${statusLabel(status).toLowerCase()})`;
+  if (!payment) return 'This bill has no paid payment to refund';
+  return null;
+}
+
+// Why a bill's deferred charge cannot be cancelled, or null when it can. charge: its deferred charge
+// (or null). A charge already billed to the installment is no longer "unpaid deferred".
+export function cancelDeferralRefusal(status, charge) {
+  if (status === 'deferred_cancelled' || charge?.status === 'cancelled') return 'This deferred charge was already cancelled';
+  if (status !== 'deferred') {
+    return `Only a deferred bill's charge can be cancelled (this one is ${statusLabel(status).toLowerCase()})`;
+  }
+  if (!charge) return 'This bill has no deferred charge';
+  if (charge.status !== 'pending') return 'This deferred charge was already billed to the installment, so it can no longer be cancelled';
+  return null;
+}
+
+// The notification the student receives (req 117)
+export function reversalNotification(kind, { amount, courses, reference, reason }) {
+  if (kind === 'refund') {
+    return {
+      title: 'Extra-hours payment refunded',
+      message: `${formatEGP(amount)} for ${courses} was refunded to your wallet (${reference}). The extra-hours request was cancelled and its hours removed. Reason: ${reason}`,
+    };
+  }
+  return {
+    title: 'Deferred charge cancelled',
+    message: `${formatEGP(amount)} for ${courses} was removed from your next installment (${reference}). The extra-hours request was cancelled and its hours removed. Reason: ${reason}`,
+  };
 }

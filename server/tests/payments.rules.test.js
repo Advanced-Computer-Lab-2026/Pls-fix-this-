@@ -56,3 +56,29 @@ describe('payments.rules', () => {
     assert.equal(summary.bySettlement.next_installment, 1);
   });
 });
+
+describe('payments rules: receipts and reversals (reqs 94, 102)', () => {
+  it('gives a paid bill a receipt and a deferred one a confirmation that is never a receipt', async () => {
+    const { documentKind, DOCUMENT_TITLES } = await import('../src/modules/payments/payments.rules.js');
+    assert.equal(documentKind('paid'), 'receipt');
+    assert.equal(documentKind('refunded'), 'receipt');
+    assert.equal(documentKind('deferred'), 'deferral');
+    assert.equal(documentKind('deferred_cancelled'), 'deferral');
+    assert.equal(documentKind('awaiting_payment'), null);
+    assert.ok(!/receipt|paid/i.test(DOCUMENT_TITLES.deferral));
+  });
+
+  it('allows one refund of a paid bill, and cancelling only a pending deferred charge', async () => {
+    const { refundRefusal, cancelDeferralRefusal } = await import('../src/modules/payments/payments.rules.js');
+    assert.equal(refundRefusal('paid', { refund: null }), null);
+    assert.match(refundRefusal('paid', { refund: { reference: 'RFD-000001' } }), /already refunded/);
+    assert.match(refundRefusal('refunded', null), /already refunded/);
+    assert.match(refundRefusal('deferred', null), /Only a paid bill/);
+    assert.match(refundRefusal('paid', null), /no paid payment/);
+
+    assert.equal(cancelDeferralRefusal('deferred', { status: 'pending' }), null);
+    assert.match(cancelDeferralRefusal('deferred', { status: 'billed' }), /already billed/);
+    assert.match(cancelDeferralRefusal('deferred_cancelled', { status: 'cancelled' }), /already cancelled/);
+    assert.match(cancelDeferralRefusal('paid', null), /Only a deferred bill/);
+  });
+});

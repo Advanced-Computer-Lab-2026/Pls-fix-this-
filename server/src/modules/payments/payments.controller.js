@@ -77,10 +77,22 @@ export const payWithWallet = asyncHandler(async (req, res) => {
   res.json({ success: true, message: result.message, data: result.financialRecord, wallet: result.wallet });
 });
 
-// Req 97: a settled bill's invoice as a PDF
-export const downloadInvoice = asyncHandler(async (req, res) => {
-  const invoice = await paymentsService.buildInvoicePdf(req.params.id, req.user);
+// Req 94: a settled bill's payment receipt or deferred-payment confirmation, as a PDF
+export const downloadReceipt = asyncHandler(async (req, res) => {
+  const receipt = await paymentsService.buildReceiptPdf(req.params.id, req.user);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${invoice.filename}"`);
-  invoice.render(res);
+  res.setHeader('Content-Disposition', `attachment; filename="${receipt.filename}"`);
+  receipt.render(res);
+});
+
+// Req 102: refund a paid bill to the student's wallet (and cancel its extra-hours request)
+export const refundPayment = asyncHandler(async (req, res) => {
+  const result = await paymentsService.refundPayment(req.params.id, req.body.reason, req.user);
+  res.json({ success: true, message: result.message, data: result.financialRecord, wallet: result.wallet, schedule: result.schedule });
+});
+
+// Req 102: cancel an unpaid deferred charge (and its extra-hours request)
+export const cancelDeferredCharge = asyncHandler(async (req, res) => {
+  const result = await paymentsService.cancelDeferredCharge(req.params.id, req.body.reason, req.user);
+  res.json({ success: true, message: result.message, data: result.financialRecord, schedule: result.schedule });
 });

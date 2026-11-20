@@ -119,11 +119,12 @@ export function PaymentHistoryPage() {
         <Button
           size="sm"
           icon="invoice"
-          to={`/payments/invoices/${r.id}`}
+          to={`/payments/receipts/${r.id}`}
           state={{ from: '/payment-history' }}
-          data-testid={`history-invoice-btn-${r.reference}`}
+          data-testid={`history-receipt-btn-${r.reference}`}
         >
-          View invoice
+          {/* Req 94: a deferred bill gets a confirmation, never a receipt */}
+          {['deferred', 'deferred_cancelled'].includes(r.status) ? 'View confirmation' : 'View receipt'}
         </Button>
       ),
     },

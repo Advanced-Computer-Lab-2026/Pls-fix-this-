@@ -6,6 +6,8 @@ import DeferredCharge from './deferredCharge.model.js';
 import User from '../users/user.model.js';
 import Course from '../courses/courses.model.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
+import { notifyUser } from '../notifications/notifications.service.js';
+import { removeMandatoryCourse } from '../advisingSchedules/advisingSchedules.service.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 import { getNextReference } from '../counters/counters.service.js';
 // Importing the extra-hours service also registers its model, which the populates below rely on
@@ -13,8 +15,14 @@ import {
   listRejectedForStudent,
   getSettlementContext,
   recordSettlement,
+  cancelApprovedRequest,
 } from '../extra-hours/extra-hours.service.js';
-import { debitForExtraHours, findMyWalletBalance } from '../wallet/wallet.service.js';
+import {
+  debitForExtraHours,
+  findMyWalletBalance,
+  creditRefund,
+  findPaymentLedgerReference,
+} from '../wallet/wallet.service.js';
 import {
   buildDateBounds,
   statusLabel,
@@ -27,10 +35,15 @@ import {
   SETTLEMENT_NOTES,
   canPayNow,
   canDefer,
-  hasInvoice,
   installmentLabel,
   settleRefusal,
   formatInvoiceDate,
+  documentKind,
+  DOCUMENT_TITLES,
+  paymentMethodLabel,
+  refundRefusal,
+  cancelDeferralRefusal,
+  reversalNotification,
 } from './payments.rules.js';
 import { EXTRA_HOURS_REQUEST_MODEL } from '../../core/utils/schemaHelpers.js';
 
@@ -433,6 +446,16 @@ export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
     formattedSubtotal: formatEGP(item.subtotal),
   }));
 
+  // Req 94: a card payment's transaction is the gateway's; a wallet payment's is its wallet entry (WTX-)
+  let transactionReference = null;
+  if (paidPayment) {
+    transactionReference =
+      paidPayment.method === 'wallet'
+        ? await findPaymentLedgerReference(paidPayment._id)
+        : paidPayment.gateway?.transactionRef ?? null;
+  }
+  const kind = documentKind(record.status);
+
   return {
     ...record,
     items: formattedItems,
@@ -441,8 +464,12 @@ export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
     totalEGP: toEGP(record.totalAmount),
     formattedTotal: formatEGP(record.totalAmount),
     payment: paidPayment || latestPayment,
+    paidPayment,
     payments,
     deferredCharge: deferredCharge || null,
+    transactionReference,
+    // Req 94: 'receipt' (paid), 'deferral' (deferred-payment confirmation) or null (not settled)
+    document: kind ? { kind, title: DOCUMENT_TITLES[kind] } : null,
   };
 }
 
@@ -783,86 +810,241 @@ export async function getMyPaymentRequests(user) {
   };
 }
 
-// ---------- Invoices (Payment history, req 97) ----------
+// ---------- Req 94: payment receipt or deferred-payment confirmation ----------
+
+const CHARGE_STATUS_LABELS = { pending: 'Outstanding', billed: 'Billed to the installment', cancelled: 'Cancelled' };
 
 /**
- * A settled bill's invoice as a PDF. The checks run before anything is streamed, so a refused
- * invoice is an ordinary JSON error. → { filename, render(stream) }
+ * A settled bill's document as a PDF: a payment receipt for a paid bill (payment method and transaction
+ * reference), or a deferred-payment confirmation for a deferred one (installment, amount due and
+ * confirmation date), never labelled as a paid receipt. The checks run before anything is streamed,
+ * so a refused document is an ordinary JSON error. → { filename, render(stream) }
  */
-export async function buildInvoicePdf(idOrRef, user) {
+export async function buildReceiptPdf(idOrRef, user) {
   const record = await getFinancialRecordDetails(idOrRef, user);
-  if (!hasInvoice(record.status)) {
-    throw new ConflictError('An invoice is issued once the bill is paid or added to an installment');
+  const kind = documentKind(record.status);
+  if (!kind) {
+    throw new ConflictError('A receipt or confirmation is issued once the bill is paid or added to an installment');
   }
 
-  const paid = record.payments.find((p) => p.status === 'paid') ?? null;
-  const charge = record.deferredCharge;
   const student = record.student ?? {};
   const term = termName(record.extraHoursRequest?.term);
-
-  const details = [
-    ['Invoice no.', record.reference],
-    ['Issued', formatInvoiceDate(paid?.paidAt ?? charge?.createdAt ?? record.updatedAt)],
-    ['Billed to', `${student.fullName ?? '—'} (${student.studentId ?? '—'})`],
+  const courses = {
+    heading: 'Extra credit hours',
+    columns: [
+      { header: 'Course', key: 'code', width: 70 },
+      { header: 'Name', key: 'name', width: 185 },
+      { header: 'Credit hours', key: 'hours', width: 60 },
+      { header: 'Price per hour', key: 'price', width: 90 },
+      { header: 'Subtotal', key: 'subtotal', width: 90 },
+    ],
+    rows: record.items.map((item) => ({
+      code: item.courseCode,
+      name: item.course?.name ?? '—',
+      hours: String(item.creditHours),
+      price: formatEGP(item.pricePerHour),
+      subtotal: formatEGP(item.subtotal),
+    })),
+  };
+  const who = [
+    ['Student', `${student.fullName ?? '—'} (${student.studentId ?? '—'})`],
     ['Email', student.gucEmail ?? '—'],
     term && ['Term', term],
-    ['Status', statusLabel(record.status)],
-  ].filter(Boolean);
-
-  const summary = [
-    ['Total', formatEGP(record.totalAmount)],
-    ['Settlement', settlementLabel(record.settlementOption)],
+    ['Bill', record.reference],
   ];
-  if (paid) {
-    summary.push(
-      ['Paid with', paid.method === 'wallet' ? 'Wallet balance' : 'Card (sandbox gateway)'],
-      ['Payment reference', paid.reference],
-      ['Paid on', formatInvoiceDate(paid.paidAt)]
-    );
-    if (paid.gateway?.transactionRef) summary.push(['Gateway transaction', paid.gateway.transactionRef]);
-    if (paid.refund) {
-      summary.push([
-        'Refunded',
-        `${formatEGP(paid.refund.amount)} on ${formatInvoiceDate(paid.refund.at)} (${paid.refund.reference})`,
-      ]);
+
+  let details;
+  let summary;
+  if (kind === 'receipt') {
+    const paid = record.paidPayment;
+    details = [
+      ['Receipt no.', paid?.reference ?? record.reference],
+      ['Paid on', formatInvoiceDate(paid?.paidAt)],
+      ...who,
+      ['Payment method', paid ? paymentMethodLabel(paid.method) : '—'],
+      ['Transaction reference', record.transactionReference ?? '—'],
+    ].filter(Boolean);
+    summary = [['Amount paid', formatEGP(paid?.amount ?? record.totalAmount)]];
+    if (paid?.refund) {
+      summary.push(
+        ['Refunded', `${formatEGP(paid.refund.amount)} to the wallet on ${formatInvoiceDate(paid.refund.at)}`],
+        ['Refund reference', paid.refund.reference],
+        ['Reason', paid.refund.reason]
+      );
     }
-  }
-  if (charge) {
-    summary.push(
-      ['Deferred charge', charge.reference],
-      ['Added to', charge.installmentLabel],
-      ['Charge status', charge.status.charAt(0).toUpperCase() + charge.status.slice(1)]
-    );
-    if (charge.cancelled?.reason) summary.push(['Cancelled', charge.cancelled.reason]);
+  } else {
+    const charge = record.deferredCharge;
+    details = [
+      ['Confirmation no.', charge?.reference ?? record.reference],
+      ['Confirmed on', formatInvoiceDate(charge?.createdAt ?? record.updatedAt)],
+      ...who,
+      ['Related installment', charge?.installmentLabel ?? '—'],
+      ['Charge status', CHARGE_STATUS_LABELS[charge?.status] ?? '—'],
+    ].filter(Boolean);
+    const amount = formatEGP(charge?.amount ?? record.totalAmount);
+    // Req 102: a cancelled charge is no longer owed
+    summary =
+      charge?.status === 'cancelled'
+        ? [
+            ['Amount due', `None (${amount} cancelled)`],
+            ['Note', 'Nothing was paid: this charge was removed from the installment above'],
+            ['Cancelled', `${formatInvoiceDate(charge.cancelled?.at)}: ${charge.cancelled?.reason ?? '—'}`],
+          ]
+        : [
+            ['Amount due', amount],
+            ['Note', 'Not paid yet: this amount is added to the installment above'],
+          ];
   }
 
+  const title = DOCUMENT_TITLES[kind];
   const doc = {
-    title: `Invoice ${record.reference}`,
-    subtitle: 'Extra credit hours · German University in Cairo',
+    title,
+    subtitle: 'Advisely · German University in Cairo',
     details,
-    tables: [
-      {
-        heading: 'Charges',
-        columns: [
-          { header: 'Course', key: 'code', width: 70 },
-          { header: 'Name', key: 'name', width: 185 },
-          { header: 'Credit hours', key: 'hours', width: 60 },
-          { header: 'Price per hour', key: 'price', width: 90 },
-          { header: 'Subtotal', key: 'subtotal', width: 90 },
-        ],
-        rows: record.items.map((item) => ({
-          code: item.courseCode,
-          name: item.course?.name ?? '—',
-          hours: String(item.creditHours),
-          price: formatEGP(item.pricePerHour),
-          subtotal: formatEGP(item.subtotal),
-        })),
-      },
-    ],
+    tables: [courses],
     summary,
   };
+  const file = kind === 'receipt' ? 'receipt' : 'deferred-payment-confirmation';
+  return { filename: `${file}-${record.reference}.pdf`, render: (stream) => renderTablesPdf(stream, doc) };
+}
 
-  return { filename: `invoice-${record.reference}.pdf`, render: (stream) => renderTablesPdf(stream, doc) };
+// ---------- Req 102: refunding a paid bill or cancelling an unpaid deferred charge ----------
+// A Coordinator or an Administrator reverses a settled bill: the money goes back (a refund to the
+// wallet, or the deferred charge comes off the next installment), the extra-hours request is
+// cancelled (its hours stop counting at once) and its courses are taken out of the student's
+// unprocessed schedule (Team 4). Every step is kept in the bill's and the request's history.
+
+const NOT_APPROVED_TO_CANCEL = 'This extra-hours request is no longer approved, so it cannot be cancelled';
+
+// Any bill, by its id, its FIN- reference or its request's id (staff may open every bill)
+async function resolveBillId(idOrRef) {
+  const isId = mongoose.Types.ObjectId.isValid(idOrRef);
+  const query = isId ? { $or: [{ _id: idOrRef }, { extraHoursRequest: idOrRef }] } : { reference: idOrRef };
+  const record = await FinancialRecord.findOne(query).select('_id').lean();
+  if (!record) throw new NotFoundError('Financial record not found');
+  return record._id;
+}
+
+// The request's courses taken out of the student's unprocessed schedule (Team 4). A failure here does
+// not undo the reversal, which is already saved; it is reported so staff can remove them by hand.
+async function revokeScheduleAdditions(request, staff) {
+  const removed = [];
+  const failed = [];
+  for (const course of request?.courses ?? []) {
+    try {
+      const result = await removeMandatoryCourse(request.student, course.courseCode, staff.id);
+      if (result.removed) removed.push(course.courseCode);
+    } catch (err) {
+      console.error(`Could not remove ${course.courseCode} from the schedule of student ${request.student}: ${err.message}`);
+      failed.push(course.courseCode);
+    }
+  }
+  return { removed, failed };
+}
+
+// The student hears about it (req 117); a failed notification does not undo the reversal
+async function notifyReversal(studentId, kind, details) {
+  try {
+    await notifyUser(studentId, reversalNotification(kind, details));
+  } catch (err) {
+    console.error(`Reversal notification for student ${studentId} failed: ${err.message}`);
+  }
+}
+
+const courseCodesOf = (record) => record.items.map((item) => item.courseCode).join(', ');
+
+/**
+ * Req 102: refunds a paid bill to the student's wallet (it is created if they have none, e.g. they paid
+ * by card). The refund is recorded on the payment and as a wallet credit, so it can never happen twice.
+ * staff: the logged-in Coordinator or Administrator; reason: why (kept in every history)
+ */
+export async function refundPayment(idOrRef, reason, staff) {
+  const billId = await resolveBillId(idOrRef);
+  const actor = actorOf(staff);
+  let record;
+  let refund;
+  let wallet;
+  let request;
+
+  await transaction(async (session) => {
+    record = await FinancialRecord.findById(billId).session(session);
+    const payment = await Payment.findOne({ financialRecord: billId, status: 'paid' }).session(session);
+    const refusal = refundRefusal(record.status, payment);
+    if (refusal) throw new ConflictError(refusal);
+
+    const reference = await getNextReference('RFD', { session });
+    wallet = await creditRefund(
+      record.student,
+      {
+        paymentId: payment._id,
+        paymentReference: payment.reference,
+        refundReference: reference,
+        financialRecordId: record._id,
+        extraHoursRequestId: record.extraHoursRequest,
+        amount: payment.amount,
+        actor,
+      },
+      { session }
+    );
+    refund = { reference, amount: payment.amount, reason, processedBy: actor, ledgerReference: wallet.ledgerReference, at: new Date() };
+    const updated = await Payment.findOneAndUpdate({ _id: payment._id, refund: null }, { $set: { refund } }, { session });
+    if (!updated) throw new ConflictError('This payment was already refunded');
+
+    const note = `Refunded ${formatEGP(payment.amount)} to the wallet (${reference}): ${reason}`;
+    await moveBill(record, 'refunded', { settlementOption: record.settlementOption, actor, note, session });
+    request = await cancelApprovedRequest(record.extraHoursRequest, { settlementStatus: 'refunded', actor, note }, { session });
+    if (!request) throw new ConflictError(NOT_APPROVED_TO_CANCEL);
+  });
+
+  const schedule = await revokeScheduleAdditions(request, staff);
+  await notifyReversal(record.student, 'refund', { amount: refund.amount, courses: courseCodesOf(record), reference: refund.reference, reason });
+
+  return {
+    message: `${formatEGP(refund.amount)} was refunded to the student's wallet (${refund.reference}) and the extra-hours request was cancelled.`,
+    financialRecord: await getFinancialRecordDetails(billId, staff),
+    wallet: { balance: wallet.balance, currency: wallet.currency, ledgerReference: wallet.ledgerReference },
+    schedule,
+  };
+}
+
+/**
+ * Req 102: cancels an unpaid deferred charge: it comes off the next installment and nothing is credited
+ * to the wallet (nothing was paid). A charge already billed to the installment cannot be cancelled.
+ */
+export async function cancelDeferredCharge(idOrRef, reason, staff) {
+  const billId = await resolveBillId(idOrRef);
+  const actor = actorOf(staff);
+  let record;
+  let charge;
+  let request;
+
+  await transaction(async (session) => {
+    record = await FinancialRecord.findById(billId).session(session);
+    const current = await DeferredCharge.findOne({ financialRecord: billId }).session(session);
+    const refusal = cancelDeferralRefusal(record.status, current);
+    if (refusal) throw new ConflictError(refusal);
+
+    charge = await DeferredCharge.findOneAndUpdate(
+      { _id: current._id, status: 'pending' },
+      { $set: { status: 'cancelled', cancelled: { at: new Date(), by: actor, reason } } },
+      { returnDocument: 'after', session }
+    );
+    if (!charge) throw new ConflictError('This deferred charge was already billed or cancelled');
+
+    const note = `Deferred charge ${charge.reference} removed from the next installment: ${reason}`;
+    await moveBill(record, 'deferred_cancelled', { settlementOption: record.settlementOption, actor, note, session });
+    request = await cancelApprovedRequest(record.extraHoursRequest, { settlementStatus: 'deferred_cancelled', actor, note }, { session });
+    if (!request) throw new ConflictError(NOT_APPROVED_TO_CANCEL);
+  });
+
+  const schedule = await revokeScheduleAdditions(request, staff);
+  await notifyReversal(record.student, 'cancel_deferral', { amount: charge.amount, courses: courseCodesOf(record), reference: charge.reference, reason });
+
+  return {
+    message: `Deferred charge ${charge.reference} (${formatEGP(charge.amount)}) was removed from the next installment and the extra-hours request was cancelled.`,
+    financialRecord: await getFinancialRecordDetails(billId, staff),
+    schedule,
+  };
 }
 
 /**

@@ -3,7 +3,8 @@
 //   req 90  POST /api/payments/:id/settlement-choice   pay now or next installment
 //   req 91  POST /api/payments/:id/pay-with-wallet      and the card gateway (purpose extra_hours)
 //   req 92  next_installment creates a deferred charge and activates the hours, without touching the wallet
-//   req 97  GET  /api/payments/:id/invoice              a settled bill's invoice (PDF); the history lists settled bills
+//   req 94  GET  /api/payments/:id/receipt              a paid bill's receipt or a deferred one's confirmation (PDF)
+//   req 97  the history lists settled bills
 // Settling uses transactions, so these tests need Atlas or a local replica set (not a standalone mongod).
 import 'dotenv/config';
 import { describe, it, before, after } from 'node:test';
@@ -306,7 +307,6 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       const opened = await http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
       assert.equal(opened.status, 201, opened.text);
       assert.equal(opened.body.checkout.amount, TOTAL);
-      assert.equal(opened.body.checkout.financialRecord, bill.id);
       // Opening the card page confirms pay now (req 90)
       assert.equal((await billOf(bill)).status, 'awaiting_payment');
 
@@ -348,24 +348,46 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
     });
   });
 
-  describe('Req 97: invoices', () => {
-    it('a settled bill has a PDF invoice for its student and for staff, an unsettled one does not', SLOW, async () => {
+  describe('Req 94: receipts and deferred-payment confirmations', () => {
+    it('a deferred bill has a deferred-payment confirmation (never a receipt), for its student and staff only', SLOW, async () => {
       const { http, bill } = await studentWithBill();
 
-      const early = await http.get(`/api/payments/${bill.id}/invoice`);
-      assertError(early, 409, 'An invoice is issued once the bill is paid or added to an installment');
+      const early = await http.get(`/api/payments/${bill.id}/receipt`);
+      assertError(early, 409, 'A receipt or confirmation is issued once the bill is paid or added to an installment');
 
       await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
 
-      const res = await http.get(`/api/payments/${bill.id}/invoice`);
+      const details = (await http.get(`/api/financial-records/${bill.id}`)).body.data;
+      assert.deepEqual(details.document, { kind: 'deferral', title: 'Deferred-payment confirmation' });
+      assert.equal(details.transactionReference, null);
+      assert.match(details.deferredCharge.reference, /^DEF-\d{6}$/);
+
+      const res = await http.get(`/api/payments/${bill.id}/receipt`);
       assert.equal(res.status, 200);
       assert.equal(res.headers['content-type'], 'application/pdf');
-      assert.equal(res.headers['content-disposition'], `attachment; filename="invoice-${bill.reference}.pdf"`);
+      assert.equal(res.headers['content-disposition'], `attachment; filename="deferred-payment-confirmation-${bill.reference}.pdf"`);
 
-      assert.equal((await as(coordinatorToken).get(`/api/payments/${bill.id}/invoice`)).status, 200);
+      assert.equal((await as(coordinatorToken).get(`/api/payments/${bill.id}/receipt`)).status, 200);
 
       const other = await advisingStudent();
-      assert.equal((await other.http.get(`/api/payments/${bill.id}/invoice`)).status, 403);
+      assert.equal((await other.http.get(`/api/payments/${bill.id}/receipt`)).status, 403);
+    });
+
+    it('a paid bill has a payment receipt with its payment method and transaction reference', SLOW, async () => {
+      const { user, http, bill } = await studentWithBill();
+      await Wallet.create({ student: user._id, balance: 500_000 });
+      await http.post(`/api/payments/${bill.id}/pay-with-wallet`);
+
+      const details = (await http.get(`/api/financial-records/${bill.id}`)).body.data;
+      assert.deepEqual(details.document, { kind: 'receipt', title: 'Payment receipt' });
+      assert.equal(details.paidPayment.method, 'wallet');
+      // A wallet payment's transaction is its wallet entry
+      const entry = await LedgerEntry.findOne({ student: user._id, type: 'debit' }).lean();
+      assert.equal(details.transactionReference, entry.reference);
+
+      const res = await http.get(`/api/payments/${bill.id}/receipt`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers['content-disposition'], `attachment; filename="receipt-${bill.reference}.pdf"`);
     });
   });
 });

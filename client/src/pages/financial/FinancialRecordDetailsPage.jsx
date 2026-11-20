@@ -5,6 +5,8 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Icon, Spinner, StatusBadge } from '../../components/ui';
 import { useSession } from '../../session/SessionContext.jsx';
+import { useToast } from '../../components/ui';
+import { ReversalPanel } from './ReversalPanel.jsx';
 import {
   financialStatusLabel,
   formatDateTime,
@@ -21,6 +23,7 @@ export function FinancialRecordDetailsPage() {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const toast = useToast();
 
   // Preserve search & filter state for staff, or route back to student's wallet
   const isStudent = user?.role === 'student';
@@ -29,6 +32,7 @@ export function FinancialRecordDetailsPage() {
     () => location.state?.from || (location.state?.fromList ? `/financial-records${location.state.fromList}` : defaultBack)
   );
   const backLabel = isStudent ? 'Back' : 'Back to financial records';
+  const isStaff = ['coordinator', 'administrator'].includes(user?.role);
 
   useEffect(() => {
     setLoading(true);
@@ -81,6 +85,16 @@ export function FinancialRecordDetailsPage() {
           installment from <Link to="/payment-requests">Payment requests</Link>.
         </div>
       )}
+
+      {/* Req 94: the receipt or confirmation; req 102: staff refund or cancel the deferred charge */}
+      <ReversalPanel
+        record={record}
+        isStaff={isStaff}
+        onReversed={(updated, message) => {
+          setRecord(updated);
+          toast.success(message);
+        }}
+      />
 
       <header className="page-header" style={{ marginTop: '1rem' }}>
         <div>

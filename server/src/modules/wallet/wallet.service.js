@@ -143,6 +143,52 @@ export async function debitForExtraHours(studentId, charge, { session } = {}) {
   };
 }
 
+// Req 102: puts a refunded extra-hours payment back in the student's wallet (created by this credit
+// when they have none, e.g. they paid by card). The balance and its ledger entry move together in the
+// caller's transaction, and the idempotency key refund:<paymentId> means a payment can never be
+// refunded twice, even if two refunds race.
+//   refund: { paymentId, paymentReference, refundReference, financialRecordId, extraHoursRequestId, amount, actor }
+export async function creditRefund(studentId, refund, { session } = {}) {
+  const wallet = await Wallet.findOneAndUpdate(
+    { student: studentId },
+    { $inc: { balance: refund.amount }, $setOnInsert: { currency: 'EGP', status: 'active' } },
+    { returnDocument: 'after', upsert: true, session }
+  );
+
+  const reference = await getNextReference('WTX', { session });
+  const [entry] = await LedgerEntry.create(
+    [
+      {
+        reference,
+        wallet: wallet._id,
+        student: studentId,
+        type: 'credit',
+        amount: refund.amount,
+        balanceAfter: wallet.balance,
+        source: 'refund',
+        payment: refund.paymentId,
+        paymentReference: refund.paymentReference,
+        refundReference: refund.refundReference,
+        financialRecord: refund.financialRecordId,
+        extraHoursRequest: refund.extraHoursRequestId,
+        idempotencyKey: `refund:${refund.paymentId}`,
+        description: `Refund ${refund.refundReference} of ${refund.paymentReference}`,
+        createdBy: refund.actor,
+      },
+    ],
+    { session }
+  );
+
+  return { balance: wallet.balance, currency: wallet.currency, ledgerReference: entry.reference };
+}
+
+// Req 94: the wallet entry (WTX-) of a payment made from the wallet, its transaction reference on the
+// receipt. Null when the payment has none (e.g. a card payment).
+export async function findPaymentLedgerReference(paymentId) {
+  const entry = await LedgerEntry.findOne({ payment: paymentId, type: 'debit' }).select('reference').lean();
+  return entry?.reference ?? null;
+}
+
 // The student's balance for the Pay now dialog: null when they have no wallet yet
 export async function findMyWalletBalance(studentId) {
   const wallet = await Wallet.findOne({ student: studentId }).select('balance currency status').lean();

@@ -429,6 +429,30 @@ export function recordSettlement(id, { settlementOption, settlementStatus, actor
   ).lean();
 }
 
+// Req 102 (Team 1): a Coordinator or Administrator cancels an approved request whose payment is being
+// refunded or whose deferred charge is being cancelled. Both steps go in the history (req 95). Its
+// hours stop counting at once: getApprovedExtraHours and getActiveExtraHours only count approved
+// requests. Returns the cancelled request (with its courses), or null when it was no longer approved.
+//   settlementStatus: 'refunded' or 'deferred_cancelled'; actor: { userId, name, email, role }
+export function cancelApprovedRequest(id, { settlementStatus, actor, note }, { session } = {}) {
+  const at = new Date();
+  return ExtraHoursRequest.findOneAndUpdate(
+    { _id: id, decision: 'Approved' },
+    {
+      $set: { decision: 'Cancelled', settlementStatus },
+      $push: {
+        statusHistory: {
+          $each: [
+            { status: 'Cancelled', at, actor, note },
+            { status: settlementStatus, at, actor, note },
+          ],
+        },
+      },
+    },
+    { returnDocument: 'after', session }
+  ).lean();
+}
+
 // --- Used by other modules: a student's extra hours in one term ---------------------------------
 // studentId = the student's user id (_id), termId = the academic term's id. Both return a number.
 

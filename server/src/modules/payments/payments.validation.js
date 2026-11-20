@@ -37,3 +37,12 @@ export const chooseSettlementOptionSchema = Joi.object({
       'any.required': 'settlementOption is required',
     }),
 });
+
+// Req 102: why the bill is refunded or its deferred charge cancelled (kept in every history and sent to the student)
+export const reversalSchema = Joi.object({
+  reason: Joi.string().trim().min(3).max(500).required().messages({
+    'any.required': 'reason is required',
+    'string.empty': 'reason is required',
+    'string.min': 'reason must be at least 3 characters',
+  }),
+});
