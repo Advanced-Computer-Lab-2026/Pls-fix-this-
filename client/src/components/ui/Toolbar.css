@@ -224,6 +224,86 @@
   min-height: 2.125rem;
 }
 
+/* ---------- FilterMenu: a chip whose list is drawn in the app's own style ---------- */
+.filter-menu-chip .filter-chip-chevron {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.filter-menu-chip.is-open .filter-chip-chevron {
+  transform: rotate(180deg);
+}
+
+/* Fixed to the viewport and placed by FilterMenu, so no panel can clip it */
+.filter-menu {
+  position: fixed;
+  z-index: var(--z-dialog);
+  max-width: min(22rem, calc(100vw - 16px));
+  max-height: min(18rem, 60vh);
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+  color: var(--color-text);
+  font-size: var(--text-callout-size);
+  animation: filter-menu-in 140ms var(--ease-out);
+}
+
+.filter-menu.is-up {
+  animation-name: filter-menu-in-up;
+}
+
+@keyframes filter-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-4px * var(--motion-on)));
+  }
+}
+
+@keyframes filter-menu-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(calc(4px * var(--motion-on)));
+  }
+}
+
+.filter-menu-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.filter-menu-option.is-active {
+  background: var(--color-accent-soft);
+}
+
+.filter-menu-option[aria-selected='true'] {
+  color: var(--color-accent-pressed);
+  font-weight: var(--weight-semibold);
+}
+
+.filter-menu-option svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+@media (prefers-contrast: more) {
+  .filter-menu-option.is-active {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+}
+
 /* ---------- Pagination ---------- */
 .pagination {
   display: flex;

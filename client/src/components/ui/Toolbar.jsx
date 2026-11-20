@@ -214,6 +214,165 @@ function Chip({ label, text, set, onClear, children }) {
   );
 }
 
+// A filter chip whose list is drawn in the app's own style (FilterSelect's chip opens the browser's
+// list instead). It looks like the other chips; the list floats above the page (a portal), so a
+// panel's rounded clipping cannot cut it, and opens upward when there is no room below.
+//   options: [{ value, label }]   anyLabel: the first choice, which clears the filter
+// Keyboard (WAI-ARIA select-only combobox): ↓ ↑ Enter Space open; ↓ ↑ Home End move; Enter Space
+// pick; Escape and Tab close. Focus stays on the chip the whole time.
+export function FilterMenu({ label, value = '', onChange, options, anyLabel = `Any ${label.toLowerCase()}`, testId }) {
+  const id = useId();
+  const listId = `${id}-list`;
+  const optionId = (index) => `${id}-option-${index}`;
+  const choices = [{ value: '', label: anyLabel }, ...options];
+  const selectedIndex = Math.max(0, choices.findIndex((choice) => String(choice.value) === String(value)));
+  const chosen = value ? choices[selectedIndex] : null;
+
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(selectedIndex);
+  const [place, setPlace] = useState(null);
+  const chipRef = useRef(null);
+  const buttonRef = useRef(null);
+  const listRef = useRef(null);
+
+  const openList = () => {
+    setActive(selectedIndex);
+    setPlace(null);
+    setOpen(true);
+  };
+  const close = (refocus = true) => {
+    setOpen(false);
+    if (refocus) buttonRef.current?.focus();
+  };
+  const pick = (index) => {
+    onChange(choices[index].value);
+    close();
+  };
+
+  // Under the chip, or above it when there is no room below; kept there while the page scrolls
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const update = () => {
+      const chip = chipRef.current?.getBoundingClientRect();
+      const list = listRef.current;
+      if (!chip || !list) return;
+      const height = list.offsetHeight;
+      const room = window.innerHeight - chip.bottom;
+      const up = room < height + 12 && chip.top > room;
+      const left = Math.max(8, Math.min(chip.left, window.innerWidth - list.offsetWidth - 8));
+      setPlace({ left, top: up ? chip.top - height - 6 : chip.bottom + 6, minWidth: chip.width, up });
+    };
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [open]);
+
+  // A press anywhere else closes it
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = (event) => {
+      if (!chipRef.current?.contains(event.target) && !listRef.current?.contains(event.target)) close(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  // The highlighted option stays in view
+  useEffect(() => {
+    if (open) listRef.current?.children[active]?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, active]);
+
+  const keyDown = (event) => {
+    if (!open) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        openList();
+      }
+      return;
+    }
+    const last = choices.length - 1;
+    const moves = { ArrowDown: Math.min(last, active + 1), ArrowUp: Math.max(0, active - 1), Home: 0, End: last };
+    if (event.key in moves) {
+      event.preventDefault();
+      setActive(moves[event.key]);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      pick(active);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    } else if (event.key === 'Tab') {
+      close(false);
+    }
+  };
+
+  const text = chosen ? `${label}: ${chosen.label}` : label;
+  return (
+    <span ref={chipRef} className={`filter-chip filter-menu-chip${chosen ? ' is-set' : ''}${open ? ' is-open' : ''}`}>
+      <span className="filter-chip-text">{text}</span>
+      {!chosen && <Icon name="chevron-down" size={14} className="filter-chip-chevron" />}
+      <button
+        ref={buttonRef}
+        type="button"
+        className="filter-chip-control"
+        role="combobox"
+        aria-label={text}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open ? optionId(active) : undefined}
+        onClick={() => (open ? close() : openList())}
+        onKeyDown={keyDown}
+        data-testid={testId}
+      />
+      {chosen && (
+        <button type="button" className="filter-chip-clear" onClick={() => onChange('')} aria-label={`Remove ${label} filter`}>
+          <Icon name="close" size={12} strokeWidth={2.5} />
+        </button>
+      )}
+      {open &&
+        createPortal(
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-label={label}
+            className={`filter-menu${place?.up ? ' is-up' : ''}`}
+            style={
+              place
+                ? { left: place.left, top: place.top, minWidth: place.minWidth }
+                : { left: 0, top: 0, minWidth: chipRef.current?.offsetWidth, visibility: 'hidden' }
+            }
+            data-testid={testId && `${testId}-list`}
+          >
+            {choices.map((choice, index) => (
+              <li
+                key={choice.value || 'any'}
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === selectedIndex}
+                className={`filter-menu-option${index === active ? ' is-active' : ''}`}
+                data-value={choice.value}
+                onPointerEnter={() => setActive(index)}
+                // Keeps focus on the chip, so the click below still lands
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => pick(index)}
+              >
+                <span>{choice.label}</span>
+                {index === selectedIndex && <Icon name="check" size={15} />}
+              </li>
+            ))}
+          </ul>,
+          document.body
+        )}
+    </span>
+  );
+}
+
 // "Clear filters": shown only while something narrows the list
 export function ClearFilters({ visible, onClear, children = 'Clear filters' }) {
   if (!visible) return null;

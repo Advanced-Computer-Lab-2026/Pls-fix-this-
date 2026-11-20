@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, DataTable, Icon, Spinner, StatusBadge } from '../../components/ui';
+import {
+  Button, ClearFilters, DataTable, FilterChips, FilterMenu, Icon, Panel, Spinner, StatusBadge, Toolbar,
+} from '../../components/ui';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
 import {
   financialStatusLabel,
@@ -15,7 +17,8 @@ export function PaymentHistoryPage() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [filterType, setFilterType] = useState('all');
+  // '' shows every record; otherwise the record type to show
+  const [filterType, setFilterType] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -42,10 +45,12 @@ export function PaymentHistoryPage() {
     };
   }, []);
 
-  const filteredHistory = history.filter((item) => {
-    if (filterType === 'all') return true;
-    return item.type === filterType;
-  });
+  const filteredHistory = filterType ? history.filter((item) => item.type === filterType) : history;
+  const countOf = (type) => history.filter((item) => item.type === type).length;
+  const typeOptions = [
+    { value: 'extra-hours-payment', label: `Extra-hours payments (${countOf('extra-hours-payment')})` },
+    { value: 'deferred-charge', label: `Deferred charges (${countOf('deferred-charge')})` },
+  ];
 
   const columns = [
     {
@@ -154,64 +159,42 @@ export function PaymentHistoryPage() {
         </div>
       )}
 
-      <div
-        className="panel"
-        style={{
-          display: 'flex',
-          gap: '1rem',
-          alignItems: 'center',
-          marginBottom: '1rem',
-          padding: '0.75rem 1rem',
-        }}
-      >
-        <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>Filter by:</span>
-        <button
-          type="button"
-          className={`btn ${filterType === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ fontSize: '0.85rem', padding: '0.35rem 0.75rem' }}
-          onClick={() => setFilterType('all')}
-          data-testid="filter-all-btn"
-        >
-          All Records ({history.length})
-        </button>
-        <button
-          type="button"
-          className={`btn ${filterType === 'extra-hours-payment' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ fontSize: '0.85rem', padding: '0.35rem 0.75rem' }}
-          onClick={() => setFilterType('extra-hours-payment')}
-          data-testid="filter-payments-btn"
-        >
-          Extra-Hours Payments ({history.filter((h) => h.type === 'extra-hours-payment').length})
-        </button>
-        <button
-          type="button"
-          className={`btn ${filterType === 'deferred-charge' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ fontSize: '0.85rem', padding: '0.35rem 0.75rem' }}
-          onClick={() => setFilterType('deferred-charge')}
-          data-testid="filter-deferred-btn"
-        >
-          Deferred Charges ({history.filter((h) => h.type === 'deferred-charge').length})
-        </button>
-      </div>
+      <Panel padded={false}>
+        <Toolbar>
+          <FilterChips>
+            <FilterMenu
+              label="Type"
+              value={filterType}
+              onChange={setFilterType}
+              options={typeOptions}
+              anyLabel={`All records (${history.length})`}
+              testId="history-type-filter"
+            />
+            <ClearFilters visible={Boolean(filterType)} onClear={() => setFilterType('')} />
+          </FilterChips>
+        </Toolbar>
 
-      <section className="stack">
         <DataTable
           columns={columns}
           rows={filteredHistory}
           rowKey={(row) => row.id}
-          empty={{
-            icon: 'wallet',
-            title: 'No payments or deferred charges yet',
-            text: 'Requests you still have to pay or defer are on the Payment requests page.',
-            action: (
-              <Button to="/payment-requests" size="sm">
-                Open payment requests
-              </Button>
-            ),
-          }}
+          empty={
+            filterType
+              ? { icon: 'wallet', title: 'No records of this type' }
+              : {
+                  icon: 'wallet',
+                  title: 'No payments or deferred charges yet',
+                  text: 'Requests you still have to pay or defer are on the Payment requests page.',
+                  action: (
+                    <Button to="/payment-requests" size="sm">
+                      Open payment requests
+                    </Button>
+                  ),
+                }
+          }
           label="Payment and deferred-charge history"
         />
-      </section>
+      </Panel>
     </div>
   );
 }
