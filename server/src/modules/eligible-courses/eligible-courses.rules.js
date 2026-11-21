@@ -205,26 +205,35 @@ const slotLabel = (slot) =>
 //   course: { _id, code }; termId; major: the student's;
 //   requestedIds: the slot ids asked for; slots: the ones found (populated: course, offering { status });
 //   scheduleSlots: what the student's schedule already has ({ slotId, courseCode, type, groupNumber, day, startTime, endTime }).
+//   offeringId (optional): the offering the draft's course list gives for this course (Team 4's req 71);
+//     slots of any other offering are refused.
 // Returns { problems, alreadyAssigned, clashes, warnings }:
-//   problems (400): unknown slots, another course or term, unpublished, another major's section, two groups of one type;
-//   alreadyAssigned (409): the schedule already has slots of this course (change or remove them instead);
+//   problems (400): unknown slots, another course, offering or term, unpublished, another major's section,
+//     a slot already in the schedule, two groups of one type;
+//   alreadyAssigned (409): messages for each type where the student already has ANOTHER group of this
+//     course (change or remove it instead). Missing types, or missing meetings of a group the student
+//     already has, can be added: a partly assigned course is completed here.
 //   clashes (409): overlaps with the schedule or between the chosen slots;
-//   warnings: allowed but worth knowing (a tutorial or lab under another lecture group than the chosen lecture).
+//   warnings: allowed but worth knowing (a tutorial or lab under another lecture group than the student's lecture).
 // Partial assignments are allowed (e.g. only the lecture now): missing parts are reported by req 79.
-export function checkAssignment({ course, termId, major, requestedIds, slots, scheduleSlots = [] }) {
+export function checkAssignment({ course, termId, major, requestedIds, slots, scheduleSlots = [], offeringId }) {
   const problems = [];
   const warnings = [];
 
-  // 1. Every slot exists and is a usable slot of this course for this student
+  // 1. Every slot exists and is a usable slot of this course (and of the draft's offering) for this student
   const found = new Set(slots.map((slot) => String(slot._id)));
   const unknown = requestedIds.filter((id) => !found.has(String(id)));
   if (unknown.length) problems.push(`Unknown slot(s): ${unknown.join(', ')}`);
   for (const slot of slots) {
     const label = slotLabel(slot);
     if (String(slot.course?._id ?? slot.course) !== String(course._id)) problems.push(`${label} is not a slot of ${course.code}`);
+    else if (offeringId && String(slot.offering?._id ?? slot.offering) !== String(offeringId)) {
+      problems.push(`${label} is not from the ${course.code} offering in the draft's course list`);
+    }
     else if (String(slot.term) !== String(termId)) problems.push(`${label} is in another term`);
     else if (slot.offering?.status !== 'published') problems.push(`${label} belongs to an offering that is not published`);
     else if (!isSectionForMajor(slot, major)) problems.push(`${label} is a ${slot.major} section, not for ${major} students`);
+    else if (scheduleSlots.some((s) => String(s.slotId) === String(slot._id))) problems.push(`${label} is already in the student's schedule`);
   }
 
   // 2. One group per type (e.g. Tutorial 5 and Lab 6 are fine; Tutorial 5 and Tutorial 6 are not)
@@ -234,21 +243,34 @@ export function checkAssignment({ course, termId, major, requestedIds, slots, sc
     if (numbers.size > 1) problems.push(`Choose one ${type} group, not ${[...numbers].sort((a, b) => a - b).map((n) => `${type} ${n}`).join(' and ')}`);
   }
 
-  // 3. A tutorial or lab under another lecture group than the chosen lecture: allowed, but said
-  const lecture = slots.find((slot) => slot.type === 'Lecture');
+  // 3. A tutorial or lab under another lecture group than the student's lecture (the chosen one, or the
+  //    one already in the schedule): allowed, but said
+  const mine = scheduleSlots.filter((s) => s.courseCode === course.code);
+  const lecture = slots.find((slot) => slot.type === 'Lecture') ?? mine.find((s) => s.type === 'Lecture');
   if (lecture) {
     const reported = new Set();
     for (const slot of slots.filter((s) => s.type !== 'Lecture' && s.lectureGroup != null)) {
       const key = `${slot.type} ${slot.groupNumber}`;
       if (slot.lectureGroup !== lecture.groupNumber && !reported.has(key)) {
-        warnings.push(`${key} belongs to Lecture ${slot.lectureGroup}, not the chosen Lecture ${lecture.groupNumber}`);
+        warnings.push(`${key} belongs to Lecture ${slot.lectureGroup}, not the student's Lecture ${lecture.groupNumber}`);
         reported.add(key);
       }
     }
   }
 
-  // 4. The course is not in the schedule yet (reassigning is a change or a removal, not a new assignment)
-  const alreadyAssigned = scheduleSlots.some((s) => s.courseCode === course.code);
+  // 4. A second group of a type the student already has (reassigning is a change or a removal, not a
+  //    new assignment). The same group's missing meetings and the course's missing types are fine.
+  const alreadyAssigned = [];
+  for (const type of Object.keys(groupsByType)) {
+    const chosen = [...groupsByType[type]];
+    const existing = [...new Set(mine.filter((s) => s.type === type).map((s) => s.groupNumber))];
+    const other = existing.filter((n) => !chosen.includes(n));
+    if (other.length) {
+      alreadyAssigned.push(
+        `${course.code} already has ${other.map((n) => `${type} ${n}`).join(' and ')}: change it (req 77) or remove it (req 78) first`
+      );
+    }
+  }
 
   // 5. No overlap with the rest of the schedule, or between the chosen slots
   const clashes = [];
@@ -270,10 +292,14 @@ export function checkAssignment({ course, termId, major, requestedIds, slots, sc
 
 // --- Req 77: change a student's assigned lecture, tutorial or lab slot ---
 
-// Why a slot cannot be added for this course; null when it can (course, term, published, major)
-function newSlotProblem(slot, { course, termId, major }) {
+// Why a slot cannot be added for this course; null when it can (course, the draft's offering when
+// given, term, published, major)
+function newSlotProblem(slot, { course, termId, major, offeringId }) {
   const label = slotLabel(slot);
   if (String(slot.course?._id ?? slot.course) !== String(course._id)) return `${label} is not a slot of ${course.code}`;
+  if (offeringId && String(slot.offering?._id ?? slot.offering) !== String(offeringId)) {
+    return `${label} is not from the ${course.code} offering in the draft's course list`;
+  }
   if (String(slot.term) !== String(termId)) return `${label} is in another term`;
   if (slot.offering?.status !== 'published') return `${label} belongs to an offering that is not published`;
   if (!isSectionForMajor(slot, major)) return `${label} is a ${slot.major} section, not for ${major} students`;
@@ -287,8 +313,9 @@ function newSlotProblem(slot, { course, termId, major }) {
 //   toSlots: the slots found for toIds (populated: course, offering { status }, term, ...);
 //   scheduleSlots: every slot in the schedule ({ slotId, courseCode, type, groupNumber, day, startTime, endTime }).
 // The new slots may be of any type of the same course, but afterwards the course must still have at
-// most one group per type. Returns { problems (400), clashes (409), warnings }.
-export function checkChange({ course, termId, major, fromIds, toIds, courseSlots, toSlots, scheduleSlots = [] }) {
+// most one group per type. offeringId (optional): the draft's offering for the course; the new slots
+// must come from it. Returns { problems (400), clashes (409), warnings }.
+export function checkChange({ course, termId, major, fromIds, toIds, courseSlots, toSlots, scheduleSlots = [], offeringId }) {
   const problems = [];
   const has = (list, id) => list.some((x) => String(x) === String(id));
 
@@ -301,7 +328,7 @@ export function checkChange({ course, termId, major, fromIds, toIds, courseSlots
   const unknown = toIds.filter((id) => !found.has(String(id)));
   if (unknown.length) problems.push(`Unknown slot(s): ${unknown.join(', ')}`);
   for (const slot of toSlots) {
-    const problem = newSlotProblem(slot, { course, termId, major });
+    const problem = newSlotProblem(slot, { course, termId, major, offeringId });
     if (problem) problems.push(problem);
     else if (has(fromIds, slot._id)) problems.push(`${slotLabel(slot)} is both given up and taken`);
     else if (scheduleSlots.some((s) => String(s.slotId) === String(slot._id))) problems.push(`${slotLabel(slot)} is already in the student's schedule`);
@@ -389,6 +416,7 @@ export const ISSUE_SEVERITIES = { BLOCKING: 'blocking', WARNING: 'warning' };
 // The kinds of issue, in the order they are listed
 export const ISSUE_TYPES = [
   'emptySchedule',
+  'notInCourseList',
   'missingMandatory',
   'missingSlot',
   'duplicateGroup',
@@ -415,7 +443,11 @@ const meetingsNeeded = (course, type) => Math.ceil((course?.[HOURS_OF_TYPE[type]
 //   prerequisitesByCode: { 'CSEN 401': ['CSEN 301'] } for the courses in the schedule;
 //   passedCodes: the courses the student has completed;
 //   allowance: calcAllowance's credit hours (null when the semester has none: not checked);
-//   approvedExtraHours: the extra hours approved for the term (Team 2).
+//   approvedExtraHours: the extra hours approved for the term (Team 2);
+//   draftCourses (optional): the courses in the draft's course list (Team 4's req 71 and Team 5's
+//     req 63), as catalogue courses ({ code, name, creditHours, lectureHours, tutorialHours, labHours }).
+//     When given, every listed course is checked, also one with no slots yet, and slots of a course
+//     that is not in the list are reported.
 // Returns { creditHours, issues: [{ type, severity, courseCode, message }], summary: { blocking, warnings, valid } }.
 export function validateSchedule({
   slots,
@@ -424,6 +456,7 @@ export function validateSchedule({
   passedCodes = [],
   allowance,
   approvedExtraHours = 0,
+  draftCourses,
 }) {
   const issues = [];
   const add = (type, severity, courseCode, message) => issues.push({ type, severity, courseCode, message });
@@ -437,8 +470,23 @@ export function validateSchedule({
     courses.get(key).slots.push(slot);
   }
 
-  // 1. Nothing assigned yet
-  if (!slots.length) add('emptySchedule', BLOCKING, null, 'The schedule has no courses yet');
+  // The draft's course list: slots of a course that isn't listed are an issue, and a listed course
+  // with no slots yet is still checked below (so its missing lecture, tutorial and lab are reported)
+  if (draftCourses) {
+    const listed = new Set(draftCourses.map((c) => codeKey(c.code)));
+    for (const { course } of courses.values()) {
+      if (!listed.has(codeKey(course?.code))) {
+        add('notInCourseList', BLOCKING, course?.code,
+          `${course?.code} has slots in the schedule but is not in the draft's course list: add the course or remove its slots`);
+      }
+    }
+    for (const course of draftCourses) {
+      if (!courses.has(codeKey(course.code))) courses.set(codeKey(course.code), { course, slots: [] });
+    }
+  }
+
+  // 1. Nothing in the schedule yet (no slots, and no listed course either)
+  if (!slots.length && !draftCourses?.length) add('emptySchedule', BLOCKING, null, 'The schedule has no courses yet');
 
   // 2. Mandatory courses (failed or unattended) that are not in the schedule
   for (const candidate of mandatoryCandidates) {
