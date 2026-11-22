@@ -785,11 +785,11 @@ Accessible only by `coordinator` and `administrator` (`auth, requireRole('coordi
 
 #### What it does
 
-A pretend card payment provider. An advising student presses **Top up** on the wallet page, chooses an amount, and pays on a card page that slides in over the wallet. Every attempt is saved the way a real gateway would save it (pending, paid, failed or cancelled, with a `PAY-` reference and a provider transaction id), and an approved payment credits the wallet. No money moves.
+A pretend card payment provider and the bank behind it. An advising student presses **Top up** on the wallet page, chooses an amount, and pays on a card page that slides in over the wallet. Every attempt is saved the way a real gateway would save it (pending, paid, failed or cancelled, with a `PAY-` reference and a provider transaction id), and an approved payment credits the wallet. No real money moves.
 
-**No card data ever reaches the server.** The card form decides the outcome in the browser from the card number (see the test cards below) and sends only that outcome. The API accepts no card fields, and unknown keys are stripped before the controller runs.
+**The server checks the card.** The card page lists the student's **saved cards**; picking one fills in the number, holder name and expiry, and the student types the CVV. Pay sends the card to `complete`, where it is checked against the cards the sandbox bank has issued (`gatewaycards` collection): the number must exist, the name and expiry must match it, the expiry is compared with **today's date (Cairo) at payment time**, the CVV must match its bcrypt hash, the card must be active, and its balance must cover the amount. An approved payment is charged to the card's balance. Nothing about the card is stored on the payment.
 
-> **Sandbox only.** Because the browser reports the outcome, anyone signed in as an advising student can credit their own wallet. Before real money is involved, `completeCheckout` must be driven by a real provider's server-to-server callback instead of the client.
+> **Sandbox only.** The sandbox bank's cards live in this app's database, and the page collects raw card numbers and sends them to this server. A real provider keeps the card in its own hosted fields and tells the server the result (see `client/src/components/PaymentCard/README.md`).
 
 #### Using it from another screen
 
@@ -811,38 +811,44 @@ To pay something else by card (e.g. an extra-hours bill): add the purpose to `CH
 
 #### Endpoints
 
-All three need `auth` and the `student` role, and only advising students pass (`403 Only advising students have a wallet` otherwise). A student only ever reaches their own checkouts (`404 Checkout not found` for anyone else's).
+All need `auth` and the `student` role. The checkout endpoints only let advising students through (`403 Only advising students have a wallet` otherwise), and a student only ever reaches their own checkouts (`404 Checkout not found` for anyone else's).
 
 | Method and path | Purpose | Body | Success |
 |---|---|---|---|
+| `GET /api/gateway/cards` | The cards saved to the student's account. The first call issues the sandbox starter cards (below). | none | `200 { cards: [{ id, brand, number, last4, holderName, expMonth, expYear, expired }] }`. Never the CVV. `expired` is worked out against today. |
 | `POST /api/gateway/checkouts` | Open a checkout: a pending payment | `{ purpose: "wallet_top_up", amount, retryOf? }`. `amount` is in piasters, 1000 to 2000000. `retryOf` is the `PAY-` reference of a failed or cancelled attempt. | `201 { checkout }` |
-| `POST /api/gateway/checkouts/:reference/complete` | The sandbox provider's answer for the card | `{ outcome }`: `approved`, `declined`, `insufficient_funds` or `expired_card` | `200 { checkout, wallet }`. `wallet` is `{ balance, currency, status, ledgerReference }` when this call credited it, else `null`. |
+| `POST /api/gateway/checkouts/:reference/complete` | Pay with a card; the bank checks it | `{ card: { number, name, month, year, cvv } }`: digits only, `month` `"01"`..`"12"`, `year` four digits | `200 { checkout, wallet }`. `wallet` is `{ balance, currency, status, ledgerReference }` when this call credited it, else `null`. |
 | `POST /api/gateway/checkouts/:reference/cancel` | The student left without paying | none | `200 { checkout }` |
 
 `checkout` is `{ reference, purpose, amount, currency, status, attemptNo, provider, sessionId, transactionRef, failureReason, paidAt, createdAt }`.
 
-Errors: `400` for an amount outside the limits or a malformed body, `409 A frozen wallet cannot be topped up`, `409 This checkout is already paid|failed|cancelled`, `409 Only a failed or cancelled checkout can be retried`.
+Errors: `400` for an amount outside the limits or a malformed body (card field errors never repeat the value), `409 A frozen wallet cannot be topped up`, `409 This checkout is already paid|failed|cancelled`, `409 Only a failed or cancelled checkout can be retried`.
 
 #### How it works
 
 1. **Open.** `POST /checkouts` saves a `Payment` with `purpose: wallet_top_up`, `method: gateway`, `gateway.provider: sandbox`, a `gateway.sessionId` and status `pending`. A checkout the student left open earlier is closed as `cancelled` ("Checkout abandoned").
-2. **Pay.** The card form validates the card (Luhn, expiry, CVV length), works out the sandbox outcome, and calls `complete` with only that outcome.
-3. **Approved.** In one MongoDB transaction the payment becomes `paid` (with `paidAt` and `gateway.transactionRef`), the wallet balance goes up, and a credit `LedgerEntry` with `source: wallet_top_up` and idempotency key `pay:<paymentId>` is added. A student with no wallet gets one. Sending the same answer twice changes nothing.
+2. **Pay.** The card form checks the shape of the card (Luhn, length, a date chosen, CVV length) and calls `complete` with it. Whether the card has expired is left to the server. The bank's answer (`cardDecision` in `gateway.rules.js`), in this order: unknown number → *The card was not recognised*; name or expiry differ from the card → *The name or expiry date does not match this card*; expiry month before this month → *The card has expired*; wrong CVV → *The security code is incorrect*; blocked → *The card was declined*; balance below the amount → *The card has insufficient funds*; otherwise approved.
+3. **Approved.** In one MongoDB transaction the payment becomes `paid` (with `paidAt` and `gateway.transactionRef`), the amount is taken off the card's balance, the wallet balance goes up, and a credit `LedgerEntry` with `source: wallet_top_up` and idempotency key `pay:<paymentId>` is added. A student with no wallet gets one. Sending the same answer twice changes nothing.
 4. **Declined.** The payment becomes `failed` with a `failureReason` and nothing is credited. The page opens a new checkout with `retryOf`, so the retry is `attemptNo` 2 with its own reference and both attempts stay on record.
 5. **Closed.** Closing the page calls `cancel`.
 
-**Test cards.** Any valid card number is approved. These answer in a fixed way, with any future expiry and any CVV:
+**Saved (starter) cards.** The first time a student opens the card page they are issued five cards with random, Luhn-valid numbers, in their own name (upper case). **Every sandbox card's CVV is `123`.** Expiry is set relative to the month they were issued and stored as a month and year; whether a card has expired is decided on each payment.
 
-| Number | Result |
-|---|---|
-| `4242 4242 4242 4242` (Visa), `5555 5555 5555 4444` (Mastercard), `3782 822463 10005` (Amex) | Approved |
-| `4000 0000 0000 0002` | Declined |
-| `4000 0000 0000 9995` | Insufficient funds |
-| `4000 0000 0000 0069` | Expired card |
+| Slot | Card | Expiry when issued | Balance | What happens |
+|---|---|---|---|---|
+| 1 | Visa | 3 years ahead | 50,000 EGP | Approved |
+| 2 | Mastercard | the end of the current month | 25,000 EGP | Approved until the month ends, then *expired* on its own |
+| 3 | Visa | 2 years ahead | 150 EGP | *Insufficient funds* for more than 150 EGP |
+| 4 | Mastercard | 8 months ago | 30,000 EGP | *Expired* |
+| 5 | Visa | 30 months ahead | 40,000 EGP | *Declined* (blocked) |
+
+A card number the bank never issued (e.g. `4111 1111 1111 1111`) is *not recognised*.
 
 #### What is stored
 
-Two changes to the wallet and payments collections:
+A new collection, **gatewaycards** (`gatewayCard.model.js`): `holder`, `slot`, `brand`, `number` (unique), `holderName`, `expMonth`, `expYear`, `cvvHash` (bcrypt), `balance` (piasters), `status` (`active` | `blocked`), with a unique index on `{ holder, slot }` so a student's starter set is issued once even when two requests race.
+
+And two changes to the wallet and payments collections:
 
 - **payments:** new field `purpose` (`extra_hours` by default, or `wallet_top_up`). `financialRecord` is required only for `extra_hours`. The two "one paid / one pending payment per bill" unique indexes now cover only payments that have a bill, under new names (`one_paid_per_bill`, `one_pending_per_bill`).
 - **ledgerentries:** new `source` value `wallet_top_up`, always a credit with a payment.
@@ -855,12 +861,13 @@ Transactions need a replica set (Atlas is one). On a standalone local `mongod` t
 
 | File | Job |
 |---|---|
-| `server/src/modules/gateway/gateway.rules.js` | Purposes, amount limits, outcome to status, what a checkout shows |
-| `server/src/modules/gateway/gateway.service.js` | Open, complete and cancel a checkout. Owns no collection: it calls the payments and wallet services. |
+| `server/src/modules/gateway/gateway.rules.js` | Purposes, amount limits, the starter cards, card expiry (`isCardExpired`), the bank's answer (`cardDecision`), outcome to status, what a checkout and a saved card show |
+| `server/src/modules/gateway/gatewayCard.model.js` | The sandbox bank's issued cards |
+| `server/src/modules/gateway/gateway.service.js` | List (and first issue) saved cards; open, complete and cancel a checkout. Calls the payments and wallet services for everything else. |
 | `server/src/modules/payments/payments.service.js` | `createGatewayPayment`, `findGatewayPayment`, `markGatewayPaymentPaid`, `closeGatewayPayment` |
 | `server/src/modules/wallet/wallet.service.js` | `assertCanTopUp`, `creditTopUp` (balance and ledger entry together) |
 | `client/src/components/gateway/PaymentGateway.jsx` | The sliding card page and the checkout flow |
-| `client/src/components/PaymentCard/` | The interactive card and its form (see its `README.md`) |
+| `client/src/components/PaymentCard/` | The interactive card, its form and the saved-cards list (see its `README.md`) |
 | `client/src/pages/wallet/TopUpDialog.jsx` | The amount step before the card page |
 
 Tests: `server/tests/gateway.api.test.js`, `server/tests/gateway.rules.test.js`, and `npm test` in `client/` (card rules and the card form).

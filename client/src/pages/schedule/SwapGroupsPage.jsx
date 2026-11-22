@@ -151,7 +151,12 @@ export function SwapGroupsPage() {
                             <Badge key={g.tutorialGroupId}>{g.group ?? 'removed group'}</Badge>
                           ))}
                         </span>
-                        <span className="text-footnote text-secondary">Sent {formatDateTime(r.createdAt)}</span>
+                        <span className="text-footnote text-secondary">
+                          Sent {formatDateTime(r.createdAt)}
+                          {r.completedAt && <> · completed {formatDateTime(r.completedAt)}</>}
+                          {r.withdrawnAt && <> · withdrawn {formatDateTime(r.withdrawnAt)}</>}
+                          {r.expiredAt && <> · expired {formatDateTime(r.expiredAt)}</>}
+                        </span>
                       </span>
                       <span className="inline">
                         <StatusBadge status={r.status} />

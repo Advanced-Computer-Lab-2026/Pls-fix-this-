@@ -111,15 +111,6 @@ export function luhnCheck(number) {
   return sum % 10 === 0;
 }
 
-// A card is good through the last day of its expiry month. month '01'..'12', year '2026'
-export function isExpiryValid(month, year, now = new Date()) {
-  const m = Number(month);
-  const y = Number(year);
-  if (!Number.isInteger(m) || !Number.isInteger(y) || m < 1 || m > 12 || String(year).length !== 4) return false;
-  if (y !== now.getFullYear()) return y > now.getFullYear();
-  return m >= now.getMonth() + 1;
-}
-
 export const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
 
 // This year and the twelve after it
@@ -141,7 +132,7 @@ export function cleanName(value) {
 }
 
 // One message per field that is wrong, or null: → { number, name, expiry, cvv }
-export function validateCard({ number, name, month, year, cvv }, now = new Date()) {
+export function validateCard({ number, name, month, year, cvv }) {
   const brand = detectBrand(number);
   const digits = onlyDigits(number);
   const cvvLength = getCvvLength(brand);
@@ -151,9 +142,9 @@ export function validateCard({ number, name, month, year, cvv }, now = new Date(
   else if (digits.length < getNumberLength(brand)) numberError = 'The card number is incomplete';
   else if (!luhnCheck(digits)) numberError = 'This card number is not valid';
 
-  let expiryError = null;
-  if (!month || !year) expiryError = 'Choose the expiry month and year';
-  else if (!isExpiryValid(month, year, now)) expiryError = 'This card has expired';
+  // Whether the card has expired is the bank's answer (the server checks it against today), so only
+  // a missing date is caught here. A past date cannot be picked by hand anyway.
+  const expiryError = !month || !year ? 'Choose the expiry month and year' : null;
 
   return {
     number: numberError,

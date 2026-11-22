@@ -113,6 +113,50 @@
   border-radius: 1.25rem;
 }
 
+/* The entries. Past five (WalletPage measures where the fifth ends) they scroll inside the card. */
+.wallet-history-list {
+  /* The rows' offset parent, so WalletPage can measure where the fifth row ends */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.wallet-history-list.is-scrolling {
+  /* Room for the scrollbar beside the rows, and for a focused row's outline */
+  margin-right: calc(-1 * var(--space-2));
+  padding-right: var(--space-2);
+  overflow-y: auto;
+  /* Reaching the end does not start scrolling the page */
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-separator-strong) transparent;
+}
+
+.wallet-history-list.is-scrolling::-webkit-scrollbar {
+  width: 8px;
+}
+
+.wallet-history-list.is-scrolling::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--color-separator-strong);
+}
+
+.wallet-history-list.is-scrolling:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+/* While scrolling, the month a row belongs to stays in view above it */
+.wallet-history-list.is-scrolling .wallet-month-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-bottom: var(--space-1);
+  background: var(--color-surface);
+}
+
 .wallet-month {
   display: flex;
   flex-direction: column;

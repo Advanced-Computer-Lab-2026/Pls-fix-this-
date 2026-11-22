@@ -6,8 +6,23 @@ import DeferredCharge from './deferredCharge.model.js';
 import User from '../users/user.model.js';
 import Course from '../courses/courses.model.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
+import { notifyUser } from '../notifications/notifications.service.js';
+import { removeMandatoryCourse } from '../advisingSchedules/advisingSchedules.service.js';
 import { renderTablesPdf } from '../../shared/services/pdf.service.js';
 import { getNextReference } from '../counters/counters.service.js';
+// Importing the extra-hours service also registers its model, which the populates below rely on
+import {
+  listRejectedForStudent,
+  getSettlementContext,
+  recordSettlement,
+  cancelApprovedRequest,
+} from '../extra-hours/extra-hours.service.js';
+import {
+  debitForExtraHours,
+  findMyWalletBalance,
+  creditRefund,
+  findPaymentLedgerReference,
+} from '../wallet/wallet.service.js';
 import {
   buildDateBounds,
   statusLabel,
@@ -15,43 +30,32 @@ import {
   formatEGP,
   toEGP,
   summarizeRecords,
+  UNSETTLED_STATUSES,
+  SETTLED_STATUSES,
+  SETTLEMENT_NOTES,
+  canPayNow,
+  canDefer,
+  installmentLabel,
+  settleRefusal,
+  formatInvoiceDate,
+  documentKind,
+  DOCUMENT_TITLES,
+  paymentMethodLabel,
+  refundRefusal,
+  cancelDeferralRefusal,
+  reversalNotification,
 } from './payments.rules.js';
 import { EXTRA_HOURS_REQUEST_MODEL } from '../../core/utils/schemaHelpers.js';
 
-// Ensure ExtraHoursRequest model is registered to prevent MissingSchemaError if Team 2 hasn't loaded yet.
-// The subdocument shape matches extra-hours.model.js exactly so createFinancialRecordForApprovedRequest
-// can read courseCode, creditHours, and isRepeated from each course entry.
-if (!mongoose.models[EXTRA_HOURS_REQUEST_MODEL]) {
-  const requestedCourseStub = new mongoose.Schema(
-    {
-      course: { type: mongoose.Schema.Types.ObjectId, ref: 'Course' },
-      courseCode: String,
-      courseName: String,
-      creditHours: Number,
-      isRepeated: Boolean,
-    },
-    { _id: false }
-  );
-  mongoose.model(
-    EXTRA_HOURS_REQUEST_MODEL,
-    new mongoose.Schema(
-      {
-        reference: String,
-        student: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-        requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-        term: { type: mongoose.Schema.Types.ObjectId, ref: 'AcademicTerm' },
-        courses: { type: [requestedCourseStub], default: [] },
-        decision: { type: String, default: 'Pending' },
-        decisionNote: String,
-        decidedBy: { type: mongoose.Schema.Types.Mixed },
-        decidedAt: Date,
-        settlementOption: { type: String, default: null },
-        settlementStatus: { type: String, default: null },
-      },
-      { timestamps: true }
-    )
-  );
-}
+// The extra-hours request a bill is for, with its term (shown on the bill, the invoice and the
+// deferred charge)
+const REQUEST_POPULATE = {
+  path: 'extraHoursRequest',
+  select: 'decision decisionNote decidedAt term',
+  populate: { path: 'term', select: 'season academicYear' },
+};
+
+const termName = (term) => (term?.season ? `${term.season} ${term.academicYear}` : null);
 
 /**
  * Builds the MongoDB filter object for list and export
@@ -293,18 +297,42 @@ export async function createFinancialRecordForApprovedRequest(extraHoursRequestO
     },
   ];
 
-  const financialRecord = await FinancialRecord.create({
-    reference,
-    extraHoursRequest: request._id,
-    student: request.student?._id || request.student,
-    items,
-    totalAmount,
-    settlementOption: null,
-    status: initialStatus,
-    statusHistory,
-  });
+  try {
+    return await FinancialRecord.create({
+      reference,
+      extraHoursRequest: request._id,
+      student: request.student?._id || request.student,
+      items,
+      totalAmount,
+      settlementOption: null,
+      status: initialStatus,
+      statusHistory,
+    });
+  } catch (err) {
+    // Two pages opened at once both found no bill: the unique index kept one, so use that one
+    if (err.code === 11000) return FinancialRecord.findOne({ extraHoursRequest: request._id });
+    throw err;
+  }
+}
 
-  return financialRecord;
+// Bills are created on first read for requests approved before bills were created at approval:
+// any approved request of this student without a bill gets one here
+async function syncApprovedBills(studentId) {
+  const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
+  const approvedRequests = await ExtraHoursModel.find({ student: studentId, decision: 'Approved' }).lean();
+  const billed = await FinancialRecord.find({ extraHoursRequest: { $in: approvedRequests.map((r) => r._id) } })
+    .select('extraHoursRequest')
+    .lean();
+  const hasBill = new Set(billed.map((r) => String(r.extraHoursRequest)));
+
+  for (const request of approvedRequests) {
+    if (hasBill.has(String(request._id))) continue;
+    try {
+      await createFinancialRecordForApprovedRequest(request);
+    } catch (err) {
+      console.error(`Failed to create financial record for request ${request._id}:`, err);
+    }
+  }
 }
 
 /**
@@ -317,25 +345,7 @@ export async function getMyApprovedRecords(currentUser) {
 
   const userId = currentUser._id || currentUser.id;
 
-  // Auto-sync: if any ExtraHoursRequest is approved for this student but lacks a FinancialRecord, create it
-  const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
-  if (ExtraHoursModel) {
-    const approvedRequests = await ExtraHoursModel.find({
-      student: userId,
-      decision: 'Approved',
-    }).lean();
-
-    for (const req of approvedRequests) {
-      const existing = await FinancialRecord.findOne({ extraHoursRequest: req._id });
-      if (!existing) {
-        try {
-          await createFinancialRecordForApprovedRequest(req);
-        } catch (err) {
-          console.error(`Failed to create financial record for request ${req._id}:`, err);
-        }
-      }
-    }
-  }
+  await syncApprovedBills(userId);
 
   const rawRecords = await FinancialRecord.find({ student: userId })
     .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
@@ -371,29 +381,27 @@ export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
   const isObjectId = mongoose.Types.ObjectId.isValid(idOrRef);
   const query = isObjectId ? { _id: idOrRef } : { reference: idOrRef };
 
-  let record = await FinancialRecord.findOne(query)
-    .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
-    .populate('items.course', 'code name creditHours')
-    .populate('extraHoursRequest', 'reference requestedHours status decision decisionNote')
-    .lean();
-
-  if (!record && isObjectId) {
-    // Check if idOrRef is the extraHoursRequest ObjectId
-    record = await FinancialRecord.findOne({ extraHoursRequest: idOrRef })
+  const findRecord = (filter) =>
+    FinancialRecord.findOne(filter)
       .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
       .populate('items.course', 'code name creditHours')
-      .populate('extraHoursRequest', 'reference requestedHours status decision decisionNote')
+      .populate(REQUEST_POPULATE)
       .lean();
 
-    // If still not found, check if an approved ExtraHoursRequest exists with this ID
+  let record = await findRecord(query);
+
+  if (!record && isObjectId) {
+    // idOrRef may be the extra-hours request's id
+    record = await findRecord({ extraHoursRequest: idOrRef });
+
+    // An approved request without a bill yet gets one, but only for its own student or staff
     if (!record) {
-      const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
-      if (ExtraHoursModel) {
-        const approvedReq = await ExtraHoursModel.findById(idOrRef).lean();
-        if (approvedReq && (approvedReq.decision === 'Approved' || approvedReq.status === 'Approved')) {
-          const created = await createFinancialRecordForApprovedRequest(approvedReq);
-          return getFinancialRecordDetails(created._id, currentUser);
-        }
+      const context = await getSettlementContext(idOrRef);
+      const isStaff = ['coordinator', 'administrator'].includes(currentUser?.role);
+      const isOwner = context && String(context.student) === String(currentUser?._id || currentUser?.id);
+      if (context?.decision === 'Approved' && (!currentUser || isStaff || isOwner)) {
+        const created = await createFinancialRecordForApprovedRequest(idOrRef);
+        return getFinancialRecordDetails(created._id, currentUser);
       }
     }
   }
@@ -438,6 +446,16 @@ export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
     formattedSubtotal: formatEGP(item.subtotal),
   }));
 
+  // Req 94: a card payment's transaction is the gateway's; a wallet payment's is its wallet entry (WTX-)
+  let transactionReference = null;
+  if (paidPayment) {
+    transactionReference =
+      paidPayment.method === 'wallet'
+        ? await findPaymentLedgerReference(paidPayment._id)
+        : paidPayment.gateway?.transactionRef ?? null;
+  }
+  const kind = documentKind(record.status);
+
   return {
     ...record,
     items: formattedItems,
@@ -446,128 +464,586 @@ export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
     totalEGP: toEGP(record.totalAmount),
     formattedTotal: formatEGP(record.totalAmount),
     payment: paidPayment || latestPayment,
+    paidPayment,
     payments,
     deferredCharge: deferredCharge || null,
+    transactionReference,
+    // Req 94: 'receipt' (paid), 'deferral' (deferred-payment confirmation) or null (not settled)
+    document: kind ? { kind, title: DOCUMENT_TITLES[kind] } : null,
+  };
+}
+
+// ---------- Settling a bill: reqs 88, 90, 91 (wallet; the card is in the gateway module), 92 ----------
+// Every step moves the bill and its extra-hours request together, inside one transaction, and only
+// from the status the bill was read in: two clicks (or two tabs) can never both settle it.
+
+const NOT_APPROVED = 'This extra-hours request is no longer approved, so it cannot be settled';
+
+const actorOf = (user) => ({ userId: user.id, name: user.name, email: user.email, role: user.role });
+
+const transaction = (work) => mongoose.connection.transaction(work);
+
+// The id of the student's own bill, found by its id, its FIN- reference or its request's id. An
+// approved request that has no bill yet gets one (only for its own student).
+async function resolveOwnBillId(idOrRef, user) {
+  const isId = mongoose.Types.ObjectId.isValid(idOrRef);
+  const query = isId ? { $or: [{ _id: idOrRef }, { extraHoursRequest: idOrRef }] } : { reference: idOrRef };
+  let record = await FinancialRecord.findOne(query).select('student').lean();
+
+  if (!record && isId) {
+    const context = await getSettlementContext(idOrRef);
+    if (context?.decision === 'Approved' && String(context.student) === String(user.id)) {
+      record = await createFinancialRecordForApprovedRequest(idOrRef);
+    }
+  }
+  if (!record) throw new NotFoundError('Financial record not found');
+  if (String(record.student) !== String(user.id)) {
+    throw new ForbiddenError('You can only settle your own extra-hours requests');
+  }
+  return record._id;
+}
+
+// The bill inside the transaction, refused when `refusal(status)` gives a reason or when its request
+// is no longer approved. Returns the bill (a document) and its request's context (term).
+async function loadForSettlement(billId, session, refusal) {
+  const record = await FinancialRecord.findById(billId).session(session);
+  if (!record) throw new NotFoundError('Financial record not found');
+  const reason = refusal(record.status);
+  if (reason) throw new ConflictError(reason);
+  const context = await getSettlementContext(record.extraHoursRequest, { session });
+  if (context?.decision !== 'Approved') throw new ConflictError(NOT_APPROVED);
+  return { record, context };
+}
+
+// One status change of the bill, recorded in its statusHistory. Only applies if the bill is still in
+// the status it was read in.
+async function moveBill(record, to, { settlementOption, actor, note, session }) {
+  const updated = await FinancialRecord.findOneAndUpdate(
+    { _id: record._id, status: record.status },
+    {
+      $set: { status: to, settlementOption },
+      $push: { statusHistory: { from: record.status, to, at: new Date(), actor, note } },
+    },
+    { returnDocument: 'after', session }
+  );
+  if (!updated) throw new ConflictError('This bill changed in the meantime. Reload the page and try again.');
+  return updated;
+}
+
+// The same step on the extra-hours request (Team 2's statusHistory, req 95)
+async function syncRequest(requestId, step, session) {
+  const request = await recordSettlement(requestId, step, { session });
+  if (!request) throw new ConflictError(NOT_APPROVED);
+  return request;
+}
+
+// Req 90: pay now is confirmed the first time the student pays (wallet) or opens a card checkout.
+// From then on the bill is Awaiting Payment and can no longer be moved to the installment.
+async function confirmPayNow(record, actor, session) {
+  if (record.status !== 'awaiting_payment_choice') return record;
+  const updated = await moveBill(record, 'awaiting_payment', {
+    settlementOption: 'pay_now',
+    actor,
+    note: SETTLEMENT_NOTES.pay_now,
+    session,
+  });
+  await syncRequest(
+    record.extraHoursRequest,
+    { settlementOption: 'pay_now', settlementStatus: 'awaiting_payment', actor, note: 'Settlement choice: Pay now' },
+    session
+  );
+  return updated;
+}
+
+const choiceRefusal = (status) =>
+  status === 'awaiting_payment_choice'
+    ? null
+    : `Settlement option cannot be changed once out of Awaiting Payment Choice (current status: ${status})`;
+
+/**
+ * Req 90: Advising student chooses how to settle an approved request.
+ * - pay_now: the bill becomes Awaiting Payment (paying is req 91)
+ * - next_installment: the amount is added to the next installment (req 92, deferToNextInstallment)
+ * The request stays Awaiting Payment Choice until one option is confirmed.
+ */
+export async function chooseSettlementOption(idOrRef, settlementOption, user) {
+  if (settlementOption === 'next_installment') return deferToNextInstallment(idOrRef, user);
+
+  const billId = await resolveOwnBillId(idOrRef, user);
+  let extraHoursRequest = null;
+  await transaction(async (session) => {
+    const { record } = await loadForSettlement(billId, session, choiceRefusal);
+    await confirmPayNow(record, actorOf(user), session);
+    extraHoursRequest = await getSettlementContext(record.extraHoursRequest, { session });
+  });
+
+  return {
+    message: 'Pay now confirmed. Pay with your wallet or by card to activate the extra hours.',
+    financialRecord: await getFinancialRecordDetails(billId, user),
+    extraHoursRequest,
   };
 }
 
 /**
- * Req 90: Advising student chooses settlement option
- * - Option can be 'pay_now' or 'next_installment'
- * - Request / FinancialRecord must currently be in 'awaiting_payment_choice'
- * - Sets settlementOption on FinancialRecord & ExtraHoursRequest
- * - Transitions FinancialRecord status:
- *   - 'pay_now' -> 'awaiting_payment'
- *   - 'next_installment' -> handled / set to 'deferred' (or remains 'awaiting_payment_choice' until confirmed per Req 92)
- *   Per Req 90 specifications:
- *   "Sets the settlement option on the request; Team 2's request status moves out of Awaiting Payment Choice."
- *   For 'pay_now': status becomes 'awaiting_payment'.
- *   For 'next_installment': status moves out of Awaiting Payment Choice (e.g. 'deferred' or advances).
+ * Req 92: the student confirms the amount goes on their next university installment. This creates an
+ * outstanding deferred charge (DEF-) and activates the hours at once (the request becomes Deferred,
+ * which counts as active). Nothing is charged to the wallet or the gateway.
  */
-export async function chooseSettlementOption(recordIdOrExtraHoursId, settlementOption, currentUser) {
-  if (!['pay_now', 'next_installment'].includes(settlementOption)) {
-    throw new ConflictError('Invalid settlement option. Must be pay_now or next_installment');
-  }
+export async function deferToNextInstallment(idOrRef, user) {
+  const billId = await resolveOwnBillId(idOrRef, user);
+  const actor = actorOf(user);
+  let charge;
+  let extraHoursRequest;
 
-  const isObjectId = mongoose.Types.ObjectId.isValid(recordIdOrExtraHoursId);
-  const query = isObjectId
-    ? {
-        $or: [
-          { _id: recordIdOrExtraHoursId },
-          { extraHoursRequest: recordIdOrExtraHoursId },
-        ],
-      }
-    : { reference: recordIdOrExtraHoursId };
-
-  let financialRecord = await FinancialRecord.findOne(query);
-
-  // If not found yet and isObjectId, check if an approved ExtraHoursRequest exists and generate the bill first
-  if (!financialRecord && isObjectId) {
-    const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
-    if (ExtraHoursModel) {
-      const extraReq = await ExtraHoursModel.findById(recordIdOrExtraHoursId).lean();
-      if (extraReq && (extraReq.decision === 'Approved' || extraReq.status === 'Approved')) {
-        financialRecord = await createFinancialRecordForApprovedRequest(extraReq);
-      }
-    }
-  }
-
-  if (!financialRecord) {
-    throw new NotFoundError('Financial record not found');
-  }
-
-  // Access check: advising student can only choose settlement for their own record
-  const studentId = String(financialRecord.student);
-  const currentUserId = String(currentUser?._id || currentUser?.id);
-  if (currentUser?.role === 'student' && studentId !== currentUserId) {
-    throw new ForbiddenError('You can only choose payment settlement for your own extra-hours request');
-  }
-
-  // Check current status
-  if (financialRecord.status !== 'awaiting_payment_choice') {
-    throw new ConflictError(
-      `Settlement option cannot be changed once out of Awaiting Payment Choice (current status: ${financialRecord.status})`
+  await transaction(async (session) => {
+    const { record, context } = await loadForSettlement(billId, session, (status) =>
+      settleRefusal(status, 'next_installment')
     );
-  }
-
-  const actorSnapshot = currentUser
-    ? {
-        userId: currentUser._id || currentUser.id,
-        name: currentUser.fullName || currentUser.name,
-        email: currentUser.gucEmail || currentUser.email,
-        role: currentUser.role,
-      }
-    : undefined;
-
-  const newStatus = settlementOption === 'pay_now' ? 'awaiting_payment' : 'deferred';
-  const now = new Date();
-
-  // 1. Update FinancialRecord
-  financialRecord.settlementOption = settlementOption;
-  financialRecord.status = newStatus;
-  financialRecord.statusHistory.push({
-    from: 'awaiting_payment_choice',
-    to: newStatus,
-    at: now,
-    actor: actorSnapshot,
-    note:
-      settlementOption === 'pay_now'
-        ? 'Student selected pay now settlement option'
-        : 'Student selected add to next installment settlement option',
+    const reference = await getNextReference('DEF', { session });
+    [charge] = await DeferredCharge.create(
+      [
+        {
+          reference,
+          financialRecord: record._id,
+          student: record.student,
+          amount: record.totalAmount,
+          installmentLabel: installmentLabel(context.term?.name),
+          status: 'pending',
+        },
+      ],
+      { session }
+    );
+    const note = `${SETTLEMENT_NOTES.next_installment} (${reference})`;
+    await moveBill(record, 'deferred', { settlementOption: 'next_installment', actor, note, session });
+    extraHoursRequest = await syncRequest(
+      record.extraHoursRequest,
+      { settlementOption: 'next_installment', settlementStatus: 'deferred', actor, note },
+      session
+    );
   });
-  await financialRecord.save();
 
-  // 2. Update ExtraHoursRequest model (Team 2 sync)
-  const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
-  let extraHoursRequest = null;
-  if (ExtraHoursModel && financialRecord.extraHoursRequest) {
-    extraHoursRequest = await ExtraHoursModel.findByIdAndUpdate(
-      financialRecord.extraHoursRequest,
+  return {
+    message: `${formatEGP(charge.amount)} was added as ${charge.reference} to: ${charge.installmentLabel}. Your extra hours are now active.`,
+    financialRecord: await getFinancialRecordDetails(billId, user),
+    extraHoursRequest,
+  };
+}
+
+/**
+ * Req 91 (wallet): pays the whole bill from the wallet. The wallet must be active and hold at least the
+ * amount (no split payments). Debit, payment, bill and request move in one transaction, so a failed
+ * debit leaves everything as it was (including the choice: the student can still defer).
+ */
+export async function payWithWallet(idOrRef, user) {
+  const billId = await resolveOwnBillId(idOrRef, user);
+  const actor = actorOf(user);
+  let wallet;
+  let payment;
+
+  await transaction(async (session) => {
+    const loaded = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
+    const record = await confirmPayNow(loaded.record, actor, session);
+
+    const reference = await getNextReference('PAY', { session });
+    [payment] = await Payment.create(
+      [
+        {
+          reference,
+          purpose: 'extra_hours',
+          financialRecord: record._id,
+          student: record.student,
+          method: 'wallet',
+          amount: record.totalAmount,
+          status: 'paid',
+          paidAt: new Date(),
+        },
+      ],
+      { session }
+    );
+    wallet = await debitForExtraHours(
+      record.student,
       {
-        $set: {
-          settlementOption,
-          settlementStatus: newStatus,
-        },
-        $push: {
-          statusHistory: {
-            status: newStatus,
-            at: now,
-            actor: actorSnapshot,
-            note:
-              settlementOption === 'pay_now'
-                ? 'Settlement choice: Pay Now'
-                : 'Settlement choice: Next Installment',
-          },
-        },
+        paymentId: payment._id,
+        paymentReference: reference,
+        financialRecordId: record._id,
+        extraHoursRequestId: record.extraHoursRequest,
+        amount: record.totalAmount,
+        description: `Extra hours ${record.reference}`,
       },
-      { new: true }
-    ).lean();
+      { session }
+    );
+    const note = `Paid from wallet (${reference})`;
+    await moveBill(record, 'paid', { settlementOption: 'pay_now', actor, note, session });
+    await syncRequest(
+      record.extraHoursRequest,
+      { settlementOption: 'pay_now', settlementStatus: 'paid', actor, note },
+      session
+    );
+  });
+
+  return {
+    message: `${formatEGP(payment.amount)} was paid from your wallet (${payment.reference}). Your extra hours are now active.`,
+    financialRecord: await getFinancialRecordDetails(billId, user),
+    wallet,
+  };
+}
+
+// ---------- Card payments of a bill (called by the gateway module) ----------
+
+// Opening a card checkout for a bill confirms pay now (req 90). The amount is the bill's total,
+// never one sent by the browser. → { financialRecord, amount }
+export async function prepareBillCheckout(user, idOrRef) {
+  const billId = await resolveOwnBillId(idOrRef, user);
+  let amount;
+  await transaction(async (session) => {
+    const { record } = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
+    amount = record.totalAmount;
+    await confirmPayNow(record, actorOf(user), session);
+  });
+  return { financialRecord: billId, amount };
+}
+
+// An approved card payment pays its bill, inside the gateway's transaction (which marks it paid)
+export async function settleBillByGateway(payment, user, { session }) {
+  const record = await FinancialRecord.findById(payment.financialRecord).session(session);
+  if (!record) throw new NotFoundError('Financial record not found');
+  if (record.status !== 'awaiting_payment') {
+    throw new ConflictError(`This bill is already ${statusLabel(record.status).toLowerCase()}`);
+  }
+  const actor = actorOf(user);
+  const note = `Paid by card (${payment.reference})`;
+  await moveBill(record, 'paid', { settlementOption: 'pay_now', actor, note, session });
+  await syncRequest(
+    record.extraHoursRequest,
+    { settlementOption: 'pay_now', settlementStatus: 'paid', actor, note },
+    session
+  );
+}
+
+// A declined card payment shows as Failed in the request's history (req 95). The bill stays Awaiting
+// Payment, so the student can try again (req 93).
+export async function recordBillPaymentFailure(payment, user) {
+  const record = await FinancialRecord.findById(payment.financialRecord).select('extraHoursRequest').lean();
+  if (!record) return;
+  await recordSettlement(record.extraHoursRequest, {
+    settlementStatus: 'failed',
+    actor: actorOf(user),
+    note: `Card payment ${payment.reference} failed: ${payment.failureReason}`,
+  });
+}
+
+// ---------- Req 88: the student's payment requests ----------
+
+function toPaymentRequest(record, failure) {
+  const request = record.extraHoursRequest;
+  const term = termName(request?.term);
+  return {
+    id: record._id,
+    reference: record.reference,
+    status: record.status,
+    statusLabel: statusLabel(record.status),
+    settlementOption: record.settlementOption,
+    term: term ? { id: request.term._id, name: term } : null,
+    items: record.items.map((item) => ({
+      courseCode: item.courseCode,
+      courseName: item.course?.name ?? null,
+      creditHours: item.creditHours,
+      pricePerHour: item.pricePerHour,
+      subtotal: item.subtotal,
+    })),
+    creditHours: record.items.reduce((sum, item) => sum + item.creditHours, 0),
+    totalAmount: record.totalAmount,
+    currency: 'EGP',
+    approvedAt: request?.decidedAt ?? record.createdAt,
+    decisionNote: request?.decisionNote ?? null,
+    installmentLabel: installmentLabel(term),
+    canPayNow: canPayNow(record.status),
+    canDefer: canDefer(record.status),
+    lastFailure: failure
+      ? { reference: failure.reference, reason: failure.failureReason ?? null, at: failure.updatedAt }
+      : null,
+  };
+}
+
+/**
+ * Req 88: what the student still has to settle (approved requests waiting for a choice or a payment,
+ * each with its courses, credit hours, price per hour, subtotals and total), the requests the
+ * Coordinator rejected (read-only), and the wallet balance the Pay now dialog offers.
+ * Amounts are in piasters.
+ */
+export async function getMyPaymentRequests(user) {
+  await syncApprovedBills(user.id);
+
+  const [records, rejected, wallet] = await Promise.all([
+    FinancialRecord.find({ student: user.id, status: { $in: UNSETTLED_STATUSES } })
+      .populate('items.course', 'code name')
+      .populate(REQUEST_POPULATE)
+      .sort({ createdAt: -1, _id: -1 })
+      .lean(),
+    listRejectedForStudent(user.id),
+    findMyWalletBalance(user.id),
+  ]);
+
+  // A request cancelled after approval waits for staff (req 102), not for the student
+  const open = records.filter((record) => record.extraHoursRequest?.decision === 'Approved');
+  const failures = await Payment.find({ financialRecord: { $in: open.map((r) => r._id) }, status: 'failed' })
+    .sort({ createdAt: -1, _id: -1 })
+    .lean();
+  const lastFailure = new Map();
+  for (const payment of failures) {
+    const key = String(payment.financialRecord);
+    if (!lastFailure.has(key)) lastFailure.set(key, payment);
   }
 
   return {
-    message: `Successfully selected ${settlementOption === 'pay_now' ? 'Pay Now' : 'Next Installment'} settlement option`,
-    financialRecord: await getFinancialRecordDetails(financialRecord._id, currentUser),
-    extraHoursRequest,
+    // Most recently approved first
+    bills: open
+      .map((record) => toPaymentRequest(record, lastFailure.get(String(record._id))))
+      .sort((a, b) => new Date(b.approvedAt) - new Date(a.approvedAt)),
+    rejected: rejected.map(({ cost, ...request }) => ({
+      ...request,
+      // The extra-hours module prices in pounds; everything here is in piasters
+      totalAmount: Math.round(cost.total * 100),
+      currency: cost.currency,
+    })),
+    wallet,
+  };
+}
+
+// ---------- Req 94: payment receipt or deferred-payment confirmation ----------
+
+const CHARGE_STATUS_LABELS = { pending: 'Outstanding', billed: 'Billed to the installment', cancelled: 'Cancelled' };
+
+/**
+ * A settled bill's document as a PDF: a payment receipt for a paid bill (payment method and transaction
+ * reference), or a deferred-payment confirmation for a deferred one (installment, amount due and
+ * confirmation date), never labelled as a paid receipt. The checks run before anything is streamed,
+ * so a refused document is an ordinary JSON error. → { filename, render(stream) }
+ */
+export async function buildReceiptPdf(idOrRef, user) {
+  const record = await getFinancialRecordDetails(idOrRef, user);
+  const kind = documentKind(record.status);
+  if (!kind) {
+    throw new ConflictError('A receipt or confirmation is issued once the bill is paid or added to an installment');
+  }
+
+  const student = record.student ?? {};
+  const term = termName(record.extraHoursRequest?.term);
+  const courses = {
+    heading: 'Extra credit hours',
+    columns: [
+      { header: 'Course', key: 'code', width: 70 },
+      { header: 'Name', key: 'name', width: 185 },
+      { header: 'Credit hours', key: 'hours', width: 60 },
+      { header: 'Price per hour', key: 'price', width: 90 },
+      { header: 'Subtotal', key: 'subtotal', width: 90 },
+    ],
+    rows: record.items.map((item) => ({
+      code: item.courseCode,
+      name: item.course?.name ?? '—',
+      hours: String(item.creditHours),
+      price: formatEGP(item.pricePerHour),
+      subtotal: formatEGP(item.subtotal),
+    })),
+  };
+  const who = [
+    ['Student', `${student.fullName ?? '—'} (${student.studentId ?? '—'})`],
+    ['Email', student.gucEmail ?? '—'],
+    term && ['Term', term],
+    ['Bill', record.reference],
+  ];
+
+  let details;
+  let summary;
+  if (kind === 'receipt') {
+    const paid = record.paidPayment;
+    details = [
+      ['Receipt no.', paid?.reference ?? record.reference],
+      ['Paid on', formatInvoiceDate(paid?.paidAt)],
+      ...who,
+      ['Payment method', paid ? paymentMethodLabel(paid.method) : '—'],
+      ['Transaction reference', record.transactionReference ?? '—'],
+    ].filter(Boolean);
+    summary = [['Amount paid', formatEGP(paid?.amount ?? record.totalAmount)]];
+    if (paid?.refund) {
+      summary.push(
+        ['Refunded', `${formatEGP(paid.refund.amount)} to the wallet on ${formatInvoiceDate(paid.refund.at)}`],
+        ['Refund reference', paid.refund.reference],
+        ['Reason', paid.refund.reason]
+      );
+    }
+  } else {
+    const charge = record.deferredCharge;
+    details = [
+      ['Confirmation no.', charge?.reference ?? record.reference],
+      ['Confirmed on', formatInvoiceDate(charge?.createdAt ?? record.updatedAt)],
+      ...who,
+      ['Related installment', charge?.installmentLabel ?? '—'],
+      ['Charge status', CHARGE_STATUS_LABELS[charge?.status] ?? '—'],
+    ].filter(Boolean);
+    const amount = formatEGP(charge?.amount ?? record.totalAmount);
+    // Req 102: a cancelled charge is no longer owed
+    summary =
+      charge?.status === 'cancelled'
+        ? [
+            ['Amount due', `None (${amount} cancelled)`],
+            ['Note', 'Nothing was paid: this charge was removed from the installment above'],
+            ['Cancelled', `${formatInvoiceDate(charge.cancelled?.at)}: ${charge.cancelled?.reason ?? '—'}`],
+          ]
+        : [
+            ['Amount due', amount],
+            ['Note', 'Not paid yet: this amount is added to the installment above'],
+          ];
+  }
+
+  const title = DOCUMENT_TITLES[kind];
+  const doc = {
+    title,
+    subtitle: 'Advisely · German University in Cairo',
+    details,
+    tables: [courses],
+    summary,
+  };
+  const file = kind === 'receipt' ? 'receipt' : 'deferred-payment-confirmation';
+  return { filename: `${file}-${record.reference}.pdf`, render: (stream) => renderTablesPdf(stream, doc) };
+}
+
+// ---------- Req 102: refunding a paid bill or cancelling an unpaid deferred charge ----------
+// A Coordinator or an Administrator reverses a settled bill: the money goes back (a refund to the
+// wallet, or the deferred charge comes off the next installment), the extra-hours request is
+// cancelled (its hours stop counting at once) and its courses are taken out of the student's
+// unprocessed schedule (Team 4). Every step is kept in the bill's and the request's history.
+
+const NOT_APPROVED_TO_CANCEL = 'This extra-hours request is no longer approved, so it cannot be cancelled';
+
+// Any bill, by its id, its FIN- reference or its request's id (staff may open every bill)
+async function resolveBillId(idOrRef) {
+  const isId = mongoose.Types.ObjectId.isValid(idOrRef);
+  const query = isId ? { $or: [{ _id: idOrRef }, { extraHoursRequest: idOrRef }] } : { reference: idOrRef };
+  const record = await FinancialRecord.findOne(query).select('_id').lean();
+  if (!record) throw new NotFoundError('Financial record not found');
+  return record._id;
+}
+
+// The request's courses taken out of the student's unprocessed schedule (Team 4). A failure here does
+// not undo the reversal, which is already saved; it is reported so staff can remove them by hand.
+async function revokeScheduleAdditions(request, staff) {
+  const removed = [];
+  const failed = [];
+  for (const course of request?.courses ?? []) {
+    try {
+      const result = await removeMandatoryCourse(request.student, course.courseCode, staff.id);
+      if (result.removed) removed.push(course.courseCode);
+    } catch (err) {
+      console.error(`Could not remove ${course.courseCode} from the schedule of student ${request.student}: ${err.message}`);
+      failed.push(course.courseCode);
+    }
+  }
+  return { removed, failed };
+}
+
+// The student hears about it (req 117); a failed notification does not undo the reversal
+async function notifyReversal(studentId, kind, details) {
+  try {
+    await notifyUser(studentId, reversalNotification(kind, details));
+  } catch (err) {
+    console.error(`Reversal notification for student ${studentId} failed: ${err.message}`);
+  }
+}
+
+const courseCodesOf = (record) => record.items.map((item) => item.courseCode).join(', ');
+
+/**
+ * Req 102: refunds a paid bill to the student's wallet (it is created if they have none, e.g. they paid
+ * by card). The refund is recorded on the payment and as a wallet credit, so it can never happen twice.
+ * staff: the logged-in Coordinator or Administrator; reason: why (kept in every history)
+ */
+export async function refundPayment(idOrRef, reason, staff) {
+  const billId = await resolveBillId(idOrRef);
+  const actor = actorOf(staff);
+  let record;
+  let refund;
+  let wallet;
+  let request;
+
+  await transaction(async (session) => {
+    record = await FinancialRecord.findById(billId).session(session);
+    const payment = await Payment.findOne({ financialRecord: billId, status: 'paid' }).session(session);
+    const refusal = refundRefusal(record.status, payment);
+    if (refusal) throw new ConflictError(refusal);
+
+    const reference = await getNextReference('RFD', { session });
+    wallet = await creditRefund(
+      record.student,
+      {
+        paymentId: payment._id,
+        paymentReference: payment.reference,
+        refundReference: reference,
+        financialRecordId: record._id,
+        extraHoursRequestId: record.extraHoursRequest,
+        amount: payment.amount,
+        actor,
+      },
+      { session }
+    );
+    refund = { reference, amount: payment.amount, reason, processedBy: actor, ledgerReference: wallet.ledgerReference, at: new Date() };
+    const updated = await Payment.findOneAndUpdate({ _id: payment._id, refund: null }, { $set: { refund } }, { session });
+    if (!updated) throw new ConflictError('This payment was already refunded');
+
+    const note = `Refunded ${formatEGP(payment.amount)} to the wallet (${reference}): ${reason}`;
+    await moveBill(record, 'refunded', { settlementOption: record.settlementOption, actor, note, session });
+    request = await cancelApprovedRequest(record.extraHoursRequest, { settlementStatus: 'refunded', actor, note }, { session });
+    if (!request) throw new ConflictError(NOT_APPROVED_TO_CANCEL);
+  });
+
+  const schedule = await revokeScheduleAdditions(request, staff);
+  await notifyReversal(record.student, 'refund', { amount: refund.amount, courses: courseCodesOf(record), reference: refund.reference, reason });
+
+  return {
+    message: `${formatEGP(refund.amount)} was refunded to the student's wallet (${refund.reference}) and the extra-hours request was cancelled.`,
+    financialRecord: await getFinancialRecordDetails(billId, staff),
+    wallet: { balance: wallet.balance, currency: wallet.currency, ledgerReference: wallet.ledgerReference },
+    schedule,
+  };
+}
+
+/**
+ * Req 102: cancels an unpaid deferred charge: it comes off the next installment and nothing is credited
+ * to the wallet (nothing was paid). A charge already billed to the installment cannot be cancelled.
+ */
+export async function cancelDeferredCharge(idOrRef, reason, staff) {
+  const billId = await resolveBillId(idOrRef);
+  const actor = actorOf(staff);
+  let record;
+  let charge;
+  let request;
+
+  await transaction(async (session) => {
+    record = await FinancialRecord.findById(billId).session(session);
+    const current = await DeferredCharge.findOne({ financialRecord: billId }).session(session);
+    const refusal = cancelDeferralRefusal(record.status, current);
+    if (refusal) throw new ConflictError(refusal);
+
+    charge = await DeferredCharge.findOneAndUpdate(
+      { _id: current._id, status: 'pending' },
+      { $set: { status: 'cancelled', cancelled: { at: new Date(), by: actor, reason } } },
+      { returnDocument: 'after', session }
+    );
+    if (!charge) throw new ConflictError('This deferred charge was already billed or cancelled');
+
+    const note = `Deferred charge ${charge.reference} removed from the next installment: ${reason}`;
+    await moveBill(record, 'deferred_cancelled', { settlementOption: record.settlementOption, actor, note, session });
+    request = await cancelApprovedRequest(record.extraHoursRequest, { settlementStatus: 'deferred_cancelled', actor, note }, { session });
+    if (!request) throw new ConflictError(NOT_APPROVED_TO_CANCEL);
+  });
+
+  const schedule = await revokeScheduleAdditions(request, staff);
+  await notifyReversal(record.student, 'cancel_deferral', { amount: charge.amount, courses: courseCodesOf(record), reference: charge.reference, reason });
+
+  return {
+    message: `Deferred charge ${charge.reference} (${formatEGP(charge.amount)}) was removed from the next installment and the extra-hours request was cancelled.`,
+    financialRecord: await getFinancialRecordDetails(billId, staff),
+    schedule,
   };
 }
 
@@ -583,10 +1059,11 @@ export async function getStudentPaymentHistory(currentUser) {
   const userId = currentUser._id || currentUser.id;
 
   // 1. Fetch all financial records for this student
-  const rawRecords = await FinancialRecord.find({ student: userId })
+  // Bills still waiting on the student are on the Payment requests page (req 88), not in the history
+  const rawRecords = await FinancialRecord.find({ student: userId, status: { $in: SETTLED_STATUSES } })
     .populate('student', 'fullName gucEmail studentId major currentSemester academicStanding')
     .populate('items.course', 'code name creditHours')
-    .populate('extraHoursRequest', 'reference requestedHours status decision decisionNote')
+    .populate(REQUEST_POPULATE)
     .sort({ createdAt: -1, _id: -1 })
     .lean();
 
@@ -782,16 +1259,17 @@ export async function findGatewayPayment(reference, studentId) {
 
 // One new pending attempt. A checkout the student left open for the same purpose can no longer be
 // finished from the page that started it, so it is closed as cancelled first.
-export async function createGatewayPayment({ studentId, purpose, amount, provider, sessionId, attemptNo = 1 }) {
-  await Payment.updateMany(
-    { student: studentId, purpose, method: 'gateway', status: 'pending' },
-    { $set: { status: 'cancelled', failureReason: 'Checkout abandoned' } }
-  );
+// financialRecord: the bill an extra-hours checkout pays (none for a top-up)
+export async function createGatewayPayment({ studentId, purpose, amount, financialRecord, provider, sessionId, attemptNo = 1 }) {
+  const abandoned = { student: studentId, purpose, method: 'gateway', status: 'pending' };
+  if (financialRecord) abandoned.financialRecord = financialRecord;
+  await Payment.updateMany(abandoned, { $set: { status: 'cancelled', failureReason: 'Checkout abandoned' } });
 
   const reference = await getNextReference('PAY');
   const payment = await Payment.create({
     reference,
     purpose,
+    financialRecord,
     student: studentId,
     method: 'gateway',
     amount,

@@ -9,6 +9,7 @@ import {
   exportFinancialRecordsQuerySchema,
   recordIdParamSchema,
   chooseSettlementOptionSchema,
+  reversalSchema,
 } from './payments.validation.js';
 
 const router = Router();
@@ -16,7 +17,10 @@ const router = Router();
 router.use(auth);
 
 // Student extra-hours approved records (Req 88)
-router.get('/my-approved', controller.getMyApprovedRecords);
+router.get('/my-approved', requireRole('student'), controller.getMyApprovedRecords);
+
+// Req 88: the Payment requests page (bills still to settle, rejected requests, wallet balance)
+router.get('/my-requests', requireRole('student'), controller.getMyPaymentRequests);
 
 // Req 97: Advising student views combined payment and deferred-charge history
 router.get('/my-history', requireRole('student'), controller.getStudentPaymentHistory);
@@ -45,7 +49,35 @@ router.get(
   controller.getFinancialRecordDetails
 );
 
-// Req 90: Advising student chooses settlement option (pay_now or next_installment)
+// Req 94: a settled bill's payment receipt or deferred-payment confirmation as a PDF (its student, or staff)
+router.get(
+  '/:id/receipt',
+  requireRole('student', 'coordinator', 'administrator'),
+  validate(recordIdParamSchema, 'params'),
+  controller.downloadReceipt
+);
+
+// Req 102: Coordinator / Administrator refund a paid bill, or cancel an unpaid deferred charge, with a reason
+router.post(
+  '/:id/refund',
+  requireRole('coordinator', 'administrator'),
+  validate(recordIdParamSchema, 'params'),
+  validate(reversalSchema),
+  controller.refundPayment
+);
+router.post(
+  '/:id/cancel-deferral',
+  requireRole('coordinator', 'administrator'),
+  validate(recordIdParamSchema, 'params'),
+  validate(reversalSchema),
+  controller.cancelDeferredCharge
+);
+
+// Req 91: Advising student pays a bill from their wallet (no body; the amount is the bill's total)
+router.post('/:id/pay-with-wallet', requireRole('student'), validate(recordIdParamSchema, 'params'), controller.payWithWallet);
+
+// Reqs 90, 92: Advising student chooses settlement option (pay_now or next_installment).
+// next_installment adds the amount to the next installment (a deferred charge) straight away.
 router.post(
   '/:id/settlement-choice',
   requireRole('student'),

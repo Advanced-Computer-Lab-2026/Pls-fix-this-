@@ -292,6 +292,92 @@
   will-change: transform;
 }
 
+/* ---------- A group in the navigation bar and its menu (NavGroup) ---------- */
+.shell-nav-group {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.shell-nav-group-chevron {
+  margin-left: calc(var(--space-1) * -1);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.shell-nav-group.is-open {
+  color: var(--color-text);
+}
+
+.shell-nav-group.is-open .shell-nav-group-chevron {
+  transform: rotate(180deg);
+}
+
+/* Drawn at the top of the page (a portal) and placed under its button, so the bar cannot clip it */
+.shell-nav-menu {
+  position: fixed;
+  z-index: var(--z-dialog);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 15rem;
+  padding: var(--space-2);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md, 12px);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+  transform-origin: top left;
+  animation: menu-in var(--duration-base) var(--ease-out);
+}
+
+.shell-nav-menu.is-closing {
+  animation: menu-out 140ms ease forwards;
+}
+
+.shell-nav-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-min);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.shell-nav-menu-item svg {
+  color: var(--color-text-secondary);
+}
+
+@media (hover: hover) {
+  .shell-nav-menu-item:hover {
+    background: rgba(15, 15, 16, 0.06);
+    color: var(--color-text);
+    text-decoration: none;
+  }
+}
+
+.shell-nav-menu-item:focus-visible {
+  background: rgba(15, 15, 16, 0.06);
+}
+
+.shell-nav-menu-item[aria-current='page'] {
+  font-weight: var(--weight-semibold);
+}
+
+.shell-nav-menu-item[aria-current='page'] svg {
+  color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-nav-group-chevron {
+    transition: none;
+  }
+}
+
 /* ---------- Account menu ---------- */
 /* Not a positioning box: the menu is placed against the whole top bar instead */
 .account {

@@ -168,21 +168,17 @@ describe('PaymentCardForm', () => {
     expect(screen.getByTestId('card-preview').textContent).toContain('11');
   });
 
-  it('keeps a hidden native select per dropdown so the browser can autofill the expiry', () => {
+  it('does not mark any field as a card field for the browser, so it shows no autofill prompt or warning', () => {
+    // Chrome warns "Automatic payment methods filling is disabled…" on cc-* fields served over http;
+    // saved cards fill the form instead
     const { container } = render(<PaymentCardForm />);
-    const natives = container.querySelectorAll('select.pc-select-native');
-    expect([...natives].map((select) => select.getAttribute('autocomplete'))).toEqual(['cc-exp-month', 'cc-exp-year']);
-    for (const select of natives) {
-      expect(select.getAttribute('aria-hidden')).toBe('true');
-      expect(select.tabIndex).toBe(-1);
+    for (const field of container.querySelectorAll('input, select')) {
+      expect(field.getAttribute('autocomplete') ?? 'off').not.toMatch(/^cc-/);
     }
-
-    // An autofill writes into the hidden select; the visible dropdown and the card follow
-    const year = String(new Date().getFullYear() + 3);
-    fireEvent.change(natives[1], { target: { value: year } });
-    fireEvent.change(natives[0], { target: { value: '04' } });
-    expect(screen.getByTestId('card-year-select').dataset.value).toBe(year);
-    expect(screen.getByTestId('card-month-select').dataset.value).toBe('04');
+    expect(container.querySelectorAll('select.pc-select-native')).toHaveLength(0);
+    for (const testId of ['card-number-input', 'card-name-input', 'card-cvv-input']) {
+      expect(screen.getByTestId(testId).getAttribute('autocomplete')).toBe('off');
+    }
   });
 
   it('submits a valid card as digits only, then clears the form', async () => {
@@ -228,5 +224,91 @@ describe('PaymentCardForm', () => {
     expect(setItem).not.toHaveBeenCalled();
     expect(document.cookie).toBe('');
     vi.restoreAllMocks();
+  });
+});
+
+describe('PaymentCardForm: saved cards', () => {
+  const thisYear = new Date().getFullYear();
+  const SAVED = [
+    { id: 'c1', brand: 'visa', number: '4242424242424242', last4: '4242', holderName: 'SARA ALI', expMonth: '08', expYear: String(thisYear + 3), expired: false },
+    { id: 'c2', brand: 'mastercard', number: '5555555555554444', last4: '4444', holderName: 'SARA ALI', expMonth: '03', expYear: String(thisYear - 1), expired: true },
+  ];
+  const value = (testId) => screen.getByTestId(testId).value;
+  const shown = (testId) => screen.getByTestId(testId).textContent;
+  const pick = (index) => {
+    const row = screen.getAllByTestId('saved-card')[index];
+    fireEvent.pointerDown(row);
+    fireEvent.click(row.querySelector('input'));
+  };
+
+  it('lists the saved cards with the last four digits, holder and expiry, and marks an expired one', () => {
+    render(<PaymentCardForm savedCards={SAVED} />);
+    const rows = screen.getAllByTestId('saved-card');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Visa •••• 4242');
+    expect(rows[0].textContent).toContain('SARA ALI');
+    expect(rows[0].textContent).toContain(`Expires 08/${String(thisYear + 3).slice(-2)}`);
+    expect(rows[1].textContent).toContain(`Expired 03/${String(thisYear - 1).slice(-2)}`);
+    expect(rows[1].classList.contains('is-expired')).toBe(true);
+    // The full number is never listed
+    expect(screen.getByTestId('saved-cards').textContent).not.toContain('4242424242424242');
+    expect(screen.getByTestId('saved-card-new').querySelector('input').checked).toBe(true);
+  });
+
+  it('picking a card fills in everything but the CVV and moves to the CVV', () => {
+    render(<PaymentCardForm savedCards={SAVED} />);
+    pick(0);
+    expect(value('card-number-input')).toBe('4242 4242 4242 4242');
+    expect(value('card-name-input')).toBe('SARA ALI');
+    expect(shown('card-month-select')).toContain('08');
+    expect(shown('card-year-select')).toContain(String(thisYear + 3));
+    expect(value('card-cvv-input')).toBe('');
+    expect(document.activeElement).toBe(screen.getByTestId('card-cvv-input'));
+    expect(screen.getAllByTestId('saved-card')[0].classList.contains('is-selected')).toBe(true);
+  });
+
+  it('fills in an expired card too, with its past year, so the server can turn it down', async () => {
+    const onSubmit = vi.fn(() => false);
+    render(<PaymentCardForm savedCards={SAVED} onSubmit={onSubmit} />);
+    pick(1);
+    expect(shown('card-year-select')).toContain(String(thisYear - 1));
+    type('card-cvv-input', '123');
+    fireEvent.click(screen.getByTestId('card-submit'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith({ number: '5555555555554444', name: 'SARA ALI', month: '03', year: String(thisYear - 1), cvv: '123' });
+  });
+
+  it('does not submit a saved card until the CVV is typed', () => {
+    const onSubmit = vi.fn();
+    render(<PaymentCardForm savedCards={SAVED} onSubmit={onSubmit} />);
+    pick(0);
+    fireEvent.click(screen.getByTestId('card-submit'));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Enter the 3-digit security code')).toBeTruthy();
+  });
+
+  it('changing the number lets go of the saved card; "Use a new card" clears the form', () => {
+    render(<PaymentCardForm savedCards={SAVED} />);
+    pick(0);
+    type('card-number-input', '4111 1111 1111 1111');
+    expect(screen.getAllByTestId('saved-card')[0].classList.contains('is-selected')).toBe(false);
+    expect(screen.getByTestId('saved-card-new').classList.contains('is-selected')).toBe(true);
+
+    pick(0);
+    const fresh = screen.getByTestId('saved-card-new');
+    fireEvent.pointerDown(fresh);
+    fireEvent.click(fresh.querySelector('input'));
+    expect(value('card-number-input')).toBe('');
+    expect(value('card-name-input')).toBe('');
+    expect(document.activeElement).toBe(screen.getByTestId('card-number-input'));
+  });
+
+  it('shows a loading list, and a short note when the cards could not be loaded', () => {
+    const { rerender } = render(<PaymentCardForm savedCards={[]} savedCardsStatus="loading" />);
+    expect(screen.getByTestId('saved-cards').disabled).toBe(true);
+    rerender(<PaymentCardForm savedCards={[]} savedCardsStatus="error" />);
+    expect(screen.getByTestId('saved-cards-error').textContent).toContain('could not be loaded');
+    // The card can still be typed in
+    expect(screen.getByTestId('card-number-input').disabled).toBe(false);
   });
 });

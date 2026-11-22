@@ -32,7 +32,10 @@ const ITEMS = {
   activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
   // Team 1: Financial records (reqs 98-101, 127)
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
-  paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'wallet' },
+  paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'history' },
+  paymentRequests: { to: '/payment-requests', label: 'Payment requests', icon: 'requests' },
+  // A group: hovering (or clicking) it opens its pages
+  payments: { label: 'Payments', icon: 'wallet', children: ['paymentHistory', 'paymentRequests'] },
   // Team 2 Sprint 2
   dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
   exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
@@ -54,7 +57,7 @@ const MENUS = {
     'transcript',
     'preferences',
     'wallet',
-    'paymentHistory',
+    'payments',
     'myAdvisor',
     'myRequests',
     'myGraduationPlan',
@@ -65,9 +68,15 @@ const MENUS = {
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
 };
 
+const toItem = (id) => {
+  const { children, ...item } = ITEMS[id];
+  return { id, ...item, testId: `nav-${id}`, ...(children && { children: children.map(toItem) }) };
+};
+
+// A group has no page of its own: it has `children`, each a menu item with its own `to`
 export function menuFor(role, studentType) {
   const key = role === 'student' && studentType === 'advising' ? 'advisingStudent' : role;
-  return (MENUS[key] ?? []).map((id) => ({ id, ...ITEMS[id], testId: `nav-${id}` }));
+  return (MENUS[key] ?? []).map(toItem);
 }
 
 // Where a role lands after login, and where it is sent when it opens a page it may not see

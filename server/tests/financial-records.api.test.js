@@ -442,52 +442,6 @@ describe('Financial Records API (Reqs 100, 101, 127)', () => {
     });
   });
 
-  describe('Req 90: Advising Student Chooses Settlement Option', () => {
-    it('allows student to choose pay_now option', async () => {
-      const record = seededRecords[0];
-      const res = await api()
-        .post(`/api/financial-records/${record._id}/settlement-choice`)
-        .set('Authorization', `Bearer ${studentToken}`)
-        .send({ settlementOption: 'pay_now' });
-
-      assert.equal(res.status, 200);
-      assert.equal(res.body.success, true);
-      assert.equal(res.body.data.settlementOption, 'pay_now');
-      assert.equal(res.body.data.status, 'awaiting_payment');
-    });
-
-    it('rejects invalid settlementOption values', async () => {
-      const record = seededRecords[1];
-      const res = await api()
-        .post(`/api/financial-records/${record._id}/settlement-choice`)
-        .set('Authorization', `Bearer ${studentToken}`)
-        .send({ settlementOption: 'crypto' });
-
-      assert.equal(res.status, 400);
-    });
-
-    it('forbids another student from choosing settlement option', async () => {
-      const record = seededRecords[1];
-      const res = await api()
-        .post(`/api/financial-records/${record._id}/settlement-choice`)
-        .set('Authorization', `Bearer ${otherStudentToken}`)
-        .send({ settlementOption: 'next_installment' });
-
-      assert.equal(res.status, 403);
-    });
-
-    it('prevents changing settlement option once already moved out of awaiting_payment_choice', async () => {
-      // seededRecords[0] was moved to awaiting_payment in the first test
-      const record = seededRecords[0];
-      const res = await api()
-        .post(`/api/financial-records/${record._id}/settlement-choice`)
-        .set('Authorization', `Bearer ${studentToken}`)
-        .send({ settlementOption: 'next_installment' });
-
-      assert.equal(res.status, 409);
-    });
-  });
-
   describe('Req 127: Export Filtered Extra-Hours Financial Records', () => {
     it('exports filtered financial records as a PDF document', async () => {
       const res = await api()

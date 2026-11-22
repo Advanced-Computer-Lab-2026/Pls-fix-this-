@@ -3,7 +3,7 @@
 // The balance is a charcoal card like a bank card, with what has been credited and debited in
 // total beside it; the history is grouped by month, credits marked with an accent "+", debits with a
 // charcoal "−", each row keeping its source, reference, date and the balance after it.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Button, Spinner, StatusBadge, useToast } from '../../components/ui';
@@ -21,6 +21,58 @@ const SOURCE_LABELS = {
   opening_balance: 'Opening balance',
   wallet_top_up: 'Card top-up',
 };
+
+// How many entries the history card shows before it scrolls
+const VISIBLE_ENTRIES = 5;
+
+// The entries, month by month. Past the first five the list scrolls inside the card: its height is
+// measured to end at the fifth entry (rows change height as the card narrows, so it is measured,
+// not fixed), and again whenever the card is resized.
+function HistoryList({ months, currency }) {
+  const scrollRef = useRef(null);
+  const [maxHeight, setMaxHeight] = useState(null);
+  const total = months.reduce((sum, month) => sum + month.entries.length, 0);
+
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return undefined;
+    const measure = () => {
+      const fifth = scroller.querySelectorAll('.wallet-row')[VISIBLE_ENTRIES - 1];
+      // The list is the rows' offset parent, so this is the fifth row's bottom inside it
+      setMaxHeight(total > VISIBLE_ENTRIES && fifth ? fifth.offsetTop + fifth.offsetHeight + 2 : null);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [months, total]);
+
+  const scrolls = maxHeight !== null;
+  return (
+    <div
+      ref={scrollRef}
+      className={`wallet-history-list${scrolls ? ' is-scrolling' : ''}`}
+      // Five entries, but never taller than most of the screen (on a phone five tall rows would not fit)
+      style={scrolls ? { maxHeight: `min(${maxHeight}px, 70vh)` } : undefined}
+      // A list that scrolls can be scrolled from the keyboard too
+      tabIndex={scrolls ? 0 : undefined}
+      role={scrolls ? 'region' : undefined}
+      aria-label={scrolls ? `Wallet history, ${total} entries` : undefined}
+      data-testid="wallet-history-list"
+    >
+      {months.map((month) => (
+        <div key={month.key} className="wallet-month">
+          <h3 className="wallet-month-title">{month.label}</h3>
+          <ul className="wallet-rows">
+            {month.entries.map((entry) => (
+              <HistoryRow key={entry.reference} entry={entry} currency={currency} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function HistoryRow({ entry, currency }) {
   const credit = entry.type === 'credit';
@@ -51,7 +103,6 @@ function HistoryRow({ entry, currency }) {
 export function WalletPage() {
   const { profile } = useSession();
   const [wallet, setWallet] = useState(null);
-  const [approvedRequests, setApprovedRequests] = useState([]);
   const [error, setError] = useState(null);
   // Topping up: first the amount (a small dialog), then the card gateway with that amount
   const [choosingAmount, setChoosingAmount] = useState(false);
@@ -72,16 +123,6 @@ export function WalletPage() {
       .get('/wallets/me')
       .then((data) => !cancelled && setWallet(data))
       .catch((err) => !cancelled && setError(err));
-
-    api
-      .get('/financial-records/my-approved')
-      .then((res) => {
-        if (!cancelled) {
-          const list = res?.data ?? res?.records ?? [];
-          setApprovedRequests(list);
-        }
-      })
-      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -176,7 +217,10 @@ export function WalletPage() {
             <p className="wallet-frozen-note">A frozen wallet cannot be topped up.</p>
           )}
 
-          {/* Team 1: payments and deferred charges (req 97) */}
+          {/* Team 1: what is still to pay (req 88) and what was paid or deferred (req 97) */}
+          <Link to="/payment-requests" className="btn btn-secondary btn-md" data-testid="view-payment-requests-link">
+            Payment requests
+          </Link>
           <Link to="/payment-history" className="btn btn-secondary btn-md" data-testid="view-payment-history-link">
             Payment &amp; deferred-charge history
           </Link>
@@ -187,50 +231,10 @@ export function WalletPage() {
           {months.length === 0 ? (
             <p className="muted">No credits or debits yet</p>
           ) : (
-            months.map((month) => (
-              <div key={month.key} className="wallet-month">
-                <h3 className="wallet-month-title">{month.label}</h3>
-                <ul className="wallet-rows">
-                  {month.entries.map((entry) => (
-                    <HistoryRow key={entry.reference} entry={entry} currency={wallet.currency} />
-                  ))}
-                </ul>
-              </div>
-            ))
+            <HistoryList months={months} currency={wallet.currency} />
           )}
         </section>
       </div>
-
-      {/* Below the card and history. Team 1: the coordinator-approved extra-hours requests and their bills (req 88) */}
-      {approvedRequests.length > 0 && (
-        <section className="panel stack" aria-labelledby="approved-extra-hours-title">
-          <h2 id="approved-extra-hours-title">Approved extra-hours requests</h2>
-          <ul className="rows">
-            {approvedRequests.map((req) => (
-              <li key={req._id} className="inline-between" data-testid={`approved-extra-hours-${req.reference}`}>
-                <span className="stack-xs">
-                  <span className="inline">
-                    <strong className="tabular">{req.reference}</strong>
-                    <StatusBadge status={req.statusLabel || req.status} />
-                  </span>
-                  <span className="text-footnote text-secondary">
-                    {req.items?.length || 0} course(s) · {req.items?.reduce((sum, it) => sum + (it.creditHours || 0), 0)} credit hours ·
-                    Total <strong>{req.formattedTotal || formatMoney(req.totalAmount)}</strong>
-                  </span>
-                </span>
-                <Link
-                  to={`/financial-records/${req._id}`}
-                  state={{ from: '/wallet' }}
-                  className="btn btn-secondary btn-sm"
-                  data-testid="view-extra-hours-btn"
-                >
-                  Cost breakdown &amp; details
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <TopUpDialog
         open={choosingAmount}

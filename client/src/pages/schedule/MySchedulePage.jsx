@@ -182,7 +182,10 @@ export function MySchedulePage() {
       render: (r) =>
         r.response ? (
           <span className="cell-two">
-            <span>{r.response.note || (r.response.approvedSlot ? `New slot: ${slotText(r.response.approvedSlot)}` : '—')}</span>
+            {/* req 41: the approved replacement slot, and the note when there is one */}
+            {r.response.approvedSlot && <strong>New slot: {slotText(r.response.approvedSlot)}</strong>}
+            {r.response.note && <span>{r.response.note}</span>}
+            {!r.response.approvedSlot && !r.response.note && <span>—</span>}
             <span>
               {r.response.respondedBy?.name} · {formatDateTime(r.response.respondedAt)}
             </span>

@@ -1,7 +1,7 @@
 // Service: all business logic; the only file that uses the model
 import Wallet from './wallet.model.js';
 import LedgerEntry from './ledgerEntry.model.js';
-import { mayHaveWallet, mayReceiveTopUp } from './wallet.rules.js';
+import { debitProblem, mayHaveWallet, mayReceiveTopUp } from './wallet.rules.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { findUserById } from '../users/users.service.js';
 import { getNextReference } from '../counters/counters.service.js';
@@ -96,4 +96,101 @@ export async function creditTopUp(studentId, payment, { session } = {}) {
     status: wallet.status,
     ledgerReference: entry.reference,
   };
+}
+
+// Req 91: pays an extra-hours bill from the wallet. The balance only goes down when the wallet is
+// active and covers the whole amount, in the same update, so two payments can never overdraw it.
+// The ledger entry moves with it in the caller's transaction (which also marks the bill paid).
+//   charge: { paymentId, paymentReference, financialRecordId, extraHoursRequestId, amount, description }
+export async function debitForExtraHours(studentId, charge, { session } = {}) {
+  const wallet = await Wallet.findOneAndUpdate(
+    { student: studentId, status: 'active', balance: { $gte: charge.amount } },
+    { $inc: { balance: -charge.amount } },
+    { returnDocument: 'after', session }
+  );
+  if (!wallet) {
+    const current = await Wallet.findOne({ student: studentId }).session(session ?? null).lean();
+    throw new ConflictError(debitProblem(current, charge.amount) ?? 'Your wallet could not be charged');
+  }
+
+  const reference = await getNextReference('WTX', { session });
+  const [entry] = await LedgerEntry.create(
+    [
+      {
+        reference,
+        wallet: wallet._id,
+        student: studentId,
+        type: 'debit',
+        amount: charge.amount,
+        balanceAfter: wallet.balance,
+        source: 'extra_hours_payment',
+        payment: charge.paymentId,
+        paymentReference: charge.paymentReference,
+        financialRecord: charge.financialRecordId,
+        extraHoursRequest: charge.extraHoursRequestId,
+        idempotencyKey: `pay:${charge.paymentId}`,
+        description: charge.description,
+      },
+    ],
+    { session }
+  );
+
+  return {
+    balance: wallet.balance,
+    currency: wallet.currency,
+    status: wallet.status,
+    ledgerReference: entry.reference,
+  };
+}
+
+// Req 102: puts a refunded extra-hours payment back in the student's wallet (created by this credit
+// when they have none, e.g. they paid by card). The balance and its ledger entry move together in the
+// caller's transaction, and the idempotency key refund:<paymentId> means a payment can never be
+// refunded twice, even if two refunds race.
+//   refund: { paymentId, paymentReference, refundReference, financialRecordId, extraHoursRequestId, amount, actor }
+export async function creditRefund(studentId, refund, { session } = {}) {
+  const wallet = await Wallet.findOneAndUpdate(
+    { student: studentId },
+    { $inc: { balance: refund.amount }, $setOnInsert: { currency: 'EGP', status: 'active' } },
+    { returnDocument: 'after', upsert: true, session }
+  );
+
+  const reference = await getNextReference('WTX', { session });
+  const [entry] = await LedgerEntry.create(
+    [
+      {
+        reference,
+        wallet: wallet._id,
+        student: studentId,
+        type: 'credit',
+        amount: refund.amount,
+        balanceAfter: wallet.balance,
+        source: 'refund',
+        payment: refund.paymentId,
+        paymentReference: refund.paymentReference,
+        refundReference: refund.refundReference,
+        financialRecord: refund.financialRecordId,
+        extraHoursRequest: refund.extraHoursRequestId,
+        idempotencyKey: `refund:${refund.paymentId}`,
+        description: `Refund ${refund.refundReference} of ${refund.paymentReference}`,
+        createdBy: refund.actor,
+      },
+    ],
+    { session }
+  );
+
+  return { balance: wallet.balance, currency: wallet.currency, ledgerReference: entry.reference };
+}
+
+// Req 94: the wallet entry (WTX-) of a payment made from the wallet, its transaction reference on the
+// receipt. Null when the payment has none (e.g. a card payment).
+export async function findPaymentLedgerReference(paymentId) {
+  const entry = await LedgerEntry.findOne({ payment: paymentId, type: 'debit' }).select('reference').lean();
+  return entry?.reference ?? null;
+}
+
+// The student's balance for the Pay now dialog: null when they have no wallet yet
+export async function findMyWalletBalance(studentId) {
+  const wallet = await Wallet.findOne({ student: studentId }).select('balance currency status').lean();
+  return wallet ? { balance: wallet.balance, currency: wallet.currency, status: wallet.status } : null;
 }

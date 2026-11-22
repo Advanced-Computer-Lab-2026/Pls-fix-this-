@@ -2,22 +2,25 @@
 // page asked for a payment, leaving a strip of that page visible on the left.
 //
 //   <PaymentGateway open purpose="wallet_top_up" amount={25000} onClose={...} onPaid={...} />
+//   <PaymentGateway open purpose="extra_hours" financialRecordId={bill.id} amount={bill.totalAmount} ... />
 //
 //   open       whether the sheet is showing
 //   purpose    what is being paid, one of PURPOSES below (the API's checkout purposes)
-//   amount     whole piasters; fixed by the caller before the sheet opens
+//   amount     whole piasters; fixed by the caller before the sheet opens. For a bill it is only shown:
+//              the server charges the bill's own total
+//   financialRecordId  the bill an extra_hours payment settles (req 91)
 //   onClose    the student left: closed it, or pressed Done after paying
 //   onPaid({ checkout, wallet })  the payment was approved (called before the student presses Done)
 //
-// How a payment runs: opening the sheet opens a checkout (a pending PAY- payment). Pay sends only
-// the outcome the sandbox decided for the card; the card itself never leaves this browser. A
-// declined card is saved as a failed attempt and a new attempt is opened; closing cancels it.
+// How a payment runs: opening the sheet opens a checkout (a pending PAY- payment) and loads the cards
+// saved to the student's account. Pay sends the card to the API, where the sandbox bank checks it
+// against the cards it issued (expiry against today's date, security code, balance). A declined card
+// is saved as a failed attempt and a new attempt is opened; closing cancels it.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
 import { Badge, Button, DescriptionList, Icon, Notice } from '../ui';
 import { PaymentCardForm } from '../PaymentCard/PaymentCardForm.jsx';
-import { SANDBOX_CARDS, sandboxOutcome } from '../PaymentCard/sandboxCards.js';
 import './gateway.css';
 
 const PURPOSES = {
@@ -25,16 +28,26 @@ const PURPOSES = {
     label: 'Wallet top-up',
     paid: (amount) => `${amount} was added to your wallet.`,
   },
+  extra_hours: {
+    label: 'Extra credit hours',
+    paid: (amount) => `${amount} was paid. Your extra hours are now active.`,
+  },
 };
+
+// What the API is asked to open: a bill's amount is its total on the server, so only its id is sent
+const checkoutBody = (purpose, amount, financialRecordId, retryOf) =>
+  purpose === 'extra_hours'
+    ? { purpose, financialRecordId, ...(retryOf && { retryOf }) }
+    : { purpose, amount, ...(retryOf && { retryOf }) };
 
 // How long the sheet takes to slide away (gateway.css), after which its content is unmounted
 const EXIT_MS = 320;
-// The sandbox "talks to the bank" for a moment, like a real provider would
+// The payment shows as processing for at least this long, like a real provider would
 const PROCESSING_MS = 1200;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function PaymentGateway({ open, purpose, amount, currency = 'EGP', onClose, onPaid }) {
+export function PaymentGateway({ open, purpose, amount, financialRecordId, currency = 'EGP', onClose, onPaid }) {
   const dialogRef = useRef(null);
   // Set by the checkout inside: closing has to cancel an open checkout, and is refused mid-payment
   const closeRef = useRef(null);
@@ -83,6 +96,7 @@ export function PaymentGateway({ open, purpose, amount, currency = 'EGP', onClos
           key={session}
           purpose={purpose}
           amount={amount}
+          financialRecordId={financialRecordId}
           currency={currency}
           closeRef={closeRef}
           onClose={onClose}
@@ -93,12 +107,13 @@ export function PaymentGateway({ open, purpose, amount, currency = 'EGP', onClos
   );
 }
 
-function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
+function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onClose, onPaid }) {
   // opening → ready ⇄ processing → paid; unavailable when no checkout could be opened
   const [phase, setPhase] = useState('opening');
   const [checkout, setCheckout] = useState(null);
   const [problem, setProblem] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [saved, setSaved] = useState({ status: 'loading', cards: [] });
   const opening = useRef(null);
 
   const kind = PURPOSES[purpose] ?? { label: 'Payment', paid: (text) => `${text} was paid.` };
@@ -108,7 +123,7 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
   // double-run of effects reuses it instead of opening a second checkout.
   useEffect(() => {
     let ignore = false;
-    if (!opening.current) opening.current = api.post('/gateway/checkouts', { purpose, amount });
+    if (!opening.current) opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
     opening.current.then(
       (result) => {
         if (ignore) return;
@@ -124,10 +139,22 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
     return () => {
       ignore = true;
     };
-  }, [purpose, amount]);
+  }, [purpose, amount, financialRecordId]);
+
+  // The cards saved to the student's account, offered above the card fields
+  useEffect(() => {
+    let ignore = false;
+    api.get('/gateway/cards').then(
+      (result) => !ignore && setSaved({ status: 'ready', cards: result.cards }),
+      () => !ignore && setSaved({ status: 'error', cards: [] })
+    );
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const retryOpening = () => {
-    opening.current = api.post('/gateway/checkouts', { purpose, amount });
+    opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
     setProblem(null);
     setPhase('opening');
     opening.current.then(
@@ -158,15 +185,15 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
   });
 
   // Returns false when the card was not charged, so the form keeps what was typed
-  const pay = async (card) => {
-    // The whole of what happens to the card: the sandbox reads its number here, in the browser,
-    // to decide the outcome. Only that outcome goes to the API.
-    const outcome = sandboxOutcome(card.number);
+  const pay = async ({ number, name, month, year, cvv }) => {
     setPhase('processing');
     setProblem(null);
     try {
-      await wait(PROCESSING_MS);
-      const result = await api.post(`/gateway/checkouts/${checkout.reference}/complete`, { outcome });
+      // The bank checks the card on the server; the page only shows its answer
+      const [result] = await Promise.all([
+        api.post(`/gateway/checkouts/${checkout.reference}/complete`, { card: { number, name, month, year, cvv } }),
+        wait(PROCESSING_MS),
+      ]);
       if (result.checkout.status === 'paid') {
         setReceipt(result);
         setPhase('paid');
@@ -174,8 +201,8 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
         return true;
       }
       // Declined: that attempt is on record as failed; the next try is a new attempt
-      setProblem(`${result.checkout.failureReason}. Nothing was charged. Check the details or try another card.`);
-      const retry = await api.post('/gateway/checkouts', { purpose, amount, retryOf: checkout.reference });
+      setProblem(`${result.checkout.failureReason}. Nothing was charged. Check with your bank or try another card.`);
+      const retry = await api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId, checkout.reference));
       setCheckout(retry.checkout);
       setPhase('ready');
       return false;
@@ -234,7 +261,8 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
             onSubmit={pay}
             submitLabel={`Pay ${price}`}
             submitDisabled={phase === 'opening'}
-            testCards={SANDBOX_CARDS}
+            savedCards={saved.cards}
+            savedCardsStatus={saved.status}
             notice={
               problem && (
                 <div data-testid="gateway-problem">
@@ -262,13 +290,6 @@ function Checkout({ purpose, amount, currency, closeRef, onClose, onPaid }) {
                     </dd>
                   </div>
                 </dl>
-                <p className="gateway-assurance">
-                  <Icon name="shield" size={16} />
-                  <span>
-                    Sandbox gateway: no real money moves. Your card details stay in this browser and are never sent or
-                    stored.
-                  </span>
-                </p>
               </div>
             }
           />

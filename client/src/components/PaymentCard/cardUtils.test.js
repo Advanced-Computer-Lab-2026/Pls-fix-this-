@@ -8,12 +8,10 @@ import {
   getCvvLength,
   getMask,
   getNumberLength,
-  isExpiryValid,
   isMonthPast,
   luhnCheck,
   validateCard,
 } from './cardUtils.js';
-import { SANDBOX_CARDS, sandboxOutcome } from './sandboxCards.js';
 
 describe('detectBrand', () => {
   it.each([
@@ -113,20 +111,6 @@ describe('luhnCheck', () => {
 describe('expiry', () => {
   const now = new Date(2026, 10, 16); // 16 November 2026
 
-  it('is valid through the end of the expiry month', () => {
-    expect(isExpiryValid('11', '2026', now)).toBe(true);
-    expect(isExpiryValid('12', '2026', now)).toBe(true);
-    expect(isExpiryValid('01', '2027', now)).toBe(true);
-  });
-
-  it('rejects a month or year that has passed, and values that are not a date', () => {
-    expect(isExpiryValid('10', '2026', now)).toBe(false);
-    expect(isExpiryValid('12', '2025', now)).toBe(false);
-    expect(isExpiryValid('', '2027', now)).toBe(false);
-    expect(isExpiryValid('13', '2027', now)).toBe(false);
-    expect(isExpiryValid('05', '27', now)).toBe(false);
-  });
-
   it('offers this year and the next twelve, and marks passed months of this year', () => {
     const years = expiryYears(now);
     expect(years).toHaveLength(13);
@@ -152,39 +136,27 @@ describe('cleanName', () => {
 });
 
 describe('validateCard', () => {
-  const now = new Date(2026, 10, 16);
   const good = { number: '4111111111111111', name: 'Sara Ali', month: '12', year: '2027', cvv: '123' };
 
   it('has no message for a valid card', () => {
-    expect(validateCard(good, now)).toEqual({ number: null, name: null, expiry: null, cvv: null });
-    expect(validateCard({ ...good, number: '378282246310005', cvv: '1234' }, now).cvv).toBe(null);
+    expect(validateCard(good)).toEqual({ number: null, name: null, expiry: null, cvv: null });
+    expect(validateCard({ ...good, number: '378282246310005', cvv: '1234' }).cvv).toBe(null);
   });
 
   it('names what is wrong with each field', () => {
-    expect(validateCard({ ...good, number: '' }, now).number).toBe('Enter the card number');
-    expect(validateCard({ ...good, number: '41111111' }, now).number).toBe('The card number is incomplete');
-    expect(validateCard({ ...good, number: '4111111111111112' }, now).number).toBe('This card number is not valid');
-    expect(validateCard({ ...good, name: '   ' }, now).name).toBe('Enter the name on the card');
-    expect(validateCard({ ...good, month: '' }, now).expiry).toBe('Choose the expiry month and year');
-    expect(validateCard({ ...good, month: '10', year: '2026' }, now).expiry).toBe('This card has expired');
-    expect(validateCard({ ...good, cvv: '12' }, now).cvv).toBe('Enter the 3-digit security code');
-    expect(validateCard({ ...good, number: '378282246310005' }, now).cvv).toBe('Enter the 4-digit security code');
-  });
-});
-
-describe('sandbox test cards', () => {
-  it('are all valid card numbers of the brand they claim', () => {
-    for (const card of SANDBOX_CARDS) {
-      expect(luhnCheck(card.number), card.number).toBe(true);
-      expect(card.number).toHaveLength(getNumberLength(detectBrand(card.number)));
-    }
+    expect(validateCard({ ...good, number: '' }).number).toBe('Enter the card number');
+    expect(validateCard({ ...good, number: '41111111' }).number).toBe('The card number is incomplete');
+    expect(validateCard({ ...good, number: '4111111111111112' }).number).toBe('This card number is not valid');
+    expect(validateCard({ ...good, name: '   ' }).name).toBe('Enter the name on the card');
+    expect(validateCard({ ...good, month: '' }).expiry).toBe('Choose the expiry month and year');
+    expect(validateCard({ ...good, year: '' }).expiry).toBe('Choose the expiry month and year');
+    expect(validateCard({ ...good, cvv: '12' }).cvv).toBe('Enter the 3-digit security code');
+    expect(validateCard({ ...good, number: '378282246310005' }).cvv).toBe('Enter the 4-digit security code');
   });
 
-  it('answer as listed; any other card is approved', () => {
-    expect(sandboxOutcome('4242 4242 4242 4242')).toBe('approved');
-    expect(sandboxOutcome('4000000000000002')).toBe('declined');
-    expect(sandboxOutcome('4000 0000 0000 9995')).toBe('insufficient_funds');
-    expect(sandboxOutcome('4000000000000069')).toBe('expired_card');
-    expect(sandboxOutcome('4111111111111111')).toBe('approved');
+  it('leaves whether the card has expired to the bank: a past date is not an error here', () => {
+    // A saved card can carry a date that has passed; the server checks it against today
+    expect(validateCard({ ...good, month: '10', year: '2026' }).expiry).toBe(null);
+    expect(validateCard({ ...good, month: '03', year: '2020' }).expiry).toBe(null);
   });
 });

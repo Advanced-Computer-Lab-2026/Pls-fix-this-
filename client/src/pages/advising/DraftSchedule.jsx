@@ -460,6 +460,8 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
 }
 
 // Req 82: reopen a processed schedule; the reason is required and kept in the history
+const REASON_MAX = 500; // same limit as the server (reopenScheduleSchema)
+
 function ReopenDialog({ scheduleId, onClose, onDone }) {
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
@@ -482,7 +484,7 @@ function ReopenDialog({ scheduleId, onClose, onDone }) {
     <Dialog
       open
       title="Reopen the schedule"
-      description="It goes back to Reopened and is hidden from the student until it’s ready again."
+      description="It goes back to Draft and is hidden from the student until it’s marked Ready for Student Review again."
       onClose={onClose}
       submitLabel="Reopen"
       onSubmit={reopen}
@@ -490,8 +492,8 @@ function ReopenDialog({ scheduleId, onClose, onDone }) {
       submitDisabled={!reason.trim()}
     >
       {error && <Notice tone="danger">{error}</Notice>}
-      <Field label="Reason" hint="The student and the history see it.">
-        <TextArea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
+      <Field label="Reason" hint={`Kept in the schedule history. ${reason.length}/${REASON_MAX}`}>
+        <TextArea value={reason} maxLength={REASON_MAX} onChange={(e) => setReason(e.target.value)} rows={3} />
       </Field>
     </Dialog>
   );
