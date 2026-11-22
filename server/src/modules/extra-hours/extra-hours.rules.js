@@ -7,7 +7,6 @@ export const SETTLEMENT_OPTIONS = ['pay_now', 'next_installment'];
 // Statuses match financialRecord.model.js, plus 'failed' (as in payment.model.js) for req 95
 export const SETTLEMENT_STATUSES = [
   'awaiting_payment_choice',
-  'awaiting_payment',
   'paid',
   'deferred',
   'failed',
@@ -141,7 +140,6 @@ export const STATUS_LABELS = {
   Withdrawn: 'Withdrawn',
   Cancelled: 'Cancelled',
   awaiting_payment_choice: 'Awaiting Payment Choice',
-  awaiting_payment: 'Awaiting Payment',
   paid: 'Paid',
   deferred: 'Deferred to Next Installment',
   failed: 'Failed',

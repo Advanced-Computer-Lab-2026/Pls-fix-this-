@@ -5,7 +5,6 @@ import { StatusBadge } from '../../components/ui';
 
 const SETTLEMENT = {
   awaiting_payment_choice: 'Awaiting payment choice',
-  awaiting_payment: 'Awaiting payment',
   paid: 'Paid',
   deferred: 'Deferred to next installment',
   failed: 'Payment failed',

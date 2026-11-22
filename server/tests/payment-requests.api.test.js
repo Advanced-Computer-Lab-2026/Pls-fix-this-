@@ -160,22 +160,26 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
   });
 
   describe('Req 90: choosing how to pay', () => {
-    it('pay now moves the bill and the request to Awaiting Payment; the installment can then no longer be chosen', SLOW, async () => {
+    it('pay now changes nothing: the bill stays Awaiting Payment Choice and can still be deferred', SLOW, async () => {
       const { http, bill, request } = await studentWithBill();
 
       const res = await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'pay_now' });
       assert.equal(res.status, 200, res.text);
-      assert.equal(res.body.data.status, 'awaiting_payment');
-      assert.equal(res.body.data.settlementOption, 'pay_now');
+      assert.equal(res.body.data.status, 'awaiting_payment_choice');
+      assert.equal(res.body.data.settlementOption, null);
 
       const stored = await requestOf(request);
-      assert.equal(stored.settlementOption, 'pay_now');
-      assert.equal(stored.settlementStatus, 'awaiting_payment');
-      assert.equal(stored.statusHistory.at(-1).status, 'awaiting_payment');
+      assert.equal(stored.settlementOption, null);
+      assert.equal(stored.settlementStatus, 'awaiting_payment_choice');
+      assert.equal(stored.statusHistory.length, request.statusHistory.length);
 
-      const again = await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
-      assert.equal(again.status, 409);
-      assert.equal(await DeferredCharge.countDocuments({ financialRecord: bill.id }), 0);
+      const deferred = await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
+      assert.equal(deferred.status, 200, deferred.text);
+      assert.equal((await billOf(bill)).status, 'deferred');
+
+      // Once deferred, pay now is refused
+      const late = await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'pay_now' });
+      assert.equal(late.status, 409);
     });
 
     it('rejects an unknown option, and another student’s bill', SLOW, async () => {
@@ -262,7 +266,7 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       const storedRequest = await requestOf(request);
       assert.equal(storedRequest.settlementOption, 'pay_now');
       assert.equal(storedRequest.settlementStatus, 'paid');
-      assert.deepEqual(storedRequest.statusHistory.slice(-2).map((h) => h.status), ['awaiting_payment', 'paid']);
+      assert.deepEqual(storedRequest.statusHistory.slice(request.statusHistory.length).map((h) => h.status), ['paid']);
       assert.equal(await getActiveExtraHours(user._id, term._id), 5);
 
       const twice = await http.post(`/api/payments/${bill.id}/pay-with-wallet`);
@@ -308,20 +312,20 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       const opened = await http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
       assert.equal(opened.status, 201, opened.text);
       assert.equal(opened.body.checkout.amount, TOTAL);
-      // Opening the card page confirms pay now (req 90)
-      assert.equal((await billOf(bill)).status, 'awaiting_payment');
+      // Opening the card page confirms nothing (req 90): only a successful payment does
+      assert.equal((await billOf(bill)).status, 'awaiting_payment_choice');
 
       const declined = await http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
         card: await starterCard((path) => http.get(path), SLOT.blocked),
       });
       assert.equal(declined.body.checkout.status, 'failed');
       assert.equal((await requestOf(request)).settlementStatus, 'failed');
-      assert.equal((await billOf(bill)).status, 'awaiting_payment');
+      assert.equal((await billOf(bill)).status, 'awaiting_payment_choice');
 
       const listed = (await http.get('/api/payments/my-requests')).body.data.bills[0];
       assert.equal(listed.lastFailure.reason, 'The card was declined');
       assert.equal(listed.canPayNow, true);
-      assert.equal(listed.canDefer, false);
+      assert.equal(listed.canDefer, true);
 
       const retry = await http.post('/api/gateway/checkouts', {
         purpose: 'extra_hours',
@@ -343,6 +347,25 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       assert.equal(await getActiveExtraHours(user._id, term._id), 5);
       // A card payment never touches the wallet
       assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 0);
+    });
+
+    it('deferring while a card checkout is open cancels it, so it can no longer pay the bill', SLOW, async () => {
+      const { http, bill } = await studentWithBill();
+
+      const opened = await http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
+      assert.equal(opened.status, 201, opened.text);
+
+      const deferred = await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
+      assert.equal(deferred.status, 200, deferred.text);
+      const checkout = await Payment.findOne({ reference: opened.body.checkout.reference }).lean();
+      assert.equal(checkout.status, 'cancelled');
+
+      const late = await http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
+        card: await starterCard((path) => http.get(path)),
+      });
+      assert.equal(late.status, 409);
+      assert.equal((await billOf(bill)).status, 'deferred');
+      assert.equal(await Payment.countDocuments({ financialRecord: bill.id, status: 'paid' }), 0);
     });
 
     it('cannot open a checkout for another student’s bill', SLOW, async () => {

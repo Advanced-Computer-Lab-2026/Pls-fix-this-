@@ -200,7 +200,6 @@ async function seed() {
         { status: 'Pending', at: new Date(Date.now() - 3600000 * 96), actor: coordinatorSnapshot },
         { status: 'Approved', at: new Date(Date.now() - 3600000 * 72), actor: coordinatorSnapshot },
         { status: 'awaiting_payment_choice', at: new Date(Date.now() - 3600000 * 72), actor: coordinatorSnapshot },
-        { status: 'awaiting_payment', at: new Date(Date.now() - 3600000 * 60), actor: studentSnapshot },
         { status: 'paid', at: new Date(Date.now() - 3600000 * 50), actor: studentSnapshot },
       ],
     });
@@ -227,8 +226,7 @@ async function seed() {
       status: 'paid',
       statusHistory: [
         { from: null, to: 'awaiting_payment_choice', at: new Date(Date.now() - 3600000 * 72), actor: coordinatorSnapshot },
-        { from: 'awaiting_payment_choice', to: 'awaiting_payment', at: new Date(Date.now() - 3600000 * 60), actor: studentSnapshot, note: 'Pay now chosen' },
-        { from: 'awaiting_payment', to: 'paid', at: new Date(Date.now() - 3600000 * 50), actor: studentSnapshot, note: 'Paid successfully' },
+        { from: 'awaiting_payment_choice', to: 'paid', at: new Date(Date.now() - 3600000 * 50), actor: studentSnapshot, note: 'Paid successfully' },
       ],
     });
 
