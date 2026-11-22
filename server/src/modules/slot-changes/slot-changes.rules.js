@@ -176,3 +176,56 @@ export function compareAlternatives({ current, candidates, scheduleSlots = [], m
     },
   };
 }
+
+// --- Req 48: approve or reject a request ---
+
+// What an Advisor or Coordinator may answer
+export const DECISIONS = ['Approved', 'Rejected'];
+
+// While the student's schedule is in this status, requests can be answered: it stays there afterwards
+// until every request is resolved and the schedule is processed (req 81)
+export const ANSWERABLE_SCHEDULE_STATUS = 'Ready for Student Review';
+
+// req 48 — may this request be answered this way? Pure.
+//   request: { status }; schedule: { status } or null; decision: 'Approved' | 'Rejected';
+//   approvedSlotId: the chosen replacement (approvals only);
+//   comparison: req 47's compareAlternatives result (approvals only).
+// Returns { problems (400: a wrong choice), conflicts (409: the state doesn't allow it now), chosen }.
+export function checkDecision({ request, schedule, decision, approvedSlotId, comparison }) {
+  const problems = [];
+  const conflicts = [];
+
+  if (request.status !== 'Pending') {
+    conflicts.push(`This request is ${request.status}; only a pending request can be answered`);
+    return { problems, conflicts, chosen: null };
+  }
+  if (decision === 'Rejected') return { problems, conflicts, chosen: null };
+
+  // An approval changes the schedule, so it must still be the one the student is reviewing
+  if (!schedule) conflicts.push('The student no longer has a schedule in this term');
+  else if (schedule.status !== ANSWERABLE_SCHEDULE_STATUS) {
+    conflicts.push(`The schedule is ${schedule.status}; slots can only be changed while it is ${ANSWERABLE_SCHEDULE_STATUS}`);
+  }
+
+  // The replacement must be one of the alternatives, with a free seat and no clash
+  const chosen = comparison?.alternatives.find((a) => String(a.slotId) === String(approvedSlotId)) ?? null;
+  if (!chosen) {
+    problems.push('The replacement must be another slot of the same course and type that the student can attend');
+  } else {
+    const name = `${chosen.type} ${chosen.groupNumber} (${chosen.day} ${chosen.startTime}-${chosen.endTime})`;
+    if (chosen.full) conflicts.push(`${name} is full`);
+    if (chosen.clashes.length) conflicts.push(`${name} overlaps ${chosen.clashes.join(', ')}`);
+  }
+  return { problems, conflicts, chosen };
+}
+
+// req 48 — what the student is told about the answer
+export function decisionNotification({ decision, courseCode, componentType, chosen, responseNote }) {
+  const part = `${courseCode ?? 'your'} ${String(componentType).toLowerCase()}`;
+  const note = responseNote ? ` Note: ${responseNote}` : '';
+  if (decision === 'Approved') {
+    const slot = chosen ? `${chosen.type} ${chosen.groupNumber} on ${chosen.day} ${chosen.startTime}-${chosen.endTime}` : 'a new slot';
+    return { title: 'Slot change approved', message: `Your ${part} slot was changed to ${slot}.${note}` };
+  }
+  return { title: 'Slot change rejected', message: `Your request to change your ${part} slot was rejected.${note}` };
+}

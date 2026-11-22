@@ -3,6 +3,8 @@ import Joi from 'joi';
 import { MAX_NOTE_LENGTH } from './slot-changes.rules.js';
 // req 43
 import { SLOT_CHANGE_STATUSES } from './slot-changes.rules.js';
+// req 48
+import { DECISIONS } from './slot-changes.rules.js';
 // req 45: course codes are checked and tidied the same way as in the courses module ("csen401" -> "CSEN 401")
 import { code as courseCode } from '../courses/courses.validation.js';
 
@@ -38,4 +40,20 @@ export const listSlotChangesQuerySchema = Joi.object({
 // :id of a slot-change request (req 42)
 export const slotChangeIdParamSchema = Joi.object({
   id: objectId.required(),
+});
+
+// req 48 — PATCH /slot-change-requests/:id/decision: approve with the replacement slot (one of req 47's
+// alternatives), or reject; an optional note for the student either way
+export const decisionSchema = Joi.object({
+  decision: Joi.string().valid(...DECISIONS).required(),
+  approvedSlotId: Joi.when('decision', {
+    is: 'Approved',
+    then: objectId.required().messages({
+      'any.required': 'Choose the replacement slot to approve',
+      'string.hex': 'approvedSlotId must be a valid id',
+      'string.length': 'approvedSlotId must be a valid id',
+    }),
+    otherwise: Joi.any().strip(),
+  }),
+  responseNote: Joi.string().trim().max(MAX_NOTE_LENGTH).allow(''),
 });

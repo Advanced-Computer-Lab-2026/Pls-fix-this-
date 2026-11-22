@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
-import { Icon, Spinner, StatusBadge } from '../../components/ui';
+import { Button, Icon, Spinner, StatusBadge, useToast } from '../../components/ui';
+// Req 48: approve or reject
+import { SlotChangeDecisionDialog } from './SlotChangeDecisionDialog.jsx';
 import { STATUS_TONES, slotText } from './slotChangeFormat.js';
 // Req 47: compare the current slot with the alternatives
 import { SlotAlternatives } from './SlotAlternatives.jsx';
@@ -53,6 +55,9 @@ export function SlotChangeRequestDetailsPage() {
   const location = useLocation();
   const [request, setRequest] = useState(null);
   const [error, setError] = useState('');
+  // Req 48: the decision being made ({ decision, slot? }), or null
+  const [deciding, setDeciding] = useState(null);
+  const toast = useToast();
   // Back returns to the list as it was: the same search, filters and page (kept from when the row was clicked)
   const [backTo] = useState(() => `/slot-change-requests${location.state?.fromList ?? ''}`);
 
@@ -92,6 +97,7 @@ export function SlotChangeRequestDetailsPage() {
   if (!request) return <Spinner fullPage label="Loading slot-change request" />;
 
   const { response } = request;
+  const pending = request.status === 'Pending';
   return (
     <div className="page" data-testid="slot-change-page">
       {backLink}
@@ -102,7 +108,26 @@ export function SlotChangeRequestDetailsPage() {
           </h1>
           <p>Request to change one {request.componentType.toLowerCase()} slot in a completed advising schedule</p>
         </div>
+        {/* Req 48: rejecting is here; approving picks a slot under Compare alternatives */}
+        {pending && (
+          <div className="row" data-testid="slot-change-actions">
+            <Button variant="danger" onClick={() => setDeciding({ decision: 'Rejected' })} testId="slot-change-reject">
+              Reject
+            </Button>
+          </div>
+        )}
       </header>
+
+      <SlotChangeDecisionDialog
+        requestId={request.requestId}
+        deciding={deciding}
+        onClose={() => setDeciding(null)}
+        onDecided={(answered) => {
+          setDeciding(null);
+          setRequest(answered);
+          toast.success(answered.status === 'Approved' ? 'Approved: the student was moved' : 'Request rejected');
+        }}
+      />
 
       <section className="panel" aria-label="Request">
         <dl className="student-fields">
@@ -122,8 +147,12 @@ export function SlotChangeRequestDetailsPage() {
         </p>
       </section>
 
-      {/* Req 47 */}
-      <SlotAlternatives requestId={request.requestId} />
+      {/* Req 47, and req 48's approve from the comparison while the request is pending */}
+      <SlotAlternatives
+        requestId={request.requestId}
+        reloadKey={request.status}
+        onApprove={pending ? (slot) => setDeciding({ decision: 'Approved', slot }) : undefined}
+      />
 
       <section className="panel slot-change-block" aria-labelledby="slot-change-response-title">
         <h2 id="slot-change-response-title">Response</h2>

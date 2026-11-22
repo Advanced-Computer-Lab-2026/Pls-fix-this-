@@ -3,7 +3,7 @@
 // doesn't count). Usable ones (a free seat, no clash) come first. Read-only: approving one is req 48.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { DataTable, Spinner, StatusBadge } from '../../components/ui';
+import { Button, DataTable, Spinner, StatusBadge } from '../../components/ui';
 
 const DAY_NAMES = { Sat: 'Saturday', Sun: 'Sunday', Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday' };
 const when = (slot) => `${DAY_NAMES[slot.day] ?? slot.day} ${slot.startTime}-${slot.endTime}`;
@@ -55,7 +55,9 @@ const columns = [
   },
 ];
 
-export function SlotAlternatives({ requestId }) {
+// onApprove(slot): when given (the request is pending), each alternative that fits can be approved
+// from here (req 48); reloadKey: changes after a decision, so the seats are read again
+export function SlotAlternatives({ requestId, onApprove, reloadKey }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
@@ -70,7 +72,23 @@ export function SlotAlternatives({ requestId }) {
     return () => {
       cancelled = true;
     };
-  }, [requestId]);
+  }, [requestId, reloadKey]);
+
+  // Req 48: approve straight from the comparison; only an alternative that fits can be chosen
+  const tableColumns = onApprove
+    ? [
+        ...columns,
+        {
+          key: 'approve',
+          header: 'Decision',
+          render: (slot) => (
+            <Button size="sm" variant="secondary" disabled={!slot.usable} onClick={() => onApprove(slot)} testId="slot-alt-approve">
+              Approve this slot
+            </Button>
+          ),
+        },
+      ]
+    : columns;
 
   return (
     <section className="panel slot-change-block" aria-labelledby="slot-alt-title" data-testid="slot-alternatives">
@@ -98,7 +116,7 @@ export function SlotAlternatives({ requestId }) {
           </p>
           {result.summary.alternatives > 0 && (
             <DataTable
-              columns={columns}
+              columns={tableColumns}
               rows={result.alternatives}
               rowKey="slotId"
               caption={`Alternatives to ${result.current.type} ${result.current.groupNumber}`}

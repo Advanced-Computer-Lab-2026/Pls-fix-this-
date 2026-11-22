@@ -22,6 +22,13 @@ import { getScheduleView } from '../schedules/schedules.service.js';
 // req 47 (compare the current slot with the alternatives)
 import { compareAlternatives } from './slot-changes.rules.js';
 import { findSlots } from '../courseOfferings/courseOfferings.service.js';
+// req 48 (approve or reject): the seats (Team 3) and the schedule's slot rows (Team 4) change in one
+// transaction, each through its owner's service
+import mongoose from 'mongoose';
+import { checkDecision, decisionNotification } from './slot-changes.rules.js';
+import { reserveSeats, releaseSeats } from '../courseOfferings/courseOfferings.service.js';
+import { replaceScheduleSlots } from '../schedules/schedules.service.js';
+import { AppError } from '../../core/errors/AppError.js';
 
 // A slot as the student sees it (or just its id, if Team 3 has deleted it since)
 function slotView(slot, slotId) {
@@ -307,36 +314,36 @@ export async function getSlotChangeRequest(user, requestId) {
   };
 }
 
-// req 47 — the student's current slot next to every alternative of the same course and type in the
-// term: each with its remaining seats and the clashes it would cause in the student's schedule (the
-// slot being given up doesn't count). Read-only: nothing is reserved; req 48 approves the choice.
-// The same people who may open the request (req 46) may compare.
-export async function getSlotChangeAlternatives(user, requestId) {
-  // 1. The request (404) and whether this user may see it (403)
+// Reqs 47-48: a request and its student, if this user may answer it: the student's own Advisor or a
+// Coordinator, the same people who see it in the list (404 unknown, 403 not theirs)
+async function loadAnswerable(user, requestId) {
   const request = await SlotChangeRequest.findById(requestId).lean();
   if (!request) throw new NotFoundError('Slot-change request not found');
   const [student] = await findStudents({ _id: request.student });
   if (!canViewSlotChange(user, student)) {
     throw new ForbiddenError('This request is from a student who is not one of your advising students');
   }
+  return { request, student };
+}
 
-  // 2. The slot being changed (Team 3), the slots of the same course and type in the term's published
-  //    offerings (Team 3), and the student's schedule for the term (Team 4; none means no clashes)
-  const [[current], candidates, schedule] = await Promise.all([
+// Reqs 47-48: the comparison of the request's slot with its alternatives, from fresh data: the slot
+// being changed and the same course and type's slots in published offerings (Team 3), and the
+// student's schedule for the term (Team 4; none means no clashes)
+async function loadComparison(user, request) {
+  const [[current], candidates, schedule, [student]] = await Promise.all([
     findSlotsByIds([request.currentSlotId]),
     findSlots({ termId: request.termId, courseId: request.courseId, type: request.componentType }, { publishedOnly: true }),
     getScheduleView(request.student, request.termId, user).catch((err) => {
       if (err instanceof NotFoundError) return null;
       throw err;
     }),
+    findStudents({ _id: request.student }),
   ]);
   if (!current) throw new NotFoundError('The slot this request is about no longer exists');
 
-  // 3. The student's own lecture group in this course (tutorials and labs under it fit best)
+  // The student's own lecture group in this course (tutorials and labs under it fit best)
   const scheduleSlots = schedule?.slots ?? [];
   const lecture = scheduleSlots.find((s) => s.courseCode === current.course?.code && s.type === 'Lecture');
-
-  // 4. The rules compare
   const comparison = compareAlternatives({
     current,
     candidates,
@@ -344,7 +351,85 @@ export async function getSlotChangeAlternatives(user, requestId) {
     major: student?.major,
     lectureGroup: lecture?.groupNumber ?? null,
   });
+  return { current, schedule, comparison };
+}
 
+// req 48 — an Advisor or Coordinator approves or rejects a pending request, with an optional note.
+// Rejecting only records the answer. Approving takes the chosen replacement (one of req 47's
+// alternatives with a free seat and no clash, checked again now) and, in one transaction, swaps the
+// slot in the student's schedule, gives the old seat back and takes the new one only if it is still
+// free, and records the answer only if the request is still pending. So two people can never take the
+// same last seat, and two staff can never both answer the request. The schedule stays Ready for
+// Student Review until every request is resolved and it is processed (req 81).
+export async function decideSlotChange(user, requestId, { decision, approvedSlotId, responseNote }) {
+  // 1. The request and who may answer it (404 / 403)
+  const { request } = await loadAnswerable(user, requestId);
+
+  // 2. For an approval: the comparison, from fresh data, and the schedule it changes
+  const loaded = decision === 'Approved' ? await loadComparison(user, request) : {};
+
+  // 3. The rules: 409 for the state (answered already, schedule moved on, full, clash), 400 for a wrong slot
+  const { problems, conflicts, chosen } = checkDecision({
+    request,
+    schedule: loaded.schedule ?? null,
+    decision,
+    approvedSlotId,
+    comparison: loaded.comparison,
+  });
+  if (conflicts.length) throw new ConflictError(conflicts.join(', '));
+  if (problems.length) throw new AppError(400, problems.join(', '));
+
+  const answer = {
+    status: decision,
+    respondedBy: user.id,
+    respondedAt: new Date(),
+    responseNote: responseNote || undefined,
+    ...(decision === 'Approved' ? { approvedSlotId } : {}),
+  };
+  const stillPending = { _id: request._id, status: 'Pending' };
+  const answeredMeanwhile = () => new ConflictError('The request was answered or withdrawn meanwhile; reload it');
+
+  // 4. Save. An approval moves the slot and the seats with the answer, all or nothing.
+  if (decision === 'Rejected') {
+    const { modifiedCount } = await SlotChangeRequest.updateOne(stillPending, answer);
+    if (!modifiedCount) throw answeredMeanwhile();
+  } else {
+    await mongoose.connection.transaction(async (session) => {
+      const { modifiedCount } = await SlotChangeRequest.updateOne(stillPending, answer, { session });
+      if (!modifiedCount) throw answeredMeanwhile();
+      await replaceScheduleSlots(loaded.schedule.scheduleId, [request.currentSlotId], [approvedSlotId], { session });
+      await releaseSeats([request.currentSlotId], { session });
+      await reserveSeats([approvedSlotId], { session });
+    });
+  }
+
+  // 5. Tell the student (req 117). The answer is saved, so a failed notification is only logged.
+  try {
+    await notifyUser(
+      request.student,
+      decisionNotification({
+        decision,
+        courseCode: loaded.current?.course?.code ?? (await findSlotsByIds([request.currentSlotId]))[0]?.course?.code,
+        componentType: request.componentType,
+        chosen,
+        responseNote,
+      })
+    );
+  } catch (err) {
+    console.error('Notification failed:', err.message);
+  }
+
+  // 6. The answered request, as req 46 shows it
+  return getSlotChangeRequest(user, requestId);
+}
+
+// req 47 — the student's current slot next to every alternative of the same course and type in the
+// term: each with its remaining seats and the clashes it would cause in the student's schedule (the
+// slot being given up doesn't count). Read-only: nothing is reserved; req 48 approves the choice.
+// The same people who may open the request (req 46) may compare.
+export async function getSlotChangeAlternatives(user, requestId) {
+  const { request } = await loadAnswerable(user, requestId);
+  const { current, comparison } = await loadComparison(user, request);
   return {
     requestId: request._id,
     status: request.status,

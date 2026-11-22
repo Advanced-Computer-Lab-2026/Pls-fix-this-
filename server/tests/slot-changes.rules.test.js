@@ -7,7 +7,61 @@ import {
   submissionDateRange,
   buildListFilter,
   compareAlternatives,
+  checkDecision,
+  decisionNotification,
 } from '../src/modules/slot-changes/slot-changes.rules.js';
+
+// --- Req 48: approving or rejecting ---
+
+const ready = { status: 'Ready for Student Review' };
+const pending = { status: 'Pending' };
+const alt = (slotId, extra = {}) => ({ slotId, type: 'Tutorial', groupNumber: 4, day: 'Tue', startTime: '10:00', endTime: '11:30', full: false, clashes: [], ...extra });
+const comparisonOf = (...alternatives) => ({ alternatives });
+
+test('req 48: a pending request can be rejected whatever the schedule', () => {
+  const r = checkDecision({ request: pending, schedule: null, decision: 'Rejected' });
+  assert.deepEqual([r.problems, r.conflicts], [[], []]);
+});
+
+test('req 48: an answered or withdrawn request cannot be answered again', () => {
+  for (const status of ['Approved', 'Rejected', 'Withdrawn']) {
+    const r = checkDecision({ request: { status }, schedule: ready, decision: 'Rejected' });
+    assert.equal(r.conflicts.length, 1, status);
+  }
+});
+
+test('req 48: approving picks a usable alternative', () => {
+  const r = checkDecision({ request: pending, schedule: ready, decision: 'Approved', approvedSlotId: 'a1', comparison: comparisonOf(alt('a1')) });
+  assert.deepEqual([r.problems, r.conflicts], [[], []]);
+  assert.equal(r.chosen.slotId, 'a1');
+});
+
+test('req 48: a slot that is not an alternative is refused (400)', () => {
+  const r = checkDecision({ request: pending, schedule: ready, decision: 'Approved', approvedSlotId: 'zz', comparison: comparisonOf(alt('a1')) });
+  assert.equal(r.problems.length, 1);
+});
+
+test('req 48: a full or clashing alternative is refused (409)', () => {
+  const full = checkDecision({ request: pending, schedule: ready, decision: 'Approved', approvedSlotId: 'a1', comparison: comparisonOf(alt('a1', { full: true })) });
+  assert.match(full.conflicts.join(), /full/);
+  const clash = checkDecision({ request: pending, schedule: ready, decision: 'Approved', approvedSlotId: 'a1', comparison: comparisonOf(alt('a1', { clashes: ['MATH 103 Lecture 1 (Tue 10:00-11:30)'] })) });
+  assert.match(clash.conflicts.join(), /overlaps MATH 103/);
+});
+
+test('req 48: approving needs the schedule to still be Ready for Student Review', () => {
+  for (const schedule of [null, { status: 'Processed' }, { status: 'Reopened' }]) {
+    const r = checkDecision({ request: pending, schedule, decision: 'Approved', approvedSlotId: 'a1', comparison: comparisonOf(alt('a1')) });
+    assert.equal(r.conflicts.length, 1, schedule?.status ?? 'no schedule');
+  }
+});
+
+test('req 48: the student is told the new slot, or that it was rejected, with the note', () => {
+  const ok = decisionNotification({ decision: 'Approved', courseCode: 'CSEN 401', componentType: 'Tutorial', chosen: alt('a1'), responseNote: 'Moved you' });
+  assert.match(ok.message, /CSEN 401 tutorial slot was changed to Tutorial 4 on Tue 10:00-11:30\. Note: Moved you/);
+  const no = decisionNotification({ decision: 'Rejected', courseCode: 'CSEN 401', componentType: 'Lab' });
+  assert.equal(no.title, 'Slot change rejected');
+  assert.doesNotMatch(no.message, /Note:/);
+});
 
 // --- Req 47: comparing the current slot with its alternatives ---
 
