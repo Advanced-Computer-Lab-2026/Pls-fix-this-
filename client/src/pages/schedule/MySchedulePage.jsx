@@ -221,13 +221,47 @@ export function MySchedulePage() {
               )}
               {canSync && (
                 <Button
-                  icon="terms"
                   onClick={googleSync}
                   loading={syncing}
                   data-testid="schedule-google-sync"
                   title="Add your classes as weekly events in Google Calendar"
                 >
-                  Sync with Google
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <span>Sync with</span>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 19,
+                        height: 19,
+                        borderRadius: 3.5,
+                        background: '#1a73e8',
+                        position: 'relative',
+                        overflow: 'hidden',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+                        verticalAlign: 'middle',
+                      }}
+                      aria-hidden="true"
+                    >
+                      {/* Dark blue top header bar */}
+                      <span style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4.5, background: '#1557b0' }} />
+                      {/* Classic 31 date */}
+                      <span
+                        style={{
+                          color: '#ffffff',
+                          fontSize: '9.5px',
+                          fontWeight: '800',
+                          fontFamily: 'Roboto, system-ui, -apple-system, sans-serif',
+                          lineHeight: 1,
+                          marginTop: 3.5,
+                          letterSpacing: '-0.5px',
+                        }}
+                      >
+                        31
+                      </span>
+                    </span>
+                  </span>
                 </Button>
               )}
               <Button onClick={() => window.print()} data-testid="schedule-print">
