@@ -4,7 +4,6 @@
 // total beside it; the history is grouped by month, credits marked with an accent "+", debits with a
 // charcoal "−", each row keeping its source, reference, date and the balance after it.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Button, Spinner, StatusBadge, useToast } from '../../components/ui';
 import { PaymentGateway } from '../../components/gateway/PaymentGateway.jsx';
@@ -216,14 +215,6 @@ export function WalletPage() {
           {wallet.status === 'frozen' && (
             <p className="wallet-frozen-note">A frozen wallet cannot be topped up.</p>
           )}
-
-          {/* Team 1: what is still to pay (req 88) and what was paid or deferred (req 97) */}
-          <Link to="/payment-requests" className="btn btn-secondary btn-md" data-testid="view-payment-requests-link">
-            Payment requests
-          </Link>
-          <Link to="/payment-history" className="btn btn-secondary btn-md" data-testid="view-payment-history-link">
-            Payment &amp; deferred-charge history
-          </Link>
         </div>
 
         <section className="panel wallet-history" aria-labelledby="wallet-history-title" data-testid="wallet-history">

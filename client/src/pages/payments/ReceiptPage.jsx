@@ -34,7 +34,7 @@ function documentFacts(record) {
   }
   const charge = record.deferredCharge;
   const amount = formatMoney(charge?.amount ?? record.totalAmount);
-  return [
+  const facts = [
     { label: 'Confirmation no.', value: <span className="tabular">{charge?.reference ?? record.reference}</span> },
     { label: 'Confirmed on', value: formatDateTime(charge?.createdAt) },
     {
@@ -50,6 +50,20 @@ function documentFacts(record) {
     { label: 'Related installment', value: charge?.installmentLabel },
     { label: 'Charge status', value: CHARGE_STATUS[charge?.status] ?? '—' },
   ];
+
+  if (charge?.status === 'cancelled' && charge?.cancelled?.reason) {
+    facts.push({
+      label: 'Cancellation Reason',
+      value: (
+        <span style={{ color: 'var(--color-danger, #b21d27)', fontWeight: 500 }}>
+          {charge.cancelled.reason}
+        </span>
+      ),
+      wide: true,
+    });
+  }
+
+  return facts;
 }
 
 // A refund (paid) or a cancellation (deferred) by staff, req 102
@@ -59,15 +73,20 @@ function Reversal({ record }) {
   if (refund) {
     return (
       <Notice tone="warning" title={`Refunded to the wallet on ${formatDateTime(refund.at)}`}>
-        {formatMoney(refund.amount)} was refunded ({refund.reference}) and the extra-hours request was cancelled. Reason:{' '}
-        {refund.reason}
+        <p>{formatMoney(refund.amount)} was refunded ({refund.reference}) and the extra-hours request was cancelled.</p>
+        <p style={{ marginTop: '0.4rem' }}>
+          <strong>Reason for cancellation:</strong> {refund.reason}
+        </p>
       </Notice>
     );
   }
   if (cancelled) {
     return (
       <Notice tone="warning" title={`Removed from the installment on ${formatDateTime(cancelled.at)}`}>
-        This amount is no longer due and the extra-hours request was cancelled. Reason: {cancelled.reason}
+        <p>This amount is no longer due and the extra-hours request was cancelled.</p>
+        <p style={{ marginTop: '0.4rem' }}>
+          <strong>Reason for cancellation:</strong> {cancelled.reason}
+        </p>
       </Notice>
     );
   }

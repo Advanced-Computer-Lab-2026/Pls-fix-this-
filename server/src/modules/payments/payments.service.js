@@ -8,7 +8,7 @@ import Course from '../courses/courses.model.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { removeMandatoryCourse } from '../advisingSchedules/advisingSchedules.service.js';
-import { renderTablesPdf } from '../../shared/services/pdf.service.js';
+import { renderTablesPdf, renderReceiptDocumentPdf } from '../../shared/services/pdf.service.js';
 import { getNextReference } from '../counters/counters.service.js';
 // Importing the extra-hours service also registers its model, which the populates below rely on
 import {
@@ -537,48 +537,30 @@ async function syncRequest(requestId, step, session) {
   return request;
 }
 
-// Req 90: pay now is confirmed the first time the student pays (wallet) or opens a card checkout.
-// From then on the bill is Awaiting Payment and can no longer be moved to the installment.
-async function confirmPayNow(record, actor, session) {
-  if (record.status !== 'awaiting_payment_choice') return record;
-  const updated = await moveBill(record, 'awaiting_payment', {
-    settlementOption: 'pay_now',
-    actor,
-    note: SETTLEMENT_NOTES.pay_now,
-    session,
-  });
-  await syncRequest(
-    record.extraHoursRequest,
-    { settlementOption: 'pay_now', settlementStatus: 'awaiting_payment', actor, note: 'Settlement choice: Pay now' },
-    session
+// A bill that is paid or deferred closes its open card checkouts, so none of them can pay it later
+function cancelOpenCheckouts(record, reason, session) {
+  return Payment.updateMany(
+    { financialRecord: record._id, method: 'gateway', status: 'pending' },
+    { $set: { status: 'cancelled', failureReason: reason } },
+    { session }
   );
-  return updated;
 }
-
-const choiceRefusal = (status) =>
-  status === 'awaiting_payment_choice'
-    ? null
-    : `Settlement option cannot be changed once out of Awaiting Payment Choice (current status: ${status})`;
 
 /**
  * Req 90: Advising student chooses how to settle an approved request.
- * - pay_now: the bill becomes Awaiting Payment (paying is req 91)
+ * - pay_now: nothing changes yet. The bill stays Awaiting Payment Choice until it is paid (req 91),
+ *   and the student may still choose the next installment until then.
  * - next_installment: the amount is added to the next installment (req 92, deferToNextInstallment)
- * The request stays Awaiting Payment Choice until one option is confirmed.
  */
 export async function chooseSettlementOption(idOrRef, settlementOption, user) {
   if (settlementOption === 'next_installment') return deferToNextInstallment(idOrRef, user);
 
   const billId = await resolveOwnBillId(idOrRef, user);
-  let extraHoursRequest = null;
-  await transaction(async (session) => {
-    const { record } = await loadForSettlement(billId, session, choiceRefusal);
-    await confirmPayNow(record, actorOf(user), session);
-    extraHoursRequest = await getSettlementContext(record.extraHoursRequest, { session });
-  });
+  const { record } = await loadForSettlement(billId, null, (status) => settleRefusal(status, 'pay_now'));
+  const extraHoursRequest = await getSettlementContext(record.extraHoursRequest);
 
   return {
-    message: 'Pay now confirmed. Pay with your wallet or by card to activate the extra hours.',
+    message: 'Pay with your wallet or by card to activate the extra hours. Until it is paid, you can still add it to your next installment.',
     financialRecord: await getFinancialRecordDetails(billId, user),
     extraHoursRequest,
   };
@@ -614,6 +596,7 @@ export async function deferToNextInstallment(idOrRef, user) {
       { session }
     );
     const note = `${SETTLEMENT_NOTES.next_installment} (${reference})`;
+    await cancelOpenCheckouts(record, `Added to the next installment (${reference})`, session);
     await moveBill(record, 'deferred', { settlementOption: 'next_installment', actor, note, session });
     extraHoursRequest = await syncRequest(
       record.extraHoursRequest,
@@ -632,7 +615,7 @@ export async function deferToNextInstallment(idOrRef, user) {
 /**
  * Req 91 (wallet): pays the whole bill from the wallet. The wallet must be active and hold at least the
  * amount (no split payments). Debit, payment, bill and request move in one transaction, so a failed
- * debit leaves everything as it was (including the choice: the student can still defer).
+ * debit leaves the bill Awaiting Payment Choice (the student can still defer).
  */
 export async function payWithWallet(idOrRef, user) {
   const billId = await resolveOwnBillId(idOrRef, user);
@@ -641,8 +624,7 @@ export async function payWithWallet(idOrRef, user) {
   let payment;
 
   await transaction(async (session) => {
-    const loaded = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
-    const record = await confirmPayNow(loaded.record, actor, session);
+    const { record } = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
 
     const reference = await getNextReference('PAY', { session });
     [payment] = await Payment.create(
@@ -673,6 +655,7 @@ export async function payWithWallet(idOrRef, user) {
       { session }
     );
     const note = `Paid from wallet (${reference})`;
+    await cancelOpenCheckouts(record, `Paid from wallet (${reference})`, session);
     await moveBill(record, 'paid', { settlementOption: 'pay_now', actor, note, session });
     await syncRequest(
       record.extraHoursRequest,
@@ -690,24 +673,20 @@ export async function payWithWallet(idOrRef, user) {
 
 // ---------- Card payments of a bill (called by the gateway module) ----------
 
-// Opening a card checkout for a bill confirms pay now (req 90). The amount is the bill's total,
-// never one sent by the browser. → { financialRecord, amount }
+// A card checkout can be opened while the bill is Awaiting Payment Choice. Opening it confirms
+// nothing (req 90): only a successful payment does. The amount is the bill's total, never one sent by
+// the browser. → { financialRecord, amount }
 export async function prepareBillCheckout(user, idOrRef) {
   const billId = await resolveOwnBillId(idOrRef, user);
-  let amount;
-  await transaction(async (session) => {
-    const { record } = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
-    amount = record.totalAmount;
-    await confirmPayNow(record, actorOf(user), session);
-  });
-  return { financialRecord: billId, amount };
+  const { record } = await loadForSettlement(billId, null, (status) => settleRefusal(status, 'pay_now'));
+  return { financialRecord: billId, amount: record.totalAmount };
 }
 
 // An approved card payment pays its bill, inside the gateway's transaction (which marks it paid)
 export async function settleBillByGateway(payment, user, { session }) {
   const record = await FinancialRecord.findById(payment.financialRecord).session(session);
   if (!record) throw new NotFoundError('Financial record not found');
-  if (record.status !== 'awaiting_payment') {
+  if (!canPayNow(record.status)) {
     throw new ConflictError(`This bill is already ${statusLabel(record.status).toLowerCase()}`);
   }
   const actor = actorOf(user);
@@ -721,7 +700,7 @@ export async function settleBillByGateway(payment, user, { session }) {
 }
 
 // A declined card payment shows as Failed in the request's history (req 95). The bill stays Awaiting
-// Payment, so the student can try again (req 93).
+// Payment Choice, so the student can try again (req 93) or choose the next installment.
 export async function recordBillPaymentFailure(payment, user) {
   const record = await FinancialRecord.findById(payment.financialRecord).select('extraHoursRequest').lean();
   if (!record) return;
@@ -832,11 +811,11 @@ export async function buildReceiptPdf(idOrRef, user) {
   const courses = {
     heading: 'Extra credit hours',
     columns: [
-      { header: 'Course', key: 'code', width: 70 },
-      { header: 'Name', key: 'name', width: 185 },
-      { header: 'Credit hours', key: 'hours', width: 60 },
-      { header: 'Price per hour', key: 'price', width: 90 },
-      { header: 'Subtotal', key: 'subtotal', width: 90 },
+      { header: 'Course', key: 'code', width: 75 },
+      { header: 'Course Name', key: 'name', width: 195 },
+      { header: 'Credit Hours', key: 'hours', width: 70, align: 'center' },
+      { header: 'Price / Hour', key: 'price', width: 85, align: 'right' },
+      { header: 'Subtotal', key: 'subtotal', width: 90, align: 'right' },
     ],
     rows: record.items.map((item) => ({
       code: item.courseCode,
@@ -846,66 +825,133 @@ export async function buildReceiptPdf(idOrRef, user) {
       subtotal: formatEGP(item.subtotal),
     })),
   };
-  const who = [
-    ['Student', `${student.fullName ?? '—'} (${student.studentId ?? '—'})`],
-    ['Email', student.gucEmail ?? '—'],
-    term && ['Term', term],
-    ['Bill', record.reference],
-  ];
 
-  let details;
-  let summary;
+  const studentGroup = {
+    title: 'Student Details',
+    items: [
+      ['Student Name', student.fullName ?? '—'],
+      ['Student ID', student.studentId ?? '—'],
+      ['GUC Email', student.gucEmail ?? '—'],
+      term && ['Academic Term', term],
+      ['Financial Ref', record.reference],
+    ].filter(Boolean),
+  };
+
+  let documentGroup;
+  let summary = [];
+  let callout = null;
+  let badgeText = 'CONFIRMED';
+  let badgeTone = 'success';
+  let footerNote = null;
+
   if (kind === 'receipt') {
     const paid = record.paidPayment;
-    details = [
-      ['Receipt no.', paid?.reference ?? record.reference],
-      ['Paid on', formatInvoiceDate(paid?.paidAt)],
-      ...who,
-      ['Payment method', paid ? paymentMethodLabel(paid.method) : '—'],
-      ['Transaction reference', record.transactionReference ?? '—'],
-    ].filter(Boolean);
-    summary = [['Amount paid', formatEGP(paid?.amount ?? record.totalAmount)]];
+    const isRefunded = Boolean(paid?.refund) || record.status === 'refunded';
+
+    badgeText = isRefunded ? 'REFUNDED' : 'PAID';
+    badgeTone = isRefunded ? 'warning' : 'success';
+
+    documentGroup = {
+      title: 'Payment Details',
+      items: [
+        ['Receipt No.', paid?.reference ?? record.reference],
+        ['Payment Date', formatInvoiceDate(paid?.paidAt)],
+        ['Payment Method', paid ? paymentMethodLabel(paid.method) : '—'],
+        ['Transaction Ref', record.transactionReference ?? '—'],
+      ],
+    };
+
+    summary = [
+      ['Amount Paid', formatEGP(paid?.amount ?? record.totalAmount), true],
+    ];
+
     if (paid?.refund) {
       summary.push(
-        ['Refunded', `${formatEGP(paid.refund.amount)} to the wallet on ${formatInvoiceDate(paid.refund.at)}`],
-        ['Refund reference', paid.refund.reference],
-        ['Reason', paid.refund.reason]
+        ['Refunded Amount', `${formatEGP(paid.refund.amount)} to wallet`, true],
+        ['Refund Reference', paid.refund.reference],
       );
+
+      callout = {
+        tone: 'warning',
+        title: `Payment Refunded on ${formatInvoiceDate(paid.refund.at)}`,
+        lines: [
+          `${formatEGP(paid.refund.amount)} was refunded to the student's wallet (Ref: ${paid.refund.reference}) and the extra-hours request was cancelled.`,
+          `Reason for cancellation: ${paid.refund.reason ?? '—'}`,
+        ],
+      };
     }
   } else {
     const charge = record.deferredCharge;
-    details = [
-      ['Confirmation no.', charge?.reference ?? record.reference],
-      ['Confirmed on', formatInvoiceDate(charge?.createdAt ?? record.updatedAt)],
-      ...who,
-      ['Related installment', charge?.installmentLabel ?? '—'],
-      ['Charge status', CHARGE_STATUS_LABELS[charge?.status] ?? '—'],
-    ].filter(Boolean);
+    const isCancelled = charge?.status === 'cancelled' || record.status === 'deferred_cancelled';
     const amount = formatEGP(charge?.amount ?? record.totalAmount);
-    // Req 102: a cancelled charge is no longer owed
-    summary =
-      charge?.status === 'cancelled'
-        ? [
-            ['Amount due', `None (${amount} cancelled)`],
-            ['Note', 'Nothing was paid: this charge was removed from the installment above'],
-            ['Cancelled', `${formatInvoiceDate(charge.cancelled?.at)}: ${charge.cancelled?.reason ?? '—'}`],
-          ]
-        : [
-            ['Amount due', amount],
-            ['Note', 'Not paid yet: this amount is added to the installment above'],
-          ];
+
+    badgeText = isCancelled ? 'CANCELLED' : (CHARGE_STATUS_LABELS[charge?.status] || 'DEFERRED');
+    badgeTone = isCancelled ? 'danger' : 'warning';
+
+    documentGroup = {
+      title: 'Deferred Charge Details',
+      items: [
+        ['Confirmation No.', charge?.reference ?? record.reference],
+        ['Confirmed On', formatInvoiceDate(charge?.createdAt ?? record.updatedAt)],
+        ['Installment', charge?.installmentLabel ?? '—'],
+        ['Charge Status', CHARGE_STATUS_LABELS[charge?.status] ?? '—'],
+      ],
+    };
+
+    if (isCancelled) {
+      summary = [
+        ['Amount Due', 'None (0.00 EGP)', true],
+        ['Cancelled Amount', `${amount} cancelled`, true],
+        ['Cancellation Date', formatInvoiceDate(charge?.cancelled?.at)],
+      ];
+
+      callout = {
+        tone: 'danger',
+        title: `Charge Cancelled on ${formatInvoiceDate(charge?.cancelled?.at)}`,
+        lines: [
+          `This amount (${amount}) is no longer due and was removed from the installment (${charge?.installmentLabel ?? '—'}).`,
+          `Reason for cancellation: ${charge?.cancelled?.reason ?? '—'}`,
+        ],
+      };
+
+      footerNote = 'Notice: Nothing was paid. This extra-hours charge was removed from the designated tuition installment.';
+    } else {
+      summary = [
+        ['Amount Due', amount, true],
+        ['Installment', charge?.installmentLabel ?? 'Next Installment'],
+      ];
+
+      callout = {
+        tone: 'warning',
+        title: 'Deferred Payment Notice',
+        lines: [
+          `This is not a payment receipt: nothing has been paid yet.`,
+          `The amount due (${amount}) will be added to tuition installment: ${charge?.installmentLabel ?? '—'}.`,
+        ],
+      };
+
+      footerNote = 'Notice: This confirmation certifies that extra credit hours have been added to your next tuition installment.';
+    }
   }
 
   const title = DOCUMENT_TITLES[kind];
-  const doc = {
-    title,
-    subtitle: 'Advisely · German University in Cairo',
-    details,
-    tables: [courses],
-    summary,
-  };
   const file = kind === 'receipt' ? 'receipt' : 'deferred-payment-confirmation';
-  return { filename: `${file}-${record.reference}.pdf`, render: (stream) => renderTablesPdf(stream, doc) };
+
+  return {
+    filename: `${file}-${record.reference}.pdf`,
+    render: (stream) =>
+      renderReceiptDocumentPdf(stream, {
+        title,
+        subtitle: 'Advisely Academic Advising System · German University in Cairo',
+        badgeText,
+        badgeTone,
+        metadataGroups: [studentGroup, documentGroup],
+        callout,
+        table: courses,
+        summary,
+        footerNote,
+      }),
+  };
 }
 
 // ---------- Req 102: refunding a paid bill or cancelling an unpaid deferred charge ----------

@@ -827,3 +827,38 @@
     margin-left: 0;
   }
 }
+
+/* Req 54: who the student is, in one line above the cards (Advisor, major, semester, GPA, hours) */
+.history-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.history-facts dt {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.history-facts dd {
+  margin: 2px 0 0;
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 900px) {
+  .history-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Req 55: each season's GPA row on the transcript: the table's usual grey total row, in bold black */
+.transcript-gpa-row .table tfoot td {
+  color: var(--color-text);
+  font-size: var(--text-body-size);
+  font-weight: var(--weight-bold);
+}

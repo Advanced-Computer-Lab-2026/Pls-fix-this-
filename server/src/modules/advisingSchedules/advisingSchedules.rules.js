@@ -52,16 +52,20 @@ export function creditHours({ selected, allowed, extra = 0 }) {
 
 // req 71 — why this course can't be added to the draft, or null when it can. Checked in this order:
 // the draft exists and is editable, the course is not already in it, it is not mandatory (those go
-// in through req 63), it is eligible with a published offering in this term (Team 3, req 70), and
-// its hours fit. Returns { status, message } so the service knows which error to throw.
+// in through req 63), it is eligible with a published offering in this term (Team 3, req 70), that
+// offering is for the student's major, and its hours fit. Returns { status, message } so the
+// service knows which error to throw.
 //   schedule:       the student's schedule in the term, or null
 //   courseId, courseCode, courseHours, offeringId: the picked offering and its course
+//   studentMajor:   the student's major, e.g. 'CSEN'
 //   draftCourseIds: the courses already in the draft
 //   mandatoryCodes: the student's mandatory courses (Team 5, req 61 minus approved removals)
-//   eligible:       Team 3's answer for the student and term: { courses, excluded }
+//   eligible:       Team 3's answer for the student and term: { courses, excluded }, each course's
+//                   offerings with their eligibleGroups [{ major, semester }]
 //   hours:          creditHours(...) for the draft as it is now
 export function addCourseBlocker({
-  schedule, courseId, courseCode, courseHours, offeringId, draftCourseIds, mandatoryCodes, eligible, hours,
+  schedule, courseId, courseCode, courseHours, offeringId, studentMajor, draftCourseIds, mandatoryCodes, eligible,
+  hours,
 }) {
   if (!schedule) {
     return { status: 404, message: 'The student has no draft schedule for this term; create the draft first' };
@@ -82,8 +86,20 @@ export function addCourseBlocker({
     const why = excluded ? excluded.reasons.join('; ') : "it is not in the curriculum of the student's major";
     return { status: 400, message: `${courseCode} is not eligible: ${why}` };
   }
-  if (!course.offerings.some((o) => String(o.offeringId) === String(offeringId))) {
+  const offering = course.offerings.find((o) => String(o.offeringId) === String(offeringId));
+  if (!offering) {
     return { status: 400, message: `This offering of ${courseCode} is not a published offering in this term` };
+  }
+
+  // the offering must be for the student's major: Team 3's slot picking (req 76) only offers the
+  // student's own major's tutorials and labs, so another major's offering could never be completed
+  const forMajor = (o) => (o.eligibleGroups ?? []).some((group) => group.major === studentMajor);
+  if (!forMajor(offering)) {
+    const majors = [...new Set((offering.eligibleGroups ?? []).map((group) => group.major))].join(' and ');
+    const other = course.offerings.some(forMajor)
+      ? `pick its ${studentMajor} offering instead`
+      : `there is no offering for ${studentMajor} this term`;
+    return { status: 400, message: `This offering of ${courseCode} is for ${majors || 'other majors'} only; ${other}` };
   }
 
   return hoursBlocker({ courseCode, courseHours, hours });
@@ -183,10 +199,15 @@ export function hoursIssue(hours) {
   return { type: 'creditHours', severity: 'blocking', courseCode: null, message: hours.warning };
 }
 
-// req 80 — every issue, split into blocking and warnings. Team 3's own credit-hour check is left
-// out: it counts approved extra hours, and only active ones may be used (hoursIssue replaces it).
-export function readinessIssues(validationIssues, extraIssues) {
-  const issues = [...validationIssues.filter((issue) => issue.type !== 'creditHours'), ...extraIssues];
+// req 80 — every issue, split into blocking and warnings. From Team 3's list, two are left out:
+//   - its credit-hour check: it counts approved extra hours, and only active ones may be used
+//     (hoursIssue replaces it)
+//   - "the schedule has no courses yet" when the course list has courses: Team 3 only sees courses
+//     that have slots, and courseListIssues already says which courses have none
+// hasCourses: whether the draft's course list has any course
+export function readinessIssues(validationIssues, extraIssues, { hasCourses = false } = {}) {
+  const dropped = (issue) => issue.type === 'creditHours' || (hasCourses && issue.type === 'emptySchedule');
+  const issues = [...validationIssues.filter((issue) => !dropped(issue)), ...extraIssues];
   return {
     blocking: issues.filter((issue) => issue.severity === 'blocking'),
     warnings: issues.filter((issue) => issue.severity !== 'blocking'),

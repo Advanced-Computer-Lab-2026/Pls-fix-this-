@@ -6,7 +6,8 @@ import './Tabs.css';
 // Switching works the way Lina's design does: each tab carries its own underline, so the open tab
 // is marked at once, in the same accent as the menu bar's "you are here" mark, with nothing
 // sliding between tabs. Arrow keys move between tabs.
-export function Tabs({ tabs, value, onChange, label = 'Sections' }) {
+// variant 'segmented': the quick-filter look (a grey track, the chosen one raised in white)
+export function Tabs({ tabs, value, onChange, label = 'Sections', variant }) {
   const listRef = useRef(null);
 
   function onKeyDown(event) {
@@ -20,7 +21,7 @@ export function Tabs({ tabs, value, onChange, label = 'Sections' }) {
   }
 
   return (
-    <div className="tabs" role="tablist" aria-label={label} ref={listRef} onKeyDown={onKeyDown}>
+    <div className={`tabs${variant === 'segmented' ? ' tabs-segmented' : ''}`} role="tablist" aria-label={label} ref={listRef} onKeyDown={onKeyDown}>
       {tabs.map((tab) => {
         const selected = tab.id === value;
         return (

@@ -70,7 +70,6 @@ const STATUS_TONES = {
   Failed: 'danger',
   Refunded: 'neutral',
   // Team 1: financial & settlement statuses
-  'Awaiting Payment': 'warning',
   'Deferred Cancelled': 'danger',
   Billed: 'success',
 };

@@ -1,12 +1,17 @@
-// The draft-schedule workspace for one advising student and term (Teams 3 and 4, Sprint 2):
+// The draft-schedule workspace for one advising student and term (Teams 3, 4 and 5, Sprint 2):
 //   req 62  open the draft (the student's preferences are shown beside it)
-//   req 61/70  mandatory and other eligible courses to pick from
-//   req 75-78  a course's lecture, tutorial and lab groups with live seats and clashes; assign, change, remove
-//   req 79  every validation issue, with the credit-hour figures
+//   req 70/71/72  the draft's course list: add an eligible course, remove a non-mandatory one
+//                 (mandatory courses join the list through Team 5's req 63)
+//   req 73  selected, allowed, extra (paid or deferred) and remaining credit hours
+//   req 74  save the draft; "last saved"
+//   req 75-78  a listed course's lecture, tutorial and lab groups with live seats and clashes;
+//              assign (also a course's missing parts), change, remove
+//   req 79/80  every issue (Team 3's validation plus Team 4's checks), then Mark ready
 //   req 81-82  process a schedule that's ready, reopen a processed one with a reason
 // Used by the advisor's advising details and the coordinator's student details.
 import { useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
+import { formatDateTime } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
@@ -17,94 +22,77 @@ import './advising.css';
 
 const EDITABLE = ['Draft', 'Reopened'];
 const meetingText = (m) => `${m.day} ${m.startTime}–${m.endTime}${m.room ? ` · ${m.room}` : ''}`;
+// The draft API answers 404 for "no draft in this term yet": that's a state, not an error
+const orNull = (promise) =>
+  promise.catch((e) => {
+    if (e.status === 404) return null;
+    throw e;
+  });
 
 export function DraftSchedule({ student, terms, termId, onTermChange }) {
   const toast = useToast();
   const sid = student.studentId; // university ID, for Team 3's eligible-courses routes
-  const { data: schedule, error: scheduleError, reload: reloadSchedule } = useLoad(
-    () =>
-      termId
-        ? api.get(`/students/${student.id}/schedule`, { termId }).then((d) => d.schedule).catch((e) => {
-            if (e.status === 404) return null;
-            throw e;
-          })
-        : null,
+  const base = `/students/${student.id}/draft-schedule`;
+  const { data: draft, error: draftError, reload: reloadDraft } = useLoad(
+    () => (termId ? orNull(api.get(base, { termId })) : null),
     [student.id, termId]
   );
+  const schedule = draft?.schedule;
+  const editable = schedule && EDITABLE.includes(schedule.status);
   const { data: eligible, reload: reloadEligible } = useLoad(
-    () => (termId ? api.get(`/eligible-courses/${sid}`, { termId }) : null),
-    [sid, termId]
+    () => (termId && editable ? api.get(`/eligible-courses/${sid}`, { termId }).catch(() => null) : null),
+    [sid, termId, editable]
   );
   const { data: mandatory } = useLoad(
     () => api.get(`/advising/students/${sid}/mandatory-candidates`).then((d) => d.mandatoryCandidates).catch(() => []),
     [sid]
   );
-  const { data: validation, reload: reloadValidation } = useLoad(
-    () => (termId && schedule ? api.get(`/eligible-courses/${sid}/validation`, { termId }) : null),
-    [sid, termId, schedule]
-  );
-  const { data: prefs } = useLoad(
-    () => (termId ? api.get(`/schedule-preferences/students/${sid}/terms/${termId}`).catch(() => null) : null),
-    [sid, termId]
+  // Readiness follows the draft (it reloads whenever the draft object changes)
+  const { data: readiness } = useLoad(() => (termId && schedule ? api.get(`${base}/readiness`, { termId }).catch(() => null) : null), [draft]);
+  const { data: openPrefs } = useLoad(
+    () => (termId && draft === null ? api.get(`/schedule-preferences/students/${sid}/terms/${termId}`).catch(() => null) : null),
+    [sid, termId, draft]
   );
 
-  const [opening, setOpening] = useState(false);
+  const [busy, setBusy] = useState('');
   const [picking, setPicking] = useState(null); // course code whose slots are open
-  const [removing, setRemoving] = useState('');
-  const [acting, setActing] = useState('');
   const [reopenOpen, setReopenOpen] = useState(false);
   const [error, setError] = useState('');
 
-  const editable = schedule && EDITABLE.includes(schedule.status);
-  const inSchedule = useMemo(() => new Set((schedule?.slots ?? []).map((s) => s.courseCode)), [schedule]);
-  const refreshAll = () => {
-    reloadSchedule();
+  const listed = schedule?.courses ?? [];
+  const listedCodes = useMemo(() => new Set(listed.map((c) => c.courseCode)), [listed]);
+  const refresh = () => {
+    reloadDraft();
     reloadEligible();
   };
-  // Validation follows the schedule (it reloads when the schedule object changes)
-  void reloadValidation;
 
-  async function openDraft() {
-    setOpening(true);
+  // Every action goes through here: one at a time, errors shown above the workspace
+  async function run(key, work, success) {
+    setBusy(key);
     setError('');
     try {
-      await api.post(`/students/${student.id}/draft-schedule`, { termId });
-      toast.success('Draft schedule opened');
-      refreshAll();
+      const result = await work();
+      if (success) toast.success(typeof success === 'function' ? success(result) : success);
+      refresh();
+      return result;
     } catch (e) {
       setError(e.message);
+      return null;
     } finally {
-      setOpening(false);
+      setBusy('');
     }
   }
 
-  async function removeCourse(code) {
-    setRemoving(code);
-    setError('');
-    try {
-      const result = await api.post(`/eligible-courses/${sid}/assignments/remove`, { termId, courseCode: code });
-      toast.success(result.message);
-      refreshAll();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setRemoving('');
-    }
-  }
-
-  async function process() {
-    setActing('process');
-    setError('');
-    try {
-      await api.patch(`/schedules/${schedule.scheduleId}/process`);
-      toast.success('Schedule processed');
-      refreshAll();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setActing('');
-    }
-  }
+  const openDraft = () => run('open', () => api.post(base, { termId }), 'Draft schedule opened');
+  const save = () => run('save', () => api.post(`${base}/save`, { termId }), 'Draft saved');
+  const markReady = () => run('ready', () => api.post(`${base}/ready`, { termId }), 'Ready for the student to review');
+  const process = () => run('process', () => api.patch(`/schedules/${schedule.scheduleId}/process`), 'Schedule processed');
+  const addCourse = async (course) => {
+    const added = await run(`add-${course.courseCode}`, () => api.post(`${base}/courses`, { termId, offeringId: course.offerings[0].offeringId }), `${course.courseCode} added`);
+    if (added) setPicking(course.courseCode); // straight on to picking its slots
+  };
+  const removeCourse = (course) =>
+    run(`remove-${course.courseCode}`, () => api.del(`${base}/courses/${course.courseId}`, { termId }), `${course.courseCode} removed`);
 
   const termPicker = (
     <Toolbar>
@@ -117,9 +105,26 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
       />
       {schedule && (
         <span className="inline toolbar-end">
+          {/* Req 74: when the draft last changed, and by whom */}
+          {schedule.lastSavedAt && (
+            <span className="text-footnote text-secondary">
+              Saved {formatDateTime(schedule.lastSavedAt)}
+              {schedule.lastSavedBy ? ` by ${schedule.lastSavedBy.fullName}` : ''}
+            </span>
+          )}
           <StatusBadge status={schedule.status} />
+          {editable && (
+            <>
+              <Button onClick={save} loading={busy === 'save'} disabled={Boolean(busy)}>
+                Save draft
+              </Button>
+              <Button variant="primary" onClick={markReady} loading={busy === 'ready'} disabled={Boolean(busy) || readiness?.ready === false}>
+                Mark ready for review
+              </Button>
+            </>
+          )}
           {schedule.status === 'Ready for Student Review' && (
-            <Button variant="success" onClick={process} loading={acting === 'process'}>
+            <Button variant="primary" onClick={process} loading={busy === 'process'} disabled={Boolean(busy)}>
               Process schedule
             </Button>
           )}
@@ -140,7 +145,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
     );
   }
 
-  if (schedule === null) {
+  if (draft === null) {
     return (
       <div className="stack">
         {error && <Notice tone="danger">{error}</Notice>}
@@ -148,9 +153,9 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
           {termPicker}
           <EmptyState
             icon="templates"
-            title="No schedule for this term yet"
+            title="No draft for this term yet"
             action={
-              <Button variant="primary" icon="plus" onClick={openDraft} loading={opening}>
+              <Button variant="primary" icon="plus" onClick={openDraft} loading={busy === 'open'}>
                 Open a draft schedule
               </Button>
             }
@@ -158,132 +163,192 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
             Start an empty draft, then add the student’s courses one at a time.
           </EmptyState>
         </Panel>
-        {prefs && (
+        {openPrefs && (
           <Panel title="Student’s preferences" description="Considered while building; never required.">
-            <PreferencesView preferences={prefs.preferences} message={prefs.message} />
+            <PreferencesView preferences={openPrefs.preferences} message={openPrefs.message} compact />
           </Panel>
         )}
       </div>
     );
   }
 
-  const mandatoryCodes = new Set((mandatory ?? []).map((m) => m.courseCode));
-  const courseRows = [
-    ...(mandatory ?? []).map((m) => ({ code: m.courseCode, name: m.courseName, creditHours: m.creditHours, mandatory: m.reason })),
-    ...(eligible?.courses ?? [])
-      .filter((c) => !mandatoryCodes.has(c.courseCode))
-      .map((c) => ({ code: c.courseCode, name: c.courseName, creditHours: c.creditHours, progression: c.progression })),
-  ];
-  const issues = validation?.issues ?? [];
+  // Courses the advisor can add: eligible (req 70), not listed yet, with a published offering.
+  // Mandatory courses that aren't listed yet wait for Team 5's req 63.
+  const mandatoryWaiting = (mandatory ?? []).filter((m) => !listedCodes.has(m.courseCode));
+  const addable = (eligible?.courses ?? []).filter((c) => !listedCodes.has(c.courseCode) && c.offerings?.length);
+  const hours = draft?.hours;
+  const blocking = readiness?.blocking ?? [];
+  const warnings = readiness?.warnings ?? [];
 
   return (
     <div className="stack">
-      {(error || scheduleError) && <Notice tone="danger">{error || scheduleError.message}</Notice>}
+      {(error || draftError) && <Notice tone="danger">{error || draftError.message}</Notice>}
       {schedule && !editable && (
         <Notice tone="info" title={`This schedule is ${schedule.status}`}>
           {schedule.status === 'Processed'
             ? 'Reopen it to change courses again.'
-            : 'Courses can only be changed while it’s a Draft or Reopened. Slot-change requests are answered from Slot-change requests.'}
+            : 'Courses can only change while it’s a Draft or Reopened. Slot changes are answered under Slot changes.'}
         </Notice>
       )}
 
       <Panel padded={false}>
         {termPicker}
         <div className="panel-body">
-          {schedule ? <WeeklySchedule slots={schedule.slots} emptyText="No courses yet. Add some from the list below." /> : <Skeleton width="100%" height="16rem" />}
+          {schedule ? <WeeklySchedule slots={schedule.slots} emptyText="No slots yet. Add a course, then pick its groups." /> : <Skeleton width="100%" height="16rem" />}
         </div>
       </Panel>
 
       <div className="split">
-        <Panel
-          padded={false}
-          title="Courses"
-          description="Mandatory courses first (failed or unattended), then the others the student may take."
-        >
-          {!eligible ? (
-            <div className="panel-body">
-              <Skeleton width="60%" />
-            </div>
-          ) : courseRows.length === 0 ? (
-            <EmptyState icon="courses" title="No course to add">
-              Nothing the student may take is offered this term.
-            </EmptyState>
-          ) : (
-            <ul className="draft-courses">
-              {courseRows.map((c) => {
-                const added = inSchedule.has(c.code);
-                return (
-                  <li key={c.code} className={`draft-course${added ? ' is-added' : ''}`}>
-                    <span className="draft-course-mark" aria-hidden="true">
-                      {added && <Icon name="check" size={14} strokeWidth={2.5} />}
-                    </span>
-                    <span className="cell-two">
-                      <span>
-                        <strong className="tabular">{c.code}</strong> {c.name}
+        <div className="stack">
+          {/* Req 71-72, 75-78: the draft's course list */}
+          <Panel padded={false} title="Courses in the draft" description="Each course needs its lecture, tutorial and lab picked.">
+            {!schedule ? (
+              <div className="panel-body">
+                <Skeleton width="60%" />
+              </div>
+            ) : listed.length === 0 ? (
+              <EmptyState icon="courses" title="No courses yet">
+                Add courses from the list below.
+              </EmptyState>
+            ) : (
+              <ul className="draft-courses">
+                {listed.map((c) => {
+                  const hasSlots = c.slots?.length > 0;
+                  return (
+                    <li key={c.courseId} className={`draft-course${hasSlots ? ' is-added' : ''}`}>
+                      <span className="draft-course-mark" aria-hidden="true">
+                        {hasSlots && <Icon name="check" size={14} strokeWidth={2.5} />}
                       </span>
-                      <span className="inline">
-                        {c.creditHours} credit hours
-                        {c.mandatory && <Badge tone="danger">Mandatory · {c.mandatory}</Badge>}
-                        {c.progression === 'future' && <Badge>Later semester</Badge>}
+                      <span className="cell-two">
+                        <span>
+                          <strong className="tabular">{c.courseCode}</strong> {c.courseName}
+                        </span>
+                        <span className="inline">
+                          {c.creditHours} credit hours
+                          {c.mandatory && <Badge tone="danger">Mandatory</Badge>}
+                          {c.courseType === 'elective' && <Badge>Elective</Badge>}
+                          {hasSlots ? (
+                            <span>· {[...new Set(c.slots.map((s) => `${s.type} ${s.groupNumber}`))].join(', ')}</span>
+                          ) : (
+                            <Badge tone="warning">No slots yet</Badge>
+                          )}
+                        </span>
                       </span>
-                    </span>
-                    {editable && (
-                      <span className="inline nowrap">
-                        <Button size="sm" onClick={() => setPicking(c.code)}>
-                          {added ? 'Change slots' : 'Add'}
-                        </Button>
-                        {added && (
-                          <Button size="sm" variant="plain" icon="trash" iconOnly label={`Remove ${c.code}`} loading={removing === c.code} onClick={() => removeCourse(c.code)} />
-                        )}
+                      {editable && (
+                        <span className="inline nowrap">
+                          <Button size="sm" variant={hasSlots ? 'secondary' : 'primary'} onClick={() => setPicking(c.courseCode)}>
+                            {hasSlots ? 'Change slots' : 'Pick slots'}
+                          </Button>
+                          {!c.mandatory && (
+                            <Button
+                              size="sm"
+                              variant="plain"
+                              icon="trash"
+                              iconOnly
+                              label={`Remove ${c.courseCode}`}
+                              loading={busy === `remove-${c.courseCode}`}
+                              onClick={() => removeCourse(c)}
+                            />
+                          )}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+
+          {editable && (
+            <Panel padded={false} title="Add a course" description="Courses the student may take this term (req 70).">
+              {!eligible ? (
+                <div className="panel-body">
+                  <Skeleton width="50%" />
+                </div>
+              ) : addable.length === 0 && mandatoryWaiting.length === 0 ? (
+                <p className="panel-body text-callout text-secondary">Nothing else the student may take is offered this term.</p>
+              ) : (
+                <ul className="draft-courses">
+                  {mandatoryWaiting.map((m) => (
+                    <li key={`m-${m.courseCode}`} className="draft-course">
+                      <span className="draft-course-mark" aria-hidden="true" />
+                      <span className="cell-two">
+                        <span>
+                          <strong className="tabular">{m.courseCode}</strong> {m.courseName}
+                        </span>
+                        <span className="inline">
+                          <Badge tone="danger">Mandatory · {m.reason}</Badge> added with the mandatory courses
+                        </span>
                       </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      <span />
+                    </li>
+                  ))}
+                  {addable.map((c) => (
+                    <li key={c.courseCode} className="draft-course">
+                      <span className="draft-course-mark" aria-hidden="true" />
+                      <span className="cell-two">
+                        <span>
+                          <strong className="tabular">{c.courseCode}</strong> {c.courseName}
+                        </span>
+                        <span className="inline">
+                          {c.creditHours} credit hours
+                          {c.progression === 'future' && <Badge>Later semester</Badge>}
+                        </span>
+                      </span>
+                      <Button size="sm" icon="plus" onClick={() => addCourse(c)} loading={busy === `add-${c.courseCode}`} disabled={Boolean(busy)}>
+                        Add
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
           )}
-        </Panel>
+        </div>
 
         <div className="stack">
-          <Panel title="Credit hours">
-            {!validation ? (
+          {/* Req 73 */}
+          <Panel title="Credit hours" actions={hours?.overLimit && <Badge tone="danger">Over the limit</Badge>}>
+            {!hours ? (
               <Skeleton width="60%" />
             ) : (
-              <div className="figures">
-                <div className="figure">
-                  <span className="figure-value">{validation.creditHours.selected}</span>
-                  <span className="figure-label">Selected</span>
+              <div className="stack-sm">
+                <div className="figures">
+                  <div className="figure">
+                    <span className="figure-value">{hours.selected}</span>
+                    <span className="figure-label">Selected</span>
+                  </div>
+                  <div className="figure">
+                    <span className="figure-value">{hours.limit ?? '—'}</span>
+                    <span className="figure-label">Allowed{hours.extra ? ` (${hours.allowed} + ${hours.extra} extra)` : ''}</span>
+                  </div>
+                  <div className="figure">
+                    <span className="figure-value">{hours.remaining ?? '—'}</span>
+                    <span className="figure-label">Remaining</span>
+                  </div>
                 </div>
-                <div className="figure">
-                  <span className="figure-value">{validation.creditHours.allowed ?? '—'}</span>
-                  <span className="figure-label">
-                    Allowed
-                    {validation.creditHours.approvedExtra ? ` (incl. ${validation.creditHours.approvedExtra} extra)` : ''}
-                  </span>
-                </div>
-                <div className="figure">
-                  <span className="figure-value">{validation.creditHours.remaining ?? '—'}</span>
-                  <span className="figure-label">Remaining</span>
-                </div>
+                {hours.warning && <p className="text-footnote text-secondary">{hours.warning}</p>}
+                <p className="text-footnote text-secondary">Extra hours count once they’re paid or deferred.</p>
               </div>
             )}
           </Panel>
 
+          {/* Reqs 79-80 */}
           <Panel
-            title="Validation"
-            description="Blocking issues stop the schedule from being marked ready."
-            actions={validation && <Badge tone={validation.summary.valid ? 'success' : 'danger'}>{validation.summary.valid ? 'Valid' : `${validation.summary.blocking} blocking`}</Badge>}
+            title="Ready for review?"
+            description="Blocking issues stop Mark ready."
+            actions={readiness && <Badge tone={readiness.ready ? 'success' : 'danger'}>{readiness.ready ? 'Ready' : `${blocking.length} blocking`}</Badge>}
           >
-            {!validation ? (
+            {!readiness ? (
               <Skeleton width="70%" />
-            ) : issues.length === 0 ? (
+            ) : blocking.length + warnings.length === 0 ? (
               <p className="inline text-callout">
                 <Icon name="check" size={16} /> No issues. The schedule is complete.
               </p>
             ) : (
               <ul className="rows issues">
-                {issues.map((issue, i) => (
-                  <li key={i} className={`issue is-${issue.severity}`}>
+                {[...blocking, ...warnings].map((issue, i) => (
+                  <li key={i} className={`issue is-${issue.severity === 'blocking' ? 'blocking' : 'warning'}`}>
                     <Icon name={issue.severity === 'blocking' ? 'alert' : 'info'} size={16} />
                     <span className="text-callout">{issue.message}</span>
                   </li>
@@ -292,9 +357,9 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
             )}
           </Panel>
 
-          {prefs && (
+          {draft?.preferences && (
             <Panel title="Preferences">
-              <PreferencesView preferences={prefs.preferences} message={prefs.message} />
+              <PreferencesView preferences={draft.preferences.preferences} message={draft.preferences.message} compact />
             </Panel>
           )}
         </div>
@@ -310,7 +375,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
           onSaved={(message) => {
             setPicking(null);
             toast.success(message);
-            refreshAll();
+            refresh();
           }}
         />
       )}
@@ -321,7 +386,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
           onDone={() => {
             setReopenOpen(false);
             toast.success('Schedule reopened');
-            refreshAll();
+            refresh();
           }}
         />
       )}
@@ -329,15 +394,14 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
   );
 }
 
-// Reqs 75-77: a course's groups with live seats and clashes. Pick one group of each type; the
-// student's current slots of the course start picked, so the same dialog adds or changes the course.
+// Reqs 75-78: a listed course's groups with live seats and clashes. Pick one group of each kind;
+// the student's current slots start picked, so the same dialog assigns, completes, changes or drops.
 function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, onSaved }) {
   const { data, error } = useLoad(() => api.get(`/eligible-courses/${sid}/slots`, { termId, courseCode }), [sid, termId, courseCode]);
-  const [picked, setPicked] = useState(null); // { Lecture: groupKey, Tutorial: groupKey, Lab: groupKey }
+  const [picked, setPicked] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  // Every group of the course, keyed "offering|type|number", with its meetings
   const groups = useMemo(() => {
     const all = [];
     for (const o of data?.offerings ?? []) {
@@ -350,7 +414,6 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
     return all;
   }, [data]);
 
-  // Start from what the student has now
   const current = useMemo(() => {
     const start = {};
     for (const g of groups) if (g.meetings.some((m) => currentSlotIds.includes(String(m.slotId)))) start[g.type] = g.key;
@@ -363,16 +426,14 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
   const chosenIds = Object.values(choice).flatMap((key) => groups.find((g) => g.key === key)?.meetings.map((m) => String(m.slotId)) ?? []);
   const toIds = chosenIds.filter((id) => !currentSlotIds.includes(id));
   const fromIds = currentSlotIds.filter((id) => !chosenIds.includes(id));
-  const nothingChanged = !toIds.length && !fromIds.length;
-  // A change gives up some slots and takes others; only taking (a new part) isn't a change the server allows
-  const addOnly = currentSlotIds.length > 0 && toIds.length > 0 && fromIds.length === 0;
 
   async function save() {
     setSaving(true);
     setSaveError('');
     try {
       let result;
-      if (!currentSlotIds.length) {
+      if (!fromIds.length) {
+        // New slots only: a first assignment, or the course's missing parts (req 76)
         result = await api.post(`/eligible-courses/${sid}/assignments`, { termId, courseCode, slotIds: toIds });
       } else if (!toIds.length) {
         // Only giving slots up (e.g. dropping the lab): a partial removal (req 78)
@@ -398,13 +459,8 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
       submitLabel={currentSlotIds.length ? 'Save changes' : 'Add to schedule'}
       onSubmit={save}
       submitting={saving}
-      submitDisabled={nothingChanged || addOnly}
+      submitDisabled={!toIds.length && !fromIds.length}
     >
-      {addOnly && (
-        <Notice tone="info">
-          To add a part this course is missing, remove the course and add it again with every part picked.
-        </Notice>
-      )}
       {(error || saveError) && <Notice tone="danger">{saveError || error.message}</Notice>}
       {data?.message && <Notice tone="warning">{data.message}</Notice>}
       {!data && !error && <Skeleton width="80%" />}
@@ -414,7 +470,7 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
           <fieldset key={type} className="fieldset-plain stack-sm">
             <legend className="field-label">
               {type}
-              {type !== 'Lecture' && lectureNumber ? <span className="text-secondary"> · groups under lecture {lectureNumber} first</span> : null}
+              {type !== 'Lecture' && lectureNumber ? <span className="text-secondary"> · lecture {lectureNumber}’s groups first</span> : null}
             </legend>
             <div className="slot-options">
               {[...options]
@@ -422,7 +478,7 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
                 .map((g) => {
                   const on = choice[type] === g.key;
                   const full = g.meetings.some((m) => m.full && !m.inSchedule);
-                  const clashes = g.meetings.flatMap((m) => m.clashes ?? []).filter((c) => !currentSlotIds.length || !c.includes(courseCode));
+                  const clashes = g.meetings.flatMap((m) => m.clashes ?? []).filter((c) => !c.includes(courseCode));
                   const seats = Math.min(...g.meetings.map((m) => m.remainingCapacity));
                   return (
                     <label key={g.key} className={`slot-option${on ? ' is-on' : ''}${full ? ' is-full' : ''}`}>
@@ -446,7 +502,12 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
                         <Badge tone={full ? 'danger' : seats <= 3 ? 'warning' : 'success'}>{full ? 'Full' : `${seats} seats left`}</Badge>
                       </span>
                       <span className="text-footnote text-secondary">{g.meetings.map(meetingText).join(' · ')}</span>
-                      {g.under && type !== 'Lecture' && <span className="text-caption text-secondary">Lecture {g.under}{g.major ? ` · ${g.major}` : ''}</span>}
+                      {g.under && type !== 'Lecture' && (
+                        <span className="text-caption text-secondary">
+                          Lecture {g.under}
+                          {g.major ? ` · ${g.major}` : ''}
+                        </span>
+                      )}
                       {clashes.length > 0 && <span className="text-caption slot-option-clash">{clashes[0]}</span>}
                     </label>
                   );

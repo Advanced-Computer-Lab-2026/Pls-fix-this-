@@ -63,7 +63,12 @@ export function Dialog({
               {cancelLabel}
             </Button>
             {onSubmit && (
-              <Button type="submit" variant={submitVariant ?? (destructive ? 'destructive' : 'success')} loading={submitting} disabled={submitDisabled}>
+              <Button
+                type="submit"
+                variant={submitVariant || (destructive ? 'destructive' : 'success')}
+                loading={submitting}
+                disabled={submitDisabled}
+              >
                 {submitLabel}
               </Button>
             )}

@@ -13,8 +13,9 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Badge, Button, DataTable, Dialog, EmptyState, Field, Notice, Panel, Select, Skeleton, StatusBadge, Tabs, TextArea, useToast,
+  Badge, Button, DataTable, Dialog, EmptyState, Field, Icon, Notice, Panel, Select, Skeleton, StatusBadge, Tabs, TextArea, useToast,
 } from '../../components/ui';
+import { QRCodeSVG } from 'qrcode.react';
 import { slotText } from './scheduleFormat.js';
 import './schedule.css';
 
@@ -46,10 +47,27 @@ export function MySchedulePage() {
   // Google Calendar sync (Team 4): only a processed schedule can be synced
   const [calendar, setCalendar] = useState(null); // { connected, lastSyncedAt }
   const [syncing, setSyncing] = useState(false);
+  const [appleSyncing, setAppleSyncing] = useState(false);
+  const [syncMenuOpen, setSyncMenuOpen] = useState(false);
+  const syncMenuRef = useRef(null);
+  const [appleQrOpen, setAppleQrOpen] = useState(false);
+  const [appleSyncData, setAppleSyncData] = useState(null);
   const [disconnecting, setDisconnecting] = useState(false);
   const handledReturn = useRef('');
   const canSync = schedule?.status === 'Processed';
   const scheduleTermId = schedule?.termId;
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    if (!syncMenuOpen) return;
+    function handleOutsideClick(e) {
+      if (syncMenuRef.current && !syncMenuRef.current.contains(e.target)) {
+        setSyncMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [syncMenuOpen]);
 
   useEffect(() => {
     if (!canSync) return;
@@ -86,6 +104,7 @@ export function MySchedulePage() {
   }
 
   async function googleSync() {
+    setSyncMenuOpen(false);
     setSyncing(true);
     setActionError('');
     try {
@@ -112,6 +131,29 @@ export function MySchedulePage() {
       }
       setActionError(err.message);
       setSyncing(false);
+    }
+  }
+
+  async function appleSync() {
+    setSyncMenuOpen(false);
+    setAppleSyncing(true);
+    setActionError('');
+    try {
+      const res = await api.post('/calendar/apple/sync', { termId: schedule.termId });
+      const calendarUrl = res.sync?.webcalUrl || res.sync?.feedUrl;
+      const isApple = /iPad|iPhone|iPod|Macintosh|Mac OS X/.test(navigator.userAgent) ||
+        (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
+
+      if (isApple && calendarUrl) {
+        window.location.assign(calendarUrl);
+      } else {
+        setAppleSyncData(res.sync);
+        setAppleQrOpen(true);
+      }
+    } catch (err) {
+      setActionError(err.message || 'Failed to generate Apple Calendar sync');
+    } finally {
+      setAppleSyncing(false);
     }
   }
 
@@ -221,13 +263,46 @@ export function MySchedulePage() {
               )}
               {canSync && (
                 <Button
-                  icon="terms"
                   onClick={googleSync}
                   loading={syncing}
                   data-testid="schedule-google-sync"
                   title="Add your classes as weekly events in Google Calendar"
                 >
-                  Sync with Google
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span>Sync with</span>
+                    {/* Classic Google Calendar Logo */}
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 18,
+                        height: 18,
+                        borderRadius: 3.5,
+                        background: '#1a73e8',
+                        position: 'relative',
+                        overflow: 'hidden',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+                        flexShrink: 0,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <span style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 4.5, background: '#1557b0' }} />
+                      <span
+                        style={{
+                          color: '#ffffff',
+                          fontSize: '9px',
+                          fontWeight: '800',
+                          fontFamily: 'Roboto, system-ui, -apple-system, sans-serif',
+                          lineHeight: 1,
+                          marginTop: 3.5,
+                          letterSpacing: '-0.5px',
+                        }}
+                      >
+                        31
+                      </span>
+                    </span>
+                  </span>
                 </Button>
               )}
               <Button onClick={() => window.print()} data-testid="schedule-print">
@@ -310,6 +385,13 @@ export function MySchedulePage() {
           }}
         />
       )}
+
+      {appleQrOpen && appleSyncData && (
+        <AppleQrDialog
+          data={appleSyncData}
+          onClose={() => setAppleQrOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -372,6 +454,60 @@ function AskChangeDialog({ slots, pendingSlotIds, onClose, onSent }) {
           <Badge tone="accent">Note</Badge> You can’t change the slot yourself; your advisor picks the replacement.
         </p>
       )}
+    </Dialog>
+  );
+}
+
+
+function AppleQrDialog({ data, onClose }) {
+  // Use webcal url if available, otherwise feedUrl
+  const calendarUrl = data?.webcalUrl || data?.feedUrl || '';
+
+  return (
+    <Dialog
+      open
+      title="Sync with Apple Calendar"
+      description="Scan this QR code with your iPhone camera to instantly add your classes to Apple Calendar."
+      onClose={onClose}
+      submitLabel="Done"
+      onSubmit={onClose}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem', padding: '0.5rem 0' }}>
+        {/* QR Code Container */}
+        <div
+          style={{
+            background: '#ffffff',
+            padding: '1rem',
+            borderRadius: '12px',
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+            border: '1px solid var(--color-separator, #e5e7eb)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {calendarUrl ? (
+            <QRCodeSVG
+              value={calendarUrl}
+              size={210}
+              level="M"
+              includeMargin={false}
+            />
+          ) : (
+            <Skeleton width="210px" height="210px" radius="8px" />
+          )}
+        </div>
+
+        {/* Step-by-step instructions */}
+        <div style={{ width: '100%', background: 'var(--color-surface-hover, #f8fafc)', padding: '0.85rem 1rem', borderRadius: '8px', border: '1px solid var(--color-separator, #e2e8f0)' }}>
+          <ol style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.875rem', lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
+            <li>Open the <strong>Camera app</strong> on your iPhone.</li>
+            <li>Point your camera at the QR code above.</li>
+            <li>Tap the yellow <strong>"Open in Calendar"</strong> or <strong>"Subscribe"</strong> banner that appears on your screen.</li>
+            <li>Tap <strong>Subscribe</strong> and select <strong>iCloud</strong> to keep it synced on all your Apple devices.</li>
+          </ol>
+        </div>
+      </div>
     </Dialog>
   );
 }

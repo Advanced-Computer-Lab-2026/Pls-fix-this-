@@ -443,7 +443,8 @@ const meetingsNeeded = (course, type) => Math.ceil((course?.[HOURS_OF_TYPE[type]
 //   prerequisitesByCode: { 'CSEN 401': ['CSEN 301'] } for the courses in the schedule;
 //   passedCodes: the courses the student has completed;
 //   allowance: calcAllowance's credit hours (null when the semester has none: not checked);
-//   approvedExtraHours: the extra hours approved for the term (Team 2);
+//   activeExtraHours: the extra hours the student can use this term: approved AND paid or deferred
+//     (Team 2's getActiveExtraHours; approved but unpaid hours don't count yet, reqs 87, 91, 92);
 //   draftCourses (optional): the courses in the draft's course list (Team 4's req 71 and Team 5's
 //     req 63), as catalogue courses ({ code, name, creditHours, lectureHours, tutorialHours, labHours }).
 //     When given, every listed course is checked, also one with no slots yet, and slots of a course
@@ -455,7 +456,7 @@ export function validateSchedule({
   prerequisitesByCode = {},
   passedCodes = [],
   allowance,
-  approvedExtraHours = 0,
+  activeExtraHours = 0,
   draftCourses,
 }) {
   const issues = [];
@@ -558,12 +559,12 @@ export function validateSchedule({
   // 9. Credit hours over the allowance plus approved extra hours (not checked when the student's
   //    semester has no allowance, e.g. semesters 1-2: said as a warning)
   const selected = [...courses.values()].reduce((sum, { course }) => sum + (course?.creditHours ?? 0), 0);
-  const allowed = allowance == null ? null : allowance + approvedExtraHours;
+  const allowed = allowance == null ? null : allowance + activeExtraHours;
   if (allowed == null) {
     add('creditHours', WARNING, null, `No credit-hour allowance for the student's semester, so the ${selected} selected credit hours were not checked`);
   } else if (selected > allowed) {
     add('creditHours', BLOCKING, null,
-      `${selected} credit hours selected, but only ${allowed} are allowed (${allowance} allowance + ${approvedExtraHours} approved extra): ${selected - allowed} over`);
+      `${selected} credit hours selected, but only ${allowed} are allowed (${allowance} allowance + ${activeExtraHours} paid or deferred extra): ${selected - allowed} over`);
   }
 
   // Blocking first, then by kind of issue, then by course
@@ -578,7 +579,7 @@ export function validateSchedule({
     creditHours: {
       selected,
       allowance,
-      approvedExtra: approvedExtraHours,
+      activeExtra: activeExtraHours,
       allowed,
       remaining: allowed == null ? null : Math.max(0, allowed - selected),
     },
