@@ -12,6 +12,7 @@
     "seed:wallet": "node seed/wallet.seed.js",
     "seed:schedule": "node seed/seedAllAdvisingSchedules.js",
     "seed:winter": "node seed/winter-schedules.seed.js",
+    "seed:bachelor": "node seed/bachelor.seed.js",
     "seed:notifications": "node seed/notifications.seed.js",
     "seed:removals": "node seed/mandatory-removals.seed.js",
     "seed:swap": "node seed/swapGroupStudent.seed.js",
@@ -23,7 +24,7 @@
     "seed:team5": "node seed/advising.seed.js && node seed/terms.seed.js && node seed/academic-records.seed.js",
     "seed:evaluation": "node seed/curriculum.seed.js && node seed/terms.seed.js && node seed/createInstructors.js && node seed/evaluation.seed.js && node seed/normalStudents.seed.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/**/*.test.js\"",
-    "test:team5": "node --test --test-concurrency=1 --test-reporter=spec tests/advising.rules.test.js tests/schedule-preferences.rules.test.js tests/advising.api.test.js tests/academic-records.api.test.js tests/schedule-preferences.api.test.js tests/cairoDate.test.js tests/mandatory-removals.rules.test.js tests/mandatory-removals.api.test.js tests/graduation_plans.rules.test.js tests/graduation_plans.api.test.js"
+    "test:team5": "node --test --test-concurrency=1 --test-reporter=spec tests/advising.rules.test.js tests/schedule-preferences.rules.test.js tests/advising.api.test.js tests/academic-records.api.test.js tests/schedule-preferences.api.test.js tests/cairoDate.test.js tests/mandatory-removals.rules.test.js tests/mandatory-removals.api.test.js tests/graduation_plans.rules.test.js tests/graduation_plans.api.test.js tests/mandatory-selection.api.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

@@ -48,6 +48,7 @@ export function RemovalRequestsPage() {
         </span>
       ),
     },
+    { key: 'reason', header: 'Reason', render: (r) => REMOVAL_REASONS[r.reason] ?? r.reason },
     { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
     { key: 'submittedAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },

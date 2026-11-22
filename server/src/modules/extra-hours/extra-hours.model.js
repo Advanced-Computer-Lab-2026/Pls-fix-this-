@@ -34,6 +34,8 @@ const eligibilitySnapshotSchema = new mongoose.Schema(
     academicStanding: { type: String, enum: ['good_standing', 'probation'], required: true },
     standardAllowance: integer({ required: true, min: 0 }),
     graduatingWithinYear: { type: Boolean, required: true },
+    // Team 5, req 60: the request is for the student's bachelor semester (no 3-hour cap)
+    bachelorSemester: { type: Boolean, default: false },
   },
   { _id: false }
 );

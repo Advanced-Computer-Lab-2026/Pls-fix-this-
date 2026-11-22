@@ -47,6 +47,7 @@ export function ExitExamRequestsPage() {
         </span>
       ),
     },
+    { key: 'reason', header: 'Why', render: (r) => r.reasonLabel },
     { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
     { key: 'decision', header: 'Status', render: (r) => <StatusBadge status={r.decision} /> },
     { key: 'submittedAt', header: 'Sent', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },

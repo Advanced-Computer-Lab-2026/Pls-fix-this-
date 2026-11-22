@@ -20,6 +20,7 @@ import { getEligibleCourses } from '../eligible-courses/eligible-courses.service
 import { getOfferingById, releaseSeats } from '../courseOfferings/courseOfferings.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getMandatoryCandidates, getAdvisingSummary } from '../advising/advising.service.js';
+import { termAllowance } from '../advising/advising.rules.js';
 import { getActiveExtraHours } from '../extra-hours/extra-hours.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 
@@ -101,7 +102,9 @@ async function loadHours(student, termId, draftCourses) {
   ]);
   return creditHours({
     selected: draftCourses.reduce((sum, c) => sum + c.creditHours, 0),
-    allowed: summary.allowance.allowedHours,
+    // Team 5, req 60: in the bachelor semester (the draft holds the bachelor project) the allowance
+    // is the project's hours; the courses taken with it are extra hours (Team 2's flow)
+    allowed: termAllowance({ allowedHours: summary.allowance.allowedHours, draftCourses }),
     extra,
   });
 }
@@ -402,4 +405,30 @@ export async function removeMandatoryCourse(studentId, courseCode, userId = null
   // 3. its slots and seats, then the course, together
   const releasedSlots = await dropDraftCourse(schedule, draftCourse, courseCode, userId);
   return { removed: true, scheduleId: schedule._id, releasedSlots };
+}
+
+// req 63 (written by Team 5, the one function they added here; Shared Contracts: drafts change only
+// through this service): put the mandatory courses Team 5 selected into the student's draft, all or
+// none. Team 5 has already checked that the draft is editable, that each course is one of the
+// student's mandatory courses with a published offering in the term, and that the hours fit, so
+// there is no permission or eligibility check here. The rows are marked mandatory, so req 72 refuses
+// to remove them (only an approved removal request does, req 69 / removeMandatoryCourse).
+//   scheduleId: the draft; courses: [{ courseId, offeringId }]; userId: who selected them
+// Throws 409 when one of the courses is already in the draft (nothing is added then).
+export async function addMandatoryCourses(scheduleId, courses, userId) {
+  try {
+    await mongoose.connection.transaction(async (session) => {
+      await ScheduleCourse.insertMany(
+        courses.map(({ courseId, offeringId }) => ({
+          scheduleId, course: courseId, offering: offeringId, mandatory: true, addedBy: userId,
+        })),
+        { session }
+      );
+    });
+  } catch (error) {
+    if (error.code === 11000) throw new ConflictError('One of these courses is already in the draft; reload it and try again');
+    throw error;
+  }
+  await touchSchedule(scheduleId, userId);
+  return listDraftCourses(scheduleId);
 }

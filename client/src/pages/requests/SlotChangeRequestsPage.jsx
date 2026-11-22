@@ -53,6 +53,7 @@ export function SlotChangeRequestsPage() {
         ),
     },
     { key: 'slot', header: 'Current slot', render: (r) => slotText(r.currentSlot) },
+    { key: 'note', header: 'Preference', render: (r) => r.preferenceNote || <span className="text-secondary">—</span> },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
     { key: 'createdAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.createdAt)}</span> },
   ];

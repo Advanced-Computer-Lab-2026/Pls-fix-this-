@@ -18,6 +18,8 @@ const STEPS = [
   'team4.sprint2.seed.js',
   // Full Winter 2026/2027 timetables for every student (after Team 4's Spring data, which it leaves alone)
   'winter-schedules.seed.js',
+  // The bachelor project's course and Winter/Spring offerings (Team 5, req 60); after the Winter rebuild
+  'bachelor.seed.js',
   'wallet.seed.js',
   'notifications.seed.js',
   'mandatory-removals.seed.js',

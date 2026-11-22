@@ -20,6 +20,7 @@ import { Transcript } from '../academic/Transcript.jsx';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
 import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studentFormat.js';
 import { DraftSchedule } from './DraftSchedule.jsx';
+import { BachelorProjectPanel } from './BachelorProject.jsx';
 import { GraduationPlanTab } from '../graduation-plans/GraduationPlanTab.jsx';
 import { ExtraHoursHistoryDialog, RequestHistory } from '../requests/RequestHistory.jsx';
 import { CostTotal, SettlementBadge, settlementLabel } from '../requests/ExtraHoursCost.jsx';
@@ -169,22 +170,8 @@ function Overview({ student, advising }) {
               </div>
             )}
           </Panel>
-          <Panel
-            title="Bachelor project"
-            actions={b && <Badge tone={b.eligible ? 'success' : 'neutral'}>{b.eligible ? 'Eligible' : 'Not yet eligible'}</Badge>}
-          >
-            {!b ? (
-              <Skeleton width="60%" />
-            ) : b.eligible ? (
-              <p className="text-callout">Every requirement for the bachelor project is met.</p>
-            ) : (
-              <ul className="rows text-callout">
-                {b.incompleteCourses.length > 0 && <li>Not completed: {b.incompleteCourses.map((c) => c.courseCode ?? c.code).join(', ')}</li>}
-                {b.failedCourses.length > 0 && <li>Failed: {b.failedCourses.map((c) => c.courseCode ?? c.code).join(', ')}</li>}
-                {b.missingEnglish.length > 0 && <li>English still needed: {b.missingEnglish.map((c) => c.courseCode ?? c.code).join(', ')}</li>}
-              </ul>
-            )}
-          </Panel>
+          {/* Reqs 59-60: eligibility, and adding the project to the Winter or Spring schedule */}
+          <BachelorProjectPanel student={student} eligibility={b} />
         </div>
       )}
     </div>

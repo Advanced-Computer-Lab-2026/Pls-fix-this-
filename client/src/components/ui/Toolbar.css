@@ -817,3 +817,66 @@
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--color-separator);
 }
+
+/* A date range ("Submitted"): two buttons, Start and End, each opening the date picker. The date
+   field is laid over the button, invisible, so a click anywhere on it opens the picker. */
+.frow-dateend {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.frow-dateend:hover {
+  color: var(--color-text);
+  background: var(--neutral-200);
+}
+
+.frow-dateend.is-set {
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-weight: var(--weight-semibold);
+  padding-right: var(--space-2);
+}
+
+.frow-dateend-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.frow-dateend:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Clearing one end sits above the hidden field so it gets the click */
+.frow-dateend-clear {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.frow-dateend-clear:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}

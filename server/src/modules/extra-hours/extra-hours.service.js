@@ -10,7 +10,8 @@ import { notifyUser } from '../notifications/notifications.service.js';
 import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
-import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
+import { calcAllowance, isGraduatingWithinYear, bachelorCourseProblems } from '../advising/advising.rules.js';
+import { getBachelorSemester } from '../advising/advising.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { getTermPhase } from '../academicTerms/academicTerms.rules.js';
 import {
@@ -112,8 +113,10 @@ export async function getRequest(id) {
 // --- Req 83: an Advisor requests extra credit hours for an advising student ---------------------
 
 // The student's situation today, the inputs the eligibility checks use (Team 5's rules)
-function buildEligibilitySnapshot(student, curriculum) {
-  const standardAllowance = calcAllowance(student.currentSemester, student.academicStanding);
+// bachelor: Team 5's getBachelorSemester(...) for the term, or null (req 60)
+function buildEligibilitySnapshot(student, curriculum, bachelor = null) {
+  // Team 5, req 60: in the bachelor semester the allowance is the project's hours
+  const standardAllowance = bachelor ? bachelor.allowedHours : calcAllowance(student.currentSemester, student.academicStanding);
   // Team 5 gives no allowance in the first year (semesters 1 and 2)
   if (standardAllowance == null) {
     throw new AppError(400, `Semester ${student.currentSemester} students have no credit-hour allowance, so extra hours cannot be requested`);
@@ -122,6 +125,7 @@ function buildEligibilitySnapshot(student, curriculum) {
     academicStanding: student.academicStanding,
     standardAllowance,
     graduatingWithinYear: isGraduatingWithinYear(student.currentSemester, curriculum),
+    bachelorSemester: Boolean(bachelor),
   };
 }
 
@@ -170,12 +174,16 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
   const failedCodes = new Set(outcomes.failed.map((attempt) => attempt.courseCode));
   const passedCodes = new Set(outcomes.attemptedCodes.filter((code) => !failedCodes.has(code)));
 
-  const problems = findCourseProblems({
-    courses, passedCodes, currentCodes: new Set(outcomes.currentCodes), requestedHours,
-  });
+  // Team 5, req 60: in the student's bachelor semester the courses taken with the project are
+  // extra hours: at most 2 core courses and 2 humanities
+  const bachelor = await getBachelorSemester(student, term._id, advisor);
+  const problems = [
+    ...findCourseProblems({ courses, passedCodes, currentCodes: new Set(outcomes.currentCodes), requestedHours }),
+    ...(bachelor ? bachelorCourseProblems(courses.map((c) => ({ courseCode: c.code, courseType: c.courseType }))) : []),
+  ];
   if (problems.length) throw new AppError(400, problems.join('; '));
 
-  const eligibilitySnapshot = buildEligibilitySnapshot(student, curriculum);
+  const eligibilitySnapshot = buildEligibilitySnapshot(student, curriculum, bachelor);
   assertEligible(eligibilitySnapshot, requestedHours, 400);
 
   const staff = { userId: advisor.id, name: advisor.name, email: advisor.email, role: advisor.role };

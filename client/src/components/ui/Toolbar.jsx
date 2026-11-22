@@ -422,9 +422,12 @@ export function Pagination({ page, totalPages, total, pageSize, onPage, noun = '
 //   onReset: clears every filter (left out: each filter's onChange('') is called)
 //   count + noun: "12 students" beside Reset
 export function FilterRow({ filters, onReset, resetVisible, count, noun = 'results', label = 'Filters' }) {
-  const list = [filters].flat().filter((el) => el && el.props && el.props.label);
+  const list = groupDateRanges([filters].flat().filter((el) => el && el.props && el.props.label));
   const [open, setOpen] = useState(null);
-  const setOf = (el) => el.props.value !== undefined && el.props.value !== null && el.props.value !== '';
+  const setOf = (el) =>
+    el.type === DATE_RANGE
+      ? el.props.range.some(setOf)
+      : el.props.value !== undefined && el.props.value !== null && el.props.value !== '';
   const anySet = list.some(setOf);
   const showReset = resetVisible ?? anySet;
   const countText = typeof count === 'number' ? `${count} ${count === 1 ? noun.replace(/s$/, '') : noun}` : null;
@@ -454,12 +457,17 @@ export function FilterRow({ filters, onReset, resetVisible, count, noun = 'resul
   const reset = () => {
     setOpen(null);
     if (onReset) onReset();
-    else list.forEach((el) => setOf(el) && el.props.onChange(''));
+    else list.flatMap((el) => (el.type === DATE_RANGE ? el.props.range : [el])).forEach((el) => setOf(el) && el.props.onChange(''));
   };
 
   const textOf = (el) => {
     const { label: name, value, options } = el.props;
     if (!setOf(el)) return name;
+    if (el.type === DATE_RANGE) {
+      const [from, to] = el.props.range.map((d) => d.props.value);
+      if (from && to) return `${name}: ${formatDate(from)} – ${formatDate(to)}`;
+      return from ? `${name}: from ${formatDate(from)}` : `${name}: until ${formatDate(to)}`;
+    }
     if (el.type === FilterDate) return `${name}: ${formatDate(value)}`;
     const chosen = options?.find((option) => String(option.value) === String(value));
     return `${name}: ${chosen ? chosen.label : value}`;
@@ -495,9 +503,11 @@ export function FilterRow({ filters, onReset, resetVisible, count, noun = 'resul
   );
 }
 
-// The open filter's choices: pills ("All" first), or a small date field (Reset clears it)
+// The open filter's choices: pills ("All" first; clicking the chosen pill again clears the filter),
+// or a small date field (Reset clears it)
 function FilterChoices({ el }) {
   const { label, value = '', onChange, options = [], anyLabel, min, max } = el.props;
+  if (el.type === DATE_RANGE) return <DateRangeChoices label={label} range={el.props.range} />;
   if (el.type === FilterDate) {
     return (
       <div className="frow-pills" role="group" aria-label={label}>
@@ -526,12 +536,77 @@ function FilterChoices({ el }) {
             type="button"
             className={`frow-pill${on ? ' is-on' : ''}`}
             aria-pressed={on}
-            onClick={() => onChange(choice.value)}
+            // Clicking the chosen pill again removes the filter (back to "All")
+            onClick={() => onChange(on ? '' : choice.value)}
           >
             {choice.label}
           </button>
         );
       })}
+    </div>
+  );
+}
+
+// ---------- Date ranges: "Submitted from" + "Submitted to" are one "Submitted" filter ----------
+// A FilterDate labelled "<X> from" directly followed by one labelled "<X> to" becomes a single entry
+// (plain "From" + "To" becomes "Date"). Opening it shows two buttons, Start and End, each opening
+// the date picker. The pages keep passing two FilterDates; only the row draws them as one.
+const DATE_RANGE = Symbol('date range');
+const FROM_LABEL = /^(.*?)\s*from$/i;
+const TO_LABEL = /^(.*?)\s*to$/i;
+
+function groupDateRanges(list) {
+  const grouped = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const el = list[i];
+    const next = list[i + 1];
+    const from = el.type === FilterDate && FROM_LABEL.exec(el.props.label);
+    const to = next?.type === FilterDate && TO_LABEL.exec(next.props.label);
+    if (from && to && from[1].toLowerCase() === to[1].toLowerCase()) {
+      // A stand-in element: FilterRow reads its type and props, it is never rendered
+      grouped.push({ type: DATE_RANGE, key: el.props.label, props: { label: from[1] || 'Date', range: [el, next] } });
+      i += 1;
+    } else {
+      grouped.push(el);
+    }
+  }
+  return grouped;
+}
+
+// One date as a button ("Start: 1 Nov 2026"); a date field laid over it opens the picker.
+// Its own × clears just that end.
+function DateEndButton({ name, el }) {
+  const { label, value = '', onChange, min, max } = el.props;
+  return (
+    <span className={`frow-dateend${value ? ' is-set' : ''}`}>
+      <span className="frow-dateend-text">
+        {name}: {value ? formatDate(value) : 'Any'}
+      </span>
+      <Icon name="terms" size={15} className="frow-dateend-icon" />
+      <input
+        type="date"
+        className="frow-dateend-input"
+        aria-label={label}
+        value={value}
+        min={min}
+        max={max}
+        onChange={(event) => onChange(event.target.value)}
+        onClick={(event) => event.currentTarget.showPicker?.()}
+      />
+      {value && (
+        <button type="button" className="frow-dateend-clear" onClick={() => onChange('')} aria-label={`Clear ${label}`}>
+          <Icon name="close" size={12} strokeWidth={2.5} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+function DateRangeChoices({ label, range: [from, to] }) {
+  return (
+    <div className="frow-pills" role="group" aria-label={label}>
+      <DateEndButton name="Start" el={from} />
+      <DateEndButton name="End" el={to} />
     </div>
   );
 }

@@ -358,3 +358,104 @@
   padding: 0;
   list-style: none;
 }
+
+/* Req 63: the mandatory courses to add to a draft, one row each with a checkbox */
+.selection-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.selection-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+}
+
+.selection-item.is-checked {
+  border-color: var(--accent-500);
+  background: color-mix(in srgb, var(--accent-500) 6%, var(--color-surface));
+}
+
+.selection-item.is-locked {
+  border-color: var(--color-separator);
+  background: var(--color-surface-sunken);
+}
+
+.selection-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.selection-main input {
+  margin-top: 0.2rem;
+  accent-color: var(--accent-500);
+}
+
+.selection-over {
+  color: var(--color-danger);
+  font-weight: var(--weight-semibold);
+}
+
+/* Req 60: the bachelor semester's courses, and the Winter / Spring choice */
+.bachelor-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bachelor-row {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: var(--space-3);
+  font-size: var(--text-callout-size);
+}
+
+.bachelor-row-label {
+  font-weight: var(--weight-semibold);
+}
+
+.season-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-2);
+}
+
+.season-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.season-choice input {
+  margin-top: 0.2rem;
+  accent-color: var(--accent-500);
+}
+
+.season-choice.is-on {
+  border-color: var(--accent-500);
+  background: color-mix(in srgb, var(--accent-500) 6%, var(--color-surface));
+}
+
+.season-choice.is-off {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

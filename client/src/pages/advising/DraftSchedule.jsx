@@ -20,6 +20,7 @@ import {
   useToast,
 } from '../../components/ui';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
+import { MandatorySelectionDialog } from './MandatorySelection.jsx';
 import {
   EDITABLE_STATUSES, canBuildDraft, courseBadge, hoursBar, leftToDo, matchesSearch, pickerRow, savedAt, slotGroups, slotSummary,
 } from './draftRules.js';
@@ -80,6 +81,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
   const [confirming, setConfirming] = useState(''); // 'create' | 'ready'
   const [acting, setActing] = useState(''); // 'create' | 'save' | 'saved' | 'ready' | 'process' | 'remove'
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [mandatoryOpen, setMandatoryOpen] = useState(false); // req 63
   const [picking, setPicking] = useState(null); // course code whose slots are open (Team 3)
   const [removing, setRemoving] = useState(null); // the course asked about (req 72)
   const [droppingGroup, setDroppingGroup] = useState(null); // req 78: { course, group } asked about
@@ -373,9 +375,15 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
           description="The courses this student will take; assign each one’s lecture, tutorial and lab."
           actions={
             editable && (
-              <Button size="sm" variant="primary" icon="plus" onClick={() => setPickerOpen(true)}>
-                Add course
-              </Button>
+              <span className="inline">
+                {/* Team 5, req 63: the mandatory courses go in first */}
+                <Button size="sm" icon="plus" onClick={() => setMandatoryOpen(true)} data-testid="add-mandatory">
+                  Add mandatory courses
+                </Button>
+                <Button size="sm" variant="primary" icon="plus" onClick={() => setPickerOpen(true)}>
+                  Add course
+                </Button>
+              </span>
             )
           }
         >
@@ -548,6 +556,18 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
           }}
         />
       )}
+      <MandatorySelectionDialog
+        open={mandatoryOpen}
+        studentId={sid}
+        termId={termId}
+        termName={termName}
+        onClose={() => setMandatoryOpen(false)}
+        onAdded={() => {
+          reloadDraft();
+          reloadReadiness();
+        }}
+      />
+
       <Dialog
         open={Boolean(removing)}
         title={removing ? `Remove ${removing.courseCode} ${removing.courseName}?` : ''}

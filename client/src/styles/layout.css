@@ -234,6 +234,12 @@
   font-size: var(--text-footnote-size);
 }
 
+/* A badge on the first line keeps its own width instead of stretching across the cell */
+.cell-two > .badge {
+  align-self: flex-start;
+  margin-bottom: 0.125rem;
+}
+
 /* A plain list of short items inside a panel, separated by hairlines */
 .rows {
   margin: 0;

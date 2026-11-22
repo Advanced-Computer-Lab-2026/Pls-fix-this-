@@ -19,6 +19,18 @@ export const listStudentsQuerySchema = Joi.object({
   pendingType: Joi.string().valid(...PENDING_REQUEST_TYPES),
 });
 
+// Req 63: the term whose draft the mandatory courses go into
+export const termQuerySchema = Joi.object({ termId: objectId.required() });
+
+export const mandatorySelectionSchema = Joi.object({
+  termId: objectId.required(),
+  courses: Joi.array()
+    .items(Joi.object({ courseCode: Joi.string().trim().min(2).max(20).required(), offeringId: objectId.required() }))
+    .min(1)
+    .max(15)
+    .required(),
+});
+
 // Reqs 53 and 61: the university ID, e.g. 58-1001 or 64-12345
 export const studentIdParamsSchema = Joi.object({
   studentId: Joi.string()
@@ -26,3 +38,6 @@ export const studentIdParamsSchema = Joi.object({
     .required()
     .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' }),
 });
+
+// Req 60: the season the bachelor project is taken in
+export const bachelorProjectSchema = Joi.object({ season: Joi.string().valid('Winter', 'Spring').required() });

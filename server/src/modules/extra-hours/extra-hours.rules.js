@@ -63,7 +63,9 @@ export function calcItemizedCost(courses) {
 
 // The eligibility rules of req 83, as a list of named checks the Coordinator can read
 export function evaluateEligibility(snapshot, requestedHours) {
-  const { academicStanding, standardAllowance, graduatingWithinYear } = snapshot;
+  // bachelorSemester (Team 5, req 60): the courses taken with the bachelor project are extra hours,
+  // so the 3-hour cap does not apply; the 34-hour maximum still does
+  const { academicStanding, standardAllowance, graduatingWithinYear, bachelorSemester = false } = snapshot;
   const totalHours = standardAllowance + requestedHours;
 
   const checks = [
@@ -79,10 +81,12 @@ export function evaluateEligibility(snapshot, requestedHours) {
     },
     {
       rule: 'withinExtraCap',
-      description: graduatingWithinYear
-        ? `Graduating within one year: may add hours up to the ${MAX_TOTAL_HOURS}-hour maximum`
-        : `Not graduating within one year: at most ${MAX_EXTRA_NOT_GRADUATING} hours above the allowance`,
-      passed: graduatingWithinYear || requestedHours <= MAX_EXTRA_NOT_GRADUATING,
+      description: bachelorSemester
+        ? `Bachelor semester: the courses taken with the project are extra hours, up to the ${MAX_TOTAL_HOURS}-hour maximum`
+        : graduatingWithinYear
+          ? `Graduating within one year: may add hours up to the ${MAX_TOTAL_HOURS}-hour maximum`
+          : `Not graduating within one year: at most ${MAX_EXTRA_NOT_GRADUATING} hours above the allowance`,
+      passed: bachelorSemester || graduatingWithinYear || requestedHours <= MAX_EXTRA_NOT_GRADUATING,
     },
   ];
 
