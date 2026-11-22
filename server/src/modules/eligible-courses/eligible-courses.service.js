@@ -29,10 +29,11 @@ import { checkChange } from './eligible-courses.rules.js';
 // Req 78 (remove a student's slots)
 import { checkRemoval } from './eligible-courses.rules.js';
 // Req 79 (a draft schedule's validation issues): the allowance rule (Team 5), the courses'
-// prerequisites (Team 3's catalogue) and the approved extra hours (Team 2)
+// prerequisites (Team 3's catalogue) and the extra hours the student can use: approved and paid or
+// deferred (Team 2's getActiveExtraHours, the same figure reqs 71, 73 and 80 use)
 import { calcAllowance } from '../advising/advising.rules.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
-import { getApprovedExtraHours } from '../extra-hours/extra-hours.service.js';
+import { getActiveExtraHours } from '../extra-hours/extra-hours.service.js';
 import { validateSchedule } from './eligible-courses.rules.js';
 // The advising draft (Team 4, reqs 71-80): its course list, read through their exported getDraft,
 // and "who changed it and when" (req 74), through schedules.service. advisingSchedules.service also
@@ -416,15 +417,15 @@ export async function getScheduleValidation(user, studentId, termId) {
   });
 
   // 3. Its slots in full (Team 3), the transcript and the mandatory courses (Team 5; courses whose
-  //    removal the Coordinator approved are already left out), and the extra hours approved for
-  //    the term (Team 2) — all at once
+  //    removal the Coordinator approved are already left out), and the active extra hours for the
+  //    term (Team 2: approved and paid or deferred; approved but unpaid hours can't be used yet) — all at once
   //    The draft's course list too (Team 4's req 71 / Team 5's req 63), so a listed course with no
   //    slots yet is checked as well
-  const [slots, outcomes, mandatoryCandidates, approvedExtraHours, listed] = await Promise.all([
+  const [slots, outcomes, mandatoryCandidates, activeExtraHours, listed] = await Promise.all([
     findSlotsByIds(schedule.slots.map((s) => s.slotId)),
     getCourseOutcomes(student._id),
     getMandatoryCandidates(student.studentId),
-    getApprovedExtraHours(student._id, term._id),
+    getActiveExtraHours(student._id, term._id),
     loadDraftCourses(student, term, user),
   ]);
   // The listed courses as catalogue courses (their lecture, tutorial and lab hours decide what's needed)
@@ -441,7 +442,7 @@ export async function getScheduleValidation(user, studentId, termId) {
     prerequisitesByCode,
     passedCodes: completedCodes(outcomes.attemptedCodes, outcomes.failed),
     allowance: calcAllowance(student.currentSemester, student.academicStanding),
-    approvedExtraHours,
+    activeExtraHours,
     draftCourses,
   });
 
