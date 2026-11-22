@@ -20,6 +20,11 @@ export const saveDraft = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+// Req 80: the issues, read-only
+export const getReadiness = asyncHandler(async (req, res) => {
+  res.json(await service.getReadiness(req.params.studentId, req.query.termId, req.user));
+});
+
 // Req 80
 export const markReady = asyncHandler(async (req, res) => {
   const result = await service.markReady(req.params.studentId, req.body.termId, req.user);

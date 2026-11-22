@@ -1,0 +1,1257 @@
+{
+  "info": {
+    "name": "Team 3 fixes: reqs 76-79 with the advising draft",
+    "description": "Team 4's requests for reqs 76-79: (1) only courses in the draft's course list (req 71) can get slots, only from the listed offering, and req 79 checks every listed course, also one with no slots; (2) 76, 77 and 78 move the draft's \"last saved\" (req 74); (3) a partly assigned course can get its missing lecture, tutorial or lab.\n\nTHIS CHANGES DATA and runs on temp data. Before every run:\n  node \"C:\\Users\\janae\\AppData\\Local\\Temp\\claude\\d02618ed91e36aea\\3a725d1a-488b-482f-bc7e-7943590539a1\\scratchpad\\req76TempData.mjs\" delete\n  node \"C:\\Users\\janae\\AppData\\Local\\Temp\\claude\\d02618ed91e36aea\\3a725d1a-488b-482f-bc7e-7943590539a1\\scratchpad\\req76TempData.mjs\" create\nand when you are done the delete line again. Start the server with `node server.js`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 Setup (run req76TempData.mjs create first)",
+      "item": [
+        {
+          "name": "Log in as coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in (check coordinatorEmail / coordinatorPassword if this fails)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('coordinatorToken', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('coordinatorToken', '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{coordinatorEmail}}\",\n  \"password\": \"{{coordinatorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log in as advisor 2 (not Youssef's advisor)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in (check advisor2Email / advisor2Password if this fails)', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('advisor2Token', pm.response.json().accessToken);"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('advisor2Token', '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{advisor2Email}}\",\n  \"password\": \"{{advisor2Password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Find the Spring 2026/2027 term",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const term = pm.response.json().terms.find((t) => t.name === 'Spring 2026/2027');",
+                  "pm.test('Spring 2026/2027 exists', () => pm.expect(term).to.exist);",
+                  "pm.collectionVariables.set('springTermId', term?._id ?? '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/academic-terms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "academic-terms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "COMM 401 slots (req 75): it is in the draft, from one of its two offerings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const groupsOf = (o) => [...o.lectureGroups.flatMap((l) => [l, ...l.sections]), ...o.sections];",
+                  "pm.collectionVariables.set('youssefDbId', body.student.id);",
+                  "pm.test('inDraft says which offering the draft lists (else: run req76TempData.mjs create)', () => pm.expect(body.inDraft).to.be.an('object'));",
+                  "pm.test('two COMM 401 offerings are shown (only one is the draft\\'s)', () => pm.expect(body.offerings.length).to.eql(2));",
+                  "const mine = body.offerings.find((o) => o.offeringId === body.inDraft.offeringId);",
+                  "const other = body.offerings.find((o) => o.offeringId !== body.inDraft.offeringId);",
+                  "const ids = (type, n) => groupsOf(mine).filter((g) => g.type === type && g.groupNumber === n).flatMap((g) => g.meetings.map((m) => m.slotId));",
+                  "pm.collectionVariables.set('lecture1', JSON.stringify(ids('Lecture', 1)));",
+                  "pm.collectionVariables.set('tut1', JSON.stringify(ids('Tutorial', 1)));",
+                  "pm.collectionVariables.set('tut2', JSON.stringify(ids('Tutorial', 2)));",
+                  "pm.collectionVariables.set('lab2', JSON.stringify(ids('Lab', 2)));",
+                  "pm.collectionVariables.set('tut1Lab2', JSON.stringify([...ids('Tutorial', 1), ...ids('Lab', 2)]));",
+                  "pm.collectionVariables.set('otherOfferingSlot', JSON.stringify(groupsOf(other).flatMap((g) => g.meetings.map((m) => m.slotId)).slice(0, 1)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/slots?termId={{springTermId}}&courseCode=COMM 401",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "COMM 401"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "CSEN 501 slots (req 75): not in the draft (inDraft is null)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const groupsOf = (o) => [...o.lectureGroups.flatMap((l) => [l, ...l.sections]), ...o.sections];",
+                  "pm.test('CSEN 501 is not in the draft', () => pm.expect(body.inDraft).to.eql(null));",
+                  "pm.collectionVariables.set('csen501Slot', JSON.stringify(body.offerings.flatMap(groupsOf).flatMap((g) => g.meetings.map((m) => m.slotId)).slice(0, 1)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/slots?termId={{springTermId}}&courseCode=CSEN 501",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                },
+                {
+                  "key": "courseCode",
+                  "value": "CSEN 501"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Youssef's draft (Team 4, req 74): COMM 401 + CSEN 403 listed, no slots yet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().schedule;",
+                  "pm.test('the course list has COMM 401 and CSEN 403', () => pm.expect(s.courses.map((c) => c.courseCode).sort()).to.eql(['COMM 401', 'CSEN 403']));",
+                  "pm.test('no slots yet (else: delete and create the temp data again)', () => pm.expect(s.slots).to.eql([]));",
+                  "pm.collectionVariables.set('lastSavedAt', s.lastSavedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/students/{{youssefDbId}}/draft-schedule?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{youssefDbId}}",
+                "draft-schedule"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 Only courses in the draft list, from its offering (76, 77)",
+      "item": [
+        {
+          "name": "E1 Not Youssef's advisor -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"slotIds\": {{lecture1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{advisor2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "L1 A course that is not in the draft list (CSEN 501) -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /CSEN 501 is not in the draft.s course list: add it to the draft first/', () => pm.expect(pm.response.json().message).to.match(/CSEN 501 is not in the draft.s course list: add it to the draft first/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"CSEN 501\",\n  \"slotIds\": {{csen501Slot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "L2 A slot of the other COMM 401 offering -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is not from the COMM 401 offering in the draft.s course list/', () => pm.expect(pm.response.json().message).to.match(/is not from the COMM 401 offering in the draft.s course list/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"slotIds\": {{otherOfferingSlot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "V1 Validation (79): listed courses with no slots are reported as missing every part",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const issues = pm.response.json().issues;",
+                  "const msgs = issues.map((i) => i.message);",
+                  "const has = (text) => msgs.some((m) => m === text);",
+                  "pm.test('COMM 401 has no Lecture, Tutorial or Lab', () => ['Lecture', 'Tutorial', 'Lab'].forEach((t) => pm.expect(has(`COMM 401 has no ${t} assigned`), t).to.eql(true)));",
+                  "pm.test('CSEN 403 has no Lecture or Tutorial', () => ['Lecture', 'Tutorial'].forEach((t) => pm.expect(has(`CSEN 403 has no ${t} assigned`), t).to.eql(true)));",
+                  "pm.test('not reported as an empty schedule (it has listed courses)', () => pm.expect(issues.map((i) => i.type)).to.not.include('emptySchedule'));",
+                  "pm.test('the issues are blocking', () => issues.filter((i) => i.type === 'missingSlot').forEach((i) => pm.expect(i.severity).to.eql('blocking')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/validation?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "validation"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Assign a course in parts (76) and \"last saved\" (76)",
+      "item": [
+        {
+          "name": "P1 Assign COMM 401 Lecture 1 only -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"slotIds\": {{lecture1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P2 The draft: last saved moved, by the coordinator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().schedule;",
+                  "const before = pm.collectionVariables.get('lastSavedAt');",
+                  "pm.test('last saved moved forward (touchSchedule)', () => pm.expect(new Date(s.lastSavedAt) > new Date(before)).to.eql(true));",
+                  "pm.test('last saved by the coordinator who changed the slots', () => pm.expect(s.lastSavedBy.role).to.eql('coordinator'));",
+                  "pm.collectionVariables.set('lastSavedAt', s.lastSavedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/students/{{youssefDbId}}/draft-schedule?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{youssefDbId}}",
+                "draft-schedule"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P3 Add the missing Tutorial 1 + Lab 2 -> 201 (completes the course)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.response.to.have.status(201));",
+                  "const ids = pm.response.json().schedule.slots.map((s) => s.slotId);",
+                  "pm.test('the draft holds Lecture 1, Tutorial 1 and Lab 2', () => JSON.parse(pm.collectionVariables.get('lecture1')).concat(JSON.parse(pm.collectionVariables.get('tut1Lab2'))).forEach((id) => pm.expect(ids).to.include(id)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"slotIds\": {{tut1Lab2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P4 A second tutorial group (Tutorial 2) -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('message matches /COMM 401 already has Tutorial 1: change it \\(req 77\\) or remove it \\(req 78\\) first/', () => pm.expect(pm.response.json().message).to.match(/COMM 401 already has Tutorial 1: change it \\(req 77\\) or remove it \\(req 78\\) first/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"slotIds\": {{tut2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P5 Lecture 1 again (already in the schedule) -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is already in the student.s schedule/', () => pm.expect(pm.response.json().message).to.match(/is already in the student.s schedule/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"slotIds\": {{lecture1}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "P6 Validation (79): COMM 401 is complete, CSEN 403 still missing its parts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const issues = pm.response.json().issues;",
+                  "const msgs = issues.map((i) => i.message);",
+                  "const has = (text) => msgs.some((m) => m === text);",
+                  "pm.test('nothing missing for COMM 401', () => pm.expect(issues.filter((i) => i.type === 'missingSlot' && i.courseCode === 'COMM 401')).to.eql([]));",
+                  "pm.test('CSEN 403 still has no Lecture', () => pm.expect(has('CSEN 403 has no Lecture assigned')).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/validation?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "validation"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Change (77) and remove (78) also move \"last saved\"",
+      "item": [
+        {
+          "name": "C1 Change Tutorial 1 -> Tutorial 2 -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"fromSlotIds\": {{tut1}},\n  \"toSlotIds\": {{tut2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C2 The draft: last saved moved again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().schedule;",
+                  "const before = pm.collectionVariables.get('lastSavedAt');",
+                  "pm.test('last saved moved forward (touchSchedule)', () => pm.expect(new Date(s.lastSavedAt) > new Date(before)).to.eql(true));",
+                  "pm.test('last saved by the coordinator who changed the slots', () => pm.expect(s.lastSavedBy.role).to.eql('coordinator'));",
+                  "pm.collectionVariables.set('lastSavedAt', s.lastSavedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/students/{{youssefDbId}}/draft-schedule?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{youssefDbId}}",
+                "draft-schedule"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "C3 Change into the other COMM 401 offering's slot -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('message matches /is not from the COMM 401 offering in the draft.s course list/', () => pm.expect(pm.response.json().message).to.match(/is not from the COMM 401 offering in the draft.s course list/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"fromSlotIds\": {{lab2}},\n  \"toSlotIds\": {{otherOfferingSlot}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "R1 Remove Lab 2 -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/assignments/remove",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "assignments",
+                "remove"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"termId\": \"{{springTermId}}\",\n  \"courseCode\": \"COMM 401\",\n  \"slotIds\": {{lab2}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "R2 The draft: last saved moved again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json().schedule;",
+                  "const before = pm.collectionVariables.get('lastSavedAt');",
+                  "pm.test('last saved moved forward (touchSchedule)', () => pm.expect(new Date(s.lastSavedAt) > new Date(before)).to.eql(true));",
+                  "pm.test('last saved by the coordinator who changed the slots', () => pm.expect(s.lastSavedBy.role).to.eql('coordinator'));",
+                  "pm.collectionVariables.set('lastSavedAt', s.lastSavedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/students/{{youssefDbId}}/draft-schedule?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "students",
+                "{{youssefDbId}}",
+                "draft-schedule"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "R3 Validation (79): COMM 401 now has no Lab",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const issues = pm.response.json().issues;",
+                  "const msgs = issues.map((i) => i.message);",
+                  "const has = (text) => msgs.some((m) => m === text);",
+                  "pm.test('COMM 401 has no Lab assigned', () => pm.expect(has('COMM 401 has no Lab assigned')).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligible-courses/{{youssefId}}/validation?termId={{springTermId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "eligible-courses",
+                "{{youssefId}}",
+                "validation"
+              ],
+              "query": [
+                {
+                  "key": "termId",
+                  "value": "{{springTermId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{coordinatorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "coordinatorEmail",
+      "value": "coordinator@guc.edu.eg"
+    },
+    {
+      "key": "coordinatorPassword",
+      "value": "Test1234!"
+    },
+    {
+      "key": "advisor2Email",
+      "value": "advisor2@guc.edu.eg"
+    },
+    {
+      "key": "advisor2Password",
+      "value": "Password123!"
+    },
+    {
+      "key": "youssefId",
+      "value": "58-1003"
+    },
+    {
+      "key": "coordinatorToken",
+      "value": ""
+    },
+    {
+      "key": "advisor2Token",
+      "value": ""
+    },
+    {
+      "key": "springTermId",
+      "value": ""
+    },
+    {
+      "key": "youssefDbId",
+      "value": ""
+    },
+    {
+      "key": "lecture1",
+      "value": ""
+    },
+    {
+      "key": "tut1",
+      "value": ""
+    },
+    {
+      "key": "tut2",
+      "value": ""
+    },
+    {
+      "key": "lab2",
+      "value": ""
+    },
+    {
+      "key": "tut1Lab2",
+      "value": ""
+    },
+    {
+      "key": "otherOfferingSlot",
+      "value": ""
+    },
+    {
+      "key": "csen501Slot",
+      "value": ""
+    },
+    {
+      "key": "lastSavedAt",
+      "value": ""
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';
 import {
-  openDraftSchedule, getDraft, saveDraft, markReady, getCreditHours, addCourse, removeCourse,
+  openDraftSchedule, getDraft, saveDraft, markReady, getReadiness, getCreditHours, addCourse, removeCourse,
 } from './advisingSchedules.controller.js';
 import {
   studentIdParamSchema, openDraftScheduleSchema, saveDraftSchema, markReadySchema, addCourseSchema,
@@ -25,6 +25,9 @@ router.get('/students/:studentId/draft-schedule', advisingStaff, validate(studen
 
 // Req 74 (Advisor / Coordinator): Save, store the draft as it is (no validation) with a timestamp
 router.post('/students/:studentId/draft-schedule/save', advisingStaff, validate(studentIdParamSchema, 'params'), validate(saveDraftSchema), saveDraft);
+
+// Req 80 (Advisor / Coordinator): the issues Mark ready would find, as a list (read-only, no body)
+router.get('/students/:studentId/draft-schedule/readiness', advisingStaff, validate(studentIdParamSchema, 'params'), validate(termQuerySchema, 'query'), getReadiness);
 
 // Req 80 (Advisor / Coordinator): mark a complete, valid draft Ready for Student Review
 router.post('/students/:studentId/draft-schedule/ready', advisingStaff, validate(studentIdParamSchema, 'params'), validate(markReadySchema), markReady);

@@ -106,15 +106,17 @@ test('a slot holding more students than its capacity is reported', () => {
   assert.deepEqual(types(result), ['overCapacity']);
 });
 
-test('credit hours over the allowance plus approved extra hours are blocking', () => {
+test('credit hours over the allowance plus active (paid or deferred) extra hours are blocking', () => {
   const over = validateSchedule({ slots: validSlots(), allowance: 8 });
   assert.deepEqual(types(over), ['creditHours']);
   assert.match(over.issues[0].message, /2 over/);
   assert.equal(over.creditHours.remaining, 0);
 
-  const withExtra = validateSchedule({ slots: validSlots(), allowance: 8, approvedExtraHours: 2 });
+  const withExtra = validateSchedule({ slots: validSlots(), allowance: 8, activeExtraHours: 2 });
   assert.deepEqual(withExtra.issues, []);
   assert.equal(withExtra.creditHours.allowed, 10);
+  assert.equal(withExtra.creditHours.activeExtra, 2);
+  assert.match(over.issues[0].message, /0 paid or deferred extra/);
 });
 
 test('a tutorial under another lecture group is only a warning', () => {
