@@ -20,8 +20,15 @@ import eligibleCourseRoutes from './modules/eligible-courses/eligible-courses.ro
 import advisingScheduleRoutes from './modules/advisingSchedules/advisingSchedules.routes.js';
 
 import walletRoutes from './modules/wallet/wallet.routes.js';
+import paymentRoutes from './modules/payments/payments.routes.js';
+import gatewayRoutes from './modules/gateway/gateway.routes.js';
+import calendarSyncRoutes from './modules/calendar-sync/calendar-sync.routes.js';
 import extraHoursRoutes from './modules/extra-hours/extra-hours.routes.js';
 import activityHistoryRoutes from './modules/activity-history/activity-history.routes.js';
+import exitExamRoutes from './modules/exit-exams/exit-exams.routes.js';
+import probationWarningRoutes from './modules/probation-warnings/probation-warnings.routes.js';
+import deadlineReminderRoutes from './modules/deadline-reminders/deadline-reminders.routes.js';
+import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 
 const router = Router();
 
@@ -48,8 +55,16 @@ router.use('/users', userRoutes);
 router.use('/courses', courseRoutes);
 router.use('/academic-terms', academicTermsRoutes);
 router.use('/course-offerings', courseOfferingRoutes);
+router.use('/financial-records', paymentRoutes);
+router.use('/payments', paymentRoutes);
+router.use('/gateway', gatewayRoutes);
+router.use('/calendar', calendarSyncRoutes);
 router.use('/eligible-courses', eligibleCourseRoutes);
 router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/activity-history', activityHistoryRoutes);
+router.use('/exit-exam-requests', exitExamRoutes);
+router.use('/probation-warnings', probationWarningRoutes);
+router.use('/deadline-reminders', deadlineReminderRoutes);
+router.use('/dashboard', dashboardRoutes);
 
 export default router;

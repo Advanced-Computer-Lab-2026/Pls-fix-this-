@@ -35,6 +35,30 @@ export function canRequestRemoval(user, student) {
 
 const isMakeupGrade = (attempt) => attempt != null && MAKEUP_GRADES.includes(attempt.grade);
 
+// Req 64: every removal reason for one course, with whether it applies to this student and, if not,
+// why (the same checks the request runs). A restricted pair also lists the courses it could be paired
+// with: the CS, Math or Physics courses the student still has to take, other than this one.
+//   remainingCourses: [{ code, name }] the catalogue courses of the major not passed yet
+// Returns [{ reason, applicable, why, pairOptions? }] in REMOVAL_REASONS order.
+export function evaluateRemovalReasons({ course, failedCount, completedHours, remainingCourses }) {
+  return REMOVAL_REASONS.map((reason) => {
+    if (reason !== 'restricted_pair') {
+      const why = checkRemovalReason({ reason, course, failedCount, completedHours });
+      return { reason, applicable: why == null, why };
+    }
+    const pairOptions = remainingCourses
+      .filter((c) => c.code !== course.courseCode && isRestrictedPairCourse(c.code))
+      .map((c) => ({ courseCode: c.code, courseName: c.name }));
+    let why = null;
+    if (!isRestrictedPairCourse(course.courseCode)) {
+      why = `${course.courseCode} is not a CS, Math or Physics course, so it cannot be part of a restricted pair`;
+    } else if (!pairOptions.length) {
+      why = 'The student has no other CS, Math or Physics course left to take';
+    }
+    return { reason, applicable: why == null, why, pairOptions };
+  });
+}
+
 // Why a removal reason does not apply, or null when it does.
 // course: the mandatory candidate ({ courseCode, lastAttempt: { attempt, grade } | null });
 // failedCount: courses whose latest attempt failed; completedHours: hours passed so far;

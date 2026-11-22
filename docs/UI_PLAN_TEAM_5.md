@@ -62,7 +62,7 @@ The advising details page is the hub for most Sprint 2 advising features, so bui
 
 ## Test checklist
 
-Seed first: Team 3's curriculum CSV, then `npm run seed:team5`. Accounts: `advisor@guc.edu.eg` and `coordinator@guc.edu.eg` use `Test1234!`; `advisor2@guc.edu.eg` uses `Password123!`; use an advising student with an `XX-XXXX` ID and a transcript (from `seed/advising.seed.js` and `seed/academic-records.seed.js`).
+Seed first: Team 3's curriculum CSV, then `npm run seed:team5`. Accounts: `advisor@guc.edu.eg` and `coordinator@guc.edu.eg` use `Password1234!`; `advisor2@guc.edu.eg` uses `Password1234!`; use an advising student with an `XX-XXXX` ID and a transcript (from `seed/advising.seed.js` and `seed/academic-records.seed.js`).
 
 | ID | Req | Log in as | Steps | Expected |
 | --- | --- | --- | --- | --- |

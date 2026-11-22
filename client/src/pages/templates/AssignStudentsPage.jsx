@@ -1,287 +1,166 @@
-// Req 30: assign normal students to a tutorial group of a schedule template. Each chosen student
-// gets a Processed schedule copied from the group and a seat in every slot of it; assigning a
-// student who is in another group moves them (the same call). All or nothing: when the server
-// refuses one student or one slot (seats, another major, an advising schedule, a draft group),
-// nobody is assigned and its message is shown.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+// Req 30: put normal students into a published tutorial group. Their schedule becomes the group's
+// timetable (Processed); students already in another group of the term move. Pick the group, then
+// the students (filtered to the group's major and semester), and assign.
+import { useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
+import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { usePagedRows } from '../../hooks/usePagedRows.js';
-import { Button, DataTable, Field, Spinner, StatusBadge, useToast } from '../../components/ui';
-import { TermPicker } from '../../components/schedule/TermPicker.jsx';
-import { GROUP_STATUSES, scopeSearch } from './templateFields.js';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
+import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
+import { Badge, Button, DataTable, EmptyState, FilterSelect, Icon, Notice, Panel, SearchField, StatusBadge, Toolbar, useToast, PersonCell } from '../../components/ui';
 import './templates.css';
 
-const OUTCOMES = {
-  assigned: { label: 'Assigned', tone: 'success' },
-  reassigned: { label: 'Moved from another group', tone: 'info' },
-  unchanged: { label: 'Already in this group', tone: 'neutral' },
-};
-
-const OUTCOME_COLUMNS = [
-  { key: 'fullName', header: 'Student' },
-  { key: 'studentId', header: 'Student ID', render: (row) => <span className="tabular">{row.studentId}</span> },
-  {
-    key: 'outcome',
-    header: 'Result',
-    render: (row) => <StatusBadge status={OUTCOMES[row.outcome]?.label ?? row.outcome} tone={OUTCOMES[row.outcome]?.tone} testId="assign-outcome" />,
-  },
-];
-
-// Every tutorial group of the term's templates, flat, with what the screen shows about it
-function groupsOf(lectureGroups) {
-  return lectureGroups.flatMap((lectureGroup) =>
-    lectureGroup.tutorialGroups.map((group) => {
-      // a student needs a seat in every lecture, tutorial and lab of the group
-      const seats = [...lectureGroup.slots, ...group.slots].map((slot) => slot.remainingCapacity).filter((n) => n != null);
-      return {
-        ...group,
-        lectureGroupId: lectureGroup.lectureGroupId,
-        major: lectureGroup.major,
-        semester: lectureGroup.semester,
-        freeSeats: seats.length ? Math.min(...seats) : null,
-      };
-    })
-  );
-}
-
-// Team 2's list is paged (100 a page at most): read every page of the group's students
-async function loadStudents(major, semester) {
-  const rows = [];
-  for (let page = 1; ; page += 1) {
-    const { data, pagination } = await api.get('/students', { studentType: 'normal', major, currentSemester: semester, page, limit: 100 });
-    rows.push(...(data ?? []));
-    if (!pagination || page >= pagination.totalPages) return rows;
-  }
-}
+const OUTCOMES = { assigned: { label: 'Assigned', tone: 'success' }, reassigned: { label: 'Moved', tone: 'accent' }, unchanged: { label: 'Already there', tone: 'neutral' } };
 
 export function AssignStudentsPage() {
   const toast = useToast();
   const [query, setQuery] = useQueryState();
-  const { termId, groupId } = query;
-  const [groups, setGroups] = useState(null);
-  const [students, setStudents] = useState(null);
-  const [selected, setSelected] = useState(() => new Set());
-  const [error, setError] = useState('');
-  const [assigning, setAssigning] = useState(false);
-  const [result, setResult] = useState(null);
-  const requestId = useRef(0);
-
-  const loadGroups = useCallback(
-    () =>
-      api
-        .get('/lecture-groups', { termId })
-        .then((data) => setGroups(groupsOf(data.lectureGroups)))
-        .catch((err) => {
-          setGroups([]);
-          setError(err.message);
-        }),
-    [termId]
+  const { termId } = query;
+  const { data: terms } = useTerms();
+  const { data: templates, reload: reloadTemplates } = useLoad(() => (termId ? api.get('/lecture-groups', { termId }) : null), [termId]);
+  const published = useMemo(
+    () => (templates?.lectureGroups ?? []).flatMap((lg) => lg.tutorialGroups.filter((t) => t.status === 'Published').map((t) => ({ ...t, lg }))),
+    [templates]
   );
-  useEffect(() => {
-    if (!termId) return; // the term picker puts its default into the URL first
-    setGroups(null);
-    setError('');
-    loadGroups();
-  }, [termId, loadGroups]);
+  const group = published.find((t) => String(t.tutorialGroupId) === query.group);
+  const { data: students, loading } = useLoad(
+    () =>
+      group
+        ? api.get('/students', { studentType: 'normal', major: group.lg.major, currentSemester: group.lg.semester, search: query.search, limit: 100 }).then((d) => d.data ?? [])
+        : null,
+    [group?.tutorialGroupId, query.search]
+  );
+  const [picked, setPicked] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
 
-  const group = groups?.find((entry) => entry.tutorialGroupId === groupId) ?? null;
-  const major = group?.major;
-  const semester = group?.semester;
-  useEffect(() => {
-    setSelected(new Set());
-    setResult(null);
-    setError('');
-    if (!major) {
-      setStudents(null);
-      return;
-    }
-    const id = ++requestId.current;
-    setStudents(null);
-    loadStudents(major, semester)
-      .then((rows) => id === requestId.current && setStudents(rows))
-      .catch((err) => {
-        if (id !== requestId.current) return;
-        setStudents([]);
-        setError(err.message);
-      });
-    // the students depend on the group's major and semester; groupId resets the selection
-  }, [groupId, major, semester]);
+  // Students already in the chosen group: ticked, and not picked again (assigning them changes nothing)
+  const inGroup = new Set((group?.studentIds ?? []).map(String));
+  const isIn = (s) => inGroup.has(String(s.id));
+  const toggle = (id) => {
+    if (inGroup.has(String(id))) return;
+    setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+  };
+  const allIds = (students ?? []).filter((s) => !isIn(s)).map((s) => s.id);
+  const allPicked = allIds.length > 0 && allIds.every((id) => picked.includes(id));
 
-  const toggle = (id) =>
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  const allSelected = students?.length > 0 && selected.size === students.length;
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(students.map((student) => student.id)));
-
-  async function handleAssign() {
-    setAssigning(true);
+  async function assign() {
+    setSaving(true);
     setError('');
     setResult(null);
     try {
-      const answer = await api.post('/schedules/assign', { termId, tutorialGroupId: groupId, studentIds: [...selected] });
-      await loadGroups(); // student count and free seats changed: shown together with the result
-      setResult(answer);
-      setSelected(new Set());
-      toast.success(`${answer.students.length} student${answer.students.length === 1 ? '' : 's'} in ${answer.group}`);
-    } catch (err) {
-      setError(`${err.message}. Nobody was assigned.`); // all or nothing
-      window.scrollTo({ top: 0 });
+      const r = await api.post('/schedules/assign', { termId, tutorialGroupId: group.tutorialGroupId, studentIds: picked });
+      setResult(r);
+      setPicked([]);
+      reloadTemplates(); // the new members get their tick
+      toast.success(`${r.students.length} student${r.students.length === 1 ? '' : 's'} in ${r.group}`);
+    } catch (e) {
+      setError(e.message);
     } finally {
-      setAssigning(false);
+      setSaving(false);
     }
   }
 
-  const groupOptions = [
-    { value: '', label: groups === null ? 'Loading groups…' : groups.length ? 'Choose a group' : 'No tutorial groups in this term' },
-    ...(groups ?? []).map((entry) => ({
-      value: entry.tutorialGroupId,
-      label: `${entry.major} semester ${entry.semester} · ${entry.group}${entry.status === 'Published' ? '' : ' (draft)'} · ${entry.studentCount} student${entry.studentCount === 1 ? '' : 's'}`,
-    })),
-  ];
-
   const columns = [
     {
-      key: 'select',
-      header: 'Select',
-      render: (student) => (
-        <input
-          type="checkbox"
-          checked={selected.has(student.id)}
-          onChange={() => toggle(student.id)}
-          aria-label={`Select ${student.fullName}`}
-          data-testid="assign-select"
-          data-email={student.gucEmail}
-        />
+      key: 'pick',
+      header: <input type="checkbox" aria-label="Pick every student" checked={allPicked} onChange={() => setPicked(allPicked ? [] : allIds)} />,
+      width: '3rem',
+      // The row toggles too: keep this click to the checkbox
+      render: (s) =>
+        isIn(s) ? (
+          <span className="assign-tick" role="img" aria-label={`${s.fullName} is already in ${group.group}`}>
+            <Icon name="check" size={14} strokeWidth={2.5} />
+          </span>
+        ) : (
+          <input type="checkbox" aria-label={`Pick ${s.fullName}`} checked={picked.includes(s.id)} onChange={() => toggle(s.id)} onClick={(e) => e.stopPropagation()} />
+        ),
+    },
+    {
+      key: 'student',
+      header: 'Student',
+      render: (s) => (
+        <PersonCell name={s.fullName} detail={s.studentId} />
       ),
     },
-    { key: 'fullName', header: 'Full name' },
-    { key: 'studentId', header: 'Student ID', render: (student) => <span className="tabular">{student.studentId}</span> },
-    { key: 'gucEmail', header: 'GUC email' },
+    {
+      key: 'status',
+      header: 'Now',
+      render: (s) => (
+        <span className="inline">
+          <StatusBadge status={s.workflowStatus} />
+          {isIn(s) && <Badge tone="success">In {group.group}</Badge>}
+        </span>
+      ),
+    },
   ];
 
-  const status = group ? GROUP_STATUSES[group.status] : null;
-  // 10 students to a page; the selection and "select all" cover every page
-  const { pageRows, pagination } = usePagedRows(students ?? [], query.page);
-
   return (
-    <div className="page" data-testid="assign-page">
-      <header className="page-header">
-        <div>
-          <h1>Assign students</h1>
-          <p>Put normal students into a published tutorial group. Each gets the group's timetable as a processed schedule.</p>
-        </div>
-      </header>
-
-      <div className="templates-tools">
-        <TermPicker testId="assign-term" />
-        <Field
-          as="select"
-          label="Tutorial group"
-          options={groupOptions}
-          value={group ? groupId : ''}
-          disabled={!groups?.length}
-          onChange={(event) => setQuery({ groupId: event.target.value })}
-          testId="assign-group"
-        />
-      </div>
-
-      {error && (
-        <p role="alert" className="notice notice-danger" data-testid="assign-error">
-          {error}
-        </p>
-      )}
-
-      {groups?.length === 0 && !error && (
-        <p className="panel empty-state" data-testid="assign-no-groups">
-          This term has no tutorial groups yet. <Link to={`/templates?termId=${termId}`}>Build a template</Link> first.
-        </p>
-      )}
-
-      {group && (
-        <section className="panel stack" data-testid="assign-group-facts">
-          <dl className="facts">
-            <div className="fact">
-              <dt>Group</dt>
-              <dd data-testid="assign-fact-group">
-                {group.group} <StatusBadge status={status?.label ?? group.status} tone={status?.tone} testId="assign-fact-status" />
-              </dd>
-            </div>
-            <div className="fact">
-              <dt>Major and semester</dt>
-              <dd data-testid="assign-fact-scope">
-                {group.major} semester {group.semester}
-              </dd>
-            </div>
-            <div className="fact">
-              <dt>Students assigned</dt>
-              <dd className="tabular" data-testid="assign-fact-students">
-                {group.studentCount}
-              </dd>
-            </div>
-            <div className="fact">
-              <dt>Free seats</dt>
-              <dd className="tabular" data-testid="assign-fact-seats">
-                {group.freeSeats ?? '—'}
-              </dd>
-            </div>
-          </dl>
-          {group.status !== 'Published' && (
-            <p className="notice" data-testid="assign-draft-note">
-              This group is still a draft.{' '}
-              <Link to={`/templates/tutorial-groups/${group.tutorialGroupId}${scopeSearch({ termId, major: group.major, semester: group.semester })}`}>Publish it</Link>{' '}
-              before assigning students.
-            </p>
-          )}
-        </section>
-      )}
-
-      {result && (
-        <section className="panel stack" data-testid="assign-result">
-          <h2>Assigned to {result.group}</h2>
-          <DataTable columns={OUTCOME_COLUMNS} rows={result.students} rowKey="userId" caption="Assignment results" testId="assign-result" />
-        </section>
-      )}
-
-      {group && (
-        <section className="stack">
-          <div className="row template-head">
-            <h2>
-              Normal students of {group.major} semester {group.semester}
-            </h2>
-            <Button onClick={handleAssign} loading={assigning} disabled={selected.size === 0} testId="assign-submit">
-              {selected.size === 0 ? 'Assign students' : `Assign ${selected.size} student${selected.size === 1 ? '' : 's'}`}
+    <>
+      <PageHeader
+        title="Assign students"
+        subtitle="Put normal students into a published tutorial group. Their schedule becomes its timetable."
+        back={{ to: `/templates${termId ? `?termId=${termId}` : ''}`, label: 'Schedule templates' }}
+        actions={
+          group && (
+            <Button variant="success" icon="assign" onClick={assign} loading={saving} disabled={!picked.length}>
+              {picked.length ? `Assign ${picked.length} to ${group.group}` : 'Pick students'}
             </Button>
-          </div>
-          {students?.length > 0 && (
-            <label className="assign-all">
-              <input type="checkbox" checked={Boolean(allSelected)} onChange={toggleAll} data-testid="assign-select-all" />
-              <span>
-                Select all {students.length} student{students.length === 1 ? '' : 's'}
-              </span>
-            </label>
-          )}
-          {students === null ? (
-            <Spinner />
+          )
+        }
+      />
+      <div className="stack">
+        {error && <Notice tone="danger">{error}</Notice>}
+        {result && (
+          <Notice tone="success" title={`Group ${result.group}`}>
+            <span className="inline">
+              {result.students.map((s) => (
+                <Badge key={s.userId} tone={OUTCOMES[s.outcome]?.tone}>
+                  {s.studentId} · {OUTCOMES[s.outcome]?.label ?? s.outcome}
+                </Badge>
+              ))}
+            </span>
+          </Notice>
+        )}
+        <Panel padded={false}>
+          <Toolbar>
+            <TermSelect terms={terms} />
+            <FilterSelect
+              label="Published group"
+              anyLabel={published.length ? 'Choose a group' : 'No published groups'}
+              value={query.group}
+              onChange={(v) => {
+                setQuery({ group: v });
+                setPicked([]);
+              }}
+              options={published.map((t) => ({ value: t.tutorialGroupId, label: `${t.group} · ${t.lg.major} sem ${t.lg.semester} (${t.studentCount})` }))}
+            />
+            {group && <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search students" />}
+          </Toolbar>
+          {!group ? (
+            <EmptyState icon="assign" title="Choose a published group">
+              Only published tutorial groups take students. Publish one under Schedule templates.
+            </EmptyState>
           ) : (
             <DataTable
+              label="Students"
               columns={columns}
-              rows={pageRows}
-              rowKey="id"
-              pagination={pagination}
-              onPageChange={(page) => setQuery({ page })}
-              emptyMessage={`No normal students of ${group.major} semester ${group.semester}.`}
-              caption="Students that can be assigned"
-              testId="assign-students"
+              rows={students ?? []}
+              rowKey={(s) => s.id}
+              loading={loading && !students}
+              onRowClick={(s) => toggle(s.id)}
+              empty={{ icon: 'students', title: `No normal ${group.lg.major} semester ${group.lg.semester} students` }}
             />
           )}
-        </section>
-      )}
-    </div>
+        </Panel>
+        {group && (
+          <Panel title={`${group.group} timetable`}>
+            <WeeklySchedule slots={[...group.lg.slots, ...group.slots]} />
+          </Panel>
+        )}
+      </div>
+    </>
   );
 }

@@ -1,0 +1,608 @@
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* ---------- Welcome ---------- */
+/* The only place the campus photo shows: a banner holding the date and the welcome, tinted
+   toward the accent and darkened where the text sits so it stays readable */
+.home-welcome {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-height: clamp(9rem, 17vw, 13rem);
+  padding: var(--space-6) var(--space-8);
+  overflow: hidden;
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-xl);
+  color: var(--neutral-0);
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
+.home-welcome-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Upper part of the photo: the evening sky and the top floors of the buildings */
+  object-position: center 37%;
+}
+
+.home-welcome::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, rgba(15, 15, 16, 0.72) 0%, rgba(15, 15, 16, 0.38) 55%, rgba(15, 15, 16, 0.12) 100%),
+    linear-gradient(90deg, rgba(184, 77, 12, 0.35), rgba(184, 77, 12, 0.12));
+}
+
+.home-welcome h1,
+.home-welcome .home-date,
+.home-welcome .text-secondary,
+.home-welcome a,
+.home-welcome svg {
+  color: inherit;
+}
+
+.home-welcome h1 {
+  text-wrap: balance;
+}
+
+.home-welcome .home-date,
+.home-welcome .text-secondary {
+  opacity: 0.88;
+}
+
+@media (max-width: 767px) {
+  .home-welcome {
+    padding: var(--space-5);
+  }
+}
+
+/* ---------- Term + deadlines, side by side on wide screens ---------- */
+/* Staff: the term takes the room; Coming up is a narrow column of fixed width beside it */
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--space-6);
+  animation: rise-in var(--duration-base) var(--ease-out) 40ms both;
+}
+
+@media (max-width: 900px) {
+  .home-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.home-panel-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+/* "N more coming up" at the bottom of the Coming up card */
+.home-more-link {
+  margin-top: var(--space-4);
+}
+
+.home-term-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.home-term-gap {
+  margin: var(--space-5) 0;
+}
+
+.home-term-note {
+  margin-top: var(--space-4);
+}
+
+/* Teaching progress */
+.home-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.home-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.home-progress-track {
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+/* Fills to its value from the left as the page appears; a transform, so it stays smooth */
+.home-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transform-origin: left;
+  transform: scaleX(var(--progress));
+  animation: progress-fill 700ms var(--ease-out) 200ms both;
+}
+
+@keyframes progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.home-term-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: var(--space-5) 0 0;
+}
+
+/* The next term, at the bottom of the card */
+.home-next-term {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.home-next-term svg {
+  color: var(--color-text-secondary);
+}
+
+.home-next-term a {
+  font-weight: var(--weight-semibold);
+}
+
+.home-term-dates dt {
+  color: var(--color-text-secondary);
+}
+
+.home-term-dates dd {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- Deadlines: a short list, nearest first ---------- */
+.home-deadline-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-deadline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* A small calendar leaf: the day and month */
+.home-deadline-when {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  line-height: 1;
+}
+
+.home-deadline-day {
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-bold);
+}
+
+.home-deadline-month {
+  margin-top: 2px;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+}
+
+/* Within three days: the leaf turns to the warning tone (status, not decoration) */
+.home-deadline.is-soon .home-deadline-when {
+  background: var(--tone-warning-bg);
+}
+
+.home-deadline.is-soon .home-deadline-month {
+  color: var(--tone-warning-fg);
+}
+
+.home-deadline-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-deadline-label {
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+}
+
+/* ---------- Students: the term in one line under the welcome ---------- */
+.home-term-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.home-term-line svg {
+  color: var(--color-accent);
+}
+
+.home-term-line-name {
+  font-weight: var(--weight-semibold);
+}
+
+.home-term-line-sep {
+  color: var(--color-text-tertiary);
+}
+
+/* ---------- Students: two rows, a wide card and a narrow one in each ----------
+   Cards in a row stretch to the same height (Panel is a flex column), so their tops and bottoms
+   line up, and both rows share the same column edges */
+.home-student {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: stretch;
+  animation: rise-in var(--duration-base) var(--ease-out) 40ms both;
+}
+
+@media (max-width: 900px) {
+  .home-student {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Your details: rows start right under the title (less space above them) */
+.home-details .panel-body {
+  padding-top: var(--space-2);
+}
+
+.home-details .details-row {
+  padding: var(--space-3) 0;
+}
+
+/* Compact deadlines (side column): smaller date leaves, tighter rows */
+.home-deadlines.is-compact .home-deadline-list {
+  gap: var(--space-3);
+}
+
+.home-deadlines.is-compact .home-deadline-when {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.home-deadlines.is-compact .home-deadline-day {
+  font-size: var(--text-callout-size);
+}
+
+.home-deadlines.is-compact .home-deadline-month {
+  font-size: 0.625rem;
+}
+
+/* ---------- No classes today ---------- */
+.today-free {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.today-free-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
+.today-free-title svg {
+  color: var(--tone-success-fg);
+}
+
+.today-next-heading {
+  margin-top: var(--space-2);
+}
+
+/* ---------- Today's schedule ---------- */
+.today-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-class {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+/* The class happening now stands out; finished ones step back */
+.today-class.is-now {
+  background: var(--tone-success-bg);
+}
+
+.today-class.is-done {
+  opacity: 0.55;
+}
+
+.today-time {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: 3.25rem;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+}
+
+.today-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.today-course {
+  overflow-wrap: anywhere;
+  font-size: var(--text-callout-size);
+}
+
+/* ---------- Your details ---------- */
+.details-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.details-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.details-row:last-child {
+  border-bottom: 0;
+}
+
+.details-row dt {
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.details-row dd {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-callout-size);
+  text-align: right;
+}
+
+/* ---------- Recent notifications ---------- */
+.notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* Rows have their own padding; pull them out so their text lines up with the panel title */
+  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+/* Each notification is a button: click to read it in place */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .note:hover {
+    background: var(--neutral-50);
+  }
+}
+
+/* Press (§1): a tint and a slight give, at once */
+.note:active {
+  background: var(--color-surface-sunken);
+  transform: scale(0.99);
+  transition-duration: 0s, var(--duration-press);
+}
+
+.note-chevron {
+  flex: none;
+  margin-top: 0.15rem;
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+}
+
+/* ---------- One notification, opened (takes over the box) ---------- */
+.note-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  animation: fade-in var(--duration-fast) ease;
+}
+
+.note-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  align-self: flex-start;
+  min-height: 2rem;
+  margin-left: calc(var(--space-2) * -1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .note-back:hover {
+    background: var(--color-accent-soft);
+  }
+}
+
+.note-back:active {
+  background: var(--color-accent-soft-pressed);
+  transform: scale(0.97);
+  transition-duration: 0s, var(--duration-press);
+}
+
+/* From: who, and when */
+.note-view-from {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+/* The GUC logo in a light circle, like a sender's picture */
+.note-view-avatar {
+  flex: none;
+  display: block;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.35rem;
+  border: 1px solid var(--color-separator);
+  border-radius: 50%;
+  background: var(--color-surface);
+  object-fit: contain;
+}
+
+.note-view-sender {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.note-view-name {
+  font-weight: var(--weight-semibold);
+}
+
+.note-view-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-left: auto;
+  text-align: right;
+}
+
+.note-view-subject {
+  font-size: var(--text-title3-size);
+  line-height: var(--text-title3-leading);
+  letter-spacing: var(--text-title3-tracking);
+}
+
+.note-view-message {
+  white-space: pre-line;
+  line-height: var(--text-body-leading);
+}
+
+/* Unread: a small dot in the accent colour; read ones keep the space so text lines up */
+.note-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+}
+
+.note.is-unread .note-dot {
+  background: var(--color-accent);
+}
+
+.note-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.note-title {
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+}
+
+.note.is-unread .note-title {
+  font-weight: var(--weight-semibold);
+}
+
+/* Closed: one line of the message. Open: all of it */
+.note-message {
+  /* The whole message shows, wrapping as needed: nothing is cut off with an ellipsis */
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note:active,
+  .note-back:active {
+    transform: none;
+  }
+}
+
+/* Reduced motion: the bar shows its value at once */
+@media (prefers-reduced-motion: reduce) {
+  .home-progress-fill {
+    animation: none;
+  }
+}

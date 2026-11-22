@@ -1,0 +1,110 @@
+/* Payment requests (req 88), the Pay now dialog (req 91) and invoices (req 97) */
+
+/* A bill's two actions sit under its charges, the main one last (at the right) */
+.payment-bill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-separator);
+}
+
+@media (max-width: 640px) {
+  .payment-bill-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding-inline: var(--space-4);
+  }
+}
+
+/* ---------- Pay now dialog ---------- */
+.paynow-amount {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.paynow-amount strong {
+  font-size: var(--text-title2-size);
+  line-height: var(--text-title2-leading);
+}
+
+.paynow-methods {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.paynow-method {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+.paynow-method input {
+  margin: 0.2rem 0 0;
+  accent-color: var(--color-accent);
+}
+
+.paynow-method svg {
+  color: var(--color-text-secondary);
+}
+
+.paynow-method.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.paynow-method.is-on svg {
+  color: var(--color-accent);
+}
+
+.paynow-method.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.paynow-method:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Invoice ---------- */
+.invoice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.invoice-issuer {
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-body-size);
+}
+
+.invoice-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+@media (max-width: 640px) {
+  .invoice-meta {
+    align-items: flex-start;
+  }
+}

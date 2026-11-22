@@ -2,6 +2,8 @@
 // Pure: role and studentType in, menu out.
 
 const ITEMS = {
+  // Every role's home page (welcome, current term, deadlines, shortcuts); also where they land
+  home: { to: '/', label: 'Home', icon: 'home' },
   students: { to: '/students', label: 'Students', icon: 'students' },
   advisors: { to: '/advisors', label: 'Advisors', icon: 'advisors' },
   accounts: { to: '/admin/accounts', label: 'Accounts', icon: 'accounts' },
@@ -18,44 +20,59 @@ const ITEMS = {
   schedule: { to: '/schedule', label: 'My schedule', icon: 'terms' },
   myCourses: { to: '/schedule/courses', label: 'My courses', icon: 'courses' },
   swapGroups: { to: '/schedule/swap-groups', label: 'Swap groups', icon: 'swap' },
-  mySlotChanges: { to: '/schedule/change-requests', label: 'Change requests', icon: 'swap' },
   // Team 5 (docs/UI_PLAN_TEAM_5.md, "Menu additions")
   advising: { to: '/advising', label: 'Advising students', icon: 'students' },
   academicHistory: { to: '/academic-history', label: 'Academic history', icon: 'history' },
   transcript: { to: '/transcript', label: 'Transcript', icon: 'transcript' },
   preferences: { to: '/preferences', label: 'Preferences', icon: 'preferences' },
-  removals: { to: '/mandatory-removals', label: 'Mandatory removals', icon: 'transcript' },
+  // Sprint 2: the requests staff answer, and the schedule history
+  slotChanges: { to: '/slot-change-requests', label: 'Slot changes', icon: 'swap' },
+  removals: { to: '/mandatory-removals', label: 'Removals', icon: 'requests' },
+  extraHours: { to: '/extra-hours', label: 'Extra hours', icon: 'hours' },
+  activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
+  // Team 1: Financial records (reqs 98-101, 127)
+  financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
+  paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'history' },
+  paymentRequests: { to: '/payment-requests', label: 'Payment requests', icon: 'requests' },
+  // A group: hovering (or clicking) it opens its pages
+  payments: { label: 'Payments', icon: 'wallet', children: ['paymentHistory', 'paymentRequests'] },
+  // Team 2 Sprint 2
+  dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
+  exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
+  myRequests: { to: '/my-requests', label: 'My requests', icon: 'requests' },
 };
 
-// Team 4's student entries come after the existing ones, so a student still lands on the same
-// page after login (homeFor takes the first entry)
+// Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
 const MENUS = {
-  student: ['profile', 'schedule', 'myCourses', 'swapGroups'],
+  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups'],
   advisingStudent: [
+    'home',
     'profile',
-    'wallet',
-    'myAdvisor',
     'schedule',
     'myCourses',
-    'mySlotChanges',
     'academicHistory',
     'transcript',
     'preferences',
+    'wallet',
+    'payments',
+    'myAdvisor',
+    'myRequests',
   ],
-  advisor: ['advising', 'profile'],
-  // Team 5's 'removals' (reqs 65-68) after the advisors, so the coordinator still lands on Students
-  coordinator: ['students', 'advisors', 'removals', 'templates', 'assign', 'profile'],
-  administrator: ['students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'profile'],
+  advisor: ['home', 'advising', 'slotChanges', 'profile'],
+  // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'activity', 'financialRecords', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
 };
 
-// Team 3, req 43: slot-change requests for advisors and coordinators, just before Profile.
-// Added here so the menus above stay as they are (an advisor still lands on Advising students).
-ITEMS.slotChanges = { to: '/slot-change-requests', label: 'Slot-change requests', icon: 'swap' };
-for (const role of ['advisor', 'coordinator']) MENUS[role].splice(MENUS[role].indexOf('profile'), 0, 'slotChanges');
+const toItem = (id) => {
+  const { children, ...item } = ITEMS[id];
+  return { id, ...item, testId: `nav-${id}`, ...(children && { children: children.map(toItem) }) };
+};
 
+// A group has no page of its own: it has `children`, each a menu item with its own `to`
 export function menuFor(role, studentType) {
   const key = role === 'student' && studentType === 'advising' ? 'advisingStudent' : role;
-  return (MENUS[key] ?? []).map((id) => ({ id, ...ITEMS[id], testId: `nav-${id}` }));
+  return (MENUS[key] ?? []).map(toItem);
 }
 
 // Where a role lands after login, and where it is sent when it opens a page it may not see
@@ -69,3 +86,11 @@ export const ROLE_LABELS = {
   coordinator: 'Coordinator',
   administrator: 'Administrator',
 };
+
+// The menu icon of a top-level page (e.g. '/exit-exams' -> 'requests'), or null; Home has none.
+// The page header shows it beside the title, so every list screen carries its menu icon.
+export function iconForPath(pathname) {
+  if (pathname === '/') return null;
+  const item = Object.values(ITEMS).find((entry) => entry.to === pathname);
+  return item?.icon ?? null;
+}

@@ -37,3 +37,11 @@ export function startOfNextCairoDay(value) {
   const next = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
   return startOfCairoDay(next);
 }
+
+const yearMonthFormat = new Intl.DateTimeFormat('en-US', { timeZone: CAIRO, year: 'numeric', month: 'numeric' });
+
+// The calendar year and month in Cairo at an instant: → { year: 2026, month: 11 } (month 1..12)
+export function cairoYearMonth(instant = new Date()) {
+  const parts = Object.fromEntries(yearMonthFormat.formatToParts(instant).map((part) => [part.type, part.value]));
+  return { year: Number(parts.year), month: Number(parts.month) };
+}

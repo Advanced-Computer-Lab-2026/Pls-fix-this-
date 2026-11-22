@@ -15,6 +15,12 @@ export const listForStudent = asyncHandler(async (req, res) => {
   res.json({ removalRequests, canRequest });
 });
 
+// Req 64: which reasons apply to one mandatory course
+export const reasons = asyncHandler(async (req, res) => {
+  const reasons = await removalService.getRemovalReasons(req.params.studentId, req.query.courseCode);
+  res.json({ reasons });
+});
+
 export const list = asyncHandler(async (req, res) => {
   const removalRequests = await removalService.listRemovalRequests(req.query);
   res.json({ removalRequests });

@@ -7,6 +7,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../co
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { findStudents, findStudentByStudentId, findUserById, findAdvisingAdvisors } from '../users/users.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
 import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
@@ -16,7 +17,7 @@ import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
-  approvedInTermFilter, paidInTermFilter, sumRequestedHours,
+  approvedInTermFilter, activeInTermFilter, sumRequestedHours,
 } from './extra-hours.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -78,7 +79,6 @@ export async function listRequests({ studentId, page, limit, ...filters } = {}) 
       .limit(pageSize)
       .populate('student', PERSON_FIELDS)
       .populate('requestedBy', PERSON_FIELDS)
-    .populate('term', TERM_FIELDS)
       .populate('term', TERM_FIELDS)
       .lean(),
     ExtraHoursRequest.countDocuments(filter),
@@ -193,6 +193,9 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
     eligibilitySnapshot,
     statusHistory: [{ status: 'Pending', actor: staff }],
   });
+
+  // Req 120: the Coordinators are told a request waits for their decision (a failure is only logged)
+  await notifyExtraHoursRequested({ studentId: student._id, requestedHours });
 
   return getRequest(request._id);
 }
@@ -338,8 +341,13 @@ export async function listMyRequests(user) {
     student: request.student ? { studentId: request.student.studentId, fullName: request.student.fullName } : null,
     requestedBy: request.requestedBy ? { fullName: request.requestedBy.fullName } : null,
     term: termOf(request.term),
+    // The UI lists the course codes (and the advisor's tab reads them for every row)
+    courses: request.courses.map((c) => ({ courseCode: c.courseCode, courseName: c.courseName, creditHours: c.creditHours })),
     requestedHours: totalRequestedHours(request.courses),
+    cost: calcItemizedCost(request.courses), // req 84
     decision: request.decision,
+    settlementOption: request.settlementOption,
+    settlementStatus: request.settlementStatus,
     currentStatus: currentStatus(request),
     submittedAt: request.createdAt,
   }));
@@ -369,6 +377,82 @@ export async function withdrawRequest(advisor, id) {
   return toHistory(await loadWithStudent(id));
 }
 
+// --- Used by Team 1's payments module (reqs 88, 90-92) ------------------------------------------
+
+// Req 88: a student's rejected requests (newest decision first), shown read-only beside their bills
+export async function listRejectedForStudent(studentId) {
+  const requests = await ExtraHoursRequest.find({ student: studentId, decision: 'Rejected' })
+    .sort({ decidedAt: -1, _id: -1 })
+    .populate('term', TERM_FIELDS)
+    .lean();
+  return requests.map((request) => ({
+    id: request._id,
+    term: termOf(request.term),
+    courses: request.courses.map((c) => ({ courseCode: c.courseCode, courseName: c.courseName, creditHours: c.creditHours })),
+    requestedHours: totalRequestedHours(request.courses),
+    cost: calcItemizedCost(request.courses),
+    decisionNote: request.decisionNote ?? null,
+    decidedAt: request.decidedAt ?? null,
+    submittedAt: request.createdAt,
+  }));
+}
+
+// What settling a bill needs to know about its request: whether it is still approved, and its term
+// (named on the deferred charge). Null when the request does not exist.
+export async function getSettlementContext(id, { session } = {}) {
+  const request = await ExtraHoursRequest.findById(id)
+    .select('student decision settlementOption settlementStatus term')
+    .populate('term', TERM_FIELDS)
+    .session(session ?? null)
+    .lean();
+  if (!request) return null;
+  return {
+    id: request._id,
+    student: request.student,
+    decision: request.decision,
+    settlementOption: request.settlementOption,
+    settlementStatus: request.settlementStatus,
+    term: termOf(request.term),
+  };
+}
+
+// Records one settlement step on an approved request: its option (once chosen), its new settlement
+// status and a statusHistory entry (req 95). Null when the request is no longer approved.
+//   actor: { userId, name, email, role }
+export function recordSettlement(id, { settlementOption, settlementStatus, actor, note }, { session } = {}) {
+  const set = { settlementStatus };
+  if (settlementOption) set.settlementOption = settlementOption;
+  return ExtraHoursRequest.findOneAndUpdate(
+    { _id: id, decision: 'Approved' },
+    { $set: set, $push: { statusHistory: { status: settlementStatus, at: new Date(), actor, note } } },
+    { returnDocument: 'after', session }
+  ).lean();
+}
+
+// Req 102 (Team 1): a Coordinator or Administrator cancels an approved request whose payment is being
+// refunded or whose deferred charge is being cancelled. Both steps go in the history (req 95). Its
+// hours stop counting at once: getApprovedExtraHours and getActiveExtraHours only count approved
+// requests. Returns the cancelled request (with its courses), or null when it was no longer approved.
+//   settlementStatus: 'refunded' or 'deferred_cancelled'; actor: { userId, name, email, role }
+export function cancelApprovedRequest(id, { settlementStatus, actor, note }, { session } = {}) {
+  const at = new Date();
+  return ExtraHoursRequest.findOneAndUpdate(
+    { _id: id, decision: 'Approved' },
+    {
+      $set: { decision: 'Cancelled', settlementStatus },
+      $push: {
+        statusHistory: {
+          $each: [
+            { status: 'Cancelled', at, actor, note },
+            { status: settlementStatus, at, actor, note },
+          ],
+        },
+      },
+    },
+    { returnDocument: 'after', session }
+  ).lean();
+}
+
 // --- Used by other modules: a student's extra hours in one term ---------------------------------
 // studentId = the student's user id (_id), termId = the academic term's id. Both return a number.
 
@@ -379,8 +463,9 @@ export async function getApprovedExtraHours(studentId, termId) {
   return sumRequestedHours(requests);
 }
 
-// Approved extra hours that are already paid for (settlement status "paid")
+// Activated extra hours: approved and paid (req 91) or added to the next installment (req 92).
+// Team 4's credit hours (reqs 71, 73, 80) use this.
 export async function getActiveExtraHours(studentId, termId) {
-  const requests = await ExtraHoursRequest.find(paidInTermFilter(studentId, termId)).select('courses.creditHours').lean();
+  const requests = await ExtraHoursRequest.find(activeInTermFilter(studentId, termId)).select('courses.creditHours').lean();
   return sumRequestedHours(requests);
 }

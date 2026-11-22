@@ -1,214 +1,219 @@
-// Reqs 19 and 21: every field of one course, with its prerequisites as links, and the delete action.
-// Deleting keeps the course's past offerings as history; the server says what else it removed.
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+// Reqs 19 and 21: one course in full, its prerequisites as links, and Delete. Deleting keeps past
+// offerings as history; the server says what else it removed.
+import { useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, Icon, Spinner } from '../../components/ui';
-import { recommendedText, typeLabel } from './courseFields.js';
-import './courses.css';
-
-function factsOf(course) {
-  return [
-    { key: 'code', label: 'Code', value: <span className="tabular">{course.code}</span> },
-    { key: 'name', label: 'Name', value: course.name },
-    { key: 'courseType', label: 'Type', value: typeLabel(course.courseType) },
-    { key: 'faculty', label: 'Faculty', value: course.faculty },
-    { key: 'creditHours', label: 'Credit hours', value: `${course.creditHours} (calculated from the hours below)` },
-    { key: 'lectureHours', label: 'Lecture hours', value: course.lectureHours },
-    { key: 'tutorialHours', label: 'Tutorial hours', value: course.tutorialHours },
-    { key: 'labHours', label: 'Lab hours', value: course.labHours },
-    { key: 'recommendedFor', label: 'Recommended for', value: recommendedText(course.recommendedFor) },
-    { key: 'offeringSeasons', label: 'Offered in', value: course.offeringSeasons.join(', ') || '—' },
-  ];
-}
+import { useLoad } from '../../hooks/useLoad.js';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import {
+  Badge, Button, ConfirmDialog, DescriptionList, EmptyState, Notice, Panel, Skeleton, useToast,
+} from '../../components/ui';
+import { HOURS, recommendedText, typeLabel } from './courseFields.js';
 
 export function CourseDetailsPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
-  // Offerings a just-saved change of hours left out of step (from the edit form)
+  const toast = useToast();
   const offeringsToAdjust = location.state?.offeringsToAdjust ?? [];
-  // Where Back goes: the catalogue as it was left (fromList), or, after following prerequisite
-  // links, the course the link was on (trail: [{ id, code }], the courses passed through so far)
+  // Back: the catalogue as it was left, or the course whose prerequisite link was followed
   const fromList = location.state?.fromList ?? '';
   const trail = location.state?.trail ?? [];
   const previous = trail[trail.length - 1];
-  const backTo = previous ? `/admin/courses/${previous.id}` : `/admin/courses${fromList}`;
-  const backState = previous ? { fromList, trail: trail.slice(0, -1) } : undefined;
+  const back = previous
+    ? { to: `/admin/courses/${previous.id}`, label: previous.code }
+    : { to: `/admin/courses${fromList}`, label: 'Course catalogue' };
 
-  const [course, setCourse] = useState(null);
-  const [dependents, setDependents] = useState([]); // courses that list this one as a prerequisite
-  const [error, setError] = useState(null);
+  const { data, error } = useLoad(
+    () => Promise.all([api.get(`/courses/${id}`), api.get('/courses')]).then(([one, all]) => ({
+      course: one.course,
+      dependents: all.courses.filter((c) => c.prerequisites.some((p) => p._id === id)),
+    })),
+    [id]
+  );
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const [deleted, setDeleted] = useState(null); // the server's summary after a delete
+  const [deleted, setDeleted] = useState(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setCourse(null);
-    setError(null);
-    setDeleted(null);
-    Promise.all([api.get(`/courses/${id}`), api.get('/courses')])
-      .then(([one, all]) => {
-        if (cancelled) return;
-        setCourse(one.course);
-        setDependents(all.courses.filter((other) => other.prerequisites.some((prerequisite) => prerequisite._id === id)));
-      })
-      .catch((err) => !cancelled && setError(err));
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
-
-  async function handleDelete() {
+  async function remove() {
     setDeleting(true);
     setDeleteError('');
     try {
-      setDeleted(await api.del(`/courses/${id}`));
+      const result = await api.del(`/courses/${id}`);
+      setDeleted(result);
       setConfirming(false);
+      toast.success(result.message ?? `${data.course.code} deleted`);
     } catch (err) {
-      // e.g. 409: the course has an ongoing offering. The dialog stays open with the server's reason.
       setDeleteError(err.message);
     } finally {
       setDeleting(false);
     }
   }
 
-  const back = (
-    <Link to={backTo} state={backState} className="course-back" data-testid="course-back">
-      <Icon name="chevronLeft" size={16} /> {previous ? previous.code : 'Course catalogue'}
-    </Link>
-  );
-
   if (error) {
     return (
-      <div className="page" data-testid="course-page">
-        {back}
-        <p className="notice notice-danger" data-testid="course-error">
-          {error.message}
-        </p>
-      </div>
+      <>
+        <PageHeader title="Course" back={back} />
+        <Notice tone="danger" title={error.status === 404 ? 'Course not found' : 'Couldn’t load this course'}>
+          {error.status === 404 ? 'It may have been deleted.' : error.message}
+        </Notice>
+      </>
     );
   }
-  if (!course) return <Spinner fullPage />;
+
+  const course = data?.course;
 
   if (deleted) {
     return (
-      <div className="page" data-testid="course-page">
-        {back}
-        <div className="panel stack" data-testid="course-deleted">
-          <h1>{deleted.message}</h1>
-          <dl className="facts">
-            <div className="fact">
-              <dt>Upcoming offerings deleted</dt>
-              <dd data-testid="course-deleted-offerings">{deleted.deletedOfferings}</dd>
-            </div>
-            <div className="fact">
-              <dt>Removed from the prerequisites of</dt>
-              <dd data-testid="course-deleted-prerequisites">{deleted.removedFromPrerequisitesOf.join(', ') || 'No other course'}</dd>
-            </div>
-          </dl>
-          <p className="muted">Past offerings are kept as history. Creating a course with this code again brings it back.</p>
-        </div>
-      </div>
+      <>
+        <PageHeader title={`${course.code} deleted`} back={{ to: `/admin/courses${fromList}`, label: 'Course catalogue' }} />
+        <Panel>
+          <div className="stack-sm">
+            <DescriptionList
+              columns={2}
+              items={[
+                { label: 'Upcoming offerings deleted', value: deleted.deletedOfferings },
+                { label: 'Removed from the prerequisites of', value: deleted.removedFromPrerequisitesOf?.join(', ') || 'No other course' },
+              ]}
+            />
+            <p className="text-footnote text-secondary">
+              Past offerings stay as history. Creating a course with this code again brings it back.
+            </p>
+          </div>
+        </Panel>
+      </>
     );
   }
 
   return (
-    <div className="page" data-testid="course-page">
-      {back}
-      <header className="page-header">
-        <div>
-          <h1>
-            <span className="tabular">{course.code}</span> {course.name}
-          </h1>
-        </div>
-        <div className="row">
-          <Button variant="secondary" onClick={() => navigate(`/admin/courses/${id}/edit`)} testId="course-edit">
-            Edit
-          </Button>
-          <Button variant="danger" onClick={() => setConfirming(true)} testId="course-delete">
-            Delete
-          </Button>
-        </div>
-      </header>
-
-      {offeringsToAdjust.length > 0 && (
-        <div className="notice course-adjust" data-testid="course-adjust">
-          <p>The new hours no longer match {offeringsToAdjust.length === 1 ? 'this offering' : 'these offerings'}:</p>
-          <ul>
-            {offeringsToAdjust.map((offering) => (
-              <li key={offering.offeringId}>
-                <Link to={`/admin/offerings/${offering.offeringId}/adjust`}>{offering.term}</Link> ({offering.timing}):{' '}
-                {offering.changesNeeded.length} group{offering.changesNeeded.length === 1 ? '' : 's'} to adjust
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <section className="panel stack">
-        <dl className="facts">
-          {factsOf(course).map((fact) => (
-            <div className="fact" key={fact.key}>
-              <dt>{fact.label}</dt>
-              <dd data-testid={`course-${fact.key}`}>{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className="panel stack">
-        <h2>Prerequisites</h2>
-        {course.prerequisites.length === 0 ? (
-          <p className="muted" data-testid="course-prerequisites-empty">
-            None. Any student may take this course.
-          </p>
-        ) : (
-          <ul className="course-links" data-testid="course-prerequisites">
-            {course.prerequisites.map((prerequisite) => (
-              <li key={prerequisite._id}>
-                <Link to={`/admin/courses/${prerequisite._id}`} state={{ fromList, trail: [...trail, { id, code: course.code }] }} data-testid="course-prerequisite">
-                  <span className="tabular">{prerequisite.code}</span> {prerequisite.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <ConfirmDialog
-        open={confirming}
-        title={`Delete ${course.code}?`}
-        tone="danger"
-        confirmLabel="Delete course"
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => {
-          setConfirming(false);
-          setDeleteError('');
-        }}
-        testId="course-delete-dialog"
-        message={
-          <div className="stack">
-            <p>
-              {course.name} leaves the catalogue and its upcoming offerings are deleted. Past offerings are kept as history.
-            </p>
-            {dependents.length > 0 && (
-              <p data-testid="course-delete-dependents">
-                It is a prerequisite of {dependents.map((other) => other.code).join(', ')} and will be removed from{' '}
-                {dependents.length === 1 ? 'it' : 'them'}.
-              </p>
-            )}
-            {deleteError && (
-              <p role="alert" className="notice notice-danger" data-testid="course-delete-error">
-                {deleteError}
-              </p>
-            )}
-          </div>
+    <>
+      <PageHeader
+        title={course ? `${course.code} · ${course.name}` : 'Course'}
+        subtitle={course && `${typeLabel(course.courseType)} course · ${course.creditHours} credit hours`}
+        back={back}
+        actions={
+          course && (
+            <>
+              <Button to={`/admin/courses/${id}/edit`} icon="edit">
+                Edit
+              </Button>
+              <Button variant="destructive" icon="trash" onClick={() => setConfirming(true)}>
+                Delete
+              </Button>
+            </>
+          )
         }
       />
-    </div>
+
+      <div className="stack">
+        {offeringsToAdjust.length > 0 && (
+          <Notice tone="warning" title="Some offerings no longer match the new hours">
+            <ul>
+              {offeringsToAdjust.map((o) => (
+                <li key={o.offeringId}>
+                  <Link to={`/admin/offerings/${o.offeringId}/adjust`}>{o.term}</Link> ({o.timing}): {o.changesNeeded.length} group
+                  {o.changesNeeded.length === 1 ? '' : 's'} to adjust
+                </li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+
+        <div className="split">
+          <Panel title="Details">
+            {!course ? (
+              <Skeleton width="80%" />
+            ) : (
+              <DescriptionList
+                items={[
+                  { label: 'Code', value: <span className="tabular">{course.code}</span> },
+                  { label: 'Type', value: typeLabel(course.courseType) },
+                  { label: 'Faculty', value: course.faculty },
+                  ...HOURS.map(([key, label]) => ({ label: `${label} hours`, value: course[key] })),
+                  { label: 'Recommended for', value: recommendedText(course.recommendedFor), wide: true },
+                  { label: 'Offered in', value: course.offeringSeasons.join(', ') },
+                ]}
+              />
+            )}
+          </Panel>
+
+          <Panel title="Credit hours" description="Lecture + tutorial + lab. 2 hours make one weekly meeting.">
+            {course && (
+              <div className="figures">
+                <div className="figure">
+                  <span className="figure-value">{course.creditHours}</span>
+                  <span className="figure-label">Credit hours</span>
+                </div>
+                <div className="figure">
+                  <span className="figure-value">{HOURS.reduce((n, [k]) => n + Math.ceil(course[k] / 2), 0)}</span>
+                  <span className="figure-label">Weekly meetings</span>
+                </div>
+              </div>
+            )}
+          </Panel>
+        </div>
+
+        <div className="columns-2">
+          <Panel title="Prerequisites" description="Courses a student must pass first.">
+            {course && course.prerequisites.length === 0 ? (
+              <p className="text-callout text-secondary">None. Any student may take this course.</p>
+            ) : (
+              <ul className="rows">
+                {course?.prerequisites.map((p) => (
+                  <li key={p._id}>
+                    <Link to={`/admin/courses/${p._id}`} state={{ fromList, trail: [...trail, { id, code: course.code }] }}>
+                      <strong className="tabular">{p.code}</strong> {p.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Required by" description="Courses that list this one as a prerequisite.">
+            {data && data.dependents.length === 0 ? (
+              <EmptyState icon="courses" title="No course needs it" />
+            ) : (
+              <ul className="rows">
+                {data?.dependents.map((c) => (
+                  <li key={c._id} className="inline-between">
+                    <Link to={`/admin/courses/${c._id}`} state={{ fromList, trail: [...trail, { id, code: course.code }] }}>
+                      <strong className="tabular">{c.code}</strong> {c.name}
+                    </Link>
+                    <Badge>{typeLabel(c.courseType)}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </div>
+
+      {course && (
+        <ConfirmDialog
+          open={confirming}
+          destructive
+          title={`Delete ${course.code}?`}
+          confirmLabel="Delete course"
+          loading={deleting}
+          onConfirm={remove}
+          onCancel={() => {
+            setConfirming(false);
+            setDeleteError('');
+          }}
+          message={
+            <div className="stack-sm">
+              <p>{course.name} leaves the catalogue and its upcoming offerings are deleted. Past offerings stay as history.</p>
+              {data.dependents.length > 0 && (
+                <p>
+                  It’s a prerequisite of {data.dependents.map((c) => c.code).join(', ')}, and will be removed from{' '}
+                  {data.dependents.length === 1 ? 'it' : 'them'}.
+                </p>
+              )}
+              {deleteError && <Notice tone="danger">{deleteError}</Notice>}
+            </div>
+          }
+        />
+      )}
+    </>
   );
 }

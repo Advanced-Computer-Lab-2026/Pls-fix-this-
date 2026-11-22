@@ -12,7 +12,12 @@ import { getCourseByCode } from '../courses/courses.service.js';
 // Team 4 owns drafts; a namespace import, so approval works before their removeCourse exists
 import * as schedulesService from '../schedules/schedules.service.js';
 import { listMandatoryCandidates } from '../advising/advising.rules.js';
-import { OPEN_STATUSES, canRequestRemoval, checkRemovalReason } from './mandatory-removals.rules.js';
+import {
+  OPEN_STATUSES,
+  canRequestRemoval,
+  checkRemovalReason,
+  evaluateRemovalReasons,
+} from './mandatory-removals.rules.js';
 
 const STUDENT_FIELDS = 'fullName gucEmail studentId major currentSemester';
 const DUPLICATE_KEY = 11000;
@@ -60,6 +65,26 @@ function toDetails(request) {
     decidedAt: request.decidedAt ?? null,
     updatedAt: request.updatedAt,
   };
+}
+
+// --- Req 64: which reasons apply, before the Advisor sends the request -------------------------
+
+// Each removal reason for one of the student's mandatory courses, marked applicable or not (with
+// why), so the request form can show it before anything is sent
+export async function getRemovalReasons(studentId, courseCode) {
+  const student = await findAdvisingStudent(studentId);
+  const [outcomes, curriculum] = await Promise.all([getCourseOutcomes(student._id), findCurriculum(student.major)]);
+  const candidates = listMandatoryCandidates({ ...outcomes, curriculum, currentSemester: student.currentSemester });
+  const course = candidates.find((candidate) => candidate.courseCode === courseCode);
+  if (!course) throw new AppError(400, `${courseCode} is not one of this student's mandatory courses`);
+
+  const passed = new Set(outcomes.passedCodes);
+  return evaluateRemovalReasons({
+    course,
+    failedCount: outcomes.failed.length,
+    completedHours: outcomes.completedHours,
+    remainingCourses: curriculum.filter((c) => !passed.has(c.code)),
+  });
 }
 
 // --- Req 64: an Advisor requests the removal of a mandatory course ------------------------------

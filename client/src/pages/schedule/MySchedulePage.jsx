@@ -1,115 +1,380 @@
-// Reqs 31, 49: the student's own weekly schedule for a term, with its group, status and days off.
-// A processed schedule can be downloaded as a PDF; any schedule can be printed (the print
-// stylesheet in schedule.css leaves only the schedule on the page).
-// An advising student's draft stays hidden until it is Ready for Student Review: the server
-// answers 403/404 and the page says the schedule is not available yet.
+// Reqs 31, 40-42, 49: the student's weekly schedule. Processed schedules can be downloaded as a PDF.
+// An advising student whose schedule is Ready for Student Review can ask to change one slot (req 40),
+// and follows those requests in the second tab (reqs 41-42).
+// Any schedule can be printed (the print stylesheet in schedule.css leaves only the schedule).
+// A processed schedule can also be synced to Google Calendar (OAuth): the first time, the student
+// is sent to Google's consent page and comes back here with ?calendar=synced|error.
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { formatDateTime } from '../../lib/format.js';
+import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
-import { Button, Spinner } from '../../components/ui';
-import { TermPicker } from '../../components/schedule/TermPicker.jsx';
-import { ScheduleView } from './ScheduleView.jsx';
+import { useSession } from '../../session/SessionContext.jsx';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
+import {
+  Badge, Button, DataTable, Dialog, EmptyState, Field, Notice, Panel, Select, Skeleton, StatusBadge, Tabs, TextArea, useToast,
+} from '../../components/ui';
+import { slotText } from './scheduleFormat.js';
 import './schedule.css';
 
+const NOTE_MAX = 500;
+
+const CALENDAR_PARAMS = ['calendar', 'events', 'reason'];
+const syncedMessage = (count) =>
+  `${count} weekly ${count === 1 ? 'class' : 'classes'} added to the "GUC Schedule" calendar in your Google Calendar`;
+
 export function MySchedulePage() {
-  const [query] = useQueryState();
-  const { termId } = query;
-  const [schedule, setSchedule] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [unavailable, setUnavailable] = useState(false);
-  const [error, setError] = useState('');
+  const { isAdvisingStudent } = useSession();
+  const toast = useToast();
+  const [query, setQuery, clearQuery] = useQueryState();
+  const tab = query.tab ?? 'week';
+  const { data: schedule, error, reload: reloadSchedule } = useLoad(() => api.get('/schedules/me').then((d) => d.schedule), []);
+  const { data: requests, reload: reloadRequests } = useLoad(
+    () => (isAdvisingStudent ? api.get('/slot-change-requests/me').then((d) => d.requests) : null),
+    [isAdvisingStudent]
+  );
+  const [asking, setAsking] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState('');
-  const requestId = useRef(0);
+  const [withdrawing, setWithdrawing] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  const reviewing = schedule?.status === 'Ready for Student Review';
+  const canAsk = isAdvisingStudent && reviewing;
+  const pending = (requests ?? []).filter((r) => r.status === 'Pending');
+
+  // Google Calendar sync (Team 4): only a processed schedule can be synced
+  const [calendar, setCalendar] = useState(null); // { connected, lastSyncedAt }
+  const [syncing, setSyncing] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const handledReturn = useRef('');
+  const canSync = schedule?.status === 'Processed';
+  const scheduleTermId = schedule?.termId;
 
   useEffect(() => {
-    if (!termId) return; // the term picker puts its default into the URL first
-    const id = ++requestId.current;
-    setLoading(true);
-    setSchedule(null);
-    setUnavailable(false);
-    setError('');
-    setDownloadError('');
+    if (!canSync) return;
+    let current = true;
     api
-      .get('/schedules/me', { termId })
-      .then((data) => id === requestId.current && setSchedule(data.schedule))
-      .catch((err) => {
-        if (id !== requestId.current) return;
-        // no schedule in this term, or one the student may not see yet
-        if (err.status === 403 || err.status === 404) setUnavailable(true);
-        else setError(err.message);
-      })
-      .finally(() => id === requestId.current && setLoading(false));
-  }, [termId]);
+      .get('/calendar/google/status', { termId: scheduleTermId })
+      .then((data) => current && setCalendar(data.calendar))
+      .catch(() => current && setCalendar(null)); // the button still works without it
+    return () => {
+      current = false;
+    };
+  }, [canSync, scheduleTermId]);
 
-  async function handleDownload() {
-    setDownloading(true);
-    setDownloadError('');
+  // Back from Google's consent page: say how it went once, then tidy the URL
+  useEffect(() => {
+    const outcome = query.calendar;
+    if (!outcome) return;
+    const key = `${outcome}|${query.events}|${query.reason}`;
+    if (handledReturn.current === key) return;
+    handledReturn.current = key;
+    if (outcome === 'synced') {
+      toast.success(syncedMessage(Number(query.events) || 0));
+      setCalendar((value) => ({ ...value, connected: true, lastSyncedAt: new Date().toISOString() }));
+    } else {
+      setActionError(query.reason || 'Google Calendar sync failed. Please try again');
+    }
+    clearQuery(CALENDAR_PARAMS);
+  }, [query.calendar, query.events, query.reason, toast, clearQuery]);
+
+  // Leaves for Google's consent page; Google sends the browser back to this page
+  async function connectGoogle() {
+    const { authUrl } = await api.post('/calendar/google/connect', { termId: schedule.termId });
+    window.location.assign(authUrl);
+  }
+
+  async function googleSync() {
+    setSyncing(true);
+    setActionError('');
     try {
-      await api.download('/schedules/me/pdf', 'schedule.pdf', { termId });
+      if (!calendar?.connected) {
+        await connectGoogle();
+        return; // the page is leaving; keep the button busy
+      }
+      const { sync } = await api.post('/calendar/google/sync', { termId: schedule.termId });
+      setCalendar((value) => ({ ...value, connected: true, lastSyncedAt: sync.syncedAt }));
+      toast.success(syncedMessage(sync.eventsCreated));
+      setSyncing(false);
     } catch (err) {
-      setDownloadError(err.message); // 409: not processed yet
+      // the stored Google access was revoked: ask Google again
+      if (err.status === 409 && calendar?.connected) {
+        const status = await api.get('/calendar/google/status').catch(() => null);
+        if (status && !status.calendar.connected) {
+          try {
+            await connectGoogle();
+            return;
+          } catch (connectErr) {
+            err = connectErr;
+          }
+        }
+      }
+      setActionError(err.message);
+      setSyncing(false);
+    }
+  }
+
+  async function googleDisconnect() {
+    setDisconnecting(true);
+    setActionError('');
+    try {
+      await api.del('/calendar/google');
+      setCalendar((value) => ({ ...value, connected: false, lastSyncedAt: null }));
+      toast.info('Google Calendar disconnected. The events already added stay in your calendar');
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setDisconnecting(false);
+    }
+  }
+
+  async function download() {
+    setDownloading(true);
+    setActionError('');
+    try {
+      await api.download('/schedules/me/pdf', 'schedule.pdf');
+    } catch (e) {
+      setActionError(e.message);
     } finally {
       setDownloading(false);
     }
   }
 
+  async function withdraw(r) {
+    setWithdrawing(r.requestId);
+    setActionError('');
+    try {
+      await api.patch(`/slot-change-requests/${r.requestId}/withdraw`);
+      toast.success('Request withdrawn');
+      reloadRequests();
+    } catch (e) {
+      setActionError(e.message);
+    } finally {
+      setWithdrawing('');
+    }
+  }
+
+  // 404: no schedule yet, or an advising draft the student can't see yet
+  if (error?.status === 404) {
+    return (
+      <>
+        <PageHeader title="My schedule" />
+        <Panel>
+          <EmptyState icon="terms" title="Your schedule isn’t ready yet">
+            {isAdvisingStudent
+              ? 'Your advisor is building it. You’ll get a notification when it’s ready for you to review.'
+              : 'You’ll see it here once you’re assigned to a group.'}
+          </EmptyState>
+        </Panel>
+      </>
+    );
+  }
+
+  const requestColumns = [
+    { key: 'course', header: 'Course', render: (r) => (r.course ? <strong className="tabular">{r.course.code}</strong> : '—') },
+    { key: 'slot', header: 'Slot', render: (r) => slotText(r.currentSlot) },
+    { key: 'note', header: 'Your note', render: (r) => r.preferenceNote || <span className="text-secondary">—</span> },
+    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: 'response',
+      header: 'Response',
+      render: (r) =>
+        r.response ? (
+          <span className="cell-two">
+            {/* req 41: the approved replacement slot, and the note when there is one */}
+            {r.response.approvedSlot && <strong>New slot: {slotText(r.response.approvedSlot)}</strong>}
+            {r.response.note && <span>{r.response.note}</span>}
+            {!r.response.approvedSlot && !r.response.note && <span>—</span>}
+            <span>
+              {r.response.respondedBy?.name} · {formatDateTime(r.response.respondedAt)}
+            </span>
+          </span>
+        ) : (
+          <span className="text-secondary">Waiting</span>
+        ),
+    },
+    { key: 'createdAt', header: 'Sent', render: (r) => <span className="nowrap">{formatDateTime(r.createdAt)}</span> },
+    {
+      key: 'actions',
+      header: <span className="visually-hidden">Actions</span>,
+      align: 'end',
+      render: (r) =>
+        r.status === 'Pending' && (
+          <Button size="sm" variant="plain" loading={withdrawing === r.requestId} onClick={() => withdraw(r)}>
+            Withdraw
+          </Button>
+        ),
+    },
+  ];
+
   return (
-    <div className="page schedule-page" data-testid="schedule-page">
-      <header className="page-header">
-        <div>
-          <h1>My schedule</h1>
-          <p>Your classes for the week, with their rooms.</p>
-        </div>
-        {schedule && (
-          <div className="row no-print">
-            {schedule.status === 'Processed' && (
-              <Button onClick={handleDownload} loading={downloading} testId="schedule-download">
+    <>
+      <PageHeader
+        title="My schedule"
+        subtitle={schedule && (schedule.group ? `Group ${schedule.group}` : `${new Set(schedule.slots.map((s) => s.courseCode)).size} courses`)}
+        actions={
+          schedule && (
+            <>
+              <StatusBadge status={schedule.status} />
+              {canAsk && (
+                <Button icon="swap" onClick={() => setAsking(true)}>
+                  Ask to change a slot
+                </Button>
+              )}
+              {canSync && (
+                <Button
+                  icon="terms"
+                  onClick={googleSync}
+                  loading={syncing}
+                  data-testid="schedule-google-sync"
+                  title="Add your classes as weekly events in Google Calendar"
+                >
+                  Sync with Google
+                </Button>
+              )}
+              <Button onClick={() => window.print()} data-testid="schedule-print">
+                Print
+              </Button>
+              <Button variant="primary" icon="download" onClick={download} loading={downloading} disabled={schedule.status !== 'Processed'}>
                 Download PDF
               </Button>
-            )}
-            {/* Req 40: an advising student may ask for slot changes while the schedule is under review */}
-            {schedule.studentType === 'advising' && schedule.status === 'Ready for Student Review' && (
-              <Link to="/schedule/change-requests" className="btn btn-secondary btn-md" data-testid="schedule-request-change">
-                Request a slot change
-              </Link>
-            )}
-            <Button variant="secondary" onClick={() => window.print()} testId="schedule-print">
-              Print
+            </>
+          )
+        }
+      />
+      <div className="stack schedule-page">
+        {error && error.status !== 404 && <Notice tone="danger">{error.message}</Notice>}
+        {actionError && <Notice tone="danger">{actionError}</Notice>}
+        {canSync && calendar?.connected && (
+          <p className="schedule-calendar-status text-footnote text-secondary no-print" data-testid="schedule-google-status">
+            Google Calendar connected
+            {calendar.lastSyncedAt && <> · last synced {formatDateTime(calendar.lastSyncedAt)}</>}
+            {' · '}
+            <Button size="sm" variant="plain" onClick={googleDisconnect} loading={disconnecting} data-testid="schedule-google-disconnect">
+              Disconnect
             </Button>
-          </div>
+          </p>
         )}
-      </header>
+        {reviewing && isAdvisingStudent && (
+          <Notice tone="info" title="Your schedule is ready for you to review">
+            If a lecture, tutorial or lab doesn’t work for you, ask to change it before the advising deadline. Your advisor answers each request.
+          </Notice>
+        )}
 
-      <div className="schedule-tools no-print">
-        <TermPicker testId="schedule-term" />
+        <Panel padded={false}>
+          {isAdvisingStudent && (
+            <div className="schedule-tabs">
+              <Tabs
+                value={tab}
+                onChange={(t) => setQuery({ tab: t === 'week' ? '' : t })}
+                tabs={[
+                  { id: 'week', label: 'Week' },
+                  { id: 'requests', label: 'Change requests', count: pending.length || undefined },
+                ]}
+              />
+            </div>
+          )}
+          {tab === 'requests' && isAdvisingStudent ? (
+            <DataTable
+              label="My slot-change requests"
+              columns={requestColumns}
+              rows={requests ?? []}
+              rowKey={(r) => r.requestId}
+              loading={!requests}
+              empty={{
+                icon: 'swap',
+                title: 'No change requests',
+                text: canAsk ? 'Ask to change a slot from the button above.' : 'You can ask once your schedule is ready for review.',
+              }}
+            />
+          ) : (
+            <div className="panel-body">
+              {schedule ? <WeeklySchedule slots={schedule.slots} /> : <Skeleton width="100%" height="18rem" radius="var(--radius-md)" />}
+              {schedule && schedule.daysOff?.length > 0 && (
+                <p className="text-footnote text-secondary mt-4">Days off: {schedule.daysOff.join(', ')}</p>
+              )}
+            </div>
+          )}
+        </Panel>
       </div>
 
-      {error && (
-        <p role="alert" className="notice notice-danger" data-testid="schedule-error">
-          {error}
+      {asking && schedule && (
+        <AskChangeDialog
+          slots={schedule.slots}
+          pendingSlotIds={pending.map((r) => String(r.currentSlot?.slotId))}
+          onClose={() => setAsking(false)}
+          onSent={() => {
+            setAsking(false);
+            toast.success('Request sent to your advisor');
+            reloadRequests();
+            reloadSchedule();
+            setQuery({ tab: 'requests' });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// Req 40: pick one slot of the schedule, add an optional preference note
+function AskChangeDialog({ slots, pendingSlotIds, onClose, onSent }) {
+  const [slotId, setSlotId] = useState('');
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const choices = [...slots].sort((a, b) => a.courseCode.localeCompare(b.courseCode) || a.type.localeCompare(b.type));
+
+  async function send() {
+    setSending(true);
+    setError('');
+    try {
+      await api.post('/slot-change-requests', { slotId, preferenceNote: note.trim() });
+      onSent();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title="Ask to change a slot"
+      description="Your advisor sees the request and the alternatives, and answers it."
+      onClose={onClose}
+      submitLabel="Send request"
+      onSubmit={send}
+      submitting={sending}
+      submitDisabled={!slotId}
+    >
+      {error && <Notice tone="danger">{error}</Notice>}
+      <Field label="Slot to change">
+        <Select value={slotId} onChange={(e) => setSlotId(e.target.value)}>
+          <option value="">Choose a slot…</option>
+          {choices.map((s) => (
+            <option key={s.slotId} value={s.slotId} disabled={pendingSlotIds.includes(String(s.slotId))}>
+              {s.courseCode} · {slotText(s)}
+              {pendingSlotIds.includes(String(s.slotId)) ? ' (already requested)' : ''}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Preference" optional hint={`${note.length}/${NOTE_MAX}`}>
+        <TextArea
+          value={note}
+          maxLength={NOTE_MAX}
+          onChange={(e) => setNote(e.target.value)}
+          rows={3}
+          placeholder="For example: any tutorial on Tuesday"
+        />
+      </Field>
+      {slotId && (
+        <p className="text-footnote text-secondary">
+          <Badge tone="accent">Note</Badge> You can’t change the slot yourself; your advisor picks the replacement.
         </p>
       )}
-      {downloadError && (
-        <p role="alert" className="notice notice-danger no-print" data-testid="schedule-download-error">
-          {downloadError}
-        </p>
-      )}
-
-      {termId && loading && <Spinner />}
-
-      {unavailable && (
-        <p className="panel empty-state" data-testid="schedule-unavailable">
-          Your schedule is not available yet.
-        </p>
-      )}
-
-      {schedule && (
-        <section className="panel schedule-print">
-          <ScheduleView schedule={schedule} />
-        </section>
-      )}
-    </div>
+    </Dialog>
   );
 }

@@ -1,154 +1,92 @@
-// Reqs 32, 33: the courses in the student's schedule with their credit hours and the total
-// (MyCoursesPage), and one course's lecture, tutorial and lab (MyCourseDetailsPage).
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+// Req 32: the student's registered courses and their total credit hours, as the course cards of
+// Lina's design: one card per department (with its picture), each course a pill that opens it.
+// Hovering a card (or moving focus into it) tints it with the accent.
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { useQueryState } from '../../hooks/useQueryState.js';
-import { DataTable, Icon, Spinner } from '../../components/ui';
-import { TermPicker } from '../../components/schedule/TermPicker.jsx';
-import { DAYS } from '../../components/schedule/WeeklySchedule.jsx';
-import './schedule.css';
+import { useLoad } from '../../hooks/useLoad.js';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
+import { EmptyState, Notice, Panel, Skeleton } from '../../components/ui';
+import { groupByDepartment } from './scheduleFormat.js';
+import { departmentImage } from './departments.js';
+import './myCourses.css';
 
-const COURSE_COLUMNS = [
-  { key: 'code', header: 'Code', render: (course) => <span className="tabular schedule-code">{course.code}</span> },
-  { key: 'name', header: 'Course' },
-  { key: 'creditHours', header: 'Credit hours', numeric: true },
-];
-
-export function MyCoursesPage() {
-  const navigate = useNavigate();
-  const [query] = useQueryState();
-  const { termId } = query;
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [unavailable, setUnavailable] = useState(false);
-  const [error, setError] = useState('');
-  const requestId = useRef(0);
-
-  useEffect(() => {
-    if (!termId) return; // the term picker puts its default into the URL first
-    const id = ++requestId.current;
-    setLoading(true);
-    setResult(null);
-    setUnavailable(false);
-    setError('');
-    api
-      .get('/schedules/me/courses', { termId })
-      .then((data) => id === requestId.current && setResult(data))
-      .catch((err) => {
-        if (id !== requestId.current) return;
-        if (err.status === 403 || err.status === 404) setUnavailable(true);
-        else setError(err.message);
-      })
-      .finally(() => id === requestId.current && setLoading(false));
-  }, [termId]);
-
+function DepartmentCards({ courses }) {
   return (
-    <div className="page" data-testid="my-courses-page">
-      <header className="page-header">
-        <div>
-          <h1>My courses</h1>
-          <p>The courses in your schedule this term. Open one to see where and when it meets.</p>
-        </div>
-      </header>
-
-      <div className="schedule-tools">
-        <TermPicker testId="my-courses-term" />
-      </div>
-
-      {error && (
-        <p role="alert" className="notice notice-danger" data-testid="my-courses-error">
-          {error}
-        </p>
-      )}
-      {termId && loading && <Spinner />}
-      {unavailable && (
-        <p className="panel empty-state" data-testid="my-courses-unavailable">
-          Your schedule is not available yet.
-        </p>
-      )}
-
-      {result && (
-        <>
-          <DataTable
-            columns={COURSE_COLUMNS}
-            rows={result.courses}
-            rowKey="code"
-            emptyMessage="Your schedule has no courses."
-            onRowClick={(course) => navigate(`/schedule/courses/${encodeURIComponent(course.code)}?termId=${result.termId}`)}
-            caption="My courses"
-            testId="my-courses"
-          />
-          <p className="schedule-total" data-testid="my-courses-total">
-            <span>Total credit hours</span>
-            <strong className="tabular">{result.totalCreditHours}</strong>
-          </p>
-        </>
-      )}
+    <div className="courses-columns" data-testid="my-courses">
+      {groupByDepartment(courses).map((group, index) => (
+        <section
+          key={group.department}
+          className={`courses-column${departmentImage(group.department) ? ' has-image' : ''}`}
+          style={{
+            '--column-delay': `${index * 90}ms`,
+            ...(departmentImage(group.department) && { '--department-image': `url("${departmentImage(group.department)}")` }),
+          }}
+          aria-labelledby={`courses-dept-${group.department}`}
+        >
+          <header className="courses-column-head">
+            <span className="courses-column-kicker">Department</span>
+            <h2 id={`courses-dept-${group.department}`}>{group.department}</h2>
+            <span className="courses-column-meta tabular">
+              {group.courses.length} {group.courses.length === 1 ? 'course' : 'courses'} · {group.creditHours} credit hours
+            </span>
+          </header>
+          <ul className="courses-column-list">
+            {group.courses.map((course) => (
+              <li key={course.code}>
+                <Link to={`/schedule/courses/${encodeURIComponent(course.code)}`} className="courses-pill" data-testid={`my-courses-${course.code}`}>
+                  <span className="courses-pill-name">{course.name}</span>
+                  <span className="courses-pill-meta tabular">
+                    {course.code} · {course.creditHours} credit hours
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
 
-const dayLabel = (key) => DAYS.find((day) => day.key === key)?.label ?? key;
-const SLOT_COLUMNS = [
-  { key: 'type', header: 'Part' },
-  { key: 'groupNumber', header: 'Group', numeric: true },
-  { key: 'day', header: 'Day', render: (slot) => dayLabel(slot.day) },
-  { key: 'time', header: 'Time', render: (slot) => <span className="tabular">{`${slot.startTime}–${slot.endTime}`}</span> },
-  { key: 'room', header: 'Room' },
-  { key: 'instructor', header: 'Instructor', render: (slot) => slot.instructor ?? '—' },
-];
+export function MyCoursesPage() {
+  const { data, error, loading } = useLoad(() => api.get('/schedules/me/courses'), []);
 
-export function MyCourseDetailsPage() {
-  const { courseCode } = useParams();
-  const [query] = useQueryState();
-  const { termId } = query;
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    setResult(null);
-    setError('');
-    api
-      .get(`/schedules/me/courses/${encodeURIComponent(courseCode)}`, { termId })
-      .then((data) => !cancelled && setResult(data))
-      .catch((err) => !cancelled && setError(err.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [courseCode, termId]);
-
-  const back = (
-    <Link to={`/schedule/courses${termId ? `?termId=${termId}` : ''}`} className="schedule-back" data-testid="my-course-back">
-      <Icon name="chevronLeft" size={16} /> My courses
-    </Link>
-  );
-
-  if (error) {
+  if (error?.status === 404) {
     return (
-      <div className="page" data-testid="my-course-page">
-        {back}
-        <p className="notice notice-danger" data-testid="my-course-error">
-          {error}
-        </p>
-      </div>
+      <>
+        <PageHeader title="My courses" />
+        <Panel>
+          <EmptyState icon="courses" title="No courses yet">
+            Your courses show here once your schedule is ready.
+          </EmptyState>
+        </Panel>
+      </>
     );
   }
-  if (!result) return <Spinner fullPage />;
 
+  const courses = data?.courses ?? [];
+  const count = `${courses.length} ${courses.length === 1 ? 'course' : 'courses'}`;
   return (
-    <div className="page" data-testid="my-course-page">
-      {back}
-      <header className="page-header">
-        <div>
-          <h1>
-            <span className="tabular">{result.course.code}</span> {result.course.name}
-          </h1>
-          <p>Your lecture, tutorial and lab for this course.</p>
-        </div>
-      </header>
-      <DataTable columns={SLOT_COLUMNS} rows={result.slots} rowKey="slotId" caption={`Classes of ${result.course.code}`} testId="my-course" />
-    </div>
+    <>
+      <PageHeader
+        title="My courses"
+        subtitle={data ? `${count} · ${data.totalCreditHours} credit hours. Open a course to see where and when it meets.` : undefined}
+      />
+      {error && <Notice tone="danger">{error.message}</Notice>}
+      {loading && !data && (
+        <Panel>
+          <div className="stack-sm">
+            <Skeleton width="60%" />
+            <Skeleton width="40%" />
+          </div>
+        </Panel>
+      )}
+      {data && courses.length === 0 && (
+        <Panel>
+          <EmptyState icon="courses" title="No courses in your schedule" />
+        </Panel>
+      )}
+      {courses.length > 0 && <DepartmentCards courses={courses} />}
+    </>
   );
 }

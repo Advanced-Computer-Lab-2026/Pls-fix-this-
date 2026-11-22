@@ -1,125 +1,208 @@
-.template-code {
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.template-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-  align-self: flex-start;
-}
-
-/* Term, major and semester above the list */
-.templates-tools {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: var(--space-4);
-}
-
-/* The major and semester next to a lecture group's name */
-.template-scope {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-regular, 400);
-  white-space: nowrap;
-}
-
-.template-head {
-  justify-content: space-between;
-}
-
-.template-slots {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* A lecture group's courses, as chips under its header */
+.template-lectures {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  overflow-wrap: anywhere;
-}
-
-/* Edit and Remove of a tutorial group row */
-.template-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  white-space: nowrap;
-}
-
-/* Assign students: "select all" above the table, and the row checkboxes */
-.assign-all {
-  display: inline-flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  min-height: 2.5rem;
-  align-self: flex-start;
-  cursor: pointer;
+  padding: var(--space-4) var(--space-5) 0;
 }
 
-.assign-all input,
-[data-testid='assign-select'] {
-  width: 1.125rem;
-  height: 1.125rem;
-  accent-color: var(--color-accent);
-}
-
-/* Builder */
-.template-form {
-  gap: var(--space-6);
-}
-
-.template-number {
-  max-width: 14rem;
+.template-groups {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-3);
+  list-style: none;
 }
 
 .template-group {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
 }
 
-.template-group legend {
-  padding: 0;
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-muted);
-}
-
-.template-picks {
+.template-group-open {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  transition: background-color var(--duration-fast) ease;
 }
 
-/* One course: its name, then a select per type */
-.template-pick {
+@media (hover: hover) {
+  .template-group-open:hover {
+    background: var(--color-surface-sunken);
+  }
+}
+
+.template-group-open:active {
+  background: var(--color-accent-soft);
+  transition-duration: 0s;
+}
+
+/* ---------- Builder: the group's fields beside the slots to pick ---------- */
+.builder {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) repeat(auto-fit, minmax(16rem, 1.5fr));
-  align-items: end;
-  gap: var(--space-3) var(--space-5);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-border);
-  min-width: 0;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
 }
 
-.template-pick-course {
-  margin: 0;
-  padding-bottom: var(--space-2);
-  overflow-wrap: anywhere;
+.builder-slots {
+  max-height: 32rem;
 }
 
-.template-pick select {
-  min-width: 0;
-  max-width: 100%;
+.builder-slots > div {
+  overflow-y: auto;
 }
 
-@media (max-width: 720px) {
-  .template-pick {
+.builder-course {
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.builder-course:last-child {
+  border-bottom: 0;
+}
+
+.builder-course-title {
+  margin-bottom: var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 900px) {
+  .builder {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* ---------- Template wizard: the step bar and each step's actions ---------- */
+.stepbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  list-style: none;
+  counter-reset: none;
+}
+
+.stepbar-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-footnote-size);
+}
+
+/* A thin line between steps (not before the first) */
+.stepbar-step + .stepbar-step::before {
+  content: '';
+  width: 1.5rem;
+  height: 1px;
+  margin-right: var(--space-2);
+  background: var(--color-separator-strong);
+}
+
+.stepbar-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-semibold);
+}
+
+.stepbar-step.is-current {
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+
+.stepbar-step.is-current .stepbar-dot {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+
+.stepbar-step.is-done {
+  color: var(--color-text-secondary);
+}
+
+.stepbar-step.is-done .stepbar-dot {
+  border-color: var(--tone-success-fg);
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.wizard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* Under the slot list and the week, across both columns */
+.wizard-actions-wide {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+.wizard-actions-wide > .text-footnote {
+  margin-right: auto;
+}
+
+/* The wizard's slot list sits beside a full week, so it gets more room than the builder's */
+.wizard-builder {
+  grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+  .wizard-builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Templates list: each tutorial group's progress ---------- */
+.template-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-caption-size);
+  color: var(--color-text-tertiary);
+}
+
+.template-progress-step.is-done {
+  color: var(--tone-success-fg);
+}
+
+.template-progress-step + .template-progress-step::before {
+  content: '›';
+  margin-right: var(--space-2);
+  color: var(--color-text-tertiary);
+}
+
+/* ---------- Assign students: a student already in the chosen group gets a tick, not a checkbox ---------- */
+.assign-tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--tone-success-fg);
+  color: var(--color-on-accent);
 }

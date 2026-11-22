@@ -1,7 +1,15 @@
 # UI plan: advising students' draft schedules (Team 4, reqs 62, 71-74, 80)
 
-Decisions made req by req. The screens live in a new **"Draft schedule"** tab on the advising
-details page (`/advising/:studentId`), next to *Eligible courses* and *Schedule*.
+Decisions made req by req.
+
+**Where it lives (after merging `ui/seif2`):** the **"Draft schedule"** tab of the shared student
+workspace (`client/src/pages/advising/StudentWorkspace.jsx`), on the advisor's advising details page
+(`/advising/:studentId?tab=schedule`) and the coordinator's student page (`/students/:id?tab=schedule`).
+The screen is `client/src/pages/advising/DraftSchedule.jsx`, in seif's design (Panel, Dialog, Toolbar,
+Badge): the decisions below are kept, with seif's layout: preferences panel on top (Hide/Show), the
+term toolbar with Save draft / Mark ready, the weekly grid, then Courses beside Credit hours and the
+Ready check. Its pure helpers are in `draftRules.js` next to it. Req 37 is on seif's Swap groups page
+(`client/src/pages/schedule/SwapGroupsPage.jsx`, tab "Requests for my group").
 
 ## Req 62: Create the draft
 

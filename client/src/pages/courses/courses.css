@@ -1,160 +1,89 @@
-.course-code {
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.course-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-sm);
-  align-self: flex-start;
-}
-
-.course-links {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.course-adjust ul {
-  margin: var(--space-2) 0 0;
-  padding-left: var(--space-5);
-}
-
-/* Form */
-.course-form {
-  gap: var(--space-6);
-}
-
-.course-group {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.course-group legend {
-  padding: 0;
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-muted);
-}
-
-.course-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--space-4) var(--space-5);
-  max-width: 44rem;
-}
-
-.course-grid-hours {
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-}
-
-/* Read-only: the sum of the three hour fields */
+/* The live credit-hours sum beside the hour fields */
 .course-credit {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
 }
 
 .course-credit-value {
-  display: flex;
+  font-family: var(--font-display);
+  font-size: var(--text-title1-size);
+  line-height: var(--text-title1-leading);
+  letter-spacing: var(--text-title1-tracking);
+  font-weight: var(--weight-bold);
+  color: var(--tone-accent-fg);
+}
+
+/* A major's checkbox with its semester beside it */
+.course-major {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
   align-items: center;
-  min-height: 2.5rem;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-  font-weight: var(--weight-semibold);
+  gap: var(--space-3);
 }
 
-/* A prerequisite chip keeps its code on one line when the name wraps */
-.course-form .chip-label {
-  white-space: nowrap;
-}
-
-.course-rows {
+/* ---------- CSV import ---------- */
+.import-drop {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  max-width: 28rem;
-}
-
-.course-row {
-  display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
-  align-items: end;
-  gap: var(--space-4);
-}
-
-.course-check {
-  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 2.5rem;
-  font-size: var(--text-base);
+  padding: var(--space-10) var(--space-6);
+  border: 1.5px dashed var(--color-separator-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+.import-drop.is-over {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.import-drop input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
   cursor: pointer;
 }
 
-.course-check input {
-  width: 1.125rem;
-  height: 1.125rem;
-  accent-color: var(--color-accent);
-}
-
-/* The semester select is labelled by its checkbox's major; keep its own label for screen readers */
-.course-row .field-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* CSV import (req 128) */
-.import-file {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.import-file input[type='file'] {
-  max-width: 100%;
-  font-size: var(--text-sm);
+.import-drop-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
 }
 
 .import-help summary {
   cursor: pointer;
-  font-size: var(--text-sm);
   color: var(--color-accent);
+  font-weight: var(--weight-medium);
 }
 
 .import-help dl {
-  margin: var(--space-3) 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-footnote-size);
 }
 
 .import-help dt {
-  font-weight: var(--weight-medium);
+  font-family: var(--font-mono);
 }
 
 .import-help dd {
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
 }
 
 .import-problems {
@@ -162,7 +91,8 @@
   padding-left: var(--space-4);
 }
 
-.import-codes {
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
+@media (max-width: 640px) {
+  .import-help dl {
+    grid-template-columns: 1fr;
+  }
 }

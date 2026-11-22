@@ -19,7 +19,7 @@ const ledgerEntrySchema = new mongoose.Schema(
     balanceAfter: piasters({ required: true, min: 0 }),
     source: {
       type: String,
-      enum: ['extra_hours_payment', 'refund', 'admin_adjustment', 'opening_balance'],
+      enum: ['extra_hours_payment', 'refund', 'admin_adjustment', 'opening_balance', 'wallet_top_up'],
       required: true,
     },
     payment: { type: ObjectId, ref: 'Payment' },
@@ -45,6 +45,9 @@ ledgerEntrySchema.pre('validate', function () {
   }
   if (this.source === 'refund' && !(this.type === 'credit' && hasPayment)) {
     this.invalidate('source', 'refund must be a credit with a payment');
+  }
+  if (this.source === 'wallet_top_up' && !(this.type === 'credit' && hasPayment)) {
+    this.invalidate('source', 'wallet_top_up must be a credit with a payment');
   }
   if (this.source === 'opening_balance' && this.type !== 'credit') {
     this.invalidate('source', 'opening_balance must be a credit');

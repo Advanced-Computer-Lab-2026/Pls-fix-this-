@@ -10,6 +10,7 @@ import { mockResend } from './helpers/emailFixtures.js';
 import Course from '../src/modules/courses/courses.model.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
 import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
+import { Notification } from '../src/modules/notifications/notifications.model.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -128,6 +129,12 @@ describe('req 83: an Advisor requests extra hours', () => {
     assert.equal(request.decision, 'Pending');
     assert.equal(request.settlementStatus, null);
     assert.deepEqual(request.statusHistory.map((h) => [h.status, h.actor.name, h.actor.role]), [['Pending', 'Hoda Advisor', 'advisor']]);
+  });
+
+  it('notifies the Coordinator that the request waits for a decision (req 120)', SLOW, async () => {
+    const [note] = await Notification.find({ user: users.coordinator._id }).lean();
+    assert.equal(note.title, 'Extra-hours request awaiting decision');
+    assert.equal(note.message, '3 credit hours were requested for Omar (58-1001). The request is waiting for your decision.');
   });
 
   it('shows up in the Coordinator\'s list (req 84)', SLOW, async () => {

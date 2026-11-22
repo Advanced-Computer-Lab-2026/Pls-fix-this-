@@ -6,7 +6,7 @@ const admin = {
   fullName: 'Test Administrator',
   gucEmail: 'admin@guc.edu.eg',
   role: 'administrator',
-  password: 'Test1234!',
+  password: 'Password1234!',
 };
 
 await mongoose.connect(process.env.MONGO_URI);

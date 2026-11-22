@@ -262,10 +262,12 @@ describe('req 126: export the displayed history', () => {
     assertOk(res);
     assert.match(res.headers['content-type'], /^text\/csv/);
     const lines = res.body.toString('utf8').replace(/^\uFEFF/, '').trim().split('\r\n');
-    assert.equal(lines[0], 'Date and time,Student ID,Action,Version,Staff member,GUC email,Role,Reopening reason');
-    assert.deepEqual(lines.slice(1).map((line) => line.split('"').join('').split(',')[2]), ['58-0004', '58-0002']);
+    // Req 123's order and names, the same as the table on screen
+    assert.equal(lines[0], 'Student ID,Action,Schedule version,Full name,GUC email,Role,Date and time,Reopening reason');
+    assert.deepEqual(lines.slice(1).map((line) => line.split(',')[0]), ['58-0004', '58-0002']);
+    assert.ok(lines[1].startsWith('58-0004,Processed,1,Mona Coordinator,'));
     // Cairo time: 2026-11-08T21:59Z is 23:59 on 8 November
-    assert.ok(lines[1].startsWith('"08/11/2026, 23:59",58-0004,Processed,1,Mona Coordinator,'));
+    assert.ok(lines[1].includes(',"08/11/2026, 23:59",'));
   });
 
   it('exports one student\'s history, named after the student', SLOW, async () => {
@@ -274,7 +276,7 @@ describe('req 126: export the displayed history', () => {
     assert.match(res.headers['content-disposition'], /filename="schedule-activity-history-58-2002-\d{4}-\d{2}-\d{2}\.csv"/);
     const lines = res.body.toString('utf8').trim().split('\r\n');
     assert.equal(lines.length, 1 + 3);
-    assert.ok(lines.slice(1).every((line) => line.includes(',58-2002,')));
+    assert.ok(lines.slice(1).every((line) => line.startsWith('58-2002,'))); // Student ID is the first column
   });
 
   it('answers errors as JSON, before any file is sent', SLOW, async () => {
