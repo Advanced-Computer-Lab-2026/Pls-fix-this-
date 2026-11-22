@@ -142,6 +142,10 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   // The bachelor semester ('' = the project is not placed yet)
   const bachelorName = choices[project.courseCode] || '';
   const savedBachelorName = termName(plan?.bachelorTerm);
+  // The term on screen: the bachelor semester, else the first term
+  const [selected, setSelected] = useState(() => bachelorName || terms[0]?.name);
+  const [showAll, setShowAll] = useState(false);
+  const [closedGroups, setClosedGroups] = useState({ core: true, huma: true });
   const termIndex = useMemo(() => new Map(terms.map((t, i) => [t.name, i])), [terms]);
   const byCode = useMemo(() => new Map(remainingCourses.map((c) => [c.courseCode, c])), [remainingCourses]);
 
@@ -266,235 +270,371 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
       await onDeleted();
     });
 
-  const columns = (selectLabel) => [
-    { key: 'courseCode', header: 'Code' },
-    { key: 'courseName', header: 'Course' },
-    { key: 'creditHours', header: 'Hours', align: 'end' },
-    { key: 'offeringSeasons', header: 'Offered', render: (c) => c.offeringSeasons.join(', ') || '—' },
-    {
-      key: 'prerequisites',
-      header: 'Prerequisites',
-      render: (c) => c.prerequisites.map((p) => p.courseCode).join(', ') || '—',
-    },
-    {
-      key: 'term',
-      header: 'Term',
-      render: (course) => (
-        <TermSelect
-          course={course}
-          terms={terms}
-          bachelorName={bachelorName}
-          value={choices[course.courseCode] ?? ''}
-          emptyLabel={selectLabel}
-          issues={prerequisiteIssues(course)}
-          onChange={(name) => choose(course.courseCode, name)}
-          testId={`${testId}-term-${course.courseCode}`}
-        />
-      ),
-    },
+  // --- One term at a time: a stats row, the plan timeline (one term, arrows, every term on demand),
+  // then the term's courses beside the requirements still to place -----------------------------
+  const limitOf = (name) => limits.find((l) => l.places.includes(name));
+  const codesIn = (name) => Object.keys(choices).filter((code) => choices[code] === name);
+  const currentIndex = Math.max(0, terms.findIndex((t) => t.name === selected));
+  const current = terms[currentIndex];
+  const currentCodes = current ? codesIn(current.name) : [];
+  const currentIsBachelor = Boolean(current) && current.name === bachelorName;
+  const go = (step) => setSelected(terms[Math.min(terms.length - 1, Math.max(0, currentIndex + step))].name);
+
+  // Why a course cannot go in the current term ('' = it can)
+  function reasonFor(course) {
+    if (!course.offeringSeasons.includes(termOf(current.season))) return 'not offered then';
+    const missing = course.prerequisites.find((p) => {
+      if (!byCode.has(p.courseCode)) return false; // passed or being taken now
+      const at = choices[p.courseCode];
+      return !at || termIndex.get(at) >= termIndex.get(current.name);
+    });
+    if (missing) return `needs ${missing.courseCode} first`;
+    if (currentIsBachelor && course.courseCode !== project.courseCode) {
+      if (isBachelorHuma(course.courseCode)) return bachelorHuma.length >= BACHELOR_MAX.huma ? 'bachelor limit' : '';
+      if (course.courseType !== 'core' || bachelorCore.length >= BACHELOR_MAX.core) return 'bachelor limit';
+    }
+    return '';
+  }
+
+  const unplaced = remainingCourses.filter((c) => !choices[c.courseCode]);
+  const unplacedRequired = unplaced.filter((c) => c.courseType !== 'elective');
+  const typeLabel = (c) => (c.courseType === 'elective' ? 'elective' : isBachelorHuma(c.courseCode) || c.courseType !== 'core' ? 'humanities' : 'core');
+  const groups = [
+    { id: 'core', label: 'Core', courses: unplaced.filter((c) => typeLabel(c) === 'core') },
+    { id: 'huma', label: 'Humanities', courses: unplaced.filter((c) => typeLabel(c) === 'humanities') },
+    { id: 'elective', label: 'Electives', courses: unplaced.filter((c) => c.courseType === 'elective') },
   ];
+  const electivesMore = Math.max(electivesNeeded - electivesChosen, 0);
+  const groupStatus = (group) => {
+    if (group.id === 'elective') return electivesMore ? `${electivesMore} more needed` : 'Complete';
+    return group.courses.length ? `${group.courses.length} to place` : 'Complete';
+  };
+
+  // A term's load: hours against its limit (the bachelor term: no limit)
+  function loadOf(term) {
+    const hours = sumHours(codesIn(term.name).map((code) => byCode.get(code)));
+    if (term.name === bachelorName) return { text: `${hours} h planned`, over: bachelorBroken };
+    const limit = limitOf(term.name);
+    if (!limit) return { text: `${hours} h`, over: false };
+    return { text: `${limit.assignedHours} / ${limit.maxHours} h`, over: limit.assignedHours > limit.maxHours };
+  }
+  const currentHours = sumHours(currentCodes.map((code) => byCode.get(code)));
+  const currentLimit = current && !currentIsBachelor ? limitOf(current.name) : null;
+  const subtitle = current
+    ? [
+        currentIsBachelor ? 'Bachelor semester' : `Semester ${current.semester}`,
+        currentLimit ? `${currentLimit.assignedHours} of ${currentLimit.maxHours} h${currentLimit.places.length > 1 ? ' (both summer rounds)' : ''}` : `${currentHours} h planned`,
+        current.afterGraduation ? 'after graduation' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  const savedNote = plan
+    ? `${plan.status === 'Rejected' ? 'Rejected: correct it and submit again' : 'Draft'} · saved ${new Date(plan.updatedAt).toLocaleString()}`
+    : 'Not saved yet';
 
   return (
-    <div className="gplan" data-testid={`${testId}-builder`}>
-      <div className="gplan-head">
-        {plan && <StatusBadge status={plan.status} tone={PLAN_TONES[plan.status]} testId={`${testId}-status`} />}
-        <StatusBadge
-          status={onTime ? 'Graduating on time' : 'Not graduating on time'}
-          tone={onTime ? 'success' : 'danger'}
-          testId={`${testId}-on-time`}
-        />
-        {plan && (
-          <span className="muted">
-            {plan.status === 'Rejected'
-              ? 'Rejected by the Coordinator: correct it and submit it again'
-              : 'Private draft'}{' '}
-            · last saved {new Date(plan.updatedAt).toLocaleString()}
-          </span>
-        )}
-      </div>
-      <DecisionNote plan={plan} testId={testId} />
-      <p className="muted gplan-intro">
-        Assign every remaining course to a term until semester {graduationSemester}. Each course can only go in a
-        season it is offered in, after its prerequisites, and each term must stay within its credit-hour limit. If
-        the courses do not fit, add semesters: a course placed after semester {graduationSemester} means the student
-        does not graduate on time. An unfinished plan is saved as a private draft that only you can see.
-      </p>
-
-      <HourLimits limits={limits} graduationSemester={graduationSemester} testId={testId} />
-
-      <section className="gplan-bachelor" aria-labelledby={`${testId}-bachelor`}>
-        <div className="gplan-bachelor-head">
-          <h3 id={`${testId}-bachelor`}>Bachelor semester</h3>
-          <p className="muted">
-            The term the Bachelor Project is placed in, usually semester 8. Besides the project the student may take at most {BACHELOR_MAX.core} core courses and{' '}
-            {BACHELOR_MAX.huma} humanities (German, Seminar, Introduction to Management, Project Management). That term has
-            no hour limit: its courses are extra hours and go through the extra-hours approval and payment.
-          </p>
+    <div className="gp" data-testid={`${testId}-builder`}>
+      {/* Actions: the plan's state on the left, one main action on the right */}
+      <div className="gp-top">
+        <div className="gp-top-actions">
+          <span className="text-footnote text-secondary">{savedNote}</span>
+          {hasIssues && <span className="gp-issue">Fix the problems in red before saving</span>}
         </div>
-        <div className="gplan-bachelor-status" data-testid={`${testId}-bachelor-term`}>
-          {!projectRemaining ? (
-            <StatusBadge status="Bachelor project done" tone="success" />
-          ) : bachelorName ? (
+        <div className="gp-top-actions">
+          <span className={`gp-pill${onTime ? ' is-good' : ' is-bad'}`}>
+            <span className="gp-dot" aria-hidden="true" />
+            {onTime ? 'Graduating on time' : 'Not graduating on time'}
+          </span>
+          {plan && !unchanged && (
+            <Button
+              variant="plain"
+              onClick={() => {
+                setChoices(initialChoices);
+                setSaveErrors([]);
+                if (extraSemesters !== (plan.extraSemesters ?? 0)) changeSemesters(plan.extraSemesters ?? 0);
+              }}
+              disabled={saving}
+            >
+              Discard changes
+            </Button>
+          )}
+          {plan && (
+            <Button variant="destructive" icon="trash" onClick={() => setConfirming('delete')} disabled={saving}>
+              Delete plan
+            </Button>
+          )}
+          {plan ? (
             <>
-              <StatusBadge status={`${bachelorName} · semester ${termByName.get(bachelorName)?.semester ?? '—'}`} tone="accent" />
-              <span className="muted">Set by where {project.courseCode} is placed below.</span>
+              <Button onClick={save} loading={saving && !confirming} disabled={hasIssues || unchanged || saving || changingTerms}>
+                Save draft
+              </Button>
+              <Button variant="success" onClick={() => setConfirming('submit')} disabled={hasIssues || saving || changingTerms}>
+                Submit plan
+              </Button>
             </>
           ) : (
-            <>
-              <StatusBadge status="Not placed yet" tone="warning" />
-              <span className="muted">
-                Place {project.courseCode} (Bachelor Project) in a Winter or Spring term below
-                {project.suggestedTerm ? `, usually ${termName(project.suggestedTerm)}` : ''}.
-              </span>
-            </>
+            <Button variant="success" onClick={save} loading={saving} disabled={hasIssues || saving || changingTerms}>
+              Create plan
+            </Button>
           )}
         </div>
-        {bachelorOther.length > 0 && (
-          <p className="gplan-issue">
-            Only core courses and humanities can go in the bachelor semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.
-          </p>
-        )}
-        {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
-          <p className="gplan-issue" data-testid={`${testId}-bachelor-eligibility`}>
-            Not bachelor-eligible by then. Pass or place before it:{' '}
-            {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses].join(', ') ||
-              'at most 2 failed semester 1-6 courses may be left'}
-            .
-          </p>
-        )}
-      </section>
-
-      <div className="gplan-semesters">
-        <span className="muted" data-testid={`${testId}-extra-count`}>
-          {extraSemesters
-            ? `${extraSemesters} semester${extraSemesters === 1 ? '' : 's'} added after semester ${graduationSemester}`
-            : `The plan ends at semester ${graduationSemester}`}
-        </span>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => changeSemesters(extraSemesters - 1)}
-          disabled={!canRemoveSemester || changingTerms || saving}
-          title={extraSemesters > 0 && !canRemoveSemester ? 'Empty the last semester first' : undefined}
-          testId={`${testId}-remove-semester`}
-        >
-          Remove last semester
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => changeSemesters(extraSemesters + 1)}
-          loading={changingTerms}
-          disabled={saving}
-          testId={`${testId}-add-semester`}
-        >
-          Add semester
-        </Button>
       </div>
 
-      <section className="gplan-section">
-        <h3>
-          Remaining courses{' '}
-          <span className="muted gplan-count" data-testid={`${testId}-unassigned-count`}>
-            {unassignedRequired} of {required.length} not assigned
-          </span>
-        </h3>
-        <DataTable
-          columns={columns('Not assigned')}
-          rows={required}
-          rowKey={(r) => r.courseCode}
-          empty={{ icon: 'info', title: 'No remaining core or humanities courses' }}
-          label="Remaining courses"
-          testId={`${testId}-courses`}
-        />
-      </section>
+      <DecisionNote plan={plan} testId={testId} />
 
-      <section className="gplan-section">
-        <h3>
-          Electives{' '}
-          <span className="muted gplan-count" data-testid={`${testId}-electives-count`}>
-            {electivesChosen} chosen · at least {electivesNeeded} needed ({electives.passed} of {electives.required}{' '}
-            already passed)
+      {/* Three numbers worth knowing at a glance */}
+      <dl className="gp-stats">
+        <div className="gp-stat">
+          <span className="gp-stat-icon is-accent" aria-hidden="true">
+            <Icon name="terms" size={20} />
           </span>
-        </h3>
-        <DataTable
-          columns={columns('Not taking')}
-          rows={electivePool}
-          rowKey={(r) => r.courseCode}
-          empty={{ icon: 'info', title: 'No electives left to choose from' }}
-          label="Electives"
-          testId={`${testId}-electives`}
-        />
-      </section>
+          <div>
+            <dt>Reviewing</dt>
+            <dd>Semester {current?.semester ?? '—'}</dd>
+          </div>
+        </div>
+        <div className="gp-stat">
+          <span className="gp-stat-icon is-warm" aria-hidden="true">
+            <Icon name="courses" size={20} />
+          </span>
+          <div>
+            <dt>This semester</dt>
+            <dd>{currentHours} planned credit hours</dd>
+          </div>
+        </div>
+        <div className="gp-stat">
+          <span className="gp-stat-icon" aria-hidden="true">
+            <Icon name="clock" size={20} />
+          </span>
+          <div>
+            <dt>Electives</dt>
+            <dd>
+              {electives.passed + electivesChosen} of {electives.required} chosen
+            </dd>
+          </div>
+        </div>
+        <div className="gp-stat">
+          <span className={`gp-stat-icon${unplacedRequired.length ? ' is-warm' : ' is-good'}`} aria-hidden="true">
+            <Icon name={unplacedRequired.length ? 'alert' : 'check'} size={20} />
+          </span>
+          <div>
+            <dt>Left to place</dt>
+            <dd>
+              {unplacedRequired.length
+                ? `${unplacedRequired.length} course${unplacedRequired.length === 1 ? '' : 's'}`
+                : 'All placed'}
+            </dd>
+          </div>
+        </div>
+      </dl>
+
+      {/* The plan timeline: the term being edited, arrows, and every term when wanted */}
+      {current && (
+        <section className="gp-timeline" aria-label="Plan timeline">
+          <div className="gp-timeline-head">
+            <div>
+              <p className="gp-eyebrow">Plan timeline</p>
+              <h3 className="gp-term-title">{current.name}</h3>
+            </div>
+            <div className="gp-arrows">
+              <Button iconOnly icon="chevron-left" label="Previous term" onClick={() => go(-1)} disabled={currentIndex === 0} />
+              <Button iconOnly icon="chevron-right" label="Next term" onClick={() => go(1)} disabled={currentIndex === terms.length - 1} />
+            </div>
+          </div>
+          <div className="gp-timeline-sub">
+            <span className="text-secondary">{subtitle}</span>
+            <button type="button" className="gp-link" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+              {showAll ? 'Hide term overview' : 'View all terms'}
+              <Icon name={showAll ? 'chevron-up' : 'chevron-down'} size={16} />
+            </button>
+          </div>
+          {showAll && (
+            <div className="gp-terms">
+              {terms.map((term) => {
+                const load = loadOf(term);
+                const on = term.name === current.name;
+                return (
+                  <button
+                    key={term.name}
+                    type="button"
+                    className={`gp-term${on ? ' is-on' : ''}${load.over ? ' is-over' : ''}${term.afterGraduation ? ' is-late' : ''}`}
+                    aria-pressed={on}
+                    onClick={() => setSelected(term.name)}
+                  >
+                    <span className="gp-term-text">
+                      <strong>{term.name}</strong>
+                      <span>
+                        Semester {term.semester}
+                        {term.name === bachelorName ? ' · Bachelor' : ''}
+                        {term.afterGraduation ? ' · late' : ''}
+                      </span>
+                    </span>
+                    <span className="gp-term-load">{load.text}</span>
+                  </button>
+                );
+              })}
+              {/* Add a semester when the courses do not fit by semester 10 (the student then graduates late) */}
+              <div className="gp-term gp-term-add">
+                <Button variant="plain" icon="plus" onClick={() => changeSemesters(extraSemesters + 1)} loading={changingTerms} disabled={saving}>
+                  Add semester
+                </Button>
+                {extraSemesters > 0 && (
+                  <Button
+                    variant="plain"
+                    size="sm"
+                    onClick={() => changeSemesters(extraSemesters - 1)}
+                    disabled={!canRemoveSemester || changingTerms || saving}
+                    title={!canRemoveSemester ? 'Empty the last semester first' : undefined}
+                  >
+                    Remove last semester
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {current && (
+        <div className="gp-panels">
+          {/* The term's courses */}
+          <section className="gp-card" aria-labelledby={`${testId}-term-courses`}>
+            <header className="gp-card-head">
+              <div>
+                <p className="gp-eyebrow">Semester {current.semester}</p>
+                <h3 id={`${testId}-term-courses`}>Courses in this term</h3>
+              </div>
+              <span className="gp-count">
+                {currentCodes.length} course{currentCodes.length === 1 ? '' : 's'}
+              </span>
+            </header>
+            {currentIsBachelor && (
+              <p className="gp-callout">
+                <strong>Bachelor semester.</strong> Besides {project.courseCode}: up to {BACHELOR_MAX.core} core and{' '}
+                {BACHELOR_MAX.huma} humanities courses; no hour limit (extra hours).
+              </p>
+            )}
+            {current.afterGraduation && currentCodes.length > 0 && (
+              <p className="gp-callout is-warning">A course in this term means the student does not graduate on time.</p>
+            )}
+            {currentCodes.length ? (
+              <ul className="gp-courses">
+                {currentCodes.map((code) => {
+                  const course = byCode.get(code);
+                  const issues = prerequisiteIssues(course);
+                  return (
+                    <li key={code}>
+                      <span className="gp-code">{code}</span>
+                      <span className="gp-name">
+                        {course.courseName}
+                        {issues.map((issue) => (
+                          <span key={issue} className="gp-issue">
+                            {issue}
+                          </span>
+                        ))}
+                      </span>
+                      <span className="gp-tag">{typeLabel(course)}</span>
+                      <span className="gp-hours">{course.creditHours} h</span>
+                      <Button variant="plain" iconOnly icon="trash" label={`Remove ${code} from ${current.name}`} onClick={() => choose(code, '')} />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="gp-empty">No courses in this term yet. Add them from the requirements.</p>
+            )}
+            <footer className={`gp-card-foot${loadOf(current).over ? ' is-over' : ''}`}>
+              <span>Planned credit hours{currentLimit ? ` (limit ${currentLimit.maxHours})` : ''}</span>
+              <strong>{currentHours} h</strong>
+            </footer>
+          </section>
+
+          {/* What is still to place, with the courses that fit this term */}
+          <section className="gp-card" aria-labelledby={`${testId}-requirements`}>
+            <header className="gp-card-head">
+              <div>
+                <p className="gp-eyebrow">Degree progress</p>
+                <h3 id={`${testId}-requirements`}>Requirements</h3>
+              </div>
+              <span className="text-footnote text-secondary">Available for {current.name}</span>
+            </header>
+            <div className="gp-groups">
+              {groups.map((group) => {
+                const open = !closedGroups[group.id];
+                const available = group.courses.filter((c) => !reasonFor(c));
+                const hidden = group.courses.length - available.length;
+                const done = groupStatus(group) === 'Complete';
+                return (
+                  <div key={group.id} className="gp-group">
+                    <button
+                      type="button"
+                      className={`gp-group-head${open ? ' is-open' : ''}`}
+                      aria-expanded={open}
+                      onClick={() => setClosedGroups((c) => ({ ...c, [group.id]: open }))}
+                    >
+                      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} />
+                      <span className="gp-group-name">{group.label}</span>
+                      <span className={`gp-group-status${done ? ' is-done' : ''}`}>{groupStatus(group)}</span>
+                    </button>
+                    {open && (
+                      <div className="gp-group-body">
+                        {available.map((course) => (
+                          <div key={course.courseCode} className="gp-option">
+                            <span>
+                              <strong>{course.courseCode}</strong>
+                              <span className="gp-option-sub">
+                                {course.courseName} · {course.creditHours} h
+                              </span>
+                            </span>
+                            <Button size="sm" icon="plus" onClick={() => choose(course.courseCode, current.name)} aria-label={`Add ${course.courseCode} to ${current.name}`}>
+                              Add
+                            </Button>
+                          </div>
+                        ))}
+                        {group.courses.length === 0 && <p className="gp-empty">Nothing left to place.</p>}
+                        {hidden > 0 && (
+                          <p className="gp-empty">
+                            {hidden} more can&apos;t go in {current.name}: {group.courses.filter((c) => reasonFor(c)).map((c) => `${c.courseCode} (${reasonFor(c)})`).join(', ')}.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <p className="gp-help">
+              <Icon name="info" size={16} />
+              Courses outside their offering term or missing prerequisites are unavailable.
+            </p>
+          </section>
+        </div>
+      )}
 
       {saveErrors.length > 0 && (
-        <div role="alert" className="notice notice-danger" data-testid={`${testId}-save-error`}>
-          <p className="gplan-errors-title">{errorTitle}</p>
-          <ul className="gplan-errors">
+        <Notice tone="danger" title={errorTitle}>
+          <ul className="gp-errors">
             {saveErrors.map((message) => (
               <li key={message}>{message}</li>
             ))}
           </ul>
-        </div>
+        </Notice>
       )}
-
-      <div className="gplan-actions">
-        {plan && (
-          <Button
-            variant="destructive"
-            onClick={() => setConfirming('delete')}
-            disabled={saving}
-            testId={`${testId}-delete`}
-            className="gplan-delete"
-          >
-            Delete plan
-          </Button>
-        )}
-        {hasIssues && (
-          <span className="gplan-hint" data-testid={`${testId}-issues`}>
-            Fix the highlighted problems before saving.
-          </span>
-        )}
-        {plan && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setChoices(initialChoices);
-              setSaveErrors([]);
-              if (extraSemesters !== (plan.extraSemesters ?? 0)) changeSemesters(plan.extraSemesters ?? 0);
-            }}
-            disabled={unchanged || saving}
-            testId={`${testId}-discard`}
-          >
-            Discard changes
-          </Button>
-        )}
-        <Button
-          variant={plan ? 'secondary' : 'primary'}
-          onClick={save}
-          loading={saving && !confirming}
-          disabled={hasIssues || unchanged || saving || changingTerms}
-          testId={plan ? `${testId}-save` : `${testId}-create`}
-        >
-          {plan ? 'Save changes' : 'Create plan'}
-        </Button>
-        {plan && (
-          <Button
-            variant="success"
-            onClick={() => setConfirming('submit')}
-            disabled={hasIssues || saving || changingTerms}
-            testId={`${testId}-submit`}
-          >
-            Submit plan
-          </Button>
-        )}
-      </div>
-      {plan && (
-        <p className="muted gplan-note">
-          Submitting needs every remaining course assigned and at least {electives.required} electives in total
-          {unassignedRequired > 0 ? ` (${unassignedRequired} course${unassignedRequired === 1 ? '' : 's'} not assigned yet)` : ''}
-          . A single failed course may be left out only with an approved exit exam.
-        </p>
+      {projectRemaining && !bachelorName && (
+        <Notice tone="warning" title="Bachelor project not placed">
+          Add {project.courseCode} to a Winter or Spring term{project.suggestedTerm ? `, usually ${termName(project.suggestedTerm)}` : ''}. That
+          term becomes the bachelor semester.
+        </Notice>
+      )}
+      {bachelorOther.length > 0 && (
+        <Notice tone="warning">Only core courses and humanities fit in the bachelor semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.</Notice>
+      )}
+      {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
+        <Notice tone="warning" title="Not bachelor-eligible by then">
+          Pass or place before it:{' '}
+          {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses].join(', ') || 'at most 2 failed semester 1-6 courses may be left'}.
+        </Notice>
       )}
 
       <ConfirmDialog
@@ -508,7 +648,6 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         loading={saving}
         onConfirm={submit}
         onCancel={() => setConfirming(null)}
-        testId={`${testId}-confirm-submit`}
       />
       <ConfirmDialog
         open={confirming === 'delete'}
@@ -519,88 +658,10 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         loading={saving}
         onConfirm={remove}
         onCancel={() => setConfirming(null)}
-        testId={`${testId}-confirm-delete`}
       />
     </div>
   );
 }
-
-function TermSelect({ course, terms, bachelorName, value, emptyLabel, issues, onChange, testId }) {
-  const allowed = terms.filter((t) => course.offeringSeasons.includes(termOf(t.season)));
-  return (
-    <div className="gplan-select">
-      <span className="select">
-      <select
-        className={`input${issues.length ? ' is-invalid' : ''}`}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-label={`Term for ${course.courseCode}`}
-        aria-invalid={issues.length ? true : undefined}
-        data-testid={testId}
-        disabled={!allowed.length}
-      >
-        <option value="">{allowed.length ? emptyLabel : 'Not offered in the plan terms'}</option>
-        {allowed.map((t) => (
-          <option key={t.name} value={t.name}>
-            {t.name} · semester {t.semester}
-            {t.name === bachelorName ? ' · bachelor' : ''}
-            {t.afterGraduation ? ' (after graduation)' : ''}
-          </option>
-        ))}
-      </select>
-      <Icon name="chevron-down" size={16} className="select-chevron" />
-      </span>
-      {issues.map((issue) => (
-        <span key={issue} className="gplan-issue">
-          {issue}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function HourLimits({ limits, graduationSemester, testId }) {
-  return (
-    <ul className="gplan-limits" data-testid={`${testId}-limits`}>
-      {limits.map((limit) => {
-        if (limit.bachelor) {
-          const counts = limit.bachelorCounts;
-          const broken = counts.core > BACHELOR_MAX.core || counts.huma > BACHELOR_MAX.huma || counts.other > 0;
-          return (
-            <li key={limit.name} className={`gplan-limit is-bachelor${broken ? ' is-over' : ''}`} data-testid={`${testId}-limit`}>
-              <span className="gplan-limit-name">{limit.name}</span>
-              <span className="gplan-limit-hours">Bachelor semester</span>
-              <span className="muted gplan-limit-detail">
-                Core {counts.core} / {BACHELOR_MAX.core} · Humanities {counts.huma} / {BACHELOR_MAX.huma} · no hour limit
-              </span>
-            </li>
-          );
-        }
-        const over = limit.assignedHours > limit.maxHours;
-        const late = limit.semester > graduationSemester;
-        return (
-          <li
-            key={limit.name}
-            className={`gplan-limit ${over ? 'is-over' : ''} ${late ? 'is-late' : ''}`}
-            data-testid={`${testId}-limit`}
-          >
-            <span className="gplan-limit-name">{limit.name}</span>
-            <span className="gplan-limit-hours">
-              {limit.assignedHours} / {limit.maxHours} hours
-            </span>
-            <span className="muted gplan-limit-detail">
-              {limit.places.length > 1 ? `After semester ${limit.semester} · both rounds together` : `Semester ${limit.semester}`}
-              {late ? ' · after graduation' : ''}
-              {limit.approvedExtraHours > 0 ? ` · ${limit.approvedExtraHours} extra hours approved` : ''}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-// --- A submitted or accepted plan (read-only) -----------------------------------------
 
 export function PlanView({ plan, testId }) {
   const used = plan.terms.filter((term) => term.courses.length > 0);
