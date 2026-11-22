@@ -94,6 +94,16 @@ export function StudentWorkspace({ student }) {
   );
 }
 
+// What each stored advising reason means, in a line an advisor can act on
+const REASON_EXPLANATIONS = {
+  probation: 'GPA is on probation, so the credit-hour allowance is reduced by 25% and can’t be increased.',
+  failed_courses: 'Has failed courses that must be taken again (see Mandatory courses).',
+  unattended_courses: 'Missed courses (FA) that must be taken again (see Mandatory courses).',
+  graduation: 'Close to graduating: the remaining courses need planning.',
+  transfer: 'Transferred from another program or university, so earlier courses don’t follow the standard plan.',
+  other: 'Advised for another reason given by the faculty.',
+};
+
 // ---------- Overview: the facts, and for advising students the advising summary (req 59) ----------
 function Overview({ student, advising }) {
   const { data: summary } = useLoad(
@@ -101,6 +111,7 @@ function Overview({ student, advising }) {
     [student.studentId, advising]
   );
   const b = summary?.bachelorEligibility;
+  const reasons = summary?.advisingReasons ?? student.advisingReasons ?? [];
 
   return (
     <div className="stack">
@@ -116,6 +127,22 @@ function Overview({ student, advising }) {
             advising && { label: 'Advisor', value: student.assignedAdvisor?.fullName ?? 'Not assigned' },
             { label: 'Workflow status', value: <StatusBadge status={student.workflowStatus} /> },
             student.blockingStep && student.blockingStep !== 'None' && { label: 'Waiting on', value: student.blockingStep, wide: true },
+            advising && {
+              label: reasons.length > 1 ? 'Advising reasons' : 'Advising reason',
+              wide: true,
+              value: reasons.length ? (
+                <ul className="advising-reasons">
+                  {reasons.map((r) => (
+                    <li key={r}>
+                      <strong>{reasonLabel(r)}</strong>
+                      {REASON_EXPLANATIONS[r] && <span className="text-secondary">: {REASON_EXPLANATIONS[r]}</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="text-secondary">No reason recorded</span>
+              ),
+            },
           ]}
         />
       </Panel>
@@ -139,13 +166,6 @@ function Overview({ student, advising }) {
                 <p className="text-footnote text-secondary">
                   {summary.allowance.canIncrease ? 'Extra hours can be requested.' : 'On probation: the allowance can’t be increased.'}
                 </p>
-                <div className="inline">
-                  {summary.advisingReasons.map((r) => (
-                    <Badge key={r} tone="warning">
-                      {reasonLabel(r)}
-                    </Badge>
-                  ))}
-                </div>
               </div>
             )}
           </Panel>

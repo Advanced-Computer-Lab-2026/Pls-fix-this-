@@ -2,6 +2,7 @@
 // searchable and filterable. A row opens the student's advising workspace.
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { formatDateTime } from '../../lib/format.js';
 import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
@@ -24,8 +25,9 @@ const COLUMNS = [
     ),
   },
   { key: 'program', header: 'Major', render: (s) => `${s.major} · semester ${s.currentSemester}` },
-  { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? '—' },
-  { key: 'workflowStatus', header: 'Status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
+  { key: 'advisor', header: 'Assigned advisor', render: (s) => s.assignedAdvisor?.fullName ?? '—' },
+  { key: 'workflowStatus', header: 'Workflow status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
+  { key: 'blockingStep', header: 'Blocking step', render: (s) => (!s.blockingStep || s.blockingStep === 'None' ? '—' : s.blockingStep) },
   {
     key: 'pending',
     header: 'Waiting',
@@ -40,6 +42,8 @@ const COLUMNS = [
         </span>
       ) : null,
   },
+  // Dates go last, like every other list
+  { key: 'lastUpdate', header: 'Last update', render: (s) => <span className="nowrap">{s.lastUpdate ? formatDateTime(s.lastUpdate) : '—'}</span> },
 ];
 
 export function AdvisingStudentsPage() {
