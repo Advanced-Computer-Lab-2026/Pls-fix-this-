@@ -10,6 +10,23 @@ const MAX_POINTS = 60;
 const STEP = 12; // trail interpolation step, px
 const ATTACK = 50; // ms, how fast letters light up
 const RELEASE = 90; // ms, how fast they dim
+// Quiet zones: elements marked `data-words-quiet` (text laid over the field) get an invisible margin
+// of QUIET_PAD px. The pointer is ignored inside it and the letters in it never light up, so the
+// text over them stays readable. Lighting fades back in over QUIET_FEATHER px past the margin.
+const QUIET_PAD = 12; // px
+const QUIET_FEATHER = 16; // px
+
+// 0 inside any zone, rising to 1 at QUIET_FEATHER px outside the nearest one
+function quietFactor(x, y, zones) {
+  let f = 1;
+  for (const z of zones) {
+    const dx = Math.max(z.l - x, 0, x - z.r);
+    const dy = Math.max(z.t - y, 0, y - z.b);
+    f = Math.min(f, Math.hypot(dx, dy) / QUIET_FEATHER);
+    if (f === 0) break;
+  }
+  return f;
+}
 
 // The look of the field. Unlit words are only slightly lighter than the ink page, so they read as
 // texture and only the lit letters stand out. `sm` applies below 768 px. The colours come from
@@ -60,6 +77,22 @@ export function WordBackground({ words }) {
     let last = 0;
     let visible = true;
     let disposed = false;
+
+    // The quiet zones in canvas coordinates. Read live, so they follow the drift, resizes and the
+    // text's entry animation.
+    function quietZones() {
+      const c = canvas.getBoundingClientRect();
+      return Array.from(document.querySelectorAll('[data-words-quiet]'), (el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          l: r.left - c.left - QUIET_PAD,
+          t: r.top - c.top - QUIET_PAD,
+          r: r.right - c.left + QUIET_PAD,
+          b: r.bottom - c.top + QUIET_PAD,
+        };
+      });
+    }
+    const inQuiet = (x, y, zones) => zones.some((z) => x >= z.l && x <= z.r && y >= z.t && y <= z.b);
 
     function layout() {
       if (disposed) return;
@@ -156,13 +189,17 @@ export function WordBackground({ words }) {
       ctx.clearRect(0, 0, W, H);
       ctx.drawImage(base, 0, 0, W, H);
       ctx.fillStyle = accent;
+      const zones = quietZones();
       for (const w of hot) {
         const cy = w.y + w.h / 2;
         let maxLevel = 0;
         for (const g of w.glyphs) {
+          // Letters in a quiet zone stay dim (and fade out if a zone moves over them)
+          const quiet = quietFactor(g.cx, cy, zones);
           // Strongest pull from any trail point; older points reach less far and glow less
           let k = 0;
           for (const p of trail) {
+            if (quiet === 0) break;
             const dx = g.cx - p.x;
             const dy = cy - p.y;
             const d2 = dx * dx + dy * dy;
@@ -170,6 +207,7 @@ export function WordBackground({ words }) {
             const q = (now - p.birth) / LIFE;
             k = Math.max(k, (1 - Math.sqrt(d2) / R) ** (1 + q * 5) * (1 - q * q));
           }
+          k *= quiet;
           const tau = k > g.level ? ATTACK : RELEASE;
           g.level += (k - g.level) * (1 - Math.exp(-dt / tau));
           maxLevel = Math.max(maxLevel, g.level);
@@ -205,16 +243,22 @@ export function WordBackground({ words }) {
       if (event.pointerType === 'touch' || reduce.matches || !visible) return;
       const rect = canvas.getBoundingClientRect();
       const pt = { x: event.clientX - rect.left, y: event.clientY - rect.top, birth: performance.now() };
+      const zones = quietZones();
+      // Over quiet text the pointer does not exist for the field; dropping lastPt keeps the next
+      // move out of the zone from drawing a streak back through it
+      if (inQuiet(pt.x, pt.y, zones)) {
+        lastPt = null;
+        return;
+      }
       if (lastPt) {
-        // Fill gaps left by fast moves with a point every STEP px
+        // Fill gaps left by fast moves with a point every STEP px, skipping any that cross a quiet zone
         const n = Math.min(MAX_POINTS, Math.floor(Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) / STEP));
         for (let k = 1; k < n; k++) {
           const t = k / n;
-          trail.push({
-            x: lastPt.x + (pt.x - lastPt.x) * t,
-            y: lastPt.y + (pt.y - lastPt.y) * t,
-            birth: lastPt.birth + (pt.birth - lastPt.birth) * t,
-          });
+          const x = lastPt.x + (pt.x - lastPt.x) * t;
+          const y = lastPt.y + (pt.y - lastPt.y) * t;
+          if (inQuiet(x, y, zones)) continue;
+          trail.push({ x, y, birth: lastPt.birth + (pt.birth - lastPt.birth) * t });
         }
       }
       trail.push(pt);
