@@ -231,7 +231,5 @@ Same screen, same style; the steps follow on from the course list:
   **Save changes** swaps them (seats move in one step).
 - **78:** removing one group asks first: "The seat is given back. <course> stays in the draft without
   its tutorial until you assign one again." The toast repeats the server's warning about the missing part.
-- **Adding a missing part** (e.g. the tutorial when only the lecture is assigned): Team 3's change endpoint
-  needs at least one slot given up, so the dialog offers **"Give back its slots and pick again"**
-  (removes the course's slots, keeps the picks, then **Assign slots** saves them all). Asked Team 3 to
-  let a change give up nothing, which would make this one step.
+- **Adding a missing part** (e.g. the tutorial when only the lecture is assigned): pick it in the same
+  dialog and **Save changes**; Team 3's req 76 now completes a partly assigned course in one step.

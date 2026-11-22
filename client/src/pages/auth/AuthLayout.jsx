@@ -7,7 +7,8 @@ import './auth.css';
 // The frame for the pages a guest sees (login, reset password): the logo and name, then one card
 // over the tinted campus photo and a field of GUC course names that light up in the accent orange
 // around the pointer, in the same light surfaces as the app. The card holds the title,
-// the form, and an optional `footer` under a hairline for the one secondary link.
+// the form, and an optional `footer` under a hairline for the one secondary link. Text marked
+// `data-words-quiet` sits in a quiet zone: the words behind it never light up, so it stays readable.
 export function AuthLayout({ title, subtitle, footer, testId, children }) {
   return (
     <main className="auth" data-testid={testId}>
@@ -16,7 +17,7 @@ export function AuthLayout({ title, subtitle, footer, testId, children }) {
       </div>
       <WordBackground words={WORDS} />
       <div className="auth-inner">
-        <div className="auth-brand">
+        <div className="auth-brand" data-words-quiet>
           <img src={logo} alt="" className="auth-brand-mark" />
           <span className="auth-brand-name">Advisely</span>
           <span className="auth-brand-tag">German University in Cairo · Academic Advising</span>
@@ -29,7 +30,7 @@ export function AuthLayout({ title, subtitle, footer, testId, children }) {
           {children}
           {footer && <div className="auth-card-foot">{footer}</div>}
         </section>
-        <p className="auth-footnote">Can't sign in? Contact the Academic Advising Office.</p>
+        <p className="auth-footnote" data-words-quiet>Can't sign in? Contact the Academic Advising Office.</p>
       </div>
     </main>
   );

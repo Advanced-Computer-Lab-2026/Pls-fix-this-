@@ -683,3 +683,137 @@
 .filter-bar-all .filter-bar-count {
   margin-left: auto;
 }
+
+/* ---------- The filter row (FilterRow, used by FilterBar, FilterChips and table column filters) ---------- */
+.frow {
+  display: grid;
+  gap: var(--space-3);
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.frow-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit-min);
+  padding: 0 var(--space-4);
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.frow-btn:hover {
+  background: var(--neutral-200);
+}
+
+.frow-btn.is-set {
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg);
+}
+
+.frow-btn.is-open {
+  border-color: var(--color-text);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.frow-chevron {
+  transition: transform var(--duration-fast) ease;
+}
+
+.frow-btn.is-open .frow-chevron {
+  transform: rotate(180deg);
+}
+
+.frow-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.frow-count {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.frow-reset {
+  min-height: var(--hit-min);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.frow-reset:disabled {
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
+
+/* The open filter's choices: pills that wrap; a long list scrolls inside its own box */
+.frow-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-height: 9.5rem;
+  overflow-y: auto;
+}
+
+.frow-pill {
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.frow-pill:hover {
+  color: var(--color-text);
+  background: var(--neutral-200);
+}
+
+.frow-pill.is-on {
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-weight: var(--weight-semibold);
+}
+
+/* A date filter: a small field, not the full width */
+.frow-date,
+.input.frow-date {
+  flex: none;
+  width: 11rem;
+  min-height: 2.5rem;
+}
+
+/* Column filters of a table: the same row, above the table */
+.table-filters {
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-separator);
+}

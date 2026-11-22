@@ -1,6 +1,6 @@
 import { Skeleton } from './Spinner.jsx';
 import { EmptyState } from './Panel.jsx';
-import { HeaderFilterContext } from './Toolbar.jsx';
+import { FilterRow } from './Toolbar.jsx';
 import './DataTable.css';
 
 // A table of records.
@@ -31,8 +31,24 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
   // filter that left nothing can be changed or cleared right there.
   const isEmpty = !loading && rows.length === 0 && empty;
   if (isEmpty && !columnFilters) return emptyState;
+  // Column filters show in the site's filter row above the table, like every other list's filters
+  const filterRow = columnFilters && (
+    <div className="table-filters">
+      <FilterRow filters={Object.values(columnFilters)} />
+    </div>
+  );
+  if (isEmpty) {
+    return (
+      <>
+        {filterRow}
+        {emptyState}
+      </>
+    );
+  }
 
   return (
+    <>
+    {filterRow}
     <div className="table-frame">
       <table className={`table${clickable ? ' table-clickable' : ''}`} aria-label={label} aria-busy={loading || undefined}>
         <thead>
@@ -41,14 +57,10 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
               <th
                 key={col.key}
                 scope="col"
-                className={[col.align === 'end' && 'align-end', columnFilters?.[col.key] && 'th-filter'].filter(Boolean).join(' ') || undefined}
+                className={col.align === 'end' ? 'align-end' : undefined}
                 style={{ width: col.width }}
               >
-                {columnFilters?.[col.key] ? (
-                  <HeaderFilterContext.Provider value>{columnFilters[col.key]}</HeaderFilterContext.Provider>
-                ) : (
-                  col.header
-                )}
+                {col.header}
               </th>
             ))}
           </tr>
@@ -97,5 +109,6 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
       </table>
       {isEmpty && emptyState}
     </div>
+    </>
   );
 }

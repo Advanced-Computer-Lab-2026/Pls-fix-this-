@@ -598,7 +598,6 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
             toast.success(message);
             reloadDraft();
           }}
-          onCleared={reloadDraft}
         />
       )}
       {reopenOpen && (
@@ -725,30 +724,11 @@ function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, o
 
 // Reqs 75-77: a course's groups with live seats and clashes. Pick one group of each type; the
 // student's current slots of the course start picked, so the same dialog adds or changes the course.
-// onCleared(): the course's slots were given back here (the parent reloads, so currentSlotIds empties)
-function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, onSaved, onCleared }) {
-  const { data, error, reload } = useLoad(() => api.get(`/eligible-courses/${sid}/slots`, { termId, courseCode }), [sid, termId, courseCode]);
+function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, onSaved }) {
+  const { data, error } = useLoad(() => api.get(`/eligible-courses/${sid}/slots`, { termId, courseCode }), [sid, termId, courseCode]);
   const [picked, setPicked] = useState(null); // { Lecture: groupKey, Tutorial: groupKey, Lab: groupKey }
   const [saving, setSaving] = useState(false);
-  const [clearing, setClearing] = useState(false);
   const [saveError, setSaveError] = useState('');
-
-  // Adding a missing part (e.g. the tutorial when only the lecture is assigned) isn't a change the server
-  // allows yet, so: give the course's current seats back (req 78), keep the picks, then save them all as a
-  // new assignment (req 76). Someone could take a freed seat in between; then pick another group.
-  async function clearAndRepick() {
-    setClearing(true);
-    setSaveError('');
-    try {
-      await api.post(`/eligible-courses/${sid}/assignments/remove`, { termId, courseCode });
-      onCleared();
-      reload();
-    } catch (e) {
-      setSaveError(e.message);
-    } finally {
-      setClearing(false);
-    }
-  }
 
   // Every group of the course, keyed "offering|type|number", with its meetings
   const groups = useMemo(() => {
@@ -777,15 +757,15 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
   const toIds = chosenIds.filter((id) => !currentSlotIds.includes(id));
   const fromIds = currentSlotIds.filter((id) => !chosenIds.includes(id));
   const nothingChanged = !toIds.length && !fromIds.length;
-  // A change gives up some slots and takes others; only taking (a new part) isn't a change the server allows
-  const addOnly = currentSlotIds.length > 0 && toIds.length > 0 && fromIds.length === 0;
 
   async function save() {
     setSaving(true);
     setSaveError('');
     try {
       let result;
-      if (!currentSlotIds.length) {
+      if (!fromIds.length) {
+        // New slots only: a first assignment, or the course's missing parts, e.g. the tutorial when only
+        // the lecture is assigned (req 76 completes a partly assigned course)
         result = await api.post(`/eligible-courses/${sid}/assignments`, { termId, courseCode, slotIds: toIds });
       } else if (!toIds.length) {
         // Only giving slots up (e.g. dropping the lab): a partial removal (req 78)
@@ -811,21 +791,8 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
       submitLabel={currentSlotIds.length ? 'Save changes' : 'Assign slots'}
       onSubmit={save}
       submitting={saving}
-      submitDisabled={nothingChanged || addOnly}
+      submitDisabled={nothingChanged}
     >
-      {addOnly && (
-        <Notice
-          tone="info"
-          title="Adding a missing part"
-          action={
-            <Button size="sm" onClick={clearAndRepick} loading={clearing}>
-              Give back its slots and pick again
-            </Button>
-          }
-        >
-          The course’s current seats are given back first; your picks stay, then save them all together.
-        </Notice>
-      )}
       {(error || saveError) && <Notice tone="danger">{saveError || error.message}</Notice>}
       {data?.message && <Notice tone="warning">{data.message}</Notice>}
       {!data && !error && <Skeleton width="80%" />}

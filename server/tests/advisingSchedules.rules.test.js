@@ -299,3 +299,22 @@ test('"no courses yet" from Team 3 is dropped when the course list has courses, 
   assert.equal(readinessIssues(team3, [], { hasCourses: true }).blocking.length, 0);
   assert.equal(readinessIssues(team3, [], { hasCourses: false }).blocking.length, 1);
 });
+
+test('a course Team 3 already reports as missing parts is not reported again by the course-list check', () => {
+  const team3 = [
+    { type: 'missingSlot', severity: 'blocking', courseCode: 'CSEN 601', message: 'CSEN 601 has no Lecture assigned' },
+    { type: 'missingSlot', severity: 'blocking', courseCode: 'CSEN 601', message: 'CSEN 601 has no Tutorial assigned' },
+  ];
+  const ours = [
+    { type: 'missingSlot', severity: 'blocking', courseCode: 'CSEN 601', message: 'CSEN 601 has no lecture, tutorial or lab assigned' },
+    { type: 'missingSlot', severity: 'blocking', courseCode: 'CSEN 603', message: 'CSEN 603 has no lecture, tutorial or lab assigned' },
+    { type: 'notInCourseList', severity: 'blocking', courseCode: 'MATH 401', message: 'MATH 401 has slots but is not in the course list' },
+  ];
+  const { blocking } = readinessIssues(team3, ours, { hasCourses: true });
+  assert.deepEqual(blocking.map((i) => i.message), [
+    'CSEN 601 has no Lecture assigned',
+    'CSEN 601 has no Tutorial assigned',
+    'CSEN 603 has no lecture, tutorial or lab assigned',
+    'MATH 401 has slots but is not in the course list',
+  ]);
+});

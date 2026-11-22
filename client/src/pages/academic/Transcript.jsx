@@ -59,7 +59,7 @@ export function Transcript({ studentId }) {
       {(error || downloadError) && <Notice tone="danger">{downloadError || error.message}</Notice>}
       <Panel padded={false}>
         <Toolbar>
-          {/* The year this transcript is for, in large type, with arrows and a button per attended year */}
+          {/* The year this transcript is for, in large type, with arrows to move between attended years */}
           <div className="transcript-year">
             <span className="transcript-year-eyebrow">Academic year</span>
             <div className="transcript-year-row">
@@ -91,21 +91,6 @@ export function Transcript({ studentId }) {
               </span>
             )}
           </div>
-          {years && years.length > 1 && (
-            <div className="transcript-years" role="group" aria-label="Academic years">
-              {years.map((y) => (
-                <button
-                  key={y}
-                  type="button"
-                  className={`transcript-year-pill tabular${y === year ? ' is-current' : ''}`}
-                  aria-pressed={y === year}
-                  onClick={() => setQuery({ year: y })}
-                >
-                  {y}
-                </button>
-              ))}
-            </div>
-          )}
           <span className="toolbar-end">
             <Button icon="download" onClick={download} loading={downloading} disabled={!transcript}>
               Download PDF
@@ -136,14 +121,17 @@ export function Transcript({ studentId }) {
 
       {transcript?.sections.map((s) => (
         <Panel key={s.title} title={`${s.title} ${transcript.academicYear}`} padded={false}>
-          {/* The season's GPA is the last entry of its table, under Points, with its total hours */}
-          <DataTable
-            label={`${s.title} ${transcript.academicYear}`}
-            columns={COLUMNS}
-            rows={s.courses}
-            rowKey={(r) => `${r.courseCode}-${r.attempt}`}
-            footer={{ courseName: `${s.title} ${transcript.academicYear} GPA`, creditHours: s.creditHours, gradePoints: gpaText(s.gpa) }}
-          />
+          {/* The season's GPA is the last entry of its table, under Points, with its total hours.
+              It is the line that matters most, so it is bold and tinted (transcript-gpa-row) */}
+          <div className="transcript-gpa-row">
+            <DataTable
+              label={`${s.title} ${transcript.academicYear}`}
+              columns={COLUMNS}
+              rows={s.courses}
+              rowKey={(r) => `${r.courseCode}-${r.attempt}`}
+              footer={{ courseName: `${s.title} ${transcript.academicYear} GPA`, creditHours: s.creditHours, gradePoints: gpaText(s.gpa) }}
+            />
+          </div>
         </Panel>
       ))}
     </div>

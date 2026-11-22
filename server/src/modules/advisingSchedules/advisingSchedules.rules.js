@@ -207,7 +207,12 @@ export function hoursIssue(hours) {
 // hasCourses: whether the draft's course list has any course
 export function readinessIssues(validationIssues, extraIssues, { hasCourses = false } = {}) {
   const dropped = (issue) => issue.type === 'creditHours' || (hasCourses && issue.type === 'emptySchedule');
-  const issues = [...validationIssues.filter((issue) => !dropped(issue)), ...extraIssues];
+  const kept = validationIssues.filter((issue) => !dropped(issue));
+  // Team 3's validation now reads the course list too, and names each missing part ("CSEN 601 has no
+  // Tutorial assigned"): our own "has no lecture, tutorial or lab" for that course would repeat it
+  const team3Missing = new Set(kept.filter((i) => i.type === 'missingSlot' && i.courseCode).map((i) => i.courseCode));
+  const extra = extraIssues.filter((issue) => !(issue.type === 'missingSlot' && team3Missing.has(issue.courseCode)));
+  const issues = [...kept, ...extra];
   return {
     blocking: issues.filter((issue) => issue.severity === 'blocking'),
     warnings: issues.filter((issue) => issue.severity !== 'blocking'),

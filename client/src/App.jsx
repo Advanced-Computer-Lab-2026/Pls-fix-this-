@@ -62,6 +62,10 @@ import { TemplateWizardPage } from './pages/templates/TemplateWizardPage.jsx';
 import { FinancialRecordsPage } from './pages/financial/FinancialRecordsPage.jsx';
 import { FinancialRecordDetailsPage } from './pages/financial/FinancialRecordDetailsPage.jsx';
 import { PaymentHistoryPage } from './pages/financial/PaymentHistoryPage.jsx';
+// Team 5: graduation plans (reqs 103-114)
+import { GraduationPlansPage } from './pages/graduation-plans/GraduationPlansPage.jsx';
+import { GraduationPlanDetailsPage } from './pages/graduation-plans/GraduationPlanDetailsPage.jsx';
+import { MyGraduationPlanPage } from './pages/graduation-plans/MyGraduationPlanPage.jsx';
 import { PaymentRequestsPage } from './pages/payments/PaymentRequestsPage.jsx';
 import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
 
@@ -120,6 +124,8 @@ export default function App() {
             <Route path="/my-requests" element={<MyRequestsPage />} />
             {/* Team 1: Req 97 - Advising student views payment & deferred-charge history */}
             <Route path="/payment-history" element={<PaymentHistoryPage />} />
+            {/* Team 5: the student's accepted graduation plan (req 114) */}
+            <Route path="/my-graduation-plan" element={<MyGraduationPlanPage />} />
             {/* Team 1: Req 88 - approved extra-hours requests to pay now or defer (reqs 90-92) */}
             <Route path="/payment-requests" element={<PaymentRequestsPage />} />
           </Route>
@@ -170,6 +176,11 @@ export default function App() {
           <Route element={<ProtectedRoute roles={ADVISING_STAFF} />}>
             <Route path="/slot-change-requests" element={<SlotChangeRequestsPage />} />
             <Route path="/slot-change-requests/:id" element={<SlotChangeRequestPage />} />
+          </Route>
+          {/* Team 5: submitted graduation plans (req 110) */}
+          <Route element={<ProtectedRoute roles={['advisor', 'coordinator']} />}>
+            <Route path="/graduation-plans" element={<GraduationPlansPage />} />
+            <Route path="/graduation-plans/:id" element={<GraduationPlanDetailsPage />} />
           </Route>
 
           {/* Administrators: accounts, and Team 3's terms, catalogue and offerings */}
