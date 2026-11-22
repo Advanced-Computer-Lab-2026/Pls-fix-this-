@@ -267,3 +267,84 @@
   font-size: var(--text-callout-size);
   font-weight: var(--weight-medium);
 }
+
+/* ---------- Draft builder: Team 4 additions (reqs 71-74, 80) ---------- */
+
+/* Req 74: what's left to do */
+.draft-todo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-footnote-size);
+  color: var(--tone-success-fg);
+}
+
+.draft-todo li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.draft-todo li.is-open {
+  color: var(--tone-warning-fg);
+}
+
+/* Req 71: a course in the list that has no slots yet */
+.draft-course-missing {
+  color: var(--tone-warning-fg);
+}
+
+/* Req 73: the hours bar, red past the limit */
+.figure-value.is-over {
+  color: var(--color-danger);
+}
+
+.hours-bar {
+  height: 0.375rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+.hours-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width 200ms ease-out;
+}
+
+.hours-bar-fill.is-danger {
+  background: var(--color-danger);
+}
+
+/* Req 80: an issue's "Assign slots" sits at the end of its row */
+.issue > .btn {
+  margin-left: auto;
+}
+
+/* Req 71: the picker's list scrolls inside the dialog */
+.picker-rows {
+  max-height: min(26rem, 55vh);
+  overflow-y: auto;
+}
+
+/* Reqs 75-78: a course's assigned groups under its name, each removable on its own */
+.draft-slot-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-slot-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
