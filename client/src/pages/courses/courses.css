@@ -25,6 +25,337 @@
   gap: var(--space-3);
 }
 
+/* ---------- New / edit course: numbered steps ---------- */
+
+/* The stepper above the form: circles on one line, labelled, no box around it. The line between two
+   steps is orange once the first of them is passed (up to the step to do next). */
+.course-stepper {
+  margin: var(--space-2) 0 var(--space-6);
+}
+
+.course-stepper ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.course-stepper-step {
+  position: relative;
+}
+
+/* the line from this step's circle to the next one's (behind the circles) */
+.course-stepper-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(1.1rem - 2px);
+  left: 50%;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-separator);
+  z-index: 0;
+  transition: background-color var(--duration-base) ease;
+}
+
+.course-stepper-step.is-passed::after {
+  background: var(--accent-500);
+}
+
+.course-stepper-step button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  text-align: center;
+  cursor: pointer;
+}
+
+.course-stepper-step button:focus-visible {
+  outline: none;
+}
+
+.course-stepper-step button:focus-visible .course-stepper-dot {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.course-stepper-dot {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 3px solid var(--color-separator);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.course-stepper-step button:hover .course-stepper-dot {
+  border-color: var(--accent-500);
+}
+
+.course-stepper-step button:active .course-stepper-dot {
+  transform: scale(0.94);
+}
+
+.course-stepper-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: var(--weight-medium);
+}
+
+.course-stepper-optional {
+  font-size: 0.7rem;
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+
+/* done: a filled orange circle with a check */
+.course-stepper-step.is-done button,
+.course-stepper-step.is-current button {
+  color: var(--accent-700);
+}
+
+.course-stepper-step.is-done .course-stepper-dot {
+  border-color: var(--accent-500);
+  background: var(--accent-500);
+  color: var(--color-surface);
+}
+
+/* the step to do next: an orange ring */
+.course-stepper-step.is-current:not(.is-done) .course-stepper-dot {
+  border-color: var(--accent-500);
+  color: var(--accent-700);
+  box-shadow: 0 0 0 4px var(--accent-50);
+}
+
+/* rejected by the server */
+.course-stepper-step.is-failed button {
+  color: var(--color-danger);
+}
+
+.course-stepper-step.is-failed .course-stepper-dot {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-surface);
+}
+
+@media (max-width: 640px) {
+  .course-stepper-label {
+    font-size: 0.7rem;
+  }
+}
+
+/* Each section is a numbered step: the badge beside its title */
+.course-step-head {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.course-step-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg);
+  font-family: var(--font-display);
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.course-step-badge.is-done {
+  background: var(--accent-500);
+  color: var(--color-surface);
+}
+
+.course-step-badge.is-failed {
+  background: var(--color-danger);
+  color: var(--color-surface);
+}
+
+.course-step.has-error {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}
+
+.course-step-optional {
+  margin-left: var(--space-2);
+  padding: 0.1rem var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+  vertical-align: middle;
+}
+
+/* the step's title sits beside its badge, so the anchor offset below a sticky header is kept */
+.course-step {
+  scroll-margin-top: var(--space-16);
+}
+
+/* Weekly hours: each box says how many meetings a week it means */
+.course-hours-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.course-hours-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.course-hours-meetings {
+  padding-left: var(--space-1);
+}
+
+/* Majors and seasons as selectable cards */
+.course-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3);
+  align-content: start;
+}
+
+.course-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  transition:
+    border-color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.course-option.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.course-option-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* a season card is the toggle itself */
+label.course-option.course-option-toggle {
+  flex-direction: row;
+}
+
+label.course-option.course-option-toggle:active {
+  transform: scale(0.98);
+  transition-duration: 0s;
+}
+
+.course-option-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.course-option-toggle:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
+}
+
+.course-option-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-surface);
+}
+
+.course-option.is-on .course-option-tick {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+.course-option-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-semibold);
+}
+
+.course-option-hint {
+  display: block;
+}
+
+.course-option-error {
+  grid-column: 1 / -1;
+}
+
+/* The save bar: a summary of the course as it will be saved, then the buttons */
+.course-actions {
+  justify-content: flex-end;
+}
+
+.course-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 auto 0 0;
+  color: var(--color-text-secondary);
+}
+
+.course-summary span + span::before {
+  content: '·';
+  margin-right: var(--space-2);
+  color: var(--color-separator-strong);
+}
+
+.course-summary-code {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 640px) {
+  .course-summary {
+    flex-basis: 100%;
+  }
+}
+
 /* ---------- CSV import ---------- */
 .import-drop {
   position: relative;
@@ -95,4 +426,29 @@
   .import-help dl {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- Drafts (New course and New offering keep an unfinished form in the browser) ---------- */
+/* "Draft restored from 10:42 · Discard draft" above the form */
+.draft-restored {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--accent-500);
+  border-radius: var(--radius-md);
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-size: var(--text-callout-size);
+}
+
+/* "Draft saved 10:42" in the save bar */
+.draft-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent-700);
 }

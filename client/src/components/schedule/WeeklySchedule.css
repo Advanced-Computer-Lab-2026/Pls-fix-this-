@@ -91,16 +91,34 @@
   margin-top: var(--space-1);
 }
 
+/* Each kind has its own tint and a stronger left edge: orange lectures, green tutorials, violet labs
+   (labs used to be amber, too close to the lectures' orange) */
 .week-slot-lecture {
   background: var(--color-accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent-500);
 }
 
 .week-slot-tutorial {
   background: var(--green-50);
+  box-shadow: inset 3px 0 0 var(--green-600);
 }
 
 .week-slot-lab {
-  background: var(--amber-50);
+  background: color-mix(in srgb, var(--violet-600) 12%, var(--color-surface));
+  box-shadow: inset 3px 0 0 var(--violet-600);
+}
+
+/* a highlighted class keeps its kind's edge under the outline */
+.week-slot-lecture.is-highlighted {
+  box-shadow: inset 3px 0 0 var(--accent-500), 0 0 0 2px var(--color-text);
+}
+
+.week-slot-tutorial.is-highlighted {
+  box-shadow: inset 3px 0 0 var(--green-600), 0 0 0 2px var(--color-text);
+}
+
+.week-slot-lab.is-highlighted {
+  box-shadow: inset 3px 0 0 var(--violet-600), 0 0 0 2px var(--color-text);
 }
 
 .week-slot.is-highlighted {
@@ -120,6 +138,82 @@
 
 .week-slot-meta {
   color: var(--color-text-secondary);
+}
+
+/* Editing (Edit offering): a card is a button that can be chosen, and the free cells for the chosen
+   one are dashed green buttons */
+button.week-slot {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-caption-size);
+  text-align: left;
+}
+
+.week-slot.is-clickable {
+  cursor: pointer;
+}
+
+.week-slot.is-clickable:hover {
+  filter: brightness(0.96);
+}
+
+.week-slot.is-clickable:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* the chosen card: an orange ring (after the kind's edge, so it wins over is-highlighted) */
+.week-slot.is-selected {
+  box-shadow: 0 0 0 2px var(--accent-500);
+}
+
+.week-slot-lecture.is-selected {
+  box-shadow: inset 3px 0 0 var(--accent-500), 0 0 0 2px var(--accent-500);
+}
+
+.week-slot-tutorial.is-selected {
+  box-shadow: inset 3px 0 0 var(--green-600), 0 0 0 2px var(--accent-500);
+}
+
+.week-slot-lab.is-selected {
+  box-shadow: inset 3px 0 0 var(--violet-600), 0 0 0 2px var(--accent-500);
+}
+
+.week-free {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-2);
+  border: 1px dashed var(--green-600);
+  border-radius: var(--radius-sm);
+  background: var(--green-50);
+  color: var(--green-600);
+  font: inherit;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.week-free:first-child {
+  margin-top: 0;
+}
+
+.week-free:hover {
+  border-style: solid;
+}
+
+.week-free:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* a free time with a note (e.g. a long day): amber, the note on hover */
+.week-free.has-warning {
+  border-color: var(--accent-500);
+  background: var(--accent-50);
+  color: var(--accent-700);
 }
 
 .week-other {

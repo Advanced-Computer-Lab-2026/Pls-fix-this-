@@ -80,3 +80,9 @@ export async function duplicateOfferings(req, res) {
   const result = await service.duplicateOfferings(req.body, req.user.id);
   res.status(result.dryRun ? 200 : 201).json(result);
 }
+
+// POST /api/course-offerings/multi-semester: one course for several semesters, one offering each
+export async function createMultiSemesterOfferings(req, res) {
+  const { offerings, warnings } = await service.createMultiSemesterOfferings(req.body, req.user.id);
+  res.status(201).json({ offerings, warnings });
+}

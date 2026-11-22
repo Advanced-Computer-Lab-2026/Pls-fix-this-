@@ -2,7 +2,7 @@
 // lab, and what can be done to it: publish, edit instructors and groups, add / change / delete a
 // slot, delete the offering. The server decides what's allowed; a refusal shows where it started.
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
@@ -11,8 +11,6 @@ import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
   Button, ConfirmDialog, DataTable, DescriptionList, Notice, Panel, Skeleton, StatusBadge, Tabs, useToast,
 } from '../../components/ui';
-import { OfferingEditDialog } from './OfferingEditDialog.jsx';
-import { SlotDialog } from './SlotDialog.jsx';
 import { SLOT_TYPES, STATUSES, bySchedule, dayLabel, groupsText, missingText, slotName, termName, timeText } from './offeringFields.js';
 import './offerings.css';
 
@@ -63,8 +61,20 @@ export function OfferingDetailsPage() {
     () => (offering ? api.get(`/course-offerings/${offering._id}/missing-groups`).then((d) => d.offerings).catch(() => []) : null),
     [offering]
   );
+  // The same course's other offerings this term (e.g. DMET 502 for CSEN semester 7 next to DMET
+  // semester 5), from the term's list; only a link, so a failure just hides it
+  const { data: siblings } = useLoad(
+    () =>
+      offering
+        ? api
+            .get('/course-offerings', { termId: offering.term._id })
+            .then((d) => d.offerings.filter((o) => o.course.code === offering.course.code && o._id !== offering._id))
+            .catch(() => [])
+        : null,
+    [offering?._id]
+  );
   const [warnings, setWarnings] = useState(location.state?.warnings ?? []);
-  const [dialog, setDialog] = useState(null); // { kind: 'edit' | 'slot' | 'delete-slot' | 'delete', slot? }
+  const [dialog, setDialog] = useState(null); // { kind: 'delete-slot' | 'delete', slot? } (editing and slots are on the Edit page)
   const [working, setWorking] = useState(false);
   const [dialogError, setDialogError] = useState('');
   const [publishing, setPublishing] = useState(false);
@@ -78,13 +88,6 @@ export function OfferingDetailsPage() {
     setDialog(null);
     setDialogError('');
   };
-
-  function saved(result, what) {
-    setOffering(result.offering);
-    setWarnings(result.warnings ?? []);
-    toast.success(what === 'added' ? 'Slot added' : what === 'changed' ? 'Slot changed' : 'Offering saved');
-    close();
-  }
 
   async function toggleStatus() {
     const next = offering.status === 'published' ? 'draft' : 'published';
@@ -148,7 +151,8 @@ export function OfferingDetailsPage() {
 
   const course = offering?.course;
   const severalMajors = offering ? new Set(offering.eligibleGroups.map((g) => g.major)).size > 1 : false;
-  const onEdit = (slot) => setDialog({ kind: 'slot', slot });
+  // Changing or adding a slot happens on the Edit page, in its week (?slot= opens that one)
+  const onEdit = (slot) => navigate(`/admin/offerings/${id}/edit?slot=${slot._id}`, { state: { fromList: location.state?.fromList } });
   const onDelete = (slot) => setDialog({ kind: 'delete-slot', slot });
 
   return (
@@ -161,7 +165,7 @@ export function OfferingDetailsPage() {
           offering && (
             <>
               <StatusBadge status={offering.status} label={STATUSES[offering.status]?.label} />
-              <Button icon="edit" onClick={() => setDialog({ kind: 'edit' })}>
+              <Button icon="edit" to={`/admin/offerings/${id}/edit`} state={{ fromList: location.state?.fromList }}>
                 Edit
               </Button>
               <Button to={`/admin/offerings/${id}/adjust`}>Check against course hours</Button>
@@ -211,6 +215,22 @@ export function OfferingDetailsPage() {
                 { label: 'Credit hours', value: course.creditHours },
                 { label: 'Term', value: termName(offering.term) },
                 { label: 'Eligible groups', value: groupsText(offering.eligibleGroups) },
+                ...(siblings?.length
+                  ? [
+                      {
+                        label: 'Also offered to',
+                        value: (
+                          <span className="offering-siblings">
+                            {siblings.map((o) => (
+                              <Link key={o._id} to={`/admin/offerings/${o._id}`} state={{ fromList: location.state?.fromList }}>
+                                {groupsText(o.eligibleGroups)} →
+                              </Link>
+                            ))}
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
                 { label: 'Instructors', value: offering.instructors.map((i) => i.name).join(', ') },
                 { label: 'Slots', value: offering.slots.length },
               ]}
@@ -224,7 +244,7 @@ export function OfferingDetailsPage() {
           description="Each row is one weekly meeting."
           actions={
             offering && (
-              <Button size="sm" icon="plus" onClick={() => setDialog({ kind: 'slot', slot: null })}>
+              <Button size="sm" icon="plus" to={`/admin/offerings/${id}/edit?slot=new`} state={{ fromList: location.state?.fromList }}>
                 Add a slot
               </Button>
             )
@@ -267,8 +287,6 @@ export function OfferingDetailsPage() {
         </Panel>
       </div>
 
-      {dialog?.kind === 'edit' && <OfferingEditDialog offering={offering} onDone={saved} onCancel={close} />}
-      {dialog?.kind === 'slot' && <SlotDialog offering={offering} slot={dialog.slot} onDone={saved} onCancel={close} />}
 
       <ConfirmDialog
         open={dialog?.kind === 'delete-slot'}

@@ -6,6 +6,7 @@ import './ConfirmDialog.css';
 // It dims the page (§12 dim to focus) and materializes like ConfirmDialog.
 //   open, title, description, children, onClose
 //   submitLabel, onSubmit, submitting, submitDisabled, destructive — the footer's main button
+//   submitVariant — the main button's colour when it isn't the usual green/red (e.g. 'primary')
 //   cancelLabel — the other button (e.g. Close once a task is done); wide — for tables and grids
 // The content is a <form>, so Enter submits; Escape, Cancel and a click outside close it.
 export function Dialog({
@@ -19,6 +20,7 @@ export function Dialog({
   submitting = false,
   submitDisabled = false,
   destructive = false,
+  submitVariant,
   wide = false,
   cancelLabel = 'Cancel',
 }) {
@@ -61,7 +63,7 @@ export function Dialog({
               {cancelLabel}
             </Button>
             {onSubmit && (
-              <Button type="submit" variant={destructive ? 'destructive' : 'success'} loading={submitting} disabled={submitDisabled}>
+              <Button type="submit" variant={submitVariant ?? (destructive ? 'destructive' : 'success')} loading={submitting} disabled={submitDisabled}>
                 {submitLabel}
               </Button>
             )}

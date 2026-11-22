@@ -36,6 +36,9 @@ export function OfferingsPage() {
     (o) => !search || o.course.code.toLowerCase().replace(/\s/g, '').includes(search.replace(/\s/g, '')) || o.course.name.toLowerCase().includes(search)
   );
   const paged = usePaged(shown, query.page);
+  // A course given to several semesters has one offering per semester; the list is sorted by course
+  // then semester, so they're next to each other: the first shows how many, the others sit under it
+  const sameCourse = (o) => shown.filter((other) => other.course.code === o.course.code);
 
   const setStatus = (o, next) => api.patch(`/offerings/${o._id}/status`, { status: next });
 
@@ -85,12 +88,25 @@ export function OfferingsPage() {
     {
       key: 'course',
       header: 'Course',
-      render: (o) => (
-        <span className="cell-two">
-          <strong className="tabular">{o.course.code}</strong>
-          <span>{o.course.name}</span>
-        </span>
-      ),
+      render: (o) => {
+        const siblings = sameCourse(o);
+        const semesterCount = new Set(siblings.flatMap((s) => s.eligibleGroups.map((g) => g.semester))).size;
+        if (siblings.length > 1 && siblings[0]._id !== o._id) {
+          return (
+            <span className="cell-two offering-sibling">
+              <strong className="tabular">↳ {o.course.code}</strong>
+              <span>same course, {groupsText(o.eligibleGroups)}</span>
+            </span>
+          );
+        }
+        return (
+          <span className="cell-two">
+            <strong className="tabular">{o.course.code}</strong>
+            <span>{o.course.name}</span>
+            {siblings.length > 1 && <span className="offering-semesters-tag">{semesterCount > 1 ? `${semesterCount} semesters` : `${siblings.length} offerings`}</span>}
+          </span>
+        );
+      },
     },
     { key: 'status', header: 'Status', render: (o) => <StatusBadge status={o.status} label={STATUSES[o.status]?.label} /> },
     { key: 'eligibleGroups', header: 'Eligible groups', render: (o) => groupsText(o.eligibleGroups) },

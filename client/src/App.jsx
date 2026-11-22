@@ -51,6 +51,7 @@ import { CourseImportPage } from './pages/courses/CourseImportPage.jsx';
 import { OfferingsPage } from './pages/offerings/OfferingsPage.jsx';
 import { OfferingFormPage } from './pages/offerings/OfferingFormPage.jsx';
 import { OfferingDetailsPage } from './pages/offerings/OfferingDetailsPage.jsx';
+import { OfferingEditPage } from './pages/offerings/OfferingEditPage.jsx';
 import { OfferingAdjustPage } from './pages/offerings/OfferingAdjustPage.jsx';
 import { OfferingGroupsPage } from './pages/offerings/OfferingGroupsPage.jsx';
 // Team 4: templates
@@ -186,6 +187,7 @@ export default function App() {
             <Route path="/admin/offerings" element={<OfferingsPage />} />
             <Route path="/admin/offerings/new" element={<OfferingFormPage />} />
             <Route path="/admin/offerings/:id" element={<OfferingDetailsPage />} />
+            <Route path="/admin/offerings/:id/edit" element={<OfferingEditPage />} />
             <Route path="/admin/offerings/:id/adjust" element={<OfferingAdjustPage />} />
             <Route path="/admin/offerings/:id/groups" element={<OfferingGroupsPage />} />
           </Route>

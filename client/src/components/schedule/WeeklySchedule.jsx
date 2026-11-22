@@ -29,9 +29,10 @@ const periodOf = (slot) => PERIODS.find((p) => p.startTime === slot.startTime) ?
 const inGrid = (slot) => DAYS.some((d) => d.key === slot.day) && periodOf(slot) !== null;
 const keyOf = (slot) => slot.slotId ?? slot._id ?? `${slot.courseCode}-${slot.type}-${slot.groupNumber}-${slot.day}-${slot.startTime}`;
 
-function SlotCard({ slot, highlighted, showInstructor }) {
-  return (
-    <div className={`week-slot week-slot-${String(slot.type).toLowerCase()}${highlighted ? ' is-highlighted' : ''}`}>
+function SlotCard({ slot, highlighted, selected, showInstructor, onClick }) {
+  const className = `week-slot week-slot-${String(slot.type).toLowerCase()}${highlighted ? ' is-highlighted' : ''}${selected ? ' is-selected' : ''}${onClick ? ' is-clickable' : ''}`;
+  const content = (
+    <>
       <span className="week-slot-code">{slot.courseCode}</span>
       {slot.courseName && <span className="week-slot-name">{slot.courseName}</span>}
       <span className="week-slot-meta">
@@ -39,18 +40,42 @@ function SlotCard({ slot, highlighted, showInstructor }) {
         {slot.room ? ` · ${slot.room}` : ''}
       </span>
       {showInstructor && slot.instructor && <span className="week-slot-meta">{slot.instructor}</span>}
-    </div>
+    </>
+  );
+  // A clickable card is a button (keyboard and screen readers reach it)
+  return onClick ? (
+    <button type="button" className={className} aria-pressed={Boolean(selected)} onClick={() => onClick(slot)}>
+      {content}
+    </button>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 
 // emptyDayText: what a day with none of these slots says ("Day off" for a whole week; a single
 // course's week says "No class"). showInstructor: each card also names its lecturer or TA.
-export function WeeklySchedule({ slots = [], highlight, emptyText = 'No classes yet.', emptyDayText = 'Day off', showInstructor = false }) {
+// Optional, for editing (Edit offering):
+//   onSlotClick(slot): the cards become buttons; selected(slot) -> true rings the chosen one
+//   freeTimes: [{ day, startTime, endTime, warnings? }] cells offered to the chosen slot, each a
+//   button (freeLabel) calling onFreeClick(time)
+export function WeeklySchedule({
+  slots = [],
+  highlight,
+  emptyText = 'No classes yet.',
+  emptyDayText = 'Day off',
+  showInstructor = false,
+  onSlotClick,
+  selected,
+  freeTimes = [],
+  onFreeClick,
+  freeLabel = 'Free',
+}) {
   const placed = slots.filter(inGrid);
   const unplaced = slots.filter((s) => !inGrid(s));
   const at = (day, period) => placed.filter((s) => s.day === day.key && periodOf(s) === period);
+  const freeAt = (day, period) => freeTimes.find((t) => t.day === day.key && t.startTime === period.startTime);
 
-  if (!slots.length) return <p className="week-empty text-callout text-secondary">{emptyText}</p>;
+  if (!slots.length && !freeTimes.length) return <p className="week-empty text-callout text-secondary">{emptyText}</p>;
 
   return (
     <div className="week">
@@ -74,7 +99,7 @@ export function WeeklySchedule({ slots = [], highlight, emptyText = 'No classes 
           </thead>
           <tbody>
             {DAYS.map((day) => {
-              const dayOff = !placed.some((s) => s.day === day.key);
+              const dayOff = !placed.some((s) => s.day === day.key) && !freeTimes.some((t) => t.day === day.key);
               return (
                 <tr key={day.key}>
                   <th scope="row">{day.label}</th>
@@ -83,13 +108,37 @@ export function WeeklySchedule({ slots = [], highlight, emptyText = 'No classes 
                       {emptyDayText}
                     </td>
                   ) : (
-                    PERIODS.map((p) => (
-                      <td key={p.number}>
-                        {at(day, p).map((slot) => (
-                          <SlotCard key={keyOf(slot)} slot={slot} highlighted={highlight?.(slot)} showInstructor={showInstructor} />
-                        ))}
-                      </td>
-                    ))
+                    PERIODS.map((p) => {
+                      const free = freeAt(day, p);
+                      return (
+                        <td key={p.number}>
+                          {at(day, p).map((slot) => (
+                            <SlotCard
+                              key={keyOf(slot)}
+                              slot={slot}
+                              highlighted={highlight?.(slot)}
+                              selected={selected?.(slot)}
+                              showInstructor={showInstructor}
+                              onClick={onSlotClick}
+                            />
+                          ))}
+                          {free && (
+                            <button
+                              type="button"
+                              className={`week-free${free.warnings?.length ? ' has-warning' : ''}`}
+                              title={free.warnings?.length ? free.warnings.join(' ') : undefined}
+                              onClick={() => onFreeClick?.(free)}
+                            >
+                              {free.warnings?.length ? '⚠' : '✓'} {freeLabel}
+                              <span className="visually-hidden">
+                                {' '}
+                                {day.label} {p.startTime}
+                              </span>
+                            </button>
+                          )}
+                        </td>
+                      );
+                    })
                   )}
                 </tr>
               );

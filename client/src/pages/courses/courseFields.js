@@ -34,7 +34,7 @@ export const creditHoursOf = ({ lectureHours, tutorialHours, labHours }) =>
 export const EMPTY_COURSE = {
   code: '',
   name: '',
-  lectureHours: '2',
+  lectureHours: '0', // every hour starts at 0, so the Weekly hours step only ticks once hours are entered
   tutorialHours: '0',
   labHours: '0',
   courseType: 'core',

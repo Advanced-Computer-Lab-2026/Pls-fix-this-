@@ -18,6 +18,8 @@ import {
 } from './courseOfferings.validation.js';
 // Req 24
 import { duplicateOfferingsSchema } from './courseOfferings.validation.js';
+// One course for several semesters at once
+import { createMultiSemesterSchema } from './courseOfferings.validation.js';
 import * as controller from './courseOfferings.controller.js';
 
 const router = Router();
@@ -35,6 +37,10 @@ router.get('/instructors', auth, requireRole('administrator'), controller.listIn
 
 // Req 24: Administrator copies a previous term's offerings into a target term, as unpublished drafts
 router.post('/duplicate', auth, requireRole('administrator'), validate(duplicateOfferingsSchema), controller.duplicateOfferings);
+
+// Administrator creates one course for several semesters at once (DMET 502 for DMET 5 and CSEN 7):
+// one offering per semester, saved together
+router.post('/multi-semester', auth, requireRole('administrator'), validate(createMultiSemesterSchema), controller.createMultiSemesterOfferings);
 
 // Req 23: Administrator views one offering with all of its details and slots
 router.get('/:id', auth, requireRole('administrator'), validate(offeringIdSchema, 'params'), controller.getOffering);

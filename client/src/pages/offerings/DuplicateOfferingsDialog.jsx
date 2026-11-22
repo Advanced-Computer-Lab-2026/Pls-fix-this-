@@ -145,6 +145,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
       onSubmit={submit?.run}
       submitting={loading}
       submitDisabled={submit?.disabled}
+      submitVariant="primary"
     >
       {step !== 'done' &&
         (terms && sources.length === 0 ? (
