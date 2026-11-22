@@ -61,12 +61,20 @@ test('refuses preferred and avoided days together', () => {
   ]);
 });
 
-test('refuses preferred and avoided times together', () => {
+test('lets preferred and avoided times be mixed when they do not overlap', () => {
   const input = {
-    preferredTimes: [{ fromSlot: 1, toSlot: 2, priority: 1 }],
-    avoidedTimes: [{ fromSlot: 4, toSlot: 5, priority: 1 }],
+    preferredTimes: [{ day: 'Sunday', fromSlot: 2, toSlot: 4, priority: 1 }],
+    avoidedTimes: [{ fromSlot: 5, toSlot: 5, priority: 1 }], // the 5th period, every day
   };
-  assert.deepEqual(conflicts(input), ['Choose either preferred times or avoided times, not both']);
+  assert.deepEqual(conflicts(input), []);
+});
+
+test('refuses a period that is both preferred and avoided', () => {
+  const input = {
+    preferredTimes: [{ day: 'Sunday', fromSlot: 4, toSlot: 5, priority: 1 }],
+    avoidedTimes: [{ fromSlot: 5, toSlot: 5, priority: 1 }],
+  };
+  assert.deepEqual(conflicts(input), ['Sunday period 5 is both preferred and avoided']);
 });
 
 test('lets an avoided day also be a desired day off', () => {
