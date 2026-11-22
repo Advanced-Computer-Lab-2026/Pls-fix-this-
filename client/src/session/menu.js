@@ -40,6 +40,9 @@ const ITEMS = {
   dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
   exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
   myRequests: { to: '/my-requests', label: 'My requests', icon: 'requests' },
+  // Team 5: graduation plans (reqs 110-114)
+  graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'history' },
+  myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'history' },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
@@ -57,10 +60,11 @@ const MENUS = {
     'payments',
     'myAdvisor',
     'myRequests',
+    'myGraduationPlan',
   ],
-  advisor: ['home', 'advising', 'slotChanges', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'activity', 'financialRecords', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'graduationPlans', 'activity', 'financialRecords', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
 };
 

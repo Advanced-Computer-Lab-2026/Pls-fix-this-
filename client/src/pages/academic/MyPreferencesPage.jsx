@@ -1,9 +1,13 @@
 // Req 57: an advising student submits or updates their scheduling preferences for the current term,
-// before its advising deadline. One calm form, a row per topic: days (preferred or avoided), days
-// off, times, groups and a note. Days and groups are pills tapped in order of importance (each shows
-// its rank); times are a short ranked list. Preferred and avoided days (and times) are either-or:
-// filling one empties the other.
-import { useEffect, useState } from 'react';
+// before its advising deadline. Everything is optional. The week is one grid (days x periods): pick a
+// tool (Prefer or Avoid) and tap periods; tap a day's name to mark the whole day (a preferred day, or
+// an avoided day, saved as a day off). Tapping a mark again removes it; tapping it with the other tool
+// switches it. Reset clears the week. Groups and a note sit below as two optional cards.
+//
+// Preferred and avoided periods can be mixed; marking a period (or a whole row) only replaces what was
+// in that period (or row). A day cannot be both a preferred day and a day off.
+// The order things are marked in is their priority: the first counts most.
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { formatDate } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
@@ -11,214 +15,71 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { PERIODS } from '../../components/schedule/WeeklySchedule.jsx';
-import { Badge, Button, Icon, Notice, Panel, Select, Skeleton, TextArea, Toolbar, useToast } from '../../components/ui';
-import './academic.css';
+import { Button, Icon, Notice, Skeleton, TextArea, useToast } from '../../components/ui';
+import './preferences.css';
 
 const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
-const SECTIONS = ['preferredDays', 'avoidedDays', 'daysOff', 'preferredTimes', 'avoidedTimes', 'preferredGroups'];
-const OPPOSITE = { preferredDays: 'avoidedDays', avoidedDays: 'preferredDays', preferredTimes: 'avoidedTimes', avoidedTimes: 'preferredTimes' };
-const NOTE_MAX = 500;
-const EMPTY = Object.fromEntries(SECTIONS.map((k) => [k, []]));
+const SLOTS = [1, 2, 3, 4, 5];
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
-const period = (n) => PERIODS.find((p) => p.number === Number(n));
+const NOTE_MAX = 500;
+// 'free' is stored as avoided periods (avoidedTimes) and, for a whole day, a day off (daysOff)
+const TOOLS = [
+  { id: 'prefer', label: 'Prefer' },
+  { id: 'free', label: 'Avoid' },
+];
+const range = (from, to) => SLOTS.filter((s) => s >= Number(from) && s <= Number(to));
+const keyOf = (day, slot) => `${day}|${slot}`;
 
-// What the form keeps: the items in order, without labels or priorities (the order is the priority)
-const fromServer = (prefs) =>
-  Object.fromEntries(SECTIONS.map((k) => [k, (prefs?.[k] ?? []).map(({ label, priority, ...item }) => item)]));
+// The server's time items ({ day | null, fromSlot, toSlot }) as single cells, in order
+const expand = (items = []) =>
+  items.flatMap((t) => (t.day ? [t.day] : DAYS).flatMap((day) => range(t.fromSlot, t.toSlot).map((slot) => ({ day, slot }))));
 
-const toBody = (sections, note) => ({
-  ...Object.fromEntries(Object.entries(sections).map(([k, items]) => [k, items.map((item, i) => ({ ...item, priority: i + 1 }))])),
-  note: note.trim(),
-});
-
-// A collapsible row of the form. Every row is optional: closed, it shows what is set (or "Not set");
-// open, what it is on the left and the controls on the right.
-function FormRow({ id, title, hint, aside, summary, open, onToggle, children }) {
-  const set = Boolean(summary);
-  return (
-    <section className={`prefs-row${open ? ' is-open' : ''}`} aria-labelledby={`prefs-${id}`}>
-      <h2 className="prefs-row-heading">
-        <button
-          type="button"
-          id={`prefs-${id}`}
-          className="prefs-row-toggle"
-          aria-expanded={open}
-          aria-controls={`prefs-${id}-body`}
-          onClick={onToggle}
-          data-testid={`prefs-toggle-${id}`}
-        >
-          <span className="prefs-row-title">{title}</span>
-          <span className="prefs-row-optional">Optional</span>
-          <span className={`prefs-row-summary${set ? ' is-set' : ''}`}>{set ? summary : 'Not set'}</span>
-          <Icon name="chevron-down" size={18} className="prefs-row-chevron" />
-        </button>
-      </h2>
-      {open && (
-        <div className="prefs-row-content" id={`prefs-${id}-body`}>
-          <div className="prefs-row-head">
-            {hint && <p className="prefs-row-hint">{hint}</p>}
-            {aside}
-          </div>
-          <div className="prefs-row-body">{children}</div>
-        </div>
-      )}
-    </section>
-  );
+// Cells back to time items: each day's neighbouring periods joined, ranked by their earliest mark
+function toRuns(cells) {
+  const firstMark = new Map(cells.map((c, i) => [keyOf(c.day, c.slot), i]));
+  const runs = [];
+  for (const day of DAYS) {
+    const slots = cells.filter((c) => c.day === day).map((c) => c.slot).sort((a, b) => a - b);
+    for (const slot of slots) {
+      const last = runs[runs.length - 1];
+      if (last && last.day === day && last.toSlot === slot - 1) last.toSlot = slot;
+      else runs.push({ day, fromSlot: slot, toSlot: slot });
+    }
+  }
+  const rank = (run) => Math.min(...range(run.fromSlot, run.toSlot).map((s) => firstMark.get(keyOf(run.day, s))));
+  return runs.sort((a, b) => rank(a) - rank(b));
 }
 
-// What a closed row says it holds, e.g. "Prefer Sunday, Tuesday" or "2 periods to avoid"
-const short = (day) => (day ? day.slice(0, 3) : 'Any day');
-const listText = (items, key, fmt = (v) => v) => items.map((i) => fmt(i[key])).join(', ');
-function rowSummaries(sections, note) {
-  const days = sections.preferredDays.length
-    ? `Prefer ${listText(sections.preferredDays, 'day', short)}`
-    : sections.avoidedDays.length
-      ? `Avoid ${listText(sections.avoidedDays, 'day', short)}`
-      : '';
-  const timeCount = (n, word) => `${n} period${n === 1 ? '' : 's'} ${word}`;
-  const times = sections.preferredTimes.length
-    ? timeCount(sections.preferredTimes.length, 'preferred')
-    : sections.avoidedTimes.length
-      ? timeCount(sections.avoidedTimes.length, 'to avoid')
-      : '';
+const withPriority = (items) => items.map((item, i) => ({ ...item, priority: i + 1 }));
+const EMPTY = { cells: [], preferredDays: [], avoidedDays: [], daysOff: [], groups: [], note: '' };
+
+function fromServer(prefs) {
+  if (!prefs) return EMPTY;
+  const seen = new Set();
+  const cells = [
+    ...expand(prefs.preferredTimes).map((c) => ({ ...c, kind: 'prefer' })),
+    ...expand(prefs.avoidedTimes).map((c) => ({ ...c, kind: 'free' })),
+  ].filter((c) => !seen.has(keyOf(c.day, c.slot)) && seen.add(keyOf(c.day, c.slot)));
   return {
-    days,
-    'days-off': listText(sections.daysOff, 'day', short),
-    times,
-    groups: listText(sections.preferredGroups, 'group', (g) => `Group ${g}`),
-    note: note.trim() ? (note.trim().length > 40 ? `${note.trim().slice(0, 40)}…` : note.trim()) : '',
+    cells,
+    preferredDays: (prefs.preferredDays ?? []).map((i) => i.day),
+    avoidedDays: (prefs.avoidedDays ?? []).map((i) => i.day),
+    daysOff: (prefs.daysOff ?? []).map((i) => i.day),
+    groups: (prefs.preferredGroups ?? []).map((i) => i.group),
+    note: prefs.note ?? '',
   };
 }
 
-// Pills tapped in order of importance: a chosen pill shows its rank; tapping it again removes it
-function RankedPills({ options, selected, onChange, disabled, label }) {
-  const rank = (value) => selected.indexOf(value) + 1;
-  const toggle = (value) => onChange(rank(value) ? selected.filter((v) => v !== value) : [...selected, value]);
-  return (
-    <div className="prefs-pills" role="group" aria-label={label}>
-      {options.map((o) => {
-        const r = rank(o.value);
-        return (
-          <button
-            key={o.value}
-            type="button"
-            className={`prefs-pill${r ? ' is-on' : ''}`}
-            aria-pressed={Boolean(r)}
-            aria-label={r ? `${o.label}, choice ${r}` : o.label}
-            onClick={() => toggle(o.value)}
-            disabled={disabled}
-          >
-            {r > 0 && <span className="prefs-pill-rank">{r}</span>}
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// Preferred / Avoided
-function Switch({ value, onChange, options, label }) {
-  return (
-    <div className="prefs-switch" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          className={`prefs-switch-option${o.value === value ? ' is-on' : ''}`}
-          onClick={() => onChange(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-const timeTitle = (t) =>
-  `${t.day ?? 'Every day'} · ${
-    Number(t.fromSlot) === Number(t.toSlot) ? `${ORDINALS[t.fromSlot - 1]} period` : `${ORDINALS[t.fromSlot - 1]} to ${ORDINALS[t.toSlot - 1]} period`
-  }`;
-const timeHours = (t) => `${period(t.fromSlot)?.startTime} – ${period(t.toSlot)?.endTime}`;
-
-// Times: a short ranked list (rank, what, when, reorder, remove) and one line to add another
-function TimesEditor({ items, onChange, disabled }) {
-  const [draft, setDraft] = useState({ day: '', fromSlot: '1', toSlot: '1' });
-  const move = (i, step) => {
-    const next = [...items];
-    [next[i], next[i + step]] = [next[i + step], next[i]];
-    onChange(next);
+function toBody(form) {
+  return {
+    preferredDays: withPriority(form.preferredDays.map((day) => ({ day }))),
+    avoidedDays: withPriority(form.avoidedDays.map((day) => ({ day }))),
+    daysOff: withPriority(form.daysOff.map((day) => ({ day }))),
+    preferredTimes: withPriority(toRuns(form.cells.filter((c) => c.kind === 'prefer'))),
+    avoidedTimes: withPriority(toRuns(form.cells.filter((c) => c.kind === 'free'))),
+    preferredGroups: withPriority(form.groups.map((group) => ({ group: Number(group) }))),
+    note: form.note.trim(),
   };
-  const valid = Number(draft.fromSlot) <= Number(draft.toSlot);
-  const add = () => {
-    onChange([...items, { day: draft.day || null, fromSlot: Number(draft.fromSlot), toSlot: Number(draft.toSlot) }]);
-    setDraft({ day: '', fromSlot: '1', toSlot: '1' });
-  };
-
-  return (
-    <div className="prefs-times">
-      {items.length > 0 && (
-        <ol className="prefs-time-list">
-          {items.map((t, i) => (
-            <li key={`${timeTitle(t)}-${i}`} className="prefs-time">
-              <span className="prefs-time-rank">{i + 1}</span>
-              <span className="prefs-time-text">
-                <span className="prefs-time-title">{timeTitle(t)}</span>
-                <span className="prefs-time-hours">{timeHours(t)}</span>
-              </span>
-              {!disabled && (
-                <span className="prefs-time-actions">
-                  <Button size="sm" variant="plain" iconOnly icon="chevron-up" label="Higher priority" onClick={() => move(i, -1)} disabled={i === 0} />
-                  <Button size="sm" variant="plain" iconOnly icon="chevron-down" label="Lower priority" onClick={() => move(i, 1)} disabled={i === items.length - 1} />
-                  <Button size="sm" variant="plain" iconOnly icon="close" label="Remove" onClick={() => onChange(items.filter((_, j) => j !== i))} />
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {!disabled && (
-        <div className="prefs-time-add">
-          <label className="prefs-field">
-            <span>Day</span>
-            <Select value={draft.day} onChange={(e) => setDraft((d) => ({ ...d, day: e.target.value }))}>
-              <option value="">Every day</option>
-              {DAYS.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </Select>
-          </label>
-          <label className="prefs-field">
-            <span>From</span>
-            <Select value={draft.fromSlot} onChange={(e) => setDraft((d) => ({ ...d, fromSlot: e.target.value }))}>
-              {PERIODS.map((p) => (
-                <option key={p.number} value={p.number}>
-                  {ORDINALS[p.number - 1]} period · {p.startTime}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="prefs-field">
-            <span>To</span>
-            <Select value={draft.toSlot} onChange={(e) => setDraft((d) => ({ ...d, toSlot: e.target.value }))}>
-              {PERIODS.map((p) => (
-                <option key={p.number} value={p.number}>
-                  {ORDINALS[p.number - 1]} period · {p.endTime}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Button icon="plus" onClick={add} disabled={!valid}>
-            Add time
-          </Button>
-        </div>
-      )}
-      {!valid && <p className="prefs-error">“To” must be the same period as “From” or later.</p>}
-    </div>
-  );
 }
 
 export function MyPreferencesPage() {
@@ -227,44 +88,84 @@ export function MyPreferencesPage() {
   const { data: terms } = useTerms();
   const termId = query.termId;
   const { data, error, reload } = useLoad(() => (termId ? api.get(`/schedule-preferences/${termId}`) : null), [termId]);
-  const [sections, setSections] = useState(EMPTY);
-  const [note, setNote] = useState('');
-  const [dayMode, setDayMode] = useState('preferredDays');
-  const [timeMode, setTimeMode] = useState('avoidedTimes');
+  const [form, setForm] = useState(EMPTY);
+  const [tool, setTool] = useState('prefer');
+  const [openCard, setOpenCard] = useState(null); // 'groups' | 'note' | null
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  // Which rows are open: the ones already filled when the preferences load; the rest stay closed
-  const [openRows, setOpenRows] = useState({});
-  const toggleRow = (id) => setOpenRows((rows) => ({ ...rows, [id]: !rows[id] }));
 
+  const loaded = useMemo(() => fromServer(data?.preferences), [data]);
   useEffect(() => {
-    if (!data) return;
-    const loaded = data.preferences ? fromServer(data.preferences) : EMPTY;
-    setSections(loaded);
-    setNote(data.preferences?.note ?? '');
-    setDayMode(loaded.avoidedDays.length ? 'avoidedDays' : 'preferredDays');
-    setTimeMode(loaded.preferredTimes.length ? 'preferredTimes' : 'avoidedTimes');
-    const filled = rowSummaries(loaded, data.preferences?.note ?? '');
-    setOpenRows(Object.fromEntries(Object.entries(filled).map(([id, text]) => [id, Boolean(text)])));
-  }, [data]);
+    if (data) setForm(loaded);
+  }, [data, loaded]);
 
-  const open = data?.term.isOpen;
-  const disabled = !open;
-  const setSection = (key, items) =>
-    setSections((s) => ({ ...s, [key]: items, ...(OPPOSITE[key] && items.length ? { [OPPOSITE[key]]: [] } : {}) }));
+  const open = Boolean(data?.term.isOpen);
+  const dirty = JSON.stringify(toBody(form)) !== JSON.stringify(toBody(loaded));
+  const cellOf = new Map(form.cells.map((c) => [keyOf(c.day, c.slot), c.kind]));
+  const preferCount = form.cells.filter((c) => c.kind === 'prefer').length;
+  const freeCount = form.cells.length - preferCount;
+  const avoidedDayCount = form.daysOff.length + form.avoidedDays.length;
 
-  const dayOptions = DAYS.map((d) => ({ value: d, label: d }));
-  const groups = data?.availableGroups ?? [];
-  const otherDays = sections[OPPOSITE[dayMode]].length;
-  const otherTimes = sections[OPPOSITE[timeMode]].length;
-  const summaries = rowSummaries(sections, note);
-  const row = (id) => ({ id, summary: summaries[id], open: Boolean(openRows[id]), onToggle: () => toggleRow(id) });
+  const update = (change) => {
+    setForm((f) => ({ ...f, ...change(f) }));
+    setSaveError('');
+  };
+
+  // Tap a period: marked with the same tool, it is removed; otherwise it takes the tool's mark
+  function paint(day, slot) {
+    if (!open) return;
+    const key = keyOf(day, slot);
+    update((f) => {
+      const same = f.cells.find((c) => keyOf(c.day, c.slot) === key)?.kind === tool;
+      // Only this period changes; every other mark stays as it is
+      let cells = f.cells.filter((c) => keyOf(c.day, c.slot) !== key);
+      if (!same) cells = [...cells, { day, slot, kind: tool }];
+      return { cells };
+    });
+  }
+
+  // Tap a period's name (e.g. "5th"): marks that period on every day (days avoided whole are left
+  // as they are). If it is already marked with the tool on all of them, it is removed instead.
+  function paintPeriod(slot) {
+    if (!open) return;
+    update((f) => {
+      const days = DAYS.filter((d) => !f.daysOff.includes(d) && !f.avoidedDays.includes(d));
+      const allSet = days.length > 0 && days.every((d) => f.cells.some((c) => c.day === d && c.slot === slot && c.kind === tool));
+      // Only this row changes: marks in other rows stay as they are
+      const otherRows = f.cells.filter((c) => c.slot !== slot);
+      if (allSet) return { cells: otherRows };
+      // In this row: what already has the tool's mark keeps its place (priority); the rest takes it
+      const row = f.cells.filter((c) => c.slot === slot && c.kind === tool);
+      const added = days.filter((d) => !row.some((c) => c.day === d)).map((day) => ({ day, slot, kind: tool }));
+      return { cells: [...otherRows, ...row, ...added] };
+    });
+  }
+
+  // Tap a day's name: marked with the same tool, it is removed; otherwise it switches to the tool's mark
+  function paintDay(day) {
+    if (!open) return;
+    const without = (list) => list.filter((d) => d !== day);
+    update((f) => {
+      const preferred = f.preferredDays.includes(day);
+      const avoided = f.daysOff.includes(day) || f.avoidedDays.includes(day);
+      if (tool === 'prefer') {
+        return preferred
+          ? { preferredDays: without(f.preferredDays) }
+          : { preferredDays: [...f.preferredDays, day], daysOff: without(f.daysOff), avoidedDays: [] };
+      }
+      return avoided
+        ? { daysOff: without(f.daysOff), avoidedDays: without(f.avoidedDays) }
+        : { daysOff: [...f.daysOff, day], preferredDays: without(f.preferredDays) };
+    });
+  }
+
+  const resetWeek = () => update(() => ({ cells: [], preferredDays: [], avoidedDays: [], daysOff: [] }));
 
   async function save() {
     setSaving(true);
     setSaveError('');
     try {
-      await api.put(`/schedule-preferences/${termId}`, toBody(sections, note));
+      await api.put(`/schedule-preferences/${termId}`, toBody(form));
       toast.success('Preferences saved');
       reload();
     } catch (e) {
@@ -274,144 +175,320 @@ export function MyPreferencesPage() {
     }
   }
 
+  const groups = data?.availableGroups ?? [];
+  const toggleGroup = (g) => update((f) => ({ groups: f.groups.includes(g) ? f.groups.filter((x) => x !== g) : [...f.groups, g] }));
+  const marked = form.cells.length + form.preferredDays.length + form.daysOff.length + form.avoidedDays.length;
+
   return (
     <>
       <PageHeader
         title="Scheduling preferences"
-        subtitle="Tell your advisor what would make your week work. Choose in order of importance: the first one matters most."
-        actions={data?.preferences && <Badge tone="success">{`Saved ${formatDate(data.preferences.updatedAt)}`}</Badge>}
+        subtitle="Optional. Mark the times you prefer or want to avoid."
+        actions={
+          data && (
+            <div className="pref-save">
+              {(dirty || data.preferences) && (
+                <span className={`pref-save-state${dirty ? ' is-dirty' : ''}`}>
+                  <span className="pref-dot" aria-hidden="true" />
+                  {dirty ? 'Unsaved changes' : 'All changes saved'}
+                </span>
+              )}
+              <Button variant="success" onClick={save} loading={saving} disabled={!open || (!dirty && Boolean(data.preferences))}>
+                {data.preferences ? 'Save changes' : 'Send preferences'}
+              </Button>
+            </div>
+          )
+        }
       />
+
       <div className="stack">
         {error && <Notice tone="danger">{error.message}</Notice>}
-        {data && !open && (
-          <Notice tone="warning" title="Preferences are closed for this term">
-            {data.term.isCurrent ? `The advising deadline was ${formatDate(data.term.advisingDeadline)}.` : 'You can only send preferences for the current term.'}
-          </Notice>
-        )}
         {saveError && (
           <Notice tone="danger" title="Not saved">
             {saveError}
           </Notice>
         )}
 
-        <Panel padded={false}>
-          <Toolbar>
-            <TermSelect terms={terms} />
-            {data && open && <span className="text-footnote text-secondary toolbar-end">Open until {formatDate(data.term.advisingDeadline)}</span>}
-          </Toolbar>
-
-          {!data ? (
-            <div className="panel-body">
-              <Skeleton width="60%" />
-            </div>
-          ) : (
-            <div className="prefs-form">
-              <p className="prefs-intro">
-                <Icon name="info" size={16} />
-                Every section is optional. Open only the ones that matter to you; anything left closed is simply not a preference.
-              </p>
-              <FormRow
-                {...row('days')}
-                title="Days"
-                hint={dayMode === 'preferredDays' ? 'Days you’d like your classes on.' : 'Days you’d rather not have classes.'}
-                aside={
-                  <Switch
-                    label="Preferred or avoided days"
-                    value={dayMode}
-                    onChange={setDayMode}
-                    options={[
-                      { value: 'preferredDays', label: 'Prefer' },
-                      { value: 'avoidedDays', label: 'Avoid' },
-                    ]}
-                  />
-                }
-              >
-                <RankedPills
-                  label={dayMode === 'preferredDays' ? 'Preferred days' : 'Avoided days'}
-                  options={dayOptions}
-                  selected={sections[dayMode].map((i) => i.day)}
-                  onChange={(days) => setSection(dayMode, days.map((day) => ({ day })))}
-                  disabled={disabled}
-                />
-                {otherDays > 0 && !disabled && (
-                  <p className="prefs-note-line">
-                    <Icon name="info" size={14} /> Choosing here replaces the {otherDays} day{otherDays === 1 ? '' : 's'} you marked to{' '}
-                    {dayMode === 'preferredDays' ? 'avoid' : 'prefer'}.
-                  </p>
-                )}
-              </FormRow>
-
-              <FormRow {...row('days-off')} title="Days off" hint="Days you want completely free.">
-                <RankedPills
-                  label="Days off"
-                  options={dayOptions}
-                  selected={sections.daysOff.map((i) => i.day)}
-                  onChange={(days) => setSection('daysOff', days.map((day) => ({ day })))}
-                  disabled={disabled}
-                />
-              </FormRow>
-
-              <FormRow
-                {...row('times')}
-                title="Times"
-                hint={timeMode === 'preferredTimes' ? 'Periods you’d like classes in.' : 'Periods you’d rather keep free.'}
-                aside={
-                  <Switch
-                    label="Preferred or avoided times"
-                    value={timeMode}
-                    onChange={setTimeMode}
-                    options={[
-                      { value: 'preferredTimes', label: 'Prefer' },
-                      { value: 'avoidedTimes', label: 'Avoid' },
-                    ]}
-                  />
-                }
-              >
-                <TimesEditor items={sections[timeMode]} onChange={(items) => setSection(timeMode, items)} disabled={disabled} />
-                {otherTimes > 0 && !disabled && (
-                  <p className="prefs-note-line">
-                    <Icon name="info" size={14} /> Adding one here replaces the {otherTimes} time{otherTimes === 1 ? '' : 's'} you marked to{' '}
-                    {timeMode === 'preferredTimes' ? 'avoid' : 'prefer'}.
-                  </p>
-                )}
-              </FormRow>
-
-              <FormRow {...row('groups')} title="Groups" hint="Tutorial groups you’d like to join.">
-                {groups.length ? (
-                  <RankedPills
-                    label="Preferred groups"
-                    options={groups.map((g) => ({ value: g.group, label: `Group ${g.group}` }))}
-                    selected={sections.preferredGroups.map((i) => i.group)}
-                    onChange={(list) => setSection('preferredGroups', list.map((group) => ({ group: Number(group) })))}
-                    disabled={disabled}
-                  />
-                ) : (
-                  <p className="prefs-empty">No groups are published for your major and semester yet.</p>
-                )}
-              </FormRow>
-
-              <FormRow {...row('note')} title="Note" hint={`${note.length}/${NOTE_MAX}`}>
-                <TextArea
-                  value={note}
-                  maxLength={NOTE_MAX}
-                  rows={3}
-                  onChange={(e) => setNote(e.target.value)}
-                  disabled={disabled}
-                  placeholder="Anything else your advisor should know, e.g. you work on Saturdays."
-                  aria-label="Note"
-                />
-              </FormRow>
-
-              <footer className="prefs-footer">
-                <p className="prefs-footer-note">{data.disclaimer}</p>
-                <Button variant="success" onClick={save} loading={saving} disabled={disabled}>
-                  {data.preferences ? 'Save changes' : 'Send preferences'}
-                </Button>
-              </footer>
-            </div>
+        {/* The term: which one, and until when it is open */}
+        <div className="pref-term">
+          <TermSelect terms={terms} />
+          {data && (
+            <span className="pref-term-deadline">
+              {open ? (
+                <>
+                  Open until <strong>{formatDate(data.term.advisingDeadline)}</strong>
+                </>
+              ) : data.term.isCurrent ? (
+                <>Closed on {formatDate(data.term.advisingDeadline)}</>
+              ) : (
+                'Only the current term takes preferences'
+              )}
+            </span>
           )}
-        </Panel>
+        </div>
+        {data && !open && <Notice tone="warning" title="Preferences are closed for this term">You can still see what you sent.</Notice>}
+
+        {!data ? (
+          <Skeleton width="100%" height="24rem" radius="var(--radius-lg)" />
+        ) : (
+          <>
+            <div className="pref-main">
+              {/* How it works, and what is marked so far */}
+              <aside className="pref-guide" aria-label="How it works">
+                <p className="pref-eyebrow">How it works</p>
+                <ol className="pref-steps">
+                  <li>
+                    <strong>Choose Prefer or Avoid.</strong>
+                  </li>
+                  <li>
+                    <strong>Tap a period. Tap a day’s name for the whole day, or a period’s name (e.g. 5th) for every day.</strong>
+                  </li>
+                  <li>
+                    <strong>Tap it again to remove it.</strong>
+                  </li>
+                </ol>
+                <ul className="pref-counts">
+                  <li>
+                    <span className="pref-swatch is-prefer" aria-hidden="true" />
+                    <strong>{preferCount + form.preferredDays.length}</strong> preferred
+                    {form.preferredDays.length > 0 ? ` (${form.preferredDays.map((d) => d.slice(0, 3)).join(', ')})` : ''}
+                  </li>
+                  <li>
+                    <span className="pref-swatch is-free" aria-hidden="true" />
+                    <strong>{freeCount + avoidedDayCount}</strong> avoided
+                    {avoidedDayCount > 0 ? ` (${[...form.daysOff, ...form.avoidedDays].map((d) => d.slice(0, 3)).join(', ')})` : ''}
+                  </li>
+                </ul>
+                <p className="pref-guide-note">First marked counts most.</p>
+              </aside>
+
+              {/* The week */}
+              <section className="pref-grid-card" aria-labelledby="pref-grid-title">
+                <header className="pref-grid-head">
+                  <div>
+                    <p className="pref-eyebrow">Optional availability</p>
+                    <h2 id="pref-grid-title" className="pref-title">
+                      What works for you?
+                    </h2>
+                  </div>
+                  <div className="pref-tools-row">
+                    <div className="pref-tools" role="radiogroup" aria-label="Tool">
+                      {TOOLS.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={tool === t.id}
+                          className={`pref-tool${tool === t.id ? ' is-on' : ''}`}
+                          onClick={() => setTool(t.id)}
+                          disabled={!open}
+                        >
+                          <span className={`pref-swatch is-${t.id}`} aria-hidden="true" />
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                    <Button onClick={resetWeek} disabled={!open || marked === 0}>
+                      Reset
+                    </Button>
+                  </div>
+                </header>
+
+
+                <div className="pref-grid-wrap">
+                  <table className="pref-grid">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="pref-corner">
+                          Period
+                        </th>
+                        {DAYS.map((day) => {
+                          const state =
+                            form.daysOff.includes(day) || form.avoidedDays.includes(day)
+                              ? 'Avoided'
+                              : form.preferredDays.includes(day)
+                                ? 'Preferred'
+                                : '';
+                          return (
+                            <th key={day} scope="col">
+                              <button
+                                type="button"
+                                className="pref-day"
+                                onClick={() => paintDay(day)}
+                                disabled={!open}
+                                aria-label={`${day}${state ? `, ${state.toLowerCase()}` : ''}: mark the whole day`}
+                              >
+                                {day.slice(0, 3)}
+                                {state && <span className={`pref-day-state is-${state === 'Preferred' ? 'prefer' : 'free'}`}>{state}</span>}
+                              </button>
+                            </th>
+                          );
+                        })}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {SLOTS.map((slot) => {
+                        const p = PERIODS.find((x) => x.number === slot);
+                        return (
+                          <tr key={slot}>
+                            <th scope="row" className="pref-period">
+                              <button
+                                type="button"
+                                className="pref-period-btn"
+                                onClick={() => paintPeriod(slot)}
+                                disabled={!open}
+                                aria-label={`${ORDINALS[slot - 1]} period (${p?.startTime}): mark it on every day`}
+                              >
+                                <strong>{ORDINALS[slot - 1]}</strong>
+                                <span>{p?.startTime}</span>
+                              </button>
+                            </th>
+                            {DAYS.map((day) => {
+                              // A whole avoided day covers its periods; tapping one of them acts on the day
+                              const off = form.daysOff.includes(day) || form.avoidedDays.includes(day);
+                              const kind = off ? 'free' : cellOf.get(keyOf(day, slot));
+                              const text = kind === 'prefer' ? 'Prefer' : kind === 'free' ? 'Avoid' : '';
+                              return (
+                                <td key={day}>
+                                  <button
+                                    type="button"
+                                    className={`pref-cell${kind ? ` is-${kind}` : ''}${off ? ' is-off' : ''}`}
+                                    onClick={() => (off ? paintDay(day) : paint(day, slot))}
+                                    disabled={!open}
+                                    aria-pressed={Boolean(kind)}
+                                    aria-label={`${day} ${ORDINALS[slot - 1]} period${text ? `: ${text}` : ''}`}
+                                  >
+                                    {kind === 'prefer' && <Icon name="check" size={14} />}
+                                    {text}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <footer className="pref-grid-foot">
+                  <span className="pref-legend">
+                    <span>
+                      <span className="pref-swatch is-prefer" aria-hidden="true" /> Prefer
+                    </span>
+                    <span>
+                      <span className="pref-swatch is-free" aria-hidden="true" /> Avoid
+                    </span>
+                    <span>
+                      <span className="pref-swatch" aria-hidden="true" /> No preference
+                    </span>
+                  </span>
+                </footer>
+              </section>
+            </div>
+
+            {/* Two optional extras */}
+            <section className="pref-extras" aria-labelledby="pref-extras-title">
+              <div className="pref-extras-head">
+                <div>
+                  <p className="pref-eyebrow">Only if useful</p>
+                  <h2 id="pref-extras-title" className="pref-title">
+                    Add a little more context
+                  </h2>
+                </div>
+                <span className="text-footnote text-secondary">You can skip both of these.</span>
+              </div>
+              <div className="pref-cards">
+                <ExtraCard
+                  number="01"
+                  title="Preferred class group"
+                  summary={form.groups.length ? form.groups.map((g) => `Group ${g}`).join(', ') : ''}
+                  open={openCard === 'groups'}
+                  onToggle={() => setOpenCard((c) => (c === 'groups' ? null : 'groups'))}
+                >
+                  {groups.length ? (
+                    <>
+                      <p className="pref-field-label">Tap in order of preference.</p>
+                      <div className="pref-pills" role="group" aria-label="Preferred groups">
+                        {groups.map((g) => {
+                          const rank = form.groups.indexOf(g.group) + 1;
+                          return (
+                            <button
+                              key={g.group}
+                              type="button"
+                              className={`pref-pill${rank ? ' is-on' : ''}`}
+                              aria-pressed={rank > 0}
+                              aria-label={rank ? `Group ${g.group}, choice ${rank}` : `Group ${g.group}`}
+                              onClick={() => toggleGroup(g.group)}
+                              disabled={!open}
+                            >
+                              {rank > 0 && <span className="pref-pill-rank">{rank}</span>}
+                              Group {g.group}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-footnote text-secondary">No groups are published for your major and semester yet.</p>
+                  )}
+                </ExtraCard>
+                <ExtraCard
+                  number="02"
+                  title="A note for your advisor"
+                  summary={form.note.trim() ? 'Note added' : ''}
+                  open={openCard === 'note'}
+                  onToggle={() => setOpenCard((c) => (c === 'note' ? null : 'note'))}
+                >
+                  <label className="pref-field-label" htmlFor="pref-note">
+                    What should your advisor know?
+                  </label>
+                  <TextArea
+                    id="pref-note"
+                    value={form.note}
+                    maxLength={NOTE_MAX}
+                    rows={4}
+                    onChange={(e) => update(() => ({ note: e.target.value }))}
+                    disabled={!open}
+                  />
+                  <span className="pref-count">
+                    {form.note.length}/{NOTE_MAX}
+                  </span>
+                </ExtraCard>
+              </div>
+            </section>
+
+            <p className="text-footnote text-secondary">{data.disclaimer ?? 'We’ll do our best, but preferences can’t always be guaranteed.'}</p>
+          </>
+        )}
       </div>
     </>
+  );
+}
+
+// One optional extra: a header that opens it (number, title, what is set), then its controls and Done
+function ExtraCard({ number, title, summary, open, onToggle, children }) {
+  return (
+    <section className={`pref-card${open ? ' is-open' : ''}`}>
+      <button type="button" className="pref-card-head" aria-expanded={open} onClick={onToggle}>
+        <span className="pref-card-number">{number}</span>
+        <span className="pref-card-text">
+          <span className="pref-eyebrow">Optional</span>
+          <strong>{title}</strong>
+          <span className="pref-card-summary">{summary}</span>
+        </span>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} />
+      </button>
+      {open && (
+        <div className="pref-card-body">
+          {children}
+          <div className="pref-card-actions">
+            <Button variant="primary" onClick={onToggle}>
+              Done
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
