@@ -12,6 +12,9 @@ import {
   getRemainingCourseContext,
 } from '../academic-records/academic-records.service.js';
 import { calcAllowance, canIncreaseAllowance, isBachelorEligible } from '../advising/advising.rules.js';
+// Team 2's exit-exam requests (reqs 108-109): a failed course with an approved exit exam may stay
+// unassigned when the plan is submitted (req 107)
+import { hasApprovedExitExam } from '../exit-exams/exit-exams.service.js';
 import {
   GRADUATION_SEMESTER,
   REQUIRED_ELECTIVES,
@@ -48,12 +51,6 @@ async function getApprovedExtraHours(studentObjectId, { academicYear, term }) {
   return 0;
 }
 
-// TEMPORARY STUB until Team 2's exit-exam requests (reqs 108-109) exist. Shared contract:
-// hasApprovedExitExam(studentId, courseId). Until then no exit exam is approved.
-// eslint-disable-next-line no-unused-vars
-async function hasApprovedExitExam(studentObjectId, courseCode) {
-  return false;
-}
 
 // --- Loading -----------------------------------------------------------------
 
@@ -296,8 +293,9 @@ export async function getMyAcceptedPlan(student) {
 
 // The plan's terms (from the next one until semester 10, plus extraSemesters added ones), each
 // term's credit-hour limit and the student's remaining courses, so the Advisor can build a plan.
-// extraSemesters defaults to the saved plan's. The plan itself is only shown to the student's
-// assigned Advisor: other Advisors only learn whether one exists.
+// extraSemesters defaults to the saved plan's. The plan itself follows canViewPlan: a draft only
+// for the Advisor who created it; a submitted one for the Advisor who submitted it (and the
+// student's current Advisor). Anyone else only learns that a plan exists.
 export async function getPlanningOptions(advisor, studentId, { extraSemesters } = {}) {
   const student = await findAdvisingStudent(studentId);
   const plan = await GraduationPlan.findOne({ student: student._id });
@@ -334,26 +332,29 @@ export async function getPlanningOptions(advisor, studentId, { extraSemesters } 
     electives: { required: REQUIRED_ELECTIVES, passed: context.passedElectives },
     hasPlan: Boolean(plan),
     graduationPlan:
-      plan && assignedToYou ? toPlanResponse(plan, { student, createdBy: await creatorOf(plan), context }) : null,
+      plan && canViewPlan(advisor, plan, assignedAdvisorIdOf(student))
+        ? toPlanResponse(plan, { student, createdBy: await creatorOf(plan), context })
+        : null,
   };
 }
 
 // --- Req 110: the list of submitted plans ------------------------------------
 
 // Every plan that is not a private draft (Submitted, Accepted or Rejected), newest submission first.
-// A Coordinator sees all of them; an Advisor the ones they submitted and the ones of the students
-// assigned to them now. Each row says whether the student graduates on time and in which semester.
+// A Coordinator sees all of them; an Advisor only the ones they submitted. Private drafts never
+// appear (they stay with the Advisor who created them). Each row says whether the student
+// graduates on time and in which semester.
 // Reqs 111-112: optionally filtered by status, submitting Advisor and submission date (a Cairo
 // calendar day), and searched by student ID or the submitting Advisor's name or GUC email.
 export async function listPlans(viewer, { search, status, advisor, submittedOn } = {}) {
   const filter = { status: status ?? { $ne: 'Draft' } };
   if (advisor) filter.submittedBy = advisor;
+  // An Advisor: only their own submissions (an "Advisor" filter naming someone else finds nothing)
+  if (viewer.role === 'advisor') {
+    filter.submittedBy = advisor && String(advisor) !== String(viewer.id) ? null : viewer.id;
+  }
   if (submittedOn) {
     filter.submittedAt = { $gte: startOfCairoDay(submittedOn), $lt: startOfNextCairoDay(submittedOn) };
-  }
-  if (viewer.role === 'advisor') {
-    const myStudents = await findStudents({ advisorId: viewer.id });
-    filter.$or = [{ submittedBy: viewer.id }, { student: { $in: myStudents.map((s) => s._id) } }];
   }
   const plans = await GraduationPlan.find(filter).sort({ submittedAt: -1, _id: -1 }).lean();
   if (!plans.length) return [];

@@ -19,14 +19,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
   gap: var(--space-6);
-  align-items: start;
+  align-items: stretch; /* side-by-side boxes are equal height */
 }
 
 .columns-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-6);
-  align-items: start;
+  align-items: stretch; /* side-by-side boxes are equal height */
 }
 
 @media (max-width: 1000px) {

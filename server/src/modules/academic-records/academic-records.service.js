@@ -14,7 +14,7 @@ import {
   toTranscriptRow,
   buildTermHistory,
 } from './academic-records.rules.js';
-import { renderTablesPdf } from '../../shared/services/pdf.service.js';
+import { renderTranscriptPdf } from '../../shared/services/pdf.service.js';
 
 const EMPTY_RECORD = { entries: [] };
 
@@ -204,10 +204,11 @@ export async function getTranscript(user, studentId, academicYear) {
 export function writeTranscriptPdf(transcript, stream) {
   const { student, academicYear } = transcript;
   const fmt = (gpa) => (gpa == null ? '-' : gpa.toFixed(2));
+  const today = new Date();
 
-  renderTablesPdf(stream, {
+  renderTranscriptPdf(stream, {
+    letterhead: { name: 'German University in Cairo', unit: 'Academic Advising · Advisely' },
     title: 'Academic Transcript',
-    subtitle: `Academic year ${academicYear}`,
     details: [
       ['Name', student.fullName],
       ['Student ID', student.studentId],
@@ -215,24 +216,32 @@ export function writeTranscriptPdf(transcript, stream) {
       ['Major', student.major],
       ['Current semester', String(student.currentSemester ?? '-')],
       ['Advisor', student.assignedAdvisor?.fullName ?? '-'],
+      ['Academic year', academicYear],
     ],
     tables: transcript.sections.map((section) => ({
-      heading: section.title,
+      heading: `${section.title} ${academicYear}`,
+      note: `${section.courses.length} course${section.courses.length === 1 ? '' : 's'}`,
+      // Fractions of the page width
       columns: [
-        { header: 'Code', key: 'courseCode', width: 70 },
-        { header: 'Course', key: 'courseName', width: 210 },
-        { header: 'Term', key: 'season', width: 60 },
-        { header: 'Hours', key: 'creditHours', width: 50 },
-        { header: 'Grade', key: 'grade', width: 50 },
-        { header: 'Points', key: 'gradePoints', width: 50 },
+        { header: 'Code', key: 'courseCode', width: 0.13 },
+        { header: 'Course', key: 'courseName', width: 0.45 },
+        { header: 'Term', key: 'season', width: 0.12 },
+        { header: 'Hours', key: 'creditHours', width: 0.1, align: 'right' },
+        { header: 'Grade', key: 'grade', width: 0.1, align: 'right' },
+        { header: 'Points', key: 'gradePoints', width: 0.1, align: 'right' },
       ],
       rows: section.courses,
-      footer: `Hours: ${section.creditHours}    GPA: ${fmt(section.gpa)}`,
+      // The season's GPA, the closing row: its hours under Hours and its GPA under Points (as on the web)
+      total: { courseName: `${section.title} ${academicYear} GPA`, creditHours: section.creditHours, gradePoints: fmt(section.gpa) },
     })),
     summary: [
       ['Year GPA', fmt(transcript.yearGpa)],
       ['Cumulative GPA', fmt(transcript.cumulativeGpa)],
       ['Cumulative completed hours', String(transcript.cumulativeCompletedHours)],
     ],
+    footer: {
+      left: `Generated electronically by Advisely on ${today.toISOString().slice(0, 10)}`,
+      right: `Student ID ${student.studentId}  ·  Page 1 of 1`,
+    },
   });
 }

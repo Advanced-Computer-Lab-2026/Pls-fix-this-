@@ -41,18 +41,23 @@ const ALL_TABS = [
   { id: 'activity', label: 'Activity' },
 ];
 
-function tabsFor(role, advising) {
+// mine: the viewer is the student's assigned Advisor. Only they build the graduation plan (reqs
+// 103-107), so only they get its tab. Other Advisors see only the plans they submitted, and
+// Coordinators every submitted plan, from Graduation plans.
+function tabsFor(role, advising, mine) {
   if (!advising) return ['overview', 'schedule'];
   if (role === 'administrator') return ['overview', 'schedule', 'activity'];
-  if (role === 'coordinator') return ALL_TABS.map((t) => t.id);
-  return ALL_TABS.map((t) => t.id).filter((id) => id !== 'activity');
+  const ids = ALL_TABS.map((t) => t.id).filter((id) => id !== 'graduation' || (role === 'advisor' && mine));
+  if (role === 'coordinator') return ids;
+  return ids.filter((id) => id !== 'activity');
 }
 
 export function StudentWorkspace({ student }) {
   const { user } = useSession();
   const [query, setQuery] = useQueryState();
   const advising = student.studentType === 'advising';
-  const allowed = tabsFor(user.role, advising);
+  const mine = Boolean(student.assignedAdvisor?.gucEmail) && student.assignedAdvisor.gucEmail === user.email;
+  const allowed = tabsFor(user.role, advising, mine);
   const tab = allowed.includes(query.tab) ? query.tab : 'overview';
   const { data: terms } = useTerms();
   const termId = query.termId ?? defaultTerm(terms ?? [])?._id;

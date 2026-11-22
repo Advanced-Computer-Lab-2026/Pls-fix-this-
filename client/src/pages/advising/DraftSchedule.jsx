@@ -160,7 +160,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
         </Panel>
         {prefs && (
           <Panel title="Student’s preferences" description="Considered while building; never required.">
-            <PreferencesView preferences={prefs.preferences} message={prefs.message} />
+            <PreferencesView preferences={prefs.preferences} message={prefs.message} compact />
           </Panel>
         )}
       </div>
@@ -294,7 +294,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
 
           {prefs && (
             <Panel title="Preferences">
-              <PreferencesView preferences={prefs.preferences} message={prefs.message} />
+              <PreferencesView preferences={prefs.preferences} message={prefs.message} compact />
             </Panel>
           )}
         </div>

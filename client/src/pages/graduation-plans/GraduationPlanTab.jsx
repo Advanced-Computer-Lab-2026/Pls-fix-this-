@@ -4,9 +4,9 @@
 // The plan is kept as a private draft, can be deleted, and is submitted when finished (then it is
 // read-only). A tab on the advising details page. The checks shown here are hints while choosing;
 // the server re-checks everything.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, DataTable, Icon, Notice, Spinner, StatusBadge, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, EmptyState, Icon, Notice, Spinner, useToast } from '../../components/ui';
 import './graduationPlans.css';
 
 // "Summer Round 1" -> "Summer": the catalogue's offering seasons are Winter, Spring and Summer
@@ -66,14 +66,21 @@ export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
   if (!planning) return <Spinner label="Loading graduation plan" />;
 
   // Only the student's assigned Advisor works on the plan; a draft stays private to them
+  // Another Advisor: the submitted plan read-only, or why there is nothing to see yet
   if (!planning.assignedToYou) {
+    if (planning.graduationPlan) return <PlanView plan={planning.graduationPlan} testId={testId} />;
+    const advisorName = planning.assignedAdvisor?.fullName;
     return (
-      <p className="notice" data-testid={`${testId}-not-assigned`}>
-        {planning.assignedAdvisor
-          ? `Only ${planning.assignedAdvisor.fullName}, this student's assigned Advisor, can create and edit their graduation plan.`
-          : 'This student has no assigned Advisor, so no graduation plan can be created yet.'}
-        {planning.hasPlan ? ' A plan already exists; it is visible to you only once it is submitted.' : ''}
-      </p>
+      <EmptyState
+        icon="history"
+        title={planning.hasPlan ? 'Graduation plan not submitted yet' : 'No graduation plan yet'}
+      >
+        {planning.hasPlan
+          ? `${advisorName ?? "The student's Advisor"} is still working on it. It appears here once it is submitted.`
+          : advisorName
+            ? `${advisorName}, this student's Advisor, hasn't made one yet.`
+            : 'This student has no assigned Advisor yet.'}
+      </EmptyState>
     );
   }
 
@@ -135,6 +142,11 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   const [saving, setSaving] = useState(false);
   const [changingTerms, setChangingTerms] = useState(false);
   const [saveErrors, setSaveErrors] = useState([]);
+  const alertsRef = useRef(null);
+  const createdId = useRef(null); // a new plan's draft, made by a submit that then failed
+  useEffect(() => {
+    if (saveErrors.length) alertsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [saveErrors]);
   const [errorTitle, setErrorTitle] = useState('');
   // 'submit' | 'delete' | null: the confirm dialog that is open
   const [confirming, setConfirming] = useState(null);
@@ -237,7 +249,8 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
       await action();
     } catch (err) {
       setErrorTitle(title);
-      setSaveErrors(err.message.replace(/^The plan cannot be submitted: /, '').split('; '));
+      const PREFIX = 'The plan cannot be submitted: ';
+      setSaveErrors(err.message.startsWith(PREFIX) ? err.message.slice(PREFIX.length).split('; ') : [err.message]);
     } finally {
       setSaving(false);
       setConfirming(null);
@@ -246,8 +259,9 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
 
   const save = () =>
     run('The plan could not be saved:', async () => {
-      const data = plan
-        ? await api.patch(`/graduation-plans/${plan.id}`, { assignments, extraSemesters })
+      const id = plan?.id ?? createdId.current;
+      const data = id
+        ? await api.patch(`/graduation-plans/${id}`, { assignments, extraSemesters })
         : await api.post('/graduation-plans', { studentId, assignments, extraSemesters });
       toast.success(plan ? 'Graduation plan updated' : 'Graduation plan saved as a private draft');
       onSaved(data.graduationPlan);
@@ -256,8 +270,15 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   // Req 107: unsaved changes are saved first, then the plan is submitted
   const submit = () =>
     run('The plan could not be submitted:', async () => {
-      if (!unchanged) await api.patch(`/graduation-plans/${plan.id}`, { assignments, extraSemesters });
-      const data = await api.post(`/graduation-plans/${plan.id}/submit`);
+      // A new plan is saved as a draft first; if the submit then fails, the next try reuses that draft
+      let id = plan?.id ?? createdId.current;
+      if (!id) {
+        id = (await api.post('/graduation-plans', { studentId, assignments, extraSemesters })).graduationPlan.id;
+        createdId.current = id;
+      } else if (!plan || !unchanged) {
+        await api.patch(`/graduation-plans/${id}`, { assignments, extraSemesters });
+      }
+      const data = await api.post(`/graduation-plans/${id}/submit`);
       toast.success('Graduation plan submitted to the Coordinator');
       onSaved(data.graduationPlan);
     });
@@ -364,24 +385,43 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
               Delete plan
             </Button>
           )}
-          {plan ? (
-            <>
-              <Button onClick={save} loading={saving && !confirming} disabled={hasIssues || unchanged || saving || changingTerms}>
-                Save draft
-              </Button>
-              <Button variant="success" onClick={() => setConfirming('submit')} disabled={hasIssues || saving || changingTerms}>
-                Submit plan
-              </Button>
-            </>
-          ) : (
-            <Button variant="success" onClick={save} loading={saving} disabled={hasIssues || saving || changingTerms}>
-              Create plan
-            </Button>
-          )}
+          <Button onClick={save} loading={saving && !confirming} disabled={hasIssues || unchanged || saving || changingTerms}>
+            Save draft
+          </Button>
+          <Button variant="success" onClick={() => setConfirming('submit')} disabled={hasIssues || saving || changingTerms}>
+            Submit plan
+          </Button>
         </div>
       </div>
 
       <DecisionNote plan={plan} testId={testId} />
+      {/* Problems first: save / submit errors and bachelor warnings, right under the actions */}
+      <div ref={alertsRef} className="gp-alerts">
+        {saveErrors.length > 0 && (
+          <Notice tone="danger" title={errorTitle}>
+            <ul className="gp-errors">
+              {saveErrors.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+        {projectRemaining && !bachelorName && (
+          <Notice tone="warning" title="Bachelor project not placed">
+            Add {project.courseCode} to a Winter or Spring term{project.suggestedTerm ? `, usually ${termName(project.suggestedTerm)}` : ''}. That
+            term becomes the bachelor semester.
+          </Notice>
+        )}
+        {bachelorOther.length > 0 && (
+          <Notice tone="warning">Only core courses and humanities fit in the bachelor semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.</Notice>
+        )}
+        {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
+          <Notice tone="warning" title="Not bachelor-eligible by then">
+            Pass or place before it:{' '}
+            {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses].join(', ') || 'at most 2 failed semester 1-6 courses may be left'}.
+          </Notice>
+        )}
+      </div>
 
       {/* Three numbers worth knowing at a glance */}
       <dl className="gp-stats">
@@ -612,31 +652,6 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         </div>
       )}
 
-      {saveErrors.length > 0 && (
-        <Notice tone="danger" title={errorTitle}>
-          <ul className="gp-errors">
-            {saveErrors.map((message) => (
-              <li key={message}>{message}</li>
-            ))}
-          </ul>
-        </Notice>
-      )}
-      {projectRemaining && !bachelorName && (
-        <Notice tone="warning" title="Bachelor project not placed">
-          Add {project.courseCode} to a Winter or Spring term{project.suggestedTerm ? `, usually ${termName(project.suggestedTerm)}` : ''}. That
-          term becomes the bachelor semester.
-        </Notice>
-      )}
-      {bachelorOther.length > 0 && (
-        <Notice tone="warning">Only core courses and humanities fit in the bachelor semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.</Notice>
-      )}
-      {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
-        <Notice tone="warning" title="Not bachelor-eligible by then">
-          Pass or place before it:{' '}
-          {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses].join(', ') || 'at most 2 failed semester 1-6 courses may be left'}.
-        </Notice>
-      )}
-
       <ConfirmDialog
         open={confirming === 'submit'}
         title="Submit graduation plan?"
@@ -663,87 +678,127 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   );
 }
 
+// The read-only plan (reqs 110, 113, 114): the coordinator's review page, other Advisors, and the
+// student's own page. The same look as the builder: the plan's state, four numbers, then one card
+// per term. "Still to assign" only shows when something is unassigned.
+const STATUS_TONE = { Draft: 'neutral', Submitted: 'warning', Accepted: 'good', Rejected: 'bad' };
+const typeName = (type) => (type === 'huma' ? 'humanities' : type);
+
 export function PlanView({ plan, testId }) {
   const used = plan.terms.filter((term) => term.courses.length > 0);
-  const empty = plan.terms.filter((term) => term.courses.length === 0);
+  const totalHours = used.reduce((sum, term) => sum + term.creditHours, 0);
+  const lastSemester = used.length ? Math.max(...used.map((term) => term.semester ?? 0)) : null;
+  const electivesDone = plan.electives.passed + plan.electives.assigned;
+  const meta = [
+    `Created by ${plan.createdBy.fullName}`,
+    plan.submittedAt && `submitted ${new Date(plan.submittedAt).toLocaleString()}${plan.submittedBy ? ` by ${plan.submittedBy.fullName}` : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
-    <div className="gplan" data-testid={`${testId}-view`}>
-      <div className="gplan-head">
-        <StatusBadge status={plan.status} tone={PLAN_TONES[plan.status]} testId={`${testId}-status`} />
-        <StatusBadge
-          status={plan.graduatesOnTime ? 'Graduating on time' : 'Not graduating on time'}
-          tone={plan.graduatesOnTime ? 'success' : 'danger'}
-          testId={`${testId}-on-time`}
-        />
-        <span className="muted">
-          Created by {plan.createdBy.fullName}
-          {plan.submittedAt
-            ? ` · submitted ${new Date(plan.submittedAt).toLocaleString()}${
-                plan.submittedBy ? ` by ${plan.submittedBy.fullName}` : ''
-              }`
-            : ''}
-        </span>
+    <div className="gp" data-testid={`${testId}-view`}>
+      <div className="gp-top">
+        <div className="gp-top-actions">
+          <span className={`gp-pill is-${STATUS_TONE[plan.status] ?? 'neutral'}`} data-testid={`${testId}-status`}>
+            <span className="gp-dot" aria-hidden="true" />
+            {plan.status}
+          </span>
+          <span className={`gp-pill${plan.graduatesOnTime ? ' is-good' : ' is-bad'}`} data-testid={`${testId}-on-time`}>
+            <span className="gp-dot" aria-hidden="true" />
+            {plan.graduatesOnTime ? 'Graduating on time' : 'Not graduating on time'}
+          </span>
+        </div>
+        <span className="text-footnote text-secondary">{meta}</span>
       </div>
+
       <DecisionNote plan={plan} testId={testId} />
-      <p className="muted gplan-note" data-testid={`${testId}-bachelor-summary`}>
-        {plan.bachelorDone
-          ? 'Bachelor project already done.'
-          : plan.bachelorTerm
-            ? `Bachelor semester: ${plan.bachelorTerm.name} (semester ${plan.bachelorTerm.semester ?? '—'}) · ${plan.bachelorTerm.coreCourses} core, ${plan.bachelorTerm.humaCourses} humanities`
-            : 'The bachelor project is not placed yet.'}
-      </p>
       {plan.status === 'Submitted' && (
-        <Notice tone="warning">Submitted and awaiting the Coordinator&apos;s decision. The plan is read-only until then.</Notice>
+        <Notice tone="warning">Awaiting the Coordinator&apos;s decision. The plan is read-only until then.</Notice>
+      )}
+      {plan.unassignedCourses.length > 0 && (
+        <Notice tone="warning" title="Still to assign">
+          <span data-testid={`${testId}-unassigned`}>
+            {plan.unassignedCourses.map((c) => `${c.courseCode} ${c.courseName}`).join(', ')}
+          </span>
+        </Notice>
       )}
 
-      {used.map((term) => (
-        <section key={term.name} className="gplan-section">
-          <h3>
-            {term.name} {term.isBachelor && <StatusBadge status="Bachelor semester" tone="accent" />}{' '}
-            <span className="muted gplan-count">
-              semester {term.semester ?? '—'}
-              {term.afterGraduation ? ' (after graduation)' : ''} · {term.creditHours} hours
-            </span>
-          </h3>
-          <DataTable
-            columns={[
-              { key: 'courseCode', header: 'Code' },
-              { key: 'courseName', header: 'Course' },
-              { key: 'courseType', header: 'Type' },
-              { key: 'creditHours', header: 'Hours', align: 'end' },
-            ]}
-            rows={term.courses}
-            rowKey={(r) => r.courseCode}
-            empty={{ icon: 'info', title: 'No courses in this term' }}
-            label={term.name}
-            testId={`${testId}-term`}
-          />
-        </section>
-      ))}
-      {empty.length > 0 && (
-        <p className="muted gplan-note" data-testid={`${testId}-empty-terms`}>
-          No courses in: {empty.map((term) => term.name).join(', ')}
-        </p>
-      )}
+      <dl className="gp-stats">
+        <div className="gp-stat">
+          <span className="gp-stat-icon is-accent" aria-hidden="true">
+            <Icon name="terms" size={20} />
+          </span>
+          <div>
+            <dt>Terms</dt>
+            <dd>
+              {used.length} term{used.length === 1 ? '' : 's'}
+              {lastSemester ? ` · ends semester ${lastSemester}` : ''}
+            </dd>
+          </div>
+        </div>
+        <div className="gp-stat">
+          <span className="gp-stat-icon is-warm" aria-hidden="true">
+            <Icon name="courses" size={20} />
+          </span>
+          <div>
+            <dt>Credit hours</dt>
+            <dd>{totalHours} planned</dd>
+          </div>
+        </div>
+        <div className="gp-stat">
+          <span className={`gp-stat-icon${plan.electives.stillNeeded ? ' is-warm' : ' is-good'}`} aria-hidden="true">
+            <Icon name="clock" size={20} />
+          </span>
+          <div>
+            <dt>Electives</dt>
+            <dd data-testid={`${testId}-electives-summary`}>
+              {plan.electives.stillNeeded ? `${electivesDone} of ${electivesDone + plan.electives.stillNeeded}` : `${electivesDone} · requirement met`}
+            </dd>
+          </div>
+        </div>
+        <div className="gp-stat">
+          <span className={`gp-stat-icon${plan.bachelorDone || plan.bachelorTerm ? ' is-good' : ' is-warm'}`} aria-hidden="true">
+            <Icon name={plan.bachelorDone || plan.bachelorTerm ? 'check' : 'alert'} size={20} />
+          </span>
+          <div>
+            <dt>Bachelor project</dt>
+            <dd data-testid={`${testId}-bachelor-summary`}>
+              {plan.bachelorDone ? 'Done' : plan.bachelorTerm ? plan.bachelorTerm.name : 'Not placed'}
+            </dd>
+          </div>
+        </div>
+      </dl>
 
-      <section className="gplan-section">
-        <h3>Still to assign</h3>
-        {plan.unassignedCourses.length ? (
-          <ul className="gplan-list" data-testid={`${testId}-unassigned`}>
-            {plan.unassignedCourses.map((c) => (
-              <li key={c.courseCode}>
-                <strong>{c.courseCode}</strong> {c.courseName} <span className="muted">· {c.creditHours} hours</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Every remaining core and humanities course is assigned.</p>
-        )}
-        <p className="muted" data-testid={`${testId}-electives-summary`}>
-          Electives: {plan.electives.passed} passed, {plan.electives.assigned} assigned
-          {plan.electives.stillNeeded > 0 ? `, ${plan.electives.stillNeeded} more needed` : ' — requirement met'}.
-        </p>
-      </section>
+      <div className="gp-plan-grid">
+        {used.map((term) => (
+          <section key={term.name} className="gp-card" data-testid={`${testId}-term`}>
+            <header className="gp-card-head">
+              <div>
+                <p className="gp-eyebrow">
+                  Semester {term.semester ?? '—'}
+                  {term.afterGraduation ? ' · after graduation' : ''}
+                </p>
+                <h3>{term.name}</h3>
+              </div>
+              <span className="gp-term-tags">
+                {term.isBachelor && <span className="gp-count is-accent">Bachelor</span>}
+                <span className="gp-count">{term.creditHours} h</span>
+              </span>
+            </header>
+            <ul className="gp-courses is-read-only">
+              {term.courses.map((c) => (
+                <li key={c.courseCode}>
+                  <span className="gp-code">{c.courseCode}</span>
+                  <span className="gp-name">{c.courseName}</span>
+                  <span className="gp-tag">{typeName(c.courseType)}</span>
+                  <span className="gp-hours">{c.creditHours} h</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

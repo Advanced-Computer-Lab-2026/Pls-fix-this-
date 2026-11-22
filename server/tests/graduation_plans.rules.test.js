@@ -249,7 +249,7 @@ test('a plan with every course and 4 electives can be submitted', () => {
 
 test('an unassigned course or too few electives blocks submission', () => {
   assert.deepEqual(complete(ALL.filter((a) => a.courseCode !== 'C 2' && a.courseCode !== 'E 4')), [
-    'Every remaining course must be assigned to a term; not assigned: C 2',
+    'Every remaining course must be assigned to a term (not assigned: C 2)',
     'At least 4 electives are required; the student has passed 0 and the plan assigns 3',
   ]);
   // Electives already passed count toward the 4
@@ -275,21 +275,22 @@ test('the exit-exam candidate is the single unassigned failed course', () => {
   assert.equal(exitExamCandidate({ assignments: [], remainingCourses, failedCodes: ['C 1', 'C 2'] }), null);
 });
 
-// --- Req 106: who sees a plan (the student's assigned Advisor, not the creator) ----
+// --- Reqs 106, 110: who sees a plan --------------------------------------------------
 
-test("a draft is visible only to the student's assigned Advisor", () => {
-  const plan = { student: 's1', status: 'Draft' };
+test('a private draft is visible only to the Advisor who created it', () => {
+  const plan = { student: 's1', status: 'Draft', createdBy: 'a1' };
   assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, 'a1'), true);
-  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, plan, 'a1'), false);
-  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, null), false); // no Advisor assigned
+  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, plan, 'a2'), false); // even the student's new Advisor
+  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, null), true); // the creator, whoever is assigned now
   assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, plan, 'a1'), false);
   assert.equal(canViewPlan({ id: 's1', role: 'student' }, plan, 'a1'), false);
 });
 
-test('a submitted plan is visible to the assigned Advisor and Coordinators; an accepted one to the student too', () => {
-  const submitted = { student: 's1', status: 'Submitted' };
+test('a submitted plan: the Advisor who submitted it and every Coordinator; accepted, the student too', () => {
+  const submitted = { student: 's1', status: 'Submitted', createdBy: 'a1', submittedBy: 'a1' };
+  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, submitted, 'a1'), true);
   assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, submitted, 'a1'), true);
-  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, submitted, 'a1'), false);
+  assert.equal(canViewPlan({ id: 'a3', role: 'advisor' }, submitted, 'a1'), false); // another Advisor
   assert.equal(canViewPlan({ id: 's1', role: 'student' }, submitted, 'a1'), false);
   const accepted = { ...submitted, status: 'Accepted' };
   assert.equal(canViewPlan({ id: 's1', role: 'student' }, accepted, 'a1'), true);
@@ -297,14 +298,12 @@ test('a submitted plan is visible to the assigned Advisor and Coordinators; an a
   assert.equal(canViewPlan({ id: 'x', role: 'administrator' }, accepted, 'a1'), false);
 });
 
-// --- Req 110: the lists ------------------------------------------------------------
-
-test('the Advisor who submitted a plan keeps seeing it; never while it is a draft', () => {
-  const submitted = { student: 's1', status: 'Submitted', submittedBy: 'a2' };
-  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, submitted, 'a1'), true);
-  assert.equal(canViewPlan({ id: 'a3', role: 'advisor' }, submitted, 'a1'), false);
-  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, { ...submitted, status: 'Draft' }, 'a1'), false);
-  assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, { ...submitted, status: 'Rejected' }, 'a1'), true);
+test("after a reassignment, the submitting Advisor and the student's new Advisor both see it", () => {
+  const rejected = { student: 's1', status: 'Rejected', createdBy: 'a1', submittedBy: 'a1' };
+  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, rejected, 'a2'), true); // submitted it
+  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, rejected, 'a2'), true); // corrects it now
+  assert.equal(canViewPlan({ id: 'a3', role: 'advisor' }, rejected, 'a2'), false);
+  assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, rejected, 'a2'), true);
 });
 
 test('drafts and rejected plans can be changed; submitted and accepted ones cannot', () => {

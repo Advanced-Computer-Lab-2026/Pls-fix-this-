@@ -322,7 +322,7 @@ export function checkComplete({
     approvedExitExamCodes.includes(unassigned[0].code);
   if (unassigned.length && !coveredByExitExam) {
     const codes = unassigned.map((c) => c.code).join(', ');
-    errors.push(`Every remaining course must be assigned to a term; not assigned: ${codes}`);
+    errors.push(`Every remaining course must be assigned to a term (not assigned: ${codes})`);
   }
 
   const placedElectives = remainingCourses.filter((c) => c.courseType === 'elective' && placed.has(c.code)).length;
@@ -347,14 +347,16 @@ export function exitExamCandidate({ assignments, remainingCourses, failedCodes }
 export const isAssignedAdvisor = (user, assignedAdvisorId) =>
   user.role === 'advisor' && assignedAdvisorId != null && String(assignedAdvisorId) === String(user.id);
 
-// Reqs 106, 110: who may see a plan. A draft is private to the student's assigned Advisor. Once
-// submitted, that Advisor, the Advisor who submitted it and every Coordinator see it; once
-// accepted, the student too (114).
-//   viewer: { id, role }; plan: { student, status, submittedBy }; assignedAdvisorId: the student's Advisor now
+// Reqs 106, 110: who may see a plan.
+//   - A private draft: only the Advisor who created it.
+//   - Once submitted: the Advisor who submitted it, and every Coordinator. The student's current
+//     Advisor too, so a plan the Coordinator rejected can still be corrected after a reassignment.
+//   - Once accepted: the student too (114).
+//   viewer: { id, role }; plan: { student, status, createdBy, submittedBy }; assignedAdvisorId: the student's Advisor now
 export function canViewPlan(viewer, plan, assignedAdvisorId) {
-  if (isAssignedAdvisor(viewer, assignedAdvisorId)) return true;
-  if (isDraft(plan)) return false;
+  const isViewer = (id) => id != null && String(id) === String(viewer.id);
+  if (isDraft(plan)) return viewer.role === 'advisor' && isViewer(plan.createdBy);
   if (viewer.role === 'coordinator') return true;
-  if (viewer.role === 'advisor' && plan.submittedBy != null && String(plan.submittedBy) === String(viewer.id)) return true;
+  if (viewer.role === 'advisor') return isViewer(plan.submittedBy) || isAssignedAdvisor(viewer, assignedAdvisorId);
   return viewer.role === 'student' && plan.status === 'Accepted' && String(plan.student) === String(viewer.id);
 }

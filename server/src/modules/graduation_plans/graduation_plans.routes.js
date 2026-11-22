@@ -28,7 +28,7 @@ router.get(
 // Req 103: the student's assigned Advisor creates their graduation plan (saved as a private draft)
 router.post('/', requireRole('advisor'), validate(createPlanSchema), graduationPlansController.createPlan);
 // Req 110: submitted plans (never private drafts). Coordinator: all of them. Advisor: the ones
-// they submitted and the ones of the students assigned to them.
+// they submitted.
 // Reqs 111-112: ?search=&status=&advisor=&from=&to=
 router.get(
   '/',
