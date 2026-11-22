@@ -216,3 +216,22 @@ open request); returns `schedule` (new group + week), `previousGroup`, `ownReque
 ## Backend to-do found while planning the UI
 - `listDraftCourses` should return each course's `courseType` (Elective badge, req 71).
 - A read-only readiness endpoint returning `{ blocking, warnings }` for the issues panel (req 80).
+
+## Reqs 75-78 (Team 3's slots) after req 71
+
+Same screen, same style; the steps follow on from the course list:
+- **71 → 76:** in the Add-course picker, a course just added (no slots yet) shows **Assign slots**, which
+  closes the picker and opens that course's slot dialog.
+- **75:** the slot dialog lists every lecture, tutorial and lab group with its meetings, seats left
+  (full groups disabled) and clashes; tutorials and labs under the chosen lecture come first.
+- **76:** pick one group of each kind → **Assign slots**. Partial assignments are allowed.
+- **Course rows** list each assigned group under the course ("Lecture 1 · Sun 08:15–09:45 · C7.101"),
+  with **Change slots** (77) for the course and a remove button per group (78).
+- **77:** **Change slots** opens the dialog with the current groups picked; picking another group and
+  **Save changes** swaps them (seats move in one step).
+- **78:** removing one group asks first: "The seat is given back. <course> stays in the draft without
+  its tutorial until you assign one again." The toast repeats the server's warning about the missing part.
+- **Adding a missing part** (e.g. the tutorial when only the lecture is assigned): Team 3's change endpoint
+  needs at least one slot given up, so the dialog offers **"Give back its slots and pick again"**
+  (removes the course's slots, keeps the picks, then **Assign slots** saves them all). Asked Team 3 to
+  let a change give up nothing, which would make this one step.

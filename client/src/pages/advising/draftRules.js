@@ -89,3 +89,18 @@ export function savedAt(date, now = new Date()) {
     ? time
     : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
 }
+
+// Reqs 75-78: a course's assigned slots as groups (Lecture 1, Tutorial 3...), each with its meetings and
+// slot ids, lecture first. A group can meet more than once a week.
+export function slotGroups(slots) {
+  const order = { Lecture: 0, Tutorial: 1, Lab: 2 };
+  const byKey = new Map();
+  for (const slot of slots ?? []) {
+    const key = `${slot.type} ${slot.groupNumber}`;
+    if (!byKey.has(key)) byKey.set(key, { key, type: slot.type, groupNumber: slot.groupNumber, slotIds: [], meetings: [] });
+    const group = byKey.get(key);
+    group.slotIds.push(String(slot.slotId));
+    group.meetings.push({ day: slot.day, startTime: slot.startTime, endTime: slot.endTime, room: slot.room });
+  }
+  return [...byKey.values()].sort((a, b) => (order[a.type] ?? 9) - (order[b.type] ?? 9) || a.groupNumber - b.groupNumber);
+}

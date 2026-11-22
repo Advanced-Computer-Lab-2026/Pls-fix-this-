@@ -21,7 +21,7 @@ import {
 } from '../../components/ui';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
 import {
-  EDITABLE_STATUSES, canBuildDraft, courseBadge, hoursBar, leftToDo, matchesSearch, pickerRow, savedAt, slotSummary,
+  EDITABLE_STATUSES, canBuildDraft, courseBadge, hoursBar, leftToDo, matchesSearch, pickerRow, savedAt, slotGroups, slotSummary,
 } from './draftRules.js';
 import './advising.css';
 
@@ -82,6 +82,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [picking, setPicking] = useState(null); // course code whose slots are open (Team 3)
   const [removing, setRemoving] = useState(null); // the course asked about (req 72)
+  const [droppingGroup, setDroppingGroup] = useState(null); // req 78: { course, group } asked about
   const [reopenOpen, setReopenOpen] = useState(false);
   const [error, setError] = useState('');
 
@@ -142,6 +143,20 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
         }
         throw e;
       }
+    });
+
+  // Req 78 (Team 3): take one group (e.g. the lab) out; its seat is given back and the course stays
+  const dropGroup = () =>
+    run('drop', async () => {
+      const { course, group } = droppingGroup;
+      const result = await api.post(`/eligible-courses/${sid}/assignments/remove`, {
+        termId, courseCode: course.courseCode, slotIds: group.slotIds,
+      });
+      // the server's warning says which part is now missing, e.g. "CSEN 601 now has Lecture 1 but no Tutorial"
+      const missing = result.warnings?.[0];
+      toast.success(`${group.key} removed from ${course.courseCode} · seat given back${missing ? `. ${missing}` : ''}`);
+      setDroppingGroup(null);
+      reloadDraft();
     });
 
   // Req 72
@@ -385,8 +400,29 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                       <span className="inline">
                         {c.creditHours} credit hours
                         {badge && <Badge tone={c.mandatory ? 'danger' : badge.tone === 'info' ? 'accent' : badge.tone}>{badge.label}</Badge>}
-                        <span className={hasSlots ? 'text-secondary' : 'draft-course-missing'}>{slotSummary(c.slots)}</span>
+                        {!hasSlots && <span className="draft-course-missing">No slots yet</span>}
                       </span>
+                      {/* Reqs 75-78: the groups assigned so far, each with its meetings; one can be removed alone */}
+                      {hasSlots && (
+                        <ul className="draft-slot-groups" aria-label={`${c.courseCode} slots`}>
+                          {slotGroups(c.slots).map((g) => (
+                            <li key={g.key} className="draft-slot-group">
+                              <Badge tone={g.type === 'Lecture' ? 'accent' : 'neutral'}>{g.key}</Badge>
+                              <span className="text-footnote text-secondary">{g.meetings.map(meetingText).join(' · ')}</span>
+                              {editable && (
+                                <Button
+                                  size="sm"
+                                  variant="plain"
+                                  icon="close"
+                                  iconOnly
+                                  label={`Remove ${g.key} of ${c.courseCode}`}
+                                  onClick={() => setDroppingGroup({ course: c, group: g })}
+                                />
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </span>
                     {editable && (
                       <span className="inline nowrap">
@@ -504,6 +540,12 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
             setPickerOpen(false);
             reloadDraft();
           }}
+          // req 71 -> 76: straight from the picker to the course's slots
+          onAssign={(code) => {
+            setPickerOpen(false);
+            reloadDraft();
+            setPicking(code);
+          }}
         />
       )}
       <Dialog
@@ -519,6 +561,21 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
         destructive
         onSubmit={removeCourse}
         submitting={acting === 'remove'}
+      />
+      {/* Req 78 (Team 3): one group out, the course stays */}
+      <Dialog
+        open={Boolean(droppingGroup)}
+        title={droppingGroup ? `Remove ${droppingGroup.group.key} from ${droppingGroup.course.courseCode}?` : ''}
+        description={
+          droppingGroup
+            ? `The seat is given back. ${droppingGroup.course.courseCode} stays in the draft without its ${droppingGroup.group.type.toLowerCase()} until you assign one again.`
+            : ''
+        }
+        onClose={() => setDroppingGroup(null)}
+        submitLabel="Remove"
+        destructive
+        onSubmit={dropGroup}
+        submitting={acting === 'drop'}
       />
       <Dialog
         open={confirming === 'ready'}
@@ -541,6 +598,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
             toast.success(message);
             reloadDraft();
           }}
+          onCleared={reloadDraft}
         />
       )}
       {reopenOpen && (
@@ -561,7 +619,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
 // Req 71: the courses the student may take this term (Team 3, req 70) in Team 3's order, with a search.
 // Each row adds the course with the offering for the student's major; rows that can't be added say
 // why. Stays open after each add; Done closes it.
-function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, onClose }) {
+function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, onClose, onAssign }) {
   const toast = useToast();
   const { data: eligible, error } = useLoad(() => api.get(`/eligible-courses/${student.studentId}`, { termId }), [student.studentId, termId]);
   const [search, setSearch] = useState('');
@@ -624,7 +682,17 @@ function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, o
                   </span>
                 </span>
                 <span className="inline nowrap">
-                  {row.state === 'inDraft' && <Badge tone="success">In draft</Badge>}
+                  {row.state === 'inDraft' && (
+                    <>
+                      <Badge tone="success">In draft</Badge>
+                      {/* req 71 -> 76: a course just added has no slots yet */}
+                      {!courses.find((c) => c.courseCode === course.courseCode)?.slots?.length && (
+                        <Button size="sm" onClick={() => onAssign(course.courseCode)}>
+                          Assign slots
+                        </Button>
+                      )}
+                    </>
+                  )}
                   {row.state === 'blocked' && (
                     <>
                       <span className="text-footnote text-secondary">{row.reason}</span>
@@ -657,11 +725,30 @@ function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, o
 
 // Reqs 75-77: a course's groups with live seats and clashes. Pick one group of each type; the
 // student's current slots of the course start picked, so the same dialog adds or changes the course.
-function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, onSaved }) {
-  const { data, error } = useLoad(() => api.get(`/eligible-courses/${sid}/slots`, { termId, courseCode }), [sid, termId, courseCode]);
+// onCleared(): the course's slots were given back here (the parent reloads, so currentSlotIds empties)
+function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, onSaved, onCleared }) {
+  const { data, error, reload } = useLoad(() => api.get(`/eligible-courses/${sid}/slots`, { termId, courseCode }), [sid, termId, courseCode]);
   const [picked, setPicked] = useState(null); // { Lecture: groupKey, Tutorial: groupKey, Lab: groupKey }
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [saveError, setSaveError] = useState('');
+
+  // Adding a missing part (e.g. the tutorial when only the lecture is assigned) isn't a change the server
+  // allows yet, so: give the course's current seats back (req 78), keep the picks, then save them all as a
+  // new assignment (req 76). Someone could take a freed seat in between; then pick another group.
+  async function clearAndRepick() {
+    setClearing(true);
+    setSaveError('');
+    try {
+      await api.post(`/eligible-courses/${sid}/assignments/remove`, { termId, courseCode });
+      onCleared();
+      reload();
+    } catch (e) {
+      setSaveError(e.message);
+    } finally {
+      setClearing(false);
+    }
+  }
 
   // Every group of the course, keyed "offering|type|number", with its meetings
   const groups = useMemo(() => {
@@ -727,8 +814,16 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
       submitDisabled={nothingChanged || addOnly}
     >
       {addOnly && (
-        <Notice tone="info">
-          To add a part this course is missing, remove its slots and assign them again with every part picked.
+        <Notice
+          tone="info"
+          title="Adding a missing part"
+          action={
+            <Button size="sm" onClick={clearAndRepick} loading={clearing}>
+              Give back its slots and pick again
+            </Button>
+          }
+        >
+          The course’s current seats are given back first; your picks stay, then save them all together.
         </Notice>
       )}
       {(error || saveError) && <Notice tone="danger">{saveError || error.message}</Notice>}

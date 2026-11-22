@@ -331,3 +331,20 @@
   max-height: min(26rem, 55vh);
   overflow-y: auto;
 }
+
+/* Reqs 75-78: a course's assigned groups under its name, each removable on its own */
+.draft-slot-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-slot-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
