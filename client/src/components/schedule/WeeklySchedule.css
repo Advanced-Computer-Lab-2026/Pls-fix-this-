@@ -91,34 +91,18 @@
   margin-top: var(--space-1);
 }
 
-/* Each kind has its own tint and a stronger left edge: orange lectures, green tutorials, violet labs
+/* Each kind has its own tint (no side edge): orange lectures, green tutorials, violet labs
    (labs used to be amber, too close to the lectures' orange) */
 .week-slot-lecture {
   background: var(--color-accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent-500);
 }
 
 .week-slot-tutorial {
   background: var(--green-50);
-  box-shadow: inset 3px 0 0 var(--green-600);
 }
 
 .week-slot-lab {
   background: color-mix(in srgb, var(--violet-600) 12%, var(--color-surface));
-  box-shadow: inset 3px 0 0 var(--violet-600);
-}
-
-/* a highlighted class keeps its kind's edge under the outline */
-.week-slot-lecture.is-highlighted {
-  box-shadow: inset 3px 0 0 var(--accent-500), 0 0 0 2px var(--color-text);
-}
-
-.week-slot-tutorial.is-highlighted {
-  box-shadow: inset 3px 0 0 var(--green-600), 0 0 0 2px var(--color-text);
-}
-
-.week-slot-lab.is-highlighted {
-  box-shadow: inset 3px 0 0 var(--violet-600), 0 0 0 2px var(--color-text);
 }
 
 .week-slot.is-highlighted {
@@ -164,21 +148,9 @@ button.week-slot {
   outline-offset: 2px;
 }
 
-/* the chosen card: an orange ring (after the kind's edge, so it wins over is-highlighted) */
+/* the chosen card: an orange ring (after is-highlighted, so it wins) */
 .week-slot.is-selected {
   box-shadow: 0 0 0 2px var(--accent-500);
-}
-
-.week-slot-lecture.is-selected {
-  box-shadow: inset 3px 0 0 var(--accent-500), 0 0 0 2px var(--accent-500);
-}
-
-.week-slot-tutorial.is-selected {
-  box-shadow: inset 3px 0 0 var(--green-600), 0 0 0 2px var(--accent-500);
-}
-
-.week-slot-lab.is-selected {
-  box-shadow: inset 3px 0 0 var(--violet-600), 0 0 0 2px var(--accent-500);
 }
 
 .week-free {
