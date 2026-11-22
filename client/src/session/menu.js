@@ -29,6 +29,7 @@ const ITEMS = {
   slotChanges: { to: '/slot-change-requests', label: 'Slot changes', icon: 'swap' },
   removals: { to: '/mandatory-removals', label: 'Removals', icon: 'requests' },
   extraHours: { to: '/extra-hours', label: 'Extra hours', icon: 'hours' },
+  extraHoursGroup: { label: 'Extra hours', icon: 'hours', children: ['extraHours', 'financialRecords'] },
   activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
   // Team 1: Financial records (reqs 98-101, 127)
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
@@ -64,7 +65,7 @@ const MENUS = {
   ],
   advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'graduationPlans', 'activity', 'financialRecords', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
 };
 

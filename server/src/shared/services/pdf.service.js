@@ -19,32 +19,115 @@ const MARGIN = 50;
  * @param {boolean} [doc.landscape]  true for wide tables (742pt of columns instead of 495pt)
  */
 export function renderTablesPdf(stream, { title, subtitle, details = [], tables = [], summary = [], landscape = false }) {
-  const pdf = new PDFDocument({ size: 'A4', margin: MARGIN, layout: landscape ? 'landscape' : 'portrait' });
+  const margin = 36;
+  const pdf = new PDFDocument({ size: 'A4', margin, layout: landscape ? 'landscape' : 'portrait' });
   pdf.pipe(stream);
 
-  pdf.font('Helvetica-Bold').fontSize(18).text(title, { align: 'center' });
-  if (subtitle) pdf.font('Helvetica').fontSize(11).text(subtitle, { align: 'center' });
-  pdf.moveDown();
+  const left = margin;
+  const contentWidth = pdf.page.width - margin * 2;
+  const BRAND = '#a8450a';
+  const CHARCOAL = '#1c1c1e';
+  const MUTED_TEXT = '#5c5c64';
+  const BORDER = '#e2e2e8';
+  const CARD_BG = '#f8f8fa';
 
-  writePairs(pdf, details);
+  // Decorative top accent bar
+  pdf.rect(left, 24, contentWidth, 3).fill(BRAND);
 
-  for (const table of tables) {
-    pdf.moveDown();
-    if (table.heading) pdf.font('Helvetica-Bold').fontSize(12).text(table.heading, MARGIN);
-    pdf.moveDown(0.3);
-    writeTable(pdf, table);
-    if (table.footer) pdf.moveDown(0.2).font('Helvetica-Oblique').fontSize(9).text(table.footer, MARGIN);
+  // Top header section
+  const topY = 34;
+  pdf.fillColor(CHARCOAL).font('Helvetica-Bold').fontSize(16).text(title, left, topY, { width: contentWidth - 140 });
+  if (subtitle) {
+    pdf.fillColor(MUTED_TEXT).font('Helvetica').fontSize(9).text(subtitle, left, topY + 20, { width: contentWidth - 140 });
   }
 
-  if (summary.length) {
-    pdf.moveDown();
-    writePairs(pdf, summary);
-  }
+  // Right-aligned report stamp
+  const stampWidth = 140;
+  const stampX = left + contentWidth - stampWidth;
+  pdf.fillColor(MUTED_TEXT).font('Helvetica').fontSize(8)
+    .text(`Date: ${new Date().toISOString().slice(0, 10)}`, stampX, topY + 4, { width: stampWidth, align: 'right' });
+  pdf.fillColor(BRAND).font('Helvetica-Bold').fontSize(8.5)
+    .text('OFFICIAL REPORT', stampX, topY + 18, { width: stampWidth, align: 'right' });
 
-  pdf.font('Helvetica').fontSize(8).fillColor('gray')
-    .text(`Generated ${new Date().toISOString().slice(0, 10)}`, MARGIN, pdf.page.height - MARGIN - 10, {
-      lineBreak: false,
+  let y = topY + 36;
+  pdf.moveTo(left, y).lineTo(left + contentWidth, y).lineWidth(0.75).strokeColor(BORDER).stroke();
+  y += 10;
+
+  // Render details / filters in a neat modern card if present
+  if (details.length) {
+    const cardPad = 8;
+    const cols = landscape ? 3 : 2;
+    const colW = (contentWidth - cardPad * 2) / cols;
+    const rowsCount = Math.ceil(details.length / cols);
+    const cardH = rowsCount * 16 + cardPad * 2;
+
+    pdf.roundedRect(left, y, contentWidth, cardH, 4).fillAndStroke(CARD_BG, BORDER);
+
+    details.forEach(([lbl, val], idx) => {
+      const colIdx = idx % cols;
+      const rowIdx = Math.floor(idx / cols);
+      const cx = left + cardPad + colIdx * colW;
+      const cy = y + cardPad + rowIdx * 16;
+      pdf.font('Helvetica-Bold').fontSize(8).fillColor(MUTED_TEXT).text(`${lbl}: `, cx, cy, { continued: true })
+        .font('Helvetica').fillColor(CHARCOAL).text(String(val ?? '—'), { lineBreak: false });
     });
+
+    y += cardH + 12;
+    pdf.y = y;
+  } else {
+    pdf.y = y;
+  }
+
+  // Draw tables with styled headers, alternating row striping and clean borders
+  for (const table of tables) {
+    if (table.heading) {
+      if (pdf.y + 24 > pdf.page.height - margin - 20) {
+        pdf.addPage();
+        pdf.y = margin + 10;
+      }
+      pdf.fillColor(CHARCOAL).font('Helvetica-Bold').fontSize(11).text(table.heading, left, pdf.y);
+      pdf.y += 14;
+    }
+    writeStyledTable(pdf, table, { left, contentWidth, margin, BRAND, CHARCOAL, BORDER });
+    if (table.footer) {
+      pdf.font('Helvetica-Oblique').fontSize(8.5).fillColor(MUTED_TEXT).text(table.footer, left, pdf.y + 4);
+      pdf.y += 14;
+    }
+  }
+
+  // Summary box
+  if (summary.length) {
+    const sumWidth = Math.min(260, contentWidth * 0.45);
+    const sumX = left + contentWidth - sumWidth;
+    const sumPad = 6;
+    const itemH = 15;
+    const sumH = summary.length * itemH + sumPad * 2;
+
+    if (pdf.y + sumH > pdf.page.height - margin - 15) {
+      pdf.addPage();
+      pdf.y = margin + 10;
+    }
+    const sy = pdf.y + 6;
+    pdf.roundedRect(sumX, sy, sumWidth, sumH, 4).fillAndStroke(CARD_BG, BORDER);
+
+    summary.forEach(([lbl, val], idx) => {
+      const isTotal = idx === summary.length - 1 || idx === 0;
+      const iy = sy + sumPad + idx * itemH;
+      pdf.fillColor(isTotal ? CHARCOAL : MUTED_TEXT).font(isTotal ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5)
+        .text(lbl, sumX + sumPad, iy, { width: 120, lineBreak: false });
+      pdf.fillColor(isTotal ? BRAND : CHARCOAL).font('Helvetica-Bold').fontSize(9)
+        .text(String(val ?? '—'), sumX + 120, iy, { width: sumWidth - sumPad * 2 - 120, align: 'right', lineBreak: false });
+    });
+    pdf.y = sy + sumH + 10;
+  }
+
+  // Document footer pinned safely within the page's printable area
+  const footerY = pdf.page.height - margin - 14;
+  pdf.moveTo(left, footerY - 5).lineTo(left + contentWidth, footerY - 5).lineWidth(0.5).strokeColor(BORDER).stroke();
+  pdf.fillColor(MUTED_TEXT).font('Helvetica').fontSize(7.5)
+    .text('Advisely Academic Advising System · German University in Cairo', left, footerY, { width: 350, lineBreak: false });
+  pdf.text(`Generated on ${new Date().toISOString().slice(0, 10)}`, left + contentWidth - 180, footerY, { width: 180, align: 'right', lineBreak: false });
+
   pdf.end();
 }
 
@@ -406,6 +489,67 @@ export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [
   pdf.font('Helvetica').fontSize(8).fillColor('gray')
     .text(`Generated ${new Date().toISOString().slice(0, 10)}`, left, pdf.page.height - 36 - 10, { lineBreak: false });
   pdf.end();
+}
+
+function writeStyledTable(pdf, { columns, rows }, { left, contentWidth, margin, BRAND, CHARCOAL, BORDER }) {
+  const rowHeight = 19;
+  const totalGivenWidth = columns.reduce((sum, c) => sum + (c.width || 0), 0);
+  // Auto-scale columns proportionally if total width doesn't match content width
+  const scale = totalGivenWidth > 0 ? contentWidth / totalGivenWidth : 1;
+  const colWidths = columns.map((c) => Math.floor((c.width || 50) * scale));
+
+  // Table header with soft modern background
+  const drawHeader = () => {
+    const y = pdf.y;
+    pdf.roundedRect(left, y, contentWidth, rowHeight + 2, 3).fill('#ececf0');
+    let x = left;
+    pdf.fillColor(CHARCOAL).font('Helvetica-Bold').fontSize(8.5);
+    columns.forEach((col, i) => {
+      pdf.text(col.header.toUpperCase(), x + 4, y + 5, {
+        width: colWidths[i] - 8,
+        height: rowHeight,
+        align: col.align || 'left',
+        lineBreak: false,
+        ellipsis: true,
+      });
+      x += colWidths[i];
+    });
+    pdf.y = y + rowHeight + 3;
+  };
+
+  drawHeader();
+
+  // Table rows with alternating zebra striping and clean dividers
+  rows.forEach((row, idx) => {
+    if (pdf.y + rowHeight > pdf.page.height - margin - 20) {
+      pdf.addPage();
+      pdf.y = margin + 10;
+      drawHeader();
+    }
+
+    const y = pdf.y;
+    if (idx % 2 === 1) {
+      pdf.rect(left, y, contentWidth, rowHeight).fill('#fafafa');
+    }
+
+    let x = left;
+    columns.forEach((col, i) => {
+      const val = String(row[col.key] ?? '');
+      const isKey = col.key === 'reference' || col.key === 'amount' || col.key === 'code';
+      pdf.fillColor(CHARCOAL).font(isKey ? 'Helvetica-Bold' : 'Helvetica').fontSize(8);
+      pdf.text(val, x + 4, y + 5, {
+        width: colWidths[i] - 8,
+        height: rowHeight - 6,
+        align: col.align || (col.key === 'amount' ? 'right' : 'left'),
+        lineBreak: false,
+        ellipsis: true,
+      });
+      x += colWidths[i];
+    });
+
+    pdf.moveTo(left, y + rowHeight).lineTo(left + contentWidth, y + rowHeight).lineWidth(0.5).strokeColor('#e5e7eb').stroke();
+    pdf.y = y + rowHeight;
+  });
 }
 
 function writePairs(pdf, pairs) {

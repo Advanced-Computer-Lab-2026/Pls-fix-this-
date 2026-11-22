@@ -114,13 +114,25 @@ async function buildFilter({ search, status, settlementOption, startDate, endDat
     }).select('financialRecord');
     const chargeRecordIds = matchedCharges.map((c) => c.financialRecord);
 
-    // 4. Find matching financial records from ExtraHoursRequest (by reference or _id)
+    // 4. Find matching financial records from ExtraHoursRequest (by _id or reference)
     const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
     let matchedExtraHoursReqIds = [];
     if (ExtraHoursModel) {
       const extraConditions = [{ reference: regex }];
       if (mongoose.Types.ObjectId.isValid(term)) {
         extraConditions.push({ _id: new mongoose.Types.ObjectId(term) });
+      }
+      // If the term is a hex string (e.g. partial request ID like last 6 hex characters), match using $where or string conversion
+      if (/^[0-9a-fA-F]{3,24}$/.test(term)) {
+        extraConditions.push({
+          $expr: {
+            $regexMatch: {
+              input: { $toString: '$_id' },
+              regex: term,
+              options: 'i',
+            },
+          },
+        });
       }
       const matchedExtraReqs = await ExtraHoursModel.find({
         $or: extraConditions,
@@ -1247,7 +1259,7 @@ export async function exportFinancialRecords(queryParams, stream) {
     const settlement = settlementLabel(r.settlementOption);
     const relatedRef = r.transactionReference || r.deferredChargeReference || '—';
     const status = statusLabel(r.status);
-    const amount = `${toEGP(r.totalAmount).toFixed(2)}`;
+    const amount = `${toEGP(r.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EGP`;
     const date = r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '—';
 
     return {
@@ -1263,14 +1275,14 @@ export async function exportFinancialRecords(queryParams, stream) {
   });
 
   const columns = [
-    { header: 'Reference', key: 'reference', width: 65 },
-    { header: 'Student ID', key: 'studentId', width: 55 },
-    { header: 'Student name', key: 'studentName', width: 80 },
-    { header: 'Settlement', key: 'settlement', width: 70 },
-    { header: 'Ref (Tx/Def)', key: 'relatedRef', width: 65 },
-    { header: 'Status', key: 'status', width: 80 },
-    { header: 'Amount', key: 'amount', width: 45 },
-    { header: 'Date', key: 'date', width: 35 },
+    { header: 'Reference', key: 'reference', width: 85 },
+    { header: 'Student ID', key: 'studentId', width: 75 },
+    { header: 'Student name', key: 'studentName', width: 140 },
+    { header: 'Settlement', key: 'settlement', width: 110 },
+    { header: 'Transaction / Def ref', key: 'relatedRef', width: 120 },
+    { header: 'Status', key: 'status', width: 110 },
+    { header: 'Amount', key: 'amount', width: 95, align: 'right' },
+    { header: 'Date', key: 'date', width: 75 },
   ];
 
   const summaryPairs = [
@@ -1279,9 +1291,10 @@ export async function exportFinancialRecords(queryParams, stream) {
   ];
 
   renderTablesPdf(stream, {
-    title: 'Extra-Hours Financial Records',
-    subtitle: `Generated on ${new Date().toISOString().slice(0, 10)}`,
+    title: 'Extra-Hours Financial Records Report',
+    subtitle: 'Official summary of extra-hours charges, settlements, and payment transactions',
     details: filterDetails,
+    landscape: true,
     tables: [
       {
         heading: `Matching Financial Records (${records.length})`,
