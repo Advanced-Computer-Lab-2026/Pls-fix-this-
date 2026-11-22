@@ -1,12 +1,15 @@
 // Req 46: one advising student's slot-change request, opened from a row of the Advisor's or
 // Coordinator's list (reqs 43-45). Shows the student, the slot they want changed, their preference
-// note and the response once there is one. Back returns to the list with its search and filters.
+// note, the alternatives to compare (req 47) and the response once there is one. Back returns to the
+// list with its search and filters.
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
 import { Icon, Spinner, StatusBadge } from '../../components/ui';
 import { STATUS_TONES, slotText } from './slotChangeFormat.js';
+// Req 47: compare the current slot with the alternatives
+import { SlotAlternatives } from './SlotAlternatives.jsx';
 import '../students/students.css';
 import './slotChanges.css';
 
@@ -118,6 +121,9 @@ export function SlotChangeRequestDetailsPage() {
           {request.preferenceNote || 'No preference note.'}
         </p>
       </section>
+
+      {/* Req 47 */}
+      <SlotAlternatives requestId={request.requestId} />
 
       <section className="panel slot-change-block" aria-labelledby="slot-change-response-title">
         <h2 id="slot-change-response-title">Response</h2>

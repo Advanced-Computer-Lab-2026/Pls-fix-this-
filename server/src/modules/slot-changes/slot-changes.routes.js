@@ -4,6 +4,7 @@ import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';
 import {
   requestSlotChange, listSlotChangeRequests, listMySlotChangeRequests, withdrawSlotChange, getSlotChangeRequest,
+  getSlotChangeAlternatives,
 } from './slot-changes.controller.js';
 import { createSlotChangeSchema, listSlotChangesQuerySchema, slotChangeIdParamSchema } from './slot-changes.validation.js';
 
@@ -22,6 +23,10 @@ router.get('/me', student, listMySlotChangeRequests);
 // Req 46 (Advisor / Coordinator): one request's details, opened from the list (only the :id is
 // validated). After '/me', so "me" is never read as an id.
 router.get('/:id', auth, requireRole('advisor', 'coordinator'), validate(slotChangeIdParamSchema, 'params'), getSlotChangeRequest);
+
+// Req 47 (Advisor / Coordinator): the current slot next to its alternatives, with remaining seats and
+// timetable clashes (read-only, no body)
+router.get('/:id/alternatives', auth, requireRole('advisor', 'coordinator'), validate(slotChangeIdParamSchema, 'params'), getSlotChangeAlternatives);
 
 // Req 42 (Advising Student): no body, only the :id is validated
 router.patch('/:id/withdraw', student, validate(slotChangeIdParamSchema, 'params'), withdrawSlotChange);

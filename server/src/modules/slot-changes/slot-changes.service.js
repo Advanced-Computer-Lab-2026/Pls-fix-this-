@@ -19,6 +19,9 @@ import { findCourseIdsByCode } from '../courses/courses.service.js';
 import { canViewSlotChange } from './slot-changes.rules.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { getScheduleView } from '../schedules/schedules.service.js';
+// req 47 (compare the current slot with the alternatives)
+import { compareAlternatives } from './slot-changes.rules.js';
+import { findSlots } from '../courseOfferings/courseOfferings.service.js';
 
 // A slot as the student sees it (or just its id, if Team 3 has deleted it since)
 function slotView(slot, slotId) {
@@ -301,6 +304,54 @@ export async function getSlotChangeRequest(user, requestId) {
     term: term ? { _id: term._id, name: term.name } : { _id: request.termId },
     schedule: schedule ? { scheduleId: schedule.scheduleId, status: schedule.status } : null,
     updatedAt: request.updatedAt,
+  };
+}
+
+// req 47 — the student's current slot next to every alternative of the same course and type in the
+// term: each with its remaining seats and the clashes it would cause in the student's schedule (the
+// slot being given up doesn't count). Read-only: nothing is reserved; req 48 approves the choice.
+// The same people who may open the request (req 46) may compare.
+export async function getSlotChangeAlternatives(user, requestId) {
+  // 1. The request (404) and whether this user may see it (403)
+  const request = await SlotChangeRequest.findById(requestId).lean();
+  if (!request) throw new NotFoundError('Slot-change request not found');
+  const [student] = await findStudents({ _id: request.student });
+  if (!canViewSlotChange(user, student)) {
+    throw new ForbiddenError('This request is from a student who is not one of your advising students');
+  }
+
+  // 2. The slot being changed (Team 3), the slots of the same course and type in the term's published
+  //    offerings (Team 3), and the student's schedule for the term (Team 4; none means no clashes)
+  const [[current], candidates, schedule] = await Promise.all([
+    findSlotsByIds([request.currentSlotId]),
+    findSlots({ termId: request.termId, courseId: request.courseId, type: request.componentType }, { publishedOnly: true }),
+    getScheduleView(request.student, request.termId, user).catch((err) => {
+      if (err instanceof NotFoundError) return null;
+      throw err;
+    }),
+  ]);
+  if (!current) throw new NotFoundError('The slot this request is about no longer exists');
+
+  // 3. The student's own lecture group in this course (tutorials and labs under it fit best)
+  const scheduleSlots = schedule?.slots ?? [];
+  const lecture = scheduleSlots.find((s) => s.courseCode === current.course?.code && s.type === 'Lecture');
+
+  // 4. The rules compare
+  const comparison = compareAlternatives({
+    current,
+    candidates,
+    scheduleSlots,
+    major: student?.major,
+    lectureGroup: lecture?.groupNumber ?? null,
+  });
+
+  return {
+    requestId: request._id,
+    status: request.status,
+    course: current.course ? { code: current.course.code, name: current.course.name } : null,
+    componentType: request.componentType,
+    preferenceNote: request.preferenceNote ?? '',
+    ...comparison,
   };
 }
 

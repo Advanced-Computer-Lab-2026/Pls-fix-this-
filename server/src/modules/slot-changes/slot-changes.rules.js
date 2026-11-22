@@ -91,3 +91,88 @@ export function buildListFilter({ status, termId, from, to, studentScopes = [], 
   if (dates) conditions.push({ createdAt: dates });
   return conditions.length ? { $and: conditions } : {};
 }
+
+// --- Req 47: compare the current slot with the alternatives ---
+
+const DAY_ORDER = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
+
+// "CSEN 401 Tutorial 3 (Sun 10:00-11:30)"
+const meetingLabel = (s) =>
+  `${s.courseCode ?? s.course?.code ?? ''} ${s.type} ${s.groupNumber} (${s.day} ${s.startTime}-${s.endTime})`.trim();
+
+// A lecture is shared by every major of the offering; a tutorial or lab section is for one major
+// (a section saved without a major is open to any)
+const isSectionForMajor = (slot, major) => slot.type === 'Lecture' || !slot.major || slot.major === major;
+
+// Seats left, computed (never stored): maxCapacity - assignedCount
+const seatsLeft = (slot) => slot.remainingCapacity ?? Math.max(0, slot.maxCapacity - (slot.assignedCount ?? 0));
+
+// One slot as the comparison shows it
+function slotFacts(slot) {
+  const remainingCapacity = seatsLeft(slot);
+  return {
+    slotId: slot._id,
+    type: slot.type,
+    groupNumber: slot.groupNumber,
+    lectureGroup: slot.lectureGroup ?? null,
+    major: slot.major ?? null,
+    day: slot.day,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    room: slot.room,
+    instructor: slot.instructor?.name ?? null,
+    maxCapacity: slot.maxCapacity,
+    remainingCapacity,
+    full: remainingCapacity <= 0,
+  };
+}
+
+// req 47 — the student's current slot next to every alternative for it. Pure.
+//   current: the slot being changed (populated, with remainingCapacity);
+//   candidates: the slots of the same course and type in the term's published offerings;
+//   scheduleSlots: the student's schedule ({ slotId, courseCode, type, groupNumber, day, startTime, endTime });
+//   major: the student's (other majors' tutorial/lab sections are left out);
+//   lectureGroup: the student's lecture group number in this course, or null.
+// An alternative's clashes are with the schedule as it would be after the change: the current slot
+// is left out, since the student gives it up. Slots already in the schedule (e.g. the same group's
+// other meeting) are not alternatives. Listed usable first (a free seat and no clash), then by most
+// seats left, then in week order.
+// Returns { current, alternatives: [{ ...facts, clashes, sameLectureGroup, usable }], summary }.
+export function compareAlternatives({ current, candidates, scheduleSlots = [], major, lectureGroup = null }) {
+  const currentId = String(current._id);
+  const inSchedule = new Set(scheduleSlots.map((s) => String(s.slotId)));
+  const staying = scheduleSlots.filter((s) => String(s.slotId) !== currentId);
+
+  const alternatives = candidates
+    .filter((slot) => String(slot._id) !== currentId && !inSchedule.has(String(slot._id)))
+    .filter((slot) => slot.type === current.type && isSectionForMajor(slot, major))
+    .map((slot) => {
+      const facts = slotFacts(slot);
+      const clashes = staying.filter((s) => timesOverlap(slot, s)).map(meetingLabel);
+      return {
+        ...facts,
+        clashes,
+        // Tutorials and labs belong to a lecture group; one under the student's own is the natural fit
+        sameLectureGroup: slot.type === 'Lecture' || lectureGroup == null ? null : slot.lectureGroup === lectureGroup,
+        usable: !facts.full && clashes.length === 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.usable) - Number(a.usable) ||
+        b.remainingCapacity - a.remainingCapacity ||
+        DAY_ORDER.indexOf(a.day) - DAY_ORDER.indexOf(b.day) ||
+        a.startTime.localeCompare(b.startTime)
+    );
+
+  return {
+    current: slotFacts(current),
+    alternatives,
+    summary: {
+      alternatives: alternatives.length,
+      usable: alternatives.filter((a) => a.usable).length,
+      full: alternatives.filter((a) => a.full).length,
+      clashing: alternatives.filter((a) => a.clashes.length).length,
+    },
+  };
+}

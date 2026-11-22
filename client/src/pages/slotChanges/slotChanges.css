@@ -35,3 +35,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Req 47: a tutorial or lab under the student's own lecture group */
+.slot-alt-tag {
+  color: var(--color-accent);
+  font-weight: var(--weight-medium);
+}
