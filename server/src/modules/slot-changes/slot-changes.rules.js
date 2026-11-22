@@ -1,5 +1,7 @@
-// Rules: pure business functions with no database access (slot-change requests, reqs 40-45)
+// Rules: pure business functions with no database access (slot-change requests, reqs 40-47)
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
+// req 47: two meetings clash when they share a day and their times overlap
+import { timesOverlap } from '../../core/utils/time.js';
 
 // Team 2's workflow status reads 'Pending' (student_list workflowContext.service.js)
 export const SLOT_CHANGE_STATUSES = ['Pending', 'Approved', 'Rejected', 'Withdrawn'];
