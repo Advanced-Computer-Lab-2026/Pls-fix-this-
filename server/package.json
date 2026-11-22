@@ -19,6 +19,7 @@
     "seed:requests": "node seed/requests.seed.js",
     "seed:all": "node seed/all.js",
     "migrate:payment-indexes": "node seed/migratePaymentIndexes.js",
+    "migrate:awaiting-payment": "node seed/migrateAwaitingPayment.js",
     "seed:team5": "node seed/advising.seed.js && node seed/terms.seed.js && node seed/academic-records.seed.js",
     "seed:evaluation": "node seed/curriculum.seed.js && node seed/terms.seed.js && node seed/createInstructors.js && node seed/evaluation.seed.js && node seed/normalStudents.seed.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec \"tests/**/*.test.js\"",

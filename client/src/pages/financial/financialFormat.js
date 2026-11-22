@@ -5,7 +5,6 @@ export { formatMoney, formatDate, formatDateTime };
 
 export const FINANCIAL_STATUS_LABELS = {
   awaiting_payment_choice: 'Awaiting Payment Choice',
-  awaiting_payment: 'Awaiting Payment',
   paid: 'Paid',
   deferred: 'Deferred',
   refunded: 'Refunded',

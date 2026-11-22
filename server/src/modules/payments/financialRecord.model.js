@@ -13,7 +13,6 @@ const { ObjectId } = mongoose.Schema.Types;
 
 const STATUSES = [
   'awaiting_payment_choice',
-  'awaiting_payment',
   'paid',
   'deferred',
   'refunded',

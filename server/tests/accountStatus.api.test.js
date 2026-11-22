@@ -185,7 +185,7 @@ async function addMoneyTrail(student, administrator) {
     totalAmount: 600000,
     settlementOption: 'pay_now',
     status: 'paid',
-    statusHistory: [{ from: 'awaiting_payment', to: 'paid', actor: actor(student), at: hoursAgo(2) }],
+    statusHistory: [{ from: 'awaiting_payment_choice', to: 'paid', actor: actor(student), at: hoursAgo(2) }],
   });
   const payment = await Payment.create({
     reference: reference('PAY'),

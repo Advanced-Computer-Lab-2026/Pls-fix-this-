@@ -79,7 +79,7 @@ export function FinancialRecordDetailsPage() {
         <Icon name="arrowLeft" size={16} /> {backLabel}
       </Link>
 
-      {isStudent && ['awaiting_payment_choice', 'awaiting_payment'].includes(record.status) && (
+      {isStudent && record.status === 'awaiting_payment_choice' && (
         <div className="banner banner-info" style={{ marginTop: '1rem' }} data-testid="awaiting-payment-banner">
           <strong>Waiting for you:</strong> this extra-hours request is approved. Pay it now or add it to your next
           installment from <Link to="/payment-requests">Payment requests</Link>.

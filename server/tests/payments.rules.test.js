@@ -64,7 +64,7 @@ describe('payments rules: receipts and reversals (reqs 94, 102)', () => {
     assert.equal(documentKind('refunded'), 'receipt');
     assert.equal(documentKind('deferred'), 'deferral');
     assert.equal(documentKind('deferred_cancelled'), 'deferral');
-    assert.equal(documentKind('awaiting_payment'), null);
+    assert.equal(documentKind('awaiting_payment_choice'), null);
     assert.ok(!/receipt|paid/i.test(DOCUMENT_TITLES.deferral));
   });
 

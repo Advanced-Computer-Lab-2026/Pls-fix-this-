@@ -772,7 +772,7 @@ Accessible only by `coordinator` and `administrator` (`auth, requireRole('coordi
 
 #### How it works
 
-1. **Filtering (Req 100):** Supports filtering by status (`awaiting_payment_choice`, `awaiting_payment`, `paid`, `deferred`, `refunded`, `deferred_cancelled`), settlement option (`pay_now`, `next_installment`), and date ranges (`startDate` / `endDate`).
+1. **Filtering (Req 100):** Supports filtering by status (`awaiting_payment_choice`, `paid`, `deferred`, `refunded`, `deferred_cancelled`), settlement option (`pay_now`, `next_installment`), and date ranges (`startDate` / `endDate`).
 2. **Search (Req 99):** Supports search by student ID, student full name/email, request ID, record reference (`FIN-...`), transaction reference (`PAY-...` or gateway ref), or deferred-charge reference (`DEF-...`).
 3. **Record Details (Req 101):** Displays the student overview, itemized breakdown of approved courses (credit hours, price per hour, subtotal), total amount, settlement option, related payment attempt(s) or deferred charge info, and full chronological status audit log. In the UI, in-app back navigation preserves the active search and filter criteria.
 4. **PDF Export (Req 127):** Uses the shared PDF utility (`renderTablesPdf` from `server/src/shared/services/pdf.service.js`) to generate and stream an A4 landscape/portrait PDF report containing the filtered records table and financial summary.
