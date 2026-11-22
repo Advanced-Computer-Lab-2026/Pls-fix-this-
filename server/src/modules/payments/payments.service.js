@@ -8,7 +8,7 @@ import Course from '../courses/courses.model.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { removeMandatoryCourse } from '../advisingSchedules/advisingSchedules.service.js';
-import { renderTablesPdf } from '../../shared/services/pdf.service.js';
+import { renderTablesPdf, renderReceiptDocumentPdf } from '../../shared/services/pdf.service.js';
 import { getNextReference } from '../counters/counters.service.js';
 // Importing the extra-hours service also registers its model, which the populates below rely on
 import {
@@ -832,11 +832,11 @@ export async function buildReceiptPdf(idOrRef, user) {
   const courses = {
     heading: 'Extra credit hours',
     columns: [
-      { header: 'Course', key: 'code', width: 70 },
-      { header: 'Name', key: 'name', width: 185 },
-      { header: 'Credit hours', key: 'hours', width: 60 },
-      { header: 'Price per hour', key: 'price', width: 90 },
-      { header: 'Subtotal', key: 'subtotal', width: 90 },
+      { header: 'Course', key: 'code', width: 75 },
+      { header: 'Course Name', key: 'name', width: 195 },
+      { header: 'Credit Hours', key: 'hours', width: 70, align: 'center' },
+      { header: 'Price / Hour', key: 'price', width: 85, align: 'right' },
+      { header: 'Subtotal', key: 'subtotal', width: 90, align: 'right' },
     ],
     rows: record.items.map((item) => ({
       code: item.courseCode,
@@ -846,66 +846,133 @@ export async function buildReceiptPdf(idOrRef, user) {
       subtotal: formatEGP(item.subtotal),
     })),
   };
-  const who = [
-    ['Student', `${student.fullName ?? '—'} (${student.studentId ?? '—'})`],
-    ['Email', student.gucEmail ?? '—'],
-    term && ['Term', term],
-    ['Bill', record.reference],
-  ];
 
-  let details;
-  let summary;
+  const studentGroup = {
+    title: 'Student Details',
+    items: [
+      ['Student Name', student.fullName ?? '—'],
+      ['Student ID', student.studentId ?? '—'],
+      ['GUC Email', student.gucEmail ?? '—'],
+      term && ['Academic Term', term],
+      ['Financial Ref', record.reference],
+    ].filter(Boolean),
+  };
+
+  let documentGroup;
+  let summary = [];
+  let callout = null;
+  let badgeText = 'CONFIRMED';
+  let badgeTone = 'success';
+  let footerNote = null;
+
   if (kind === 'receipt') {
     const paid = record.paidPayment;
-    details = [
-      ['Receipt no.', paid?.reference ?? record.reference],
-      ['Paid on', formatInvoiceDate(paid?.paidAt)],
-      ...who,
-      ['Payment method', paid ? paymentMethodLabel(paid.method) : '—'],
-      ['Transaction reference', record.transactionReference ?? '—'],
-    ].filter(Boolean);
-    summary = [['Amount paid', formatEGP(paid?.amount ?? record.totalAmount)]];
+    const isRefunded = Boolean(paid?.refund) || record.status === 'refunded';
+
+    badgeText = isRefunded ? 'REFUNDED' : 'PAID';
+    badgeTone = isRefunded ? 'warning' : 'success';
+
+    documentGroup = {
+      title: 'Payment Details',
+      items: [
+        ['Receipt No.', paid?.reference ?? record.reference],
+        ['Payment Date', formatInvoiceDate(paid?.paidAt)],
+        ['Payment Method', paid ? paymentMethodLabel(paid.method) : '—'],
+        ['Transaction Ref', record.transactionReference ?? '—'],
+      ],
+    };
+
+    summary = [
+      ['Amount Paid', formatEGP(paid?.amount ?? record.totalAmount), true],
+    ];
+
     if (paid?.refund) {
       summary.push(
-        ['Refunded', `${formatEGP(paid.refund.amount)} to the wallet on ${formatInvoiceDate(paid.refund.at)}`],
-        ['Refund reference', paid.refund.reference],
-        ['Reason', paid.refund.reason]
+        ['Refunded Amount', `${formatEGP(paid.refund.amount)} to wallet`, true],
+        ['Refund Reference', paid.refund.reference],
       );
+
+      callout = {
+        tone: 'warning',
+        title: `Payment Refunded on ${formatInvoiceDate(paid.refund.at)}`,
+        lines: [
+          `${formatEGP(paid.refund.amount)} was refunded to the student's wallet (Ref: ${paid.refund.reference}) and the extra-hours request was cancelled.`,
+          `Reason for cancellation: ${paid.refund.reason ?? '—'}`,
+        ],
+      };
     }
   } else {
     const charge = record.deferredCharge;
-    details = [
-      ['Confirmation no.', charge?.reference ?? record.reference],
-      ['Confirmed on', formatInvoiceDate(charge?.createdAt ?? record.updatedAt)],
-      ...who,
-      ['Related installment', charge?.installmentLabel ?? '—'],
-      ['Charge status', CHARGE_STATUS_LABELS[charge?.status] ?? '—'],
-    ].filter(Boolean);
+    const isCancelled = charge?.status === 'cancelled' || record.status === 'deferred_cancelled';
     const amount = formatEGP(charge?.amount ?? record.totalAmount);
-    // Req 102: a cancelled charge is no longer owed
-    summary =
-      charge?.status === 'cancelled'
-        ? [
-            ['Amount due', `None (${amount} cancelled)`],
-            ['Note', 'Nothing was paid: this charge was removed from the installment above'],
-            ['Cancelled', `${formatInvoiceDate(charge.cancelled?.at)}: ${charge.cancelled?.reason ?? '—'}`],
-          ]
-        : [
-            ['Amount due', amount],
-            ['Note', 'Not paid yet: this amount is added to the installment above'],
-          ];
+
+    badgeText = isCancelled ? 'CANCELLED' : (CHARGE_STATUS_LABELS[charge?.status] || 'DEFERRED');
+    badgeTone = isCancelled ? 'danger' : 'warning';
+
+    documentGroup = {
+      title: 'Deferred Charge Details',
+      items: [
+        ['Confirmation No.', charge?.reference ?? record.reference],
+        ['Confirmed On', formatInvoiceDate(charge?.createdAt ?? record.updatedAt)],
+        ['Installment', charge?.installmentLabel ?? '—'],
+        ['Charge Status', CHARGE_STATUS_LABELS[charge?.status] ?? '—'],
+      ],
+    };
+
+    if (isCancelled) {
+      summary = [
+        ['Amount Due', 'None (0.00 EGP)', true],
+        ['Cancelled Amount', `${amount} cancelled`, true],
+        ['Cancellation Date', formatInvoiceDate(charge?.cancelled?.at)],
+      ];
+
+      callout = {
+        tone: 'danger',
+        title: `Charge Cancelled on ${formatInvoiceDate(charge?.cancelled?.at)}`,
+        lines: [
+          `This amount (${amount}) is no longer due and was removed from the installment (${charge?.installmentLabel ?? '—'}).`,
+          `Reason for cancellation: ${charge?.cancelled?.reason ?? '—'}`,
+        ],
+      };
+
+      footerNote = 'Notice: Nothing was paid. This extra-hours charge was removed from the designated tuition installment.';
+    } else {
+      summary = [
+        ['Amount Due', amount, true],
+        ['Installment', charge?.installmentLabel ?? 'Next Installment'],
+      ];
+
+      callout = {
+        tone: 'warning',
+        title: 'Deferred Payment Notice',
+        lines: [
+          `This is not a payment receipt: nothing has been paid yet.`,
+          `The amount due (${amount}) will be added to tuition installment: ${charge?.installmentLabel ?? '—'}.`,
+        ],
+      };
+
+      footerNote = 'Notice: This confirmation certifies that extra credit hours have been added to your next tuition installment.';
+    }
   }
 
   const title = DOCUMENT_TITLES[kind];
-  const doc = {
-    title,
-    subtitle: 'Advisely · German University in Cairo',
-    details,
-    tables: [courses],
-    summary,
-  };
   const file = kind === 'receipt' ? 'receipt' : 'deferred-payment-confirmation';
-  return { filename: `${file}-${record.reference}.pdf`, render: (stream) => renderTablesPdf(stream, doc) };
+
+  return {
+    filename: `${file}-${record.reference}.pdf`,
+    render: (stream) =>
+      renderReceiptDocumentPdf(stream, {
+        title,
+        subtitle: 'Advisely Academic Advising System · German University in Cairo',
+        badgeText,
+        badgeTone,
+        metadataGroups: [studentGroup, documentGroup],
+        callout,
+        table: courses,
+        summary,
+        footerNote,
+      }),
+  };
 }
 
 // ---------- Req 102: refunding a paid bill or cancelling an unpaid deferred charge ----------

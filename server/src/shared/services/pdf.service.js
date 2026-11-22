@@ -46,6 +46,236 @@ export function renderTablesPdf(stream, { title, subtitle, details = [], tables 
   pdf.end();
 }
 
+/**
+ * Beautiful, professionally styled PDF for payment receipts and deferred-payment confirmations.
+ * Clean modern layout with headers, structured metadata cards, table styling, prominent status badges,
+ * and highlighted cancellation / refund callout boxes.
+ */
+export function renderReceiptDocumentPdf(stream, {
+  title,
+  subtitle,
+  badgeText,
+  badgeTone = 'neutral', // 'success' | 'warning' | 'danger' | 'neutral'
+  metadataGroups = [], // Array<{ title: string, items: Array<[string, string]> }>
+  callout, // { title: string, lines: string[], tone: 'warning' | 'danger' | 'info' }
+  table, // { heading: string, columns: Array<{header: string, key: string, width: number, align?: string}>, rows: object[] }
+  summary = [], // Array<[string, string, boolean?]> (label, value, isBold/highlight)
+  footerNote,
+}) {
+  // Use compact vertical margins so the whole document comfortably fits on a single page
+  const pdf = new PDFDocument({
+    size: 'A4',
+    margins: { top: 32, bottom: 20, left: 36, right: 36 },
+  });
+  pdf.pipe(stream);
+
+  const left = 36;
+  const contentWidth = pdf.page.width - 72; // 595.28 - 72 = 523.28
+
+  // Primary palette (matches brand burnt-orange / charcoal)
+  const BRAND = '#a8450a';
+  const CHARCOAL = '#1c1c1e';
+  const MUTED_TEXT = '#5c5c64';
+  const BORDER = '#e2e2e8';
+  const CARD_BG = '#f8f8fa';
+
+  const BADGE_COLORS = {
+    success: { bg: '#e8f5ec', text: '#166a32', border: '#b7e4c7' },
+    warning: { bg: '#fef3c7', text: '#92400e', border: '#fcd34d' },
+    danger: { bg: '#fdecec', text: '#b21d27', border: '#fca5a5' },
+    neutral: { bg: '#f3f4f6', text: '#374151', border: '#d1d5db' },
+  };
+
+  // Header top banner / border line
+  pdf.rect(left, 28, contentWidth, 3).fill(BRAND);
+
+  // Top header section
+  const topY = 38;
+  pdf.fillColor(CHARCOAL).font('Helvetica-Bold').fontSize(16).text(title, left, topY, { width: 350 });
+  if (subtitle) {
+    pdf.fillColor(MUTED_TEXT).font('Helvetica').fontSize(8.5).text(subtitle, left, topY + 20, { width: 350 });
+  }
+
+  // Status badge on top right
+  if (badgeText) {
+    const badgeStyle = BADGE_COLORS[badgeTone] || BADGE_COLORS.neutral;
+    const badgeWidth = Math.max(90, pdf.widthOfString(badgeText, { font: 'Helvetica-Bold', size: 9 }) + 16);
+    const badgeX = left + contentWidth - badgeWidth;
+    const badgeY = topY + 1;
+
+    pdf.roundedRect(badgeX, badgeY, badgeWidth, 20, 4)
+      .fillAndStroke(badgeStyle.bg, badgeStyle.border);
+    pdf.fillColor(badgeStyle.text).font('Helvetica-Bold').fontSize(8.5)
+      .text(badgeText.toUpperCase(), badgeX, badgeY + 5, { width: badgeWidth, align: 'center' });
+  }
+
+  let y = topY + 38;
+  pdf.moveTo(left, y).lineTo(left + contentWidth, y).lineWidth(0.75).strokeColor(BORDER).stroke();
+  y += 10;
+
+  // Callout banner (e.g. Cancelled / Refunded / Deferred status notices)
+  if (callout) {
+    const calloutStyle = BADGE_COLORS[callout.tone] || BADGE_COLORS.warning;
+    const calloutPad = 8;
+    const titleHeight = callout.title ? 13 : 0;
+    const bodyHeight = (callout.lines || []).length * 12;
+    const totalCalloutHeight = titleHeight + bodyHeight + calloutPad * 2;
+
+    pdf.roundedRect(left, y, contentWidth, totalCalloutHeight, 4)
+      .fillAndStroke(calloutStyle.bg, calloutStyle.border);
+
+    // Left accent bar
+    pdf.rect(left, y, 4, totalCalloutHeight).fill(calloutStyle.text);
+
+    let cy = y + calloutPad;
+    if (callout.title) {
+      pdf.fillColor(calloutStyle.text).font('Helvetica-Bold').fontSize(9.5)
+        .text(callout.title, left + 12, cy, { width: contentWidth - 24 });
+      cy += titleHeight;
+    }
+    pdf.font('Helvetica').fontSize(8.5).fillColor(CHARCOAL);
+    for (const line of callout.lines) {
+      pdf.text(line, left + 12, cy, { width: contentWidth - 24 });
+      cy += 12;
+    }
+
+    y += totalCalloutHeight + 10;
+  }
+
+  // Metadata groups (side by side cards or two-column structured boxes)
+  if (metadataGroups.length) {
+    const gap = 10;
+    const numGroups = metadataGroups.length;
+    const groupWidth = (contentWidth - gap * (numGroups - 1)) / numGroups;
+    const cardPad = 8;
+
+    let maxGroupHeight = 0;
+    metadataGroups.forEach((group) => {
+      const itemsCount = (group.items || []).length;
+      const h = 20 + itemsCount * 17 + cardPad * 2;
+      if (h > maxGroupHeight) maxGroupHeight = h;
+    });
+
+    metadataGroups.forEach((group, i) => {
+      const gx = left + i * (groupWidth + gap);
+      pdf.roundedRect(gx, y, groupWidth, maxGroupHeight, 5)
+        .fillAndStroke(CARD_BG, BORDER);
+
+      pdf.fillColor(BRAND).font('Helvetica-Bold').fontSize(9.5)
+        .text(group.title.toUpperCase(), gx + cardPad, y + cardPad, { width: groupWidth - cardPad * 2 });
+
+      let iy = y + cardPad + 18;
+      const labelW = 82;
+      const valW = groupWidth - labelW - cardPad * 2;
+      for (const [label, val] of (group.items || [])) {
+        pdf.fillColor(MUTED_TEXT).font('Helvetica').fontSize(8.5)
+          .text(label, gx + cardPad, iy, { width: labelW, lineBreak: false, ellipsis: true });
+        pdf.fillColor(CHARCOAL).font('Helvetica-Bold').fontSize(8.5)
+          .text(String(val ?? '—'), gx + cardPad + labelW, iy, { width: valW, lineBreak: false, ellipsis: true });
+        iy += 17;
+      }
+    });
+
+    y += maxGroupHeight + 12;
+  }
+
+  // Table (Courses / Items)
+  if (table && table.rows?.length) {
+    if (table.heading) {
+      pdf.fillColor(CHARCOAL).font('Helvetica-Bold').fontSize(10.5).text(table.heading, left, y);
+      y += 14;
+    }
+
+    const tableCols = table.columns;
+    const rowH = 18;
+
+    // Table Header
+    pdf.roundedRect(left, y, contentWidth, rowH, 3).fill('#ececf0');
+    let hx = left;
+    pdf.fillColor(CHARCOAL).font('Helvetica-Bold').fontSize(8);
+    tableCols.forEach((col) => {
+      pdf.text(col.header, hx + 4, y + 5, {
+        width: col.width - 8,
+        align: col.align || 'left',
+        lineBreak: false,
+      });
+      hx += col.width;
+    });
+
+    y += rowH;
+
+    // Table Rows
+    table.rows.forEach((row, idx) => {
+      if (idx % 2 === 1) {
+        pdf.rect(left, y, contentWidth, rowH).fill('#fafafa');
+      }
+
+      let rx = left;
+      tableCols.forEach((col) => {
+        const val = String(row[col.key] ?? '');
+        const isBold = col.key === 'code' || col.key === 'subtotal';
+        pdf.fillColor(CHARCOAL).font(isBold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8);
+        pdf.text(val, rx + 4, y + 5, {
+          width: col.width - 8,
+          align: col.align || 'left',
+          lineBreak: false,
+          ellipsis: true,
+        });
+        rx += col.width;
+      });
+
+      pdf.moveTo(left, y + rowH).lineTo(left + contentWidth, y + rowH).lineWidth(0.5).strokeColor('#e5e7eb').stroke();
+      y += rowH;
+    });
+
+    y += 10;
+  }
+
+  // Summary box (aligned to right, with prominent borders)
+  if (summary.length) {
+    const summaryWidth = 240;
+    const summaryX = left + contentWidth - summaryWidth;
+    const summaryPad = 8;
+    const summaryH = summary.length * 17 + summaryPad * 2;
+
+    pdf.roundedRect(summaryX, y, summaryWidth, summaryH, 5)
+      .fillAndStroke(CARD_BG, BORDER);
+
+    let sy = y + summaryPad;
+    summary.forEach(([label, value, highlight], idx) => {
+      const isTotal = highlight || idx === 0;
+      pdf.fillColor(isTotal ? CHARCOAL : MUTED_TEXT)
+        .font(isTotal ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(isTotal ? 9 : 8)
+        .text(label, summaryX + summaryPad, sy, { width: 105, lineBreak: false });
+
+      pdf.fillColor(isTotal ? BRAND : CHARCOAL)
+        .font('Helvetica-Bold')
+        .fontSize(isTotal ? 9.5 : 8)
+        .text(String(value ?? '—'), summaryX + 110, sy, { width: summaryWidth - summaryPad * 2 - 105, align: 'right', lineBreak: false });
+
+      sy += 17;
+    });
+
+    y += summaryH + 10;
+  }
+
+  // Footer note if provided
+  if (footerNote) {
+    pdf.fillColor(MUTED_TEXT).font('Helvetica-Oblique').fontSize(8)
+      .text(footerNote, left, y, { width: contentWidth });
+  }
+
+  // Fixed single-page bottom footer (at y = 780, well within the 841.89pt page height)
+  const footerY = 780;
+  pdf.moveTo(left, footerY - 8).lineTo(left + contentWidth, footerY - 8).lineWidth(0.5).strokeColor(BORDER).stroke();
+  pdf.fillColor(MUTED_TEXT).font('Helvetica').fontSize(8)
+    .text('Advisely Academic Advising System · German University in Cairo', left, footerY, { width: 320, lineBreak: false });
+  pdf.text(`Issued: ${new Date().toISOString().slice(0, 10)}`, left + contentWidth - 150, footerY, { width: 150, align: 'right', lineBreak: false });
+
+  pdf.end();
+}
+
 // Card colours, the same tones the web app uses (client/src/styles/tokens.css)
 const TONES = {
   info: { fill: '#e3ebf8', edge: '#23529a' },

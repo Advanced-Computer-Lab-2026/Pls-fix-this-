@@ -141,12 +141,7 @@ export function PaymentHistoryPage() {
     <div className="page financial-records-page" data-testid="payment-history-page">
       <header className="page-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Link to="/wallet" className="back-link" style={{ marginRight: '0.5rem' }}>
-              <Icon name="arrowLeft" size={16} /> Back to wallet
-            </Link>
-          </div>
-          <h1 style={{ marginTop: '0.5rem' }}>Payment & Deferred-Charge History</h1>
+          <h1>Payment & Deferred-Charge History</h1>
           <p className="muted">
             Track all your extra-hours payments and deferred tuition charges, including settlement options and status.
           </p>

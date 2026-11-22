@@ -37,6 +37,7 @@ export function TopUpDialog({ open, currency = 'EGP', onClose, onContinue }) {
       onClose={onClose}
       onSubmit={submit}
       submitLabel={amount ? `Continue with ${formatMoney(amount, currency)}` : 'Continue'}
+      submitVariant="primary"
     >
       <div className="topup-presets" role="group" aria-label="Suggested amounts">
         {TOP_UP_PRESETS.map((preset) => (
