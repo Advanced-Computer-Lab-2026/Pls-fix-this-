@@ -1,4 +1,4 @@
-/* A ranked list of preferences: the priority as a small badge before each one */
+/* A ranked list of preferences: the priority as a plain number before each one */
 .pref-list {
   display: flex;
   flex-direction: column;
@@ -6,6 +6,12 @@
   margin: var(--space-1) 0 0;
   padding: 0;
   list-style: none;
+}
+
+.pref-rank {
+  display: inline-block;
+  min-width: 1.25rem;
+  color: var(--color-text-secondary);
 }
 
 /* ---------- Preferences editor ---------- */
@@ -287,8 +293,15 @@
 
 @media (hover: hover) {
   .history-term-head:hover {
-    background: var(--color-surface-sunken);
+    background: var(--neutral-50);
   }
+}
+
+/* Pressed: answered at once (§1) */
+.history-term-head:active,
+.prefs-row-toggle:active {
+  background: var(--color-surface-sunken);
+  transition-duration: 0s;
 }
 
 .history-term-chevron {
@@ -318,39 +331,41 @@
   margin-left: auto;
 }
 
-/* Each semester's own GPA, in the colour of its band */
+/* Each semester's own GPA: plain text, with a dot in the colour of its band (no pill) */
 .history-term-gpa {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-1);
-  padding: 0.2rem var(--space-3);
-  border-radius: var(--radius-pill);
   font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
   white-space: nowrap;
+}
+
+.history-term-gpa::before {
+  content: '';
+  align-self: center;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: var(--radius-pill);
+  background: var(--dot, transparent);
 }
 
 .history-term-gpa strong {
   font-size: var(--text-callout-size);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .history-term-gpa.tone-success {
-  background: var(--tone-success-bg);
-  color: var(--tone-success-fg);
-}
-
-.history-term-gpa.tone-neutral {
-  background: var(--tone-neutral-bg);
-  color: var(--tone-neutral-fg);
+  --dot: var(--tone-success-fg);
 }
 
 .history-term-gpa.tone-warning {
-  background: var(--tone-warning-bg);
-  color: var(--tone-warning-fg);
+  --dot: var(--amber-700);
 }
 
 .history-term-gpa.tone-danger {
-  background: var(--tone-danger-bg);
-  color: var(--tone-danger-fg);
+  --dot: var(--color-danger);
 }
 
 .history-term-meta {
@@ -434,7 +449,7 @@
 
 @media (hover: hover) {
   .prefs-row-toggle:hover {
-    background: color-mix(in srgb, var(--accent-500) 4%, var(--color-surface));
+    background: var(--neutral-50);
   }
 }
 
@@ -443,13 +458,10 @@
   outline-offset: -2px;
 }
 
+/* "Optional" beside a title: quiet text, like a field's "(optional)", not a tag */
 .prefs-row-optional {
-  padding: 0.0625rem var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--tone-neutral-bg);
-  color: var(--tone-neutral-fg);
-  font-size: var(--text-caption-size);
-  font-weight: var(--weight-medium);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-footnote-size);
 }
 
 .prefs-row-summary {
@@ -514,7 +526,6 @@
   margin: 0;
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--color-separator);
-  background: color-mix(in srgb, var(--accent-50) 60%, var(--color-surface));
   color: var(--color-text-secondary);
   font-size: var(--text-footnote-size);
 }
@@ -522,7 +533,7 @@
 .prefs-intro svg {
   flex: none;
   margin-top: 2px;
-  color: var(--accent-600);
+  color: var(--color-text-secondary);
 }
 
 .prefs-row-hint {
@@ -602,16 +613,18 @@
   font-weight: var(--weight-medium);
 }
 
+/* A chosen option's rank: a plain number before its name */
 .prefs-pill-rank {
-  display: inline-grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: var(--text-caption-size);
+  min-width: 0.75rem;
+  color: var(--color-accent-pressed);
   font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pressed: answered at once (§1) */
+.prefs-pill:not(:disabled):active {
+  background: var(--color-surface-sunken);
+  transition-duration: 0s;
 }
 
 .prefs-pill:disabled {
@@ -645,17 +658,13 @@
   border-top: 1px solid var(--color-separator);
 }
 
+/* The rank of a time: a plain number, like a numbered list */
 .prefs-time-rank {
-  display: inline-grid;
-  place-items: center;
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: var(--text-caption-size);
+  min-width: 1.25rem;
+  color: var(--color-text-secondary);
   font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .prefs-time-text {
@@ -760,12 +769,10 @@
   gap: 2px;
 }
 
+/* The label above the year: quiet, sentence case */
 .transcript-year-eyebrow {
-  color: var(--accent-600);
-  font-size: var(--text-caption-size);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
 }
 
 .transcript-year-row {
@@ -820,6 +827,12 @@
   border-color: var(--color-accent);
   background: var(--color-accent);
   color: var(--color-on-accent);
+}
+
+/* Pressed: answered at once (§1) */
+.transcript-year-pill:not(.is-current):active {
+  background: var(--color-surface-sunken);
+  transition-duration: 0s;
 }
 
 @media (max-width: 640px) {

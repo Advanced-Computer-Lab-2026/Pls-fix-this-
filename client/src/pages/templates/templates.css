@@ -1,9 +1,8 @@
-/* A lecture group's courses, as chips under its header */
+/* A lecture group's courses, one line under its header */
 .template-lectures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  margin: 0;
   padding: var(--space-4) var(--space-5) 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .template-groups {
@@ -187,11 +186,11 @@
 }
 
 .template-progress-step.is-done {
-  color: var(--tone-success-fg);
+  color: var(--color-text-secondary);
 }
 
 .template-progress-step + .template-progress-step::before {
-  content: '›';
+  content: '·';
   margin-right: var(--space-2);
   color: var(--color-text-tertiary);
 }

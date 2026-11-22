@@ -169,11 +169,11 @@
   inset: -0.4rem;
 }
 
-/* ---------- A warmer list (PM feedback: the lists looked too white and plain) ---------- */
-/* The header band carries a hint of the brand colour, with an accent line under it */
+/* ---------- Lists with more structure (PM feedback: the lists looked too white and plain) ----------
+   The structure comes from the layout, not from colour: a solid header band and lightly shaded
+   alternate rows. The accent stays for what can be pressed (§16 craft; checklist: one accent, no
+   decoration). */
 .table th {
-  background: color-mix(in srgb, var(--accent-500) 5%, var(--color-surface-sunken));
-  border-bottom: 1px solid color-mix(in srgb, var(--accent-500) 22%, var(--color-separator-strong));
   color: var(--neutral-700);
 }
 
@@ -187,17 +187,15 @@
   background: color-mix(in srgb, var(--neutral-400) 5%, transparent);
 }
 
-/* Clickable rows: an accent edge and a warm tint under the pointer */
 @media (hover: hover) {
   .table-clickable tbody tr:hover {
-    background: color-mix(in srgb, var(--accent-500) 5%, var(--color-surface));
-    box-shadow: inset 3px 0 0 var(--accent-500);
+    background: var(--neutral-100);
   }
 }
 
-/* A course code in a list reads as the course's label */
-.table .cell-two > strong.tabular {
-  color: var(--accent-700);
+/* Pressed: answered at once, a step deeper than hover (§1) */
+.table-clickable tbody tr:active {
+  background: var(--color-surface-sunken);
 }
 
 /* ---------- A person: initials avatar, name, ID ---------- */
@@ -208,25 +206,18 @@
   min-width: 0;
 }
 
+/* Initials in one neutral tone for everyone: the name beside them identifies the person, so the
+   avatar doesn't need a colour of its own (no rainbow of decoration down a list) */
 .person-avatar {
-  --tone: var(--accent-500);
   display: grid;
   flex: none;
   place-items: center;
   width: 2.25rem;
   height: 2.25rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--tone) 13%, var(--color-surface));
-  color: var(--tone);
-  font-size: 0.75rem;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--text-caption-tracking);
 }
-
-.person-tone-0 { --tone: var(--accent-600); }
-.person-tone-1 { --tone: var(--blue-600); }
-.person-tone-2 { --tone: var(--green-600); }
-.person-tone-3 { --tone: var(--violet-600); }
-.person-tone-4 { --tone: var(--teal-600); }
-.person-tone-5 { --tone: var(--amber-700); }

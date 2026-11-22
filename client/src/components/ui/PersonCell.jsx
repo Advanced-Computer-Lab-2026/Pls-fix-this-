@@ -1,8 +1,6 @@
 // A person in a list: a round avatar with their initials, then the name in bold and an ID or email
-// under it. The avatar's colour comes from the name, so the same person always has the same colour.
+// under it. Every avatar shares one neutral tone; the name beside it is what identifies the person.
 //   <PersonCell name={student.fullName} detail={student.studentId} />
-const TONES = 6;
-
 export function initialsOf(name) {
   const words = String(name ?? '').trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
   if (!words.length) return '?';
@@ -11,16 +9,10 @@ export function initialsOf(name) {
   return `${first}${last}`.toUpperCase();
 }
 
-function toneOf(name) {
-  let hash = 0;
-  for (const ch of String(name ?? '')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  return hash % TONES;
-}
-
 export function PersonCell({ name, detail }) {
   return (
     <span className="person-cell">
-      <span className={`person-avatar person-tone-${toneOf(name)}`} aria-hidden="true">
+      <span className="person-avatar" aria-hidden="true">
         {initialsOf(name)}
       </span>
       <span className="cell-two">

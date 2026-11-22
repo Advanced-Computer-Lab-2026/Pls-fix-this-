@@ -74,15 +74,10 @@
   background: var(--color-text-tertiary);
 }
 
-/* The next date: highlighted row and an accent dot */
-.term-date.is-next {
-  background: var(--color-accent-soft);
-}
-
+/* The next date: an accent dot and a heavier label; the row itself stays plain */
 .term-date.is-next .term-date-marker {
   border-color: var(--color-accent);
   background: var(--color-accent);
-  box-shadow: 0 0 0 4px var(--color-accent-soft-pressed);
 }
 
 .term-date.is-next .term-date-label {

@@ -5,7 +5,7 @@ import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Badge, Notice, Skeleton } from '../../components/ui';
+import { Notice, Skeleton } from '../../components/ui';
 import { StudentWorkspace } from './StudentWorkspace.jsx';
 
 export function AdvisingDetailsPage() {
@@ -34,9 +34,13 @@ export function AdvisingDetailsPage() {
     <>
       <PageHeader
         title={student?.fullName ?? 'Advising student'}
-        subtitle={student && `${student.studentId} · ${student.major} semester ${student.currentSemester}`}
+        subtitle={
+          student &&
+          `${student.studentId} · ${student.major} semester ${student.currentSemester} · ${
+            mine ? 'Your student' : `Advisor: ${student.assignedAdvisor?.fullName ?? 'none assigned'}`
+          }`
+        }
         back={back}
-        actions={student && <Badge tone={mine ? 'accent' : 'neutral'}>{mine ? 'Your student' : `Advisor: ${student.assignedAdvisor?.fullName ?? 'none'}`}</Badge>}
       />
       {!student ? <Skeleton width="100%" height="20rem" radius="var(--radius-lg)" /> : <StudentWorkspace student={student} />}
     </>

@@ -223,15 +223,15 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                         <span>
                           <strong className="tabular">{c.courseCode}</strong> {c.courseName}
                         </span>
-                        <span className="inline">
-                          {c.creditHours} credit hours
-                          {c.mandatory && <Badge tone="danger">Mandatory</Badge>}
-                          {c.courseType === 'elective' && <Badge>Elective</Badge>}
-                          {hasSlots ? (
-                            <span>· {[...new Set(c.slots.map((s) => `${s.type} ${s.groupNumber}`))].join(', ')}</span>
-                          ) : (
-                            <Badge tone="warning">No slots yet</Badge>
-                          )}
+                        <span>
+                          {[
+                            `${c.creditHours} credit hours`,
+                            c.mandatory && 'Mandatory',
+                            c.courseType === 'elective' && 'Elective',
+                            hasSlots ? [...new Set(c.slots.map((s) => `${s.type} ${s.groupNumber}`))].join(', ') : 'No slots yet',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
                       </span>
                       {editable && (
@@ -260,7 +260,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
           </Panel>
 
           {editable && (
-            <Panel padded={false} title="Add a course" description="Courses the student may take this term (req 70).">
+            <Panel padded={false} title="Add a course" description="Courses the student may take this term.">
               {!eligible ? (
                 <div className="panel-body">
                   <Skeleton width="50%" />
@@ -276,9 +276,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                         <span>
                           <strong className="tabular">{m.courseCode}</strong> {m.courseName}
                         </span>
-                        <span className="inline">
-                          <Badge tone="danger">Mandatory · {m.reason}</Badge> added with the mandatory courses
-                        </span>
+                        <span>Mandatory ({m.reason}) · added with the mandatory courses</span>
                       </span>
                       <span />
                     </li>
@@ -290,9 +288,8 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                         <span>
                           <strong className="tabular">{c.courseCode}</strong> {c.courseName}
                         </span>
-                        <span className="inline">
-                          {c.creditHours} credit hours
-                          {c.progression === 'future' && <Badge>Later semester</Badge>}
+                        <span>
+                          {c.creditHours} credit hours{c.progression === 'future' ? ' · from a later semester' : ''}
                         </span>
                       </span>
                       <Button size="sm" icon="plus" onClick={() => addCourse(c)} loading={busy === `add-${c.courseCode}`} disabled={Boolean(busy)}>
@@ -499,7 +496,13 @@ function CourseSlotsDialog({ sid, termId, courseCode, currentSlotIds, onClose, o
                         <strong>
                           {type} {g.groupNumber}
                         </strong>
-                        <Badge tone={full ? 'danger' : seats <= 3 ? 'warning' : 'success'}>{full ? 'Full' : `${seats} seats left`}</Badge>
+                        {full ? (
+                          <Badge tone="danger">Full</Badge>
+                        ) : (
+                          <span className={`text-footnote tabular${seats <= 3 ? ' slot-option-low' : ' text-secondary'}`}>
+                            {seats} {seats === 1 ? 'seat' : 'seats'} left
+                          </span>
+                        )}
                       </span>
                       <span className="text-footnote text-secondary">{g.meetings.map(meetingText).join(' · ')}</span>
                       {g.under && type !== 'Lecture' && (

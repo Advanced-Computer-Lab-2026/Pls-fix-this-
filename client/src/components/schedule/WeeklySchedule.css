@@ -67,11 +67,7 @@
   font-size: var(--text-footnote-size);
   text-align: center;
   vertical-align: middle !important;
-  background: repeating-linear-gradient(
-    -45deg,
-    transparent 0 6px,
-    var(--color-surface-sunken) 6px 7px
-  );
+  background: color-mix(in srgb, var(--color-surface-sunken) 60%, transparent);
 }
 
 /* A class: tinted by its kind, so lectures, tutorials and labs read apart at a glance */

@@ -21,7 +21,7 @@ const COLUMNS = [
       <PersonCell name={s.fullName} detail={s.studentId} />
     ),
   },
-  { key: 'studentType', header: 'Type', render: (s) => <Badge tone={s.studentType === 'advising' ? 'accent' : 'neutral'}>{s.studentType === 'advising' ? 'Advising' : 'Normal'}</Badge> },
+  { key: 'studentType', header: 'Type', render: (s) => (s.studentType === 'advising' ? 'Advising' : 'Normal') },
   { key: 'program', header: 'Major', render: (s) => `${s.major} · semester ${s.currentSemester}` },
   { key: 'standing', header: 'Standing', render: (s) => standingLabel(s.academicStanding) },
   { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? <span className="text-secondary">—</span> },
@@ -29,7 +29,8 @@ const COLUMNS = [
   {
     key: 'account',
     header: 'Account',
-    render: (s) => (s.accountStatus === 'inactive' ? <Badge tone="danger">Inactive</Badge> : <Badge tone="success">Active</Badge>),
+    // Active is the normal case and stays plain; only an inactive account is marked
+    render: (s) => (s.accountStatus === 'inactive' ? <Badge tone="danger">Inactive</Badge> : <span className="text-secondary">Active</span>),
   },
 ];
 

@@ -12,7 +12,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Badge, Button, Dialog, EmptyState, FilterSelect, Notice, Panel, Skeleton, StatusBadge, Toolbar, useToast } from '../../components/ui';
+import { Button, Dialog, EmptyState, FilterSelect, Notice, Panel, Skeleton, StatusBadge, Toolbar, useToast } from '../../components/ui';
 import './templates.css';
 
 export const MAJORS = ['CSEN', 'DMET'];
@@ -118,11 +118,9 @@ export function TemplatesPage() {
               )
             }
           >
-            <div className="template-lectures">
-              {[...new Set(lg.slots.map((s) => s.courseCode))].map((code) => (
-                <Badge key={code}>{code}</Badge>
-              ))}
-            </div>
+            <p className="template-lectures text-callout text-secondary">
+              {[...new Set(lg.slots.map((s) => s.courseCode))].join(' · ')}
+            </p>
             {lg.tutorialGroups.length === 0 ? (
               <p className="panel-body text-callout text-secondary">
                 No tutorial groups yet. Next step: {canEdit ? 'add a tutorial group with its tutorials and labs.' : 'the Coordinator adds tutorial groups.'}
@@ -175,12 +173,11 @@ export function TemplatesPage() {
   );
 }
 
-// Where a tutorial group is in the flow: slots chosen › published › students assigned
+// What a tutorial group holds: its slots and its students (the status mark beside it says
+// whether it's published, so that isn't repeated here)
 function TemplateProgress({ group }) {
-  const published = group.status === 'Published';
   const steps = [
     { label: `${group.slots.length} tutorials & labs`, done: group.slots.length > 0 },
-    { label: published ? 'Published' : 'Not published yet', done: published },
     { label: `${group.studentCount} student${group.studentCount === 1 ? '' : 's'} assigned`, done: group.studentCount > 0 },
   ];
   return (

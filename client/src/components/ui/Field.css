@@ -60,11 +60,19 @@
   color: var(--color-text-tertiary);
 }
 
-/* Focus: the border turns the accent colour (no glow), so it's still clear which field you're in */
+/* Focus: the edge turns the focus colour and doubles to 2px (an inset ring, no glow, nothing moves),
+   so the field you're in is clear even to people who don't see the colour change */
 .input:focus-visible,
 .input:focus {
   outline: none;
   border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
+}
+
+@media (hover: hover) {
+  .input:hover:not(:focus):not(:disabled) {
+    border-color: var(--neutral-400);
+  }
 }
 
 .input:disabled {

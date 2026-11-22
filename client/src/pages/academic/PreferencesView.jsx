@@ -1,6 +1,6 @@
 // Req 58: a student's scheduling preferences, read-only, section by section in priority order.
 // Shared by the staff's student details and the draft builder.
-import { Badge, Notice } from '../../components/ui';
+import { Notice } from '../../components/ui';
 
 export const SECTION_TITLES = {
   preferredDays: 'Preferred days',
@@ -26,7 +26,7 @@ export function PreferencesView({ preferences, message, disclaimer }) {
               <ol className="pref-list">
                 {preferences[key].map((item) => (
                   <li key={item.label}>
-                    <Badge tone="accent">{item.priority}</Badge> {item.label.replace(/^[^:]+:\s*/, '')}
+                    <span className="pref-rank tabular">{item.priority}.</span> {item.label.replace(/^[^:]+:\s*/, '')}
                   </li>
                 ))}
               </ol>

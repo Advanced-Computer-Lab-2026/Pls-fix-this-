@@ -5,7 +5,7 @@
   gap: var(--space-1);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
-  background: var(--color-accent-soft);
+  background: var(--color-surface-sunken);
 }
 
 .course-credit-value {
@@ -14,7 +14,8 @@
   line-height: var(--text-title1-leading);
   letter-spacing: var(--text-title1-tracking);
   font-weight: var(--weight-bold);
-  color: var(--tone-accent-fg);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
 }
 
 /* A major's checkbox with its semester beside it */

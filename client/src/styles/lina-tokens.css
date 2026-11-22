@@ -33,12 +33,22 @@
   --text-md: 1.0625rem;
   --text-lg: 1.375rem;
 
+  /* Names the financial and payment screens use, pointed at this design's type and surfaces (without
+     them those declarations were dropped and the screens fell back to browser defaults) */
+  --font-xs: var(--text-caption-size);
+  --font-sm: var(--text-footnote-size);
+  --font-md: var(--text-title3-size);
+  --color-bg: var(--color-surface-sunken);
+  --color-border-subtle: var(--color-separator);
+
   --font-sans: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
-/* Lina's screens keep her typefaces: Public Sans for text, Zilla Slab for headings */
-.auth,
-.lina-page {
+/* One typeface across the app (the system font, tokens.css): the sign-in and notification screens
+   use it like every other screen. Only the wallet keeps Lina's typefaces (Public Sans for text,
+   Zilla Slab for headings), so its balance card and the payment gateway opened from it stay exactly
+   as designed. */
+.wallet-page {
   --font-display: 'Zilla Slab', 'Rockwell', Georgia, serif;
   font-family: var(--font-sans);
 }

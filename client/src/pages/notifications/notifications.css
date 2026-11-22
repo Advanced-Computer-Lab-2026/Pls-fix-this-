@@ -62,16 +62,14 @@
 
 @media (hover: hover) {
   .notification:hover {
-    background: var(--color-surface-sunken);
-  }
-
-  .notification.is-unread:hover {
-    background: var(--color-accent-soft-pressed);
+    background: var(--neutral-50);
   }
 }
 
+/* Pressed: answered at once (§1) */
 .notification:active {
   background: var(--color-surface-sunken);
+  transition-duration: 0s;
 }
 
 /* The page of one notification */
@@ -84,10 +82,7 @@
   font-weight: var(--weight-medium);
 }
 
-.notification.is-unread {
-  background: var(--color-accent-soft);
-}
-
+/* Unread is said by the dot and the heavier title; no tinted row on top of that */
 .notification:focus-visible {
   outline-offset: -2px;
 }

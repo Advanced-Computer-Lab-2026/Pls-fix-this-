@@ -105,11 +105,11 @@
   gap: 2px;
 }
 
+/* Label above value, in sentence case like every other detail list */
 .financial-pair-label {
-  font-size: var(--font-xs);
-  color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
 }
 
 .financial-pair-value {

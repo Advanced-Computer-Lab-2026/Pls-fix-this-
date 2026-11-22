@@ -1,20 +1,17 @@
-import { WordBackground } from './WordBackground.jsx';
-import { WORDS } from '../../data/words.js';
 import campus from '../../assets/guc-campus.jpg';
 import logo from '../../assets/guc-logo.png';
 import './auth.css';
 
 // The frame for the pages a guest sees (login, reset password): the logo and name, then one card
-// over the tinted campus photo and a field of GUC course names that light up in the accent orange
-// around the pointer, in the same light surfaces as the app. The card holds the title,
-// the form, and an optional `footer` under a hairline for the one secondary link.
+// over the softly tinted campus photo, in the same light surfaces as the app. Nothing behind the
+// form moves (§14: no full-screen moving backgrounds). The card holds the title, the form, and an
+// optional `footer` under a hairline for the one secondary link.
 export function AuthLayout({ title, subtitle, footer, testId, children }) {
   return (
     <main className="auth" data-testid={testId}>
       <div className="auth-photo" aria-hidden="true">
         <img src={campus} alt="" decoding="async" />
       </div>
-      <WordBackground words={WORDS} />
       <div className="auth-inner">
         <div className="auth-brand">
           <img src={logo} alt="" className="auth-brand-mark" />

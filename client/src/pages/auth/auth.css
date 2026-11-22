@@ -12,9 +12,6 @@
   overflow: clip;
   padding: var(--space-10) var(--gutter);
   background: var(--color-page);
-  /* Read by WordBackground: the course names are faint black at rest, and light up in the accent orange around the pointer */
-  --word-base: var(--neutral-950);
-  --word-lit: var(--accent-500);
 }
 
 /* The campus photo behind everything: tinted like the app's banner at the top, washed out to the
@@ -42,40 +39,6 @@
   background:
     linear-gradient(180deg, rgba(245, 245, 247, 0.72) 0%, rgba(245, 245, 247, 0.93) 45%, var(--color-page) 78%),
     linear-gradient(90deg, rgba(184, 77, 12, 0.22), rgba(28, 28, 30, 0.12));
-}
-
-/* ---------- The background ---------- */
-.auth-words {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-/* Bigger than the screen on every side, so the slow drift never shows an edge */
-.auth-words-drift {
-  position: absolute;
-  inset: -14% -10%;
-  animation: word-drift 48s ease-in-out infinite;
-  will-change: transform;
-}
-
-.auth-words canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  font-family: var(--font-sans);
-}
-
-@keyframes word-drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(-2%, -1.5%, 0);
-  }
 }
 
 /* ---------- Over it ---------- */
@@ -214,19 +177,19 @@
 .auth .field-control {
   min-height: 3rem;
   padding: var(--space-2) var(--space-4);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
   font-size: 1rem;
 }
 
 .auth .field-control::placeholder {
-  color: var(--gray-400);
+  color: var(--color-text-tertiary);
 }
 
+/* Focus: the border turns the accent colour, as in every other field (no glow) */
 .auth .field-control:focus-visible {
-  border-color: var(--ink-950);
+  border-color: var(--color-focus);
   background: var(--white);
-  box-shadow: 0 0 0 4px rgba(184, 77, 12, 0.22);
 }
 
 .auth .field-has-error .field-control,
@@ -242,7 +205,7 @@
 .auth .btn-primary {
   min-height: 3rem;
   margin-top: var(--space-2);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   font-size: 1rem;
   font-weight: var(--weight-semibold);
 }
@@ -263,7 +226,7 @@
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--tone-danger-border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   background: var(--tone-danger-bg);
   color: var(--tone-danger-fg);
@@ -332,7 +295,7 @@
   min-width: 0;
   padding: 0;
   border: 1.5px solid var(--color-border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--ink-950);
   font-family: var(--font-display);
@@ -357,13 +320,12 @@
   background: var(--white);
 }
 
-/* The box being typed in: the accent halo of every focused field here */
+/* The box being typed in: the accent border, like every focused field (no glow) */
 .code-input-box:focus-visible,
 .code-input-box:focus {
   outline: none;
-  border-color: var(--ink-950);
+  border-color: var(--color-focus);
   background: var(--white);
-  box-shadow: 0 0 0 4px rgba(184, 77, 12, 0.22);
 }
 
 .code-input.has-error .code-input-box {
@@ -448,12 +410,8 @@
   }
 }
 
-/* Reduced motion: the words stay still and things fade in without travelling or blurring */
+/* Reduced motion: things fade in without travelling or blurring */
 @media (prefers-reduced-motion: reduce) {
-  .auth-words-drift {
-    animation: none;
-  }
-
   .auth-card {
     animation-name: auth-fade;
   }

@@ -11,8 +11,6 @@
 .offering-type-title {
   padding: var(--space-4) var(--space-5) var(--space-1);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 /* A major + semester + remove button on one line, in the form's columns (layout.css), so the two

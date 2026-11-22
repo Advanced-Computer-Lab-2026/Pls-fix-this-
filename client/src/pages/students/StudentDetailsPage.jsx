@@ -34,13 +34,12 @@ export function StudentDetailsPage() {
     <>
       <PageHeader
         title={student?.fullName ?? 'Student'}
-        subtitle={student && `${student.studentId} · ${student.major} semester ${student.currentSemester}`}
+        subtitle={student && `${student.studentId} · ${studentTypeLabel(student.studentType)} · ${student.major} semester ${student.currentSemester}`}
         back={back}
         actions={
           student && (
             <>
-              <Badge tone={student.studentType === 'advising' ? 'accent' : 'neutral'}>{studentTypeLabel(student.studentType)}</Badge>
-              {student.accountStatus === 'inactive' && <Badge tone="danger">Inactive</Badge>}
+              {student.accountStatus === 'inactive' && <Badge tone="danger">Account inactive</Badge>}
               {user.role === 'coordinator' && student.studentType === 'advising' && (
                 <Button icon="advisor" onClick={() => setAssigning(true)}>
                   {student.assignedAdvisor ? 'Change advisor' : 'Assign advisor'}

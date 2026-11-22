@@ -5,8 +5,8 @@
 }
 
 /* ---------- Welcome ---------- */
-/* The only place the campus photo shows: a banner holding the date and the welcome, tinted
-   toward the accent and darkened where the text sits so it stays readable */
+/* The only place the campus photo shows: a banner holding the date and the welcome, darkened
+   where the text sits so it stays readable (the photo keeps its own colours) */
 .home-welcome {
   position: relative;
   isolation: isolate;
@@ -39,9 +39,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background:
-    linear-gradient(90deg, rgba(15, 15, 16, 0.72) 0%, rgba(15, 15, 16, 0.38) 55%, rgba(15, 15, 16, 0.12) 100%),
-    linear-gradient(90deg, rgba(184, 77, 12, 0.35), rgba(184, 77, 12, 0.12));
+  background: linear-gradient(90deg, rgba(15, 15, 16, 0.74) 0%, rgba(15, 15, 16, 0.42) 55%, rgba(15, 15, 16, 0.14) 100%);
 }
 
 .home-welcome h1,
@@ -259,7 +257,7 @@
 }
 
 .home-term-line svg {
-  color: var(--color-accent);
+  color: var(--color-text-secondary);
 }
 
 .home-term-line-name {

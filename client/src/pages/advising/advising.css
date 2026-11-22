@@ -112,6 +112,12 @@
   color: var(--tone-danger-fg);
 }
 
+/* Three seats or fewer: the count itself turns to the warning colour */
+.slot-option-low {
+  color: var(--tone-warning-fg);
+  font-weight: var(--weight-medium);
+}
+
 /* ---------- Student header (advising details) ---------- */
 .student-hero {
   display: flex;
@@ -182,9 +188,11 @@
     background-color var(--duration-fast) ease;
 }
 
+/* Hover is neutral; the accent is kept for the reasons actually chosen */
 @media (hover: hover) {
-  .reason-option:hover {
-    border-color: var(--color-accent);
+  .reason-option:hover:not(.is-on),
+  .slot-option:hover:not(.is-on):not(.is-full) {
+    border-color: var(--neutral-400);
   }
 }
 

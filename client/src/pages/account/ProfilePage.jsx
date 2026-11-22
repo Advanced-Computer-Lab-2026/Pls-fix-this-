@@ -98,32 +98,16 @@ export function ProfilePage() {
             </span>
             <div className="stack-xs">
               {profile ? <h2 className="text-title2">{profile.fullName}</h2> : <Skeleton width="12rem" height="1.5rem" />}
+              {/* Who they are in one line: role (and student type), then the email to reach them */}
               {profile && (
-                <span className="inline">
-                  <Badge tone="accent">{ROLE_LABELS[profile.role] ?? profile.role}</Badge>
-                  {student && <Badge>{studentTypeLabel(profile.studentType)}</Badge>}
-                  <a href={`mailto:${profile.gucEmail}`} className="text-callout">
-                    {profile.gucEmail}
-                  </a>
-                </span>
+                <p className="text-callout text-secondary">
+                  {ROLE_LABELS[profile.role] ?? profile.role}
+                  {student ? ` · ${studentTypeLabel(profile.studentType)}` : ''} ·{' '}
+                  <a href={`mailto:${profile.gucEmail}`}>{profile.gucEmail}</a>
+                </p>
               )}
             </div>
           </div>
-        </Panel>
-
-        <Panel title="Account">
-          {!profile ? (
-            <Skeleton width="60%" />
-          ) : (
-            <DescriptionList
-              items={[
-                { label: 'Full name', value: profile.fullName },
-                { label: 'GUC email', value: profile.gucEmail },
-                { label: 'Role', value: ROLE_LABELS[profile.role] ?? profile.role },
-                { label: 'Account', value: <Badge tone="success">Active</Badge> },
-              ]}
-            />
-          )}
         </Panel>
 
         {student && (

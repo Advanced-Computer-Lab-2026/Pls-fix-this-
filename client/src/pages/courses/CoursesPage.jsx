@@ -6,7 +6,7 @@ import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar,
+  Button, ClearFilters, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar,
 } from '../../components/ui';
 import { COURSE_TYPES, MAJORS, SEASONS, majorsText, typeLabel } from './courseFields.js';
 
@@ -23,10 +23,10 @@ const COLUMNS = [
       </span>
     ),
   },
-  { key: 'courseType', header: 'Type', render: (c) => <Badge tone={c.courseType === 'core' ? 'accent' : 'neutral'}>{typeLabel(c.courseType)}</Badge> },
+  { key: 'courseType', header: 'Type', render: (c) => typeLabel(c.courseType) },
   { key: 'majors', header: 'Majors', render: (c) => majorsText(c.recommendedFor) },
   { key: 'offeringSeasons', header: 'Offered in', render: (c) => c.offeringSeasons.join(', ') || '—' },
-  { key: 'creditHours', header: 'Credit hours', align: 'end' },
+  { key: 'creditHours', header: 'Credit hours', align: 'end', render: (c) => <span className="tabular">{c.creditHours}</span> },
 ];
 
 export function CoursesPage() {

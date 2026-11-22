@@ -1,7 +1,8 @@
 // Req 5: the user's notifications, newest first. Clicking an unread one marks it read.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Spinner, useToast } from '../../components/ui';
+import { Button, EmptyState, Notice, Panel, Skeleton, useToast } from '../../components/ui';
+import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { formatDateTime, timeAgo } from '../../lib/format.js';
 // The shared provider (session/) also drives the bell in the header
 import { useNotifications } from '../../session/NotificationsContext.jsx';
@@ -36,34 +37,41 @@ export function NotificationsPage() {
   }
 
   return (
-    <div className="page lina-page" data-testid="notifications-page">
-      <header className="page-header">
-        <div>
-          <h1>Notifications</h1>
-          <p data-testid="notifications-summary">
-            {unreadCount > 0 ? `${unreadCount} unread` : 'You are all caught up.'}
-          </p>
-        </div>
-        {unreadCount > 0 && (
-          <Button variant="secondary" onClick={handleMarkAll} loading={markingAll} data-testid="notifications-mark-all">
-            Mark all as read
-          </Button>
-        )}
-      </header>
+    <div className="stack" data-testid="notifications-page">
+      <PageHeader
+        title="Notifications"
+        subtitle={<span data-testid="notifications-summary">{unreadCount > 0 ? `${unreadCount} unread` : 'You’re all caught up.'}</span>}
+        actions={
+          unreadCount > 0 && (
+            <Button variant="secondary" onClick={handleMarkAll} loading={markingAll} data-testid="notifications-mark-all">
+              Mark all as read
+            </Button>
+          )
+        }
+      />
 
-      {status === 'loading' && <Spinner label="Loading notifications" />}
+      {status === 'loading' && (
+        <Panel>
+          <div className="stack-sm">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} width={`${80 - i * 15}%`} />
+            ))}
+          </div>
+        </Panel>
+      )}
 
       {status === 'error' && (
-        <p role="alert" className="notice notice-danger" data-testid="notifications-error">
-          {error}
-        </p>
+        <Notice tone="danger" title="Couldn’t load your notifications">
+          <span data-testid="notifications-error">{error}</span>
+        </Notice>
       )}
 
       {status === 'ready' && notifications.length === 0 && (
-        <div className="panel empty-state" data-testid="notifications-empty">
-          <h2>No notifications yet</h2>
-          <p className="muted">Updates about your account, schedule and advising will appear here.</p>
-        </div>
+        <Panel>
+          <EmptyState icon="notifications" title="No notifications yet">
+            <span data-testid="notifications-empty">Updates about your account, schedule and advising show up here.</span>
+          </EmptyState>
+        </Panel>
       )}
 
       {notifications.length > 0 && (

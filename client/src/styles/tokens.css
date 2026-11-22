@@ -12,7 +12,8 @@
   --neutral-100: #ececf0;
   --neutral-200: #dcdce1;
   --neutral-300: #c4c4ca;
-  --neutral-400: #8e8e94;
+  /* Tertiary text (hints, "optional", placeholders): 4.5:1 on white, so it stays readable */
+  --neutral-400: #77777d;
   --neutral-500: #6c6c72;
   --neutral-700: #3a3a3d;
   --neutral-900: #1c1c1e;

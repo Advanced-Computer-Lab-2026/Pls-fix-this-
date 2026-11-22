@@ -13,7 +13,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Badge, Button, DataTable, Dialog, EmptyState, Field, Notice, Panel, Select, Skeleton, StatusBadge, Tabs, TextArea, useToast,
+  Button, DataTable, Dialog, EmptyState, Field, Notice, Panel, Select, Skeleton, StatusBadge, Tabs, TextArea, useToast,
 } from '../../components/ui';
 import { slotText } from './scheduleFormat.js';
 import './schedule.css';
@@ -372,7 +372,7 @@ function AskChangeDialog({ slots, pendingSlotIds, onClose, onSent }) {
       </Field>
       {slotId && (
         <p className="text-footnote text-secondary">
-          <Badge tone="accent">Note</Badge> You can’t change the slot yourself; your advisor picks the replacement.
+          You can’t change the slot yourself; your advisor picks the replacement.
         </p>
       )}
     </Dialog>

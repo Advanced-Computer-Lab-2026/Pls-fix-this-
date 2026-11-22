@@ -141,7 +141,7 @@ export function WalletPage() {
   if (error) {
     const notAvailable = error.status === 403;
     return (
-      <div className="page lina-page" data-testid="wallet-page">
+      <div className="page lina-page wallet-page" data-testid="wallet-page">
         {header}
         <div className="panel empty-state" data-testid={notAvailable ? 'wallet-unavailable' : 'wallet-error'}>
           <h2>{notAvailable ? 'Wallet not available' : error.status === 404 ? 'No wallet yet' : 'Could not load your wallet'}</h2>
@@ -163,7 +163,7 @@ export function WalletPage() {
   const months = groupByMonth(wallet.history);
 
   return (
-    <div className="page lina-page" data-testid="wallet-page">
+    <div className="page lina-page wallet-page" data-testid="wallet-page">
       {header}
 
       <div className="wallet-layout">
