@@ -9,7 +9,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Button, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
+import { Button, Field, Icon, Input, Notice, Panel, PersonAvatar, Select, Skeleton, useToast } from '../../components/ui';
 import {
   DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow,
   newSlotRow, offeringBody, previewSlots, rowsLike,
@@ -27,6 +27,8 @@ import { meetingInfo } from './offeringFields.js';
 import { lectureSplitOf, rangesText } from './offeringFields.js';
 
 export function OfferingFormPage() {
+  // One step on screen at a time, like the template wizard (the stepper and Back / Next move between them)
+  const [stepIndex, setStepIndex] = useState(0);
   const navigate = useNavigate();
   const toast = useToast();
   const [query, setQuery] = useQueryState();
@@ -55,8 +57,6 @@ export function OfferingFormPage() {
   // Instructor picker: search text and filter (the list is long)
   const [instructorSearch, setInstructorSearch] = useState('');
   const [instructorFilter, setInstructorFilter] = useState('all');
-  const [instructorOpen, setInstructorOpen] = useState(false); // the search's dropdown list is open
-  const [instructorActive, setInstructorActive] = useState(0); // the highlighted name (arrow keys)
   const [slots, setSlots] = useState(() =>
     // a new form starts with no lines: Quick setup (or Add a meeting) makes them
     restored?.slots?.length ? restored.slots.map(({ key: _key, ...row }) => newSlotRow(row)) : []
@@ -207,6 +207,11 @@ export function OfferingFormPage() {
 
   async function submit(event) {
     event.preventDefault();
+    // Enter before the last step goes to the next one (when this one is filled in)
+    if (stepIndex < steps.length - 1) {
+      if (steps[stepIndex].done) setStepIndex(stepIndex + 1);
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -219,7 +224,7 @@ export function OfferingFormPage() {
         );
         draft.clear();
         toast.success(`${courseCode} created for ${offerings.length} semesters, one draft offering each`);
-        navigate(`/admin/offerings/${offerings[0]._id}`, { state: { warnings } });
+        navigate(`/admin/offerings/${offerings[0]._id}`, { state: { warnings }, replace: true });
         return;
       }
       const { offering, warnings } = await api.post(
@@ -228,7 +233,7 @@ export function OfferingFormPage() {
       );
       draft.clear(); // created: the draft isn't needed any more
       toast.success(`${offering.course.code} offering created as a draft`);
-      navigate(`/admin/offerings/${offering._id}`, { state: { warnings } });
+      navigate(`/admin/offerings/${offering._id}`, { state: { warnings }, replace: true });
     } catch (e) {
       setError(e.message);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -315,26 +320,22 @@ export function OfferingFormPage() {
     return { label: `Already ${plural(count)}`, disabled: true };
   })();
 
-  // The search's dropdown: instructors not chosen yet, matching the search (name or email) and the
-  // filter (lecturers are "Dr.", teaching assistants "Eng.")
+  // The instructor picker: the search (name or email) and the filter (lecturers are "Dr.", teaching
+  // assistants "Eng.")
   const search = instructorSearch.trim().toLowerCase();
   const INSTRUCTOR_FILTERS = {
     all: () => true,
     lecturers: (i) => /^dr\.?\s/i.test(i.name),
     tas: (i) => /^eng\.?\s/i.test(i.name),
   };
-  const pickable = (instructors ?? []).filter(
-    (i) =>
-      !instructorIds.includes(i._id) &&
-      INSTRUCTOR_FILTERS[instructorFilter](i) &&
-      (!search || `${i.name} ${i.email ?? ''}`.toLowerCase().includes(search))
+  // The picker's cards: every instructor matching the search and the filter, chosen ones included
+  const shownInstructors = (instructors ?? []).filter(
+    (i) => INSTRUCTOR_FILTERS[instructorFilter](i) && (!search || `${i.name} ${i.email ?? ''}`.toLowerCase().includes(search))
   );
-  // Add the picked instructor and clear the search for the next one
-  const pickInstructor = (id) => {
-    toggleInstructor(id);
-    setInstructorSearch('');
-    setInstructorActive(0);
-  };
+  const filterCounts = Object.fromEntries(
+    Object.entries(INSTRUCTOR_FILTERS).map(([key, test]) => [key, (instructors ?? []).filter(test).length])
+  );
+  const roleOf = (i) => (INSTRUCTOR_FILTERS.lecturers(i) ? { id: 'lecturer', label: 'Lecturer' } : INSTRUCTOR_FILTERS.tas(i) ? { id: 'ta', label: 'TA' } : null);
 
   // The four steps and when each is filled in (only a guide: the server still checks everything)
   const steps = [
@@ -352,7 +353,12 @@ export function OfferingFormPage() {
         semesterList.every((s) => slots.some((r) => semesterOfRow(r) === s)),
     },
   ];
-  const doneOf = (id) => steps.find((s) => s.id === id).done;
+  const shown = steps[stepIndex].id;
+  const lastStep = stepIndex === steps.length - 1;
+  const goTo = (index) => {
+    setStepIndex(index);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   // The offering as it will be created, for the summary next to the save button
   const termName = terms?.find((t) => t._id === termId)?.name;
   const summary = [
@@ -378,7 +384,7 @@ export function OfferingFormPage() {
           </Button>
         </div>
       )}
-      <FormStepper steps={steps} idPrefix="offering-step" label="Offering form steps" />
+      <FormStepper steps={steps} idPrefix="offering-step" label="Offering form steps" current={stepIndex} onSelect={goTo} />
       <form onSubmit={submit} noValidate>
         <Panel padded={false}>
           {error && (
@@ -389,12 +395,12 @@ export function OfferingFormPage() {
             </div>
           )}
 
+          {shown === 'course' && (
           <FormStep
             id="offering-step-course"
             number={1}
             title="Course and term"
             hint={meetingsText(course) || 'Which course, in which term.'}
-            done={doneOf('course')}
           >
             <div className="form-fields">
               {!courses ? (
@@ -414,125 +420,113 @@ export function OfferingFormPage() {
               <TermSelect terms={terms} />
             </div>
           </FormStep>
+          )}
 
+          {shown === 'instructors' && (
           <FormStep
             id="offering-step-instructors"
             number={2}
             title="Instructors"
             hint="At least one. Nobody can teach two slots at the same time."
-            done={doneOf('instructors')}
           >
             <div className="stack-sm">
               {!instructors ? (
-                <Skeleton width="60%" />
+                <Skeleton width="100%" height="12rem" />
               ) : instructors.length === 0 ? (
                 <Notice>No instructors exist yet.</Notice>
               ) : (
-                <>
-                  {/* The chosen ones, always visible whatever the search; click one to remove it */}
-                  {chosenInstructors.length > 0 && (
-                    <div className="instructor-chosen">
-                      <span className="field-label">Chosen ({chosenInstructors.length})</span>
-                      <div className="chip-group">
-                        {chosenInstructors.map((i) => (
-                          <button key={i._id} type="button" className="chip is-on" onClick={() => toggleInstructor(i._id)} aria-label={`Remove ${i.name}`}>
-                            {i.name}
-                            <Icon name="close" size={14} />
+                <div className="instructor-picker">
+                  {/* Search, and who to show: everyone, lecturers (Dr.) or teaching assistants (Eng.) */}
+                  <div className="instructor-picker-tools">
+                    <label className="instructor-picker-search">
+                      <Icon name="search" size={16} className="instructor-picker-search-icon" />
+                      <input
+                        type="search"
+                        className="input"
+                        aria-label="Search instructors"
+                        value={instructorSearch}
+                        onChange={(e) => setInstructorSearch(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+                        placeholder="Search by name or email"
+                      />
+                    </label>
+                    <div className="instructor-picker-filter" role="group" aria-label="Show">
+                      {[
+                        ['all', 'All'],
+                        ['lecturers', 'Lecturers'],
+                        ['tas', 'TAs'],
+                      ].map(([value, text]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={instructorFilter === value ? 'is-on' : undefined}
+                          aria-pressed={instructorFilter === value}
+                          onClick={() => setInstructorFilter(value)}
+                        >
+                          {text}
+                          <span className="tabular">{filterCounts[value]}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* The chosen ones, whatever the search or filter; × removes one */}
+                  <div className="instructor-picker-chosen" aria-live="polite">
+                    <span className="instructor-picker-chosen-label">
+                      {chosenInstructors.length ? `${chosenInstructors.length} chosen` : 'None chosen yet'}
+                    </span>
+                    {chosenInstructors.map((i) => (
+                      <button key={i._id} type="button" className="instructor-chip" onClick={() => toggleInstructor(i._id)} aria-label={`Remove ${i.name}`}>
+                        {i.name}
+                        <Icon name="close" size={12} strokeWidth={2.5} />
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Every instructor as a card: click to choose, click again to remove */}
+                  {shownInstructors.length === 0 ? (
+                    <p className="instructor-picker-empty text-callout text-secondary">No instructor matches “{instructorSearch.trim()}”.</p>
+                  ) : (
+                    <div className="instructor-grid" role="group" aria-label="Instructors">
+                      {shownInstructors.map((i) => {
+                        const on = instructorIds.includes(i._id);
+                        const role = roleOf(i);
+                        return (
+                          <button
+                            key={i._id}
+                            type="button"
+                            className={`instructor-card${on ? ' is-on' : ''}`}
+                            aria-pressed={on}
+                            onClick={() => toggleInstructor(i._id)}
+                          >
+                            <PersonAvatar name={i.name} />
+                            <span className="instructor-card-text">
+                              <span className="instructor-card-name" title={i.name}>{i.name}</span>
+                              <span className="instructor-card-meta">
+                                {role && <span className={`instructor-card-role is-${role.id}`}>{role.label}</span>}
+                                {i.email && <span className="instructor-card-email" title={i.email}>{i.email}</span>}
+                              </span>
+                            </span>
+                            <span className="instructor-card-check" aria-hidden="true">
+                              {on && <Icon name="check" size={13} strokeWidth={2.75} />}
+                            </span>
                           </button>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
                   )}
-
-                  {/* Search by name or email: the matching instructors drop down under the box; click one
-                      (or Enter) to add it. The filter narrows the list to lecturers or teaching assistants. */}
-                  <div className="instructor-tools">
-                    <div className="instructor-search">
-                      <Field label="Add an instructor">
-                        <Input
-                          type="search"
-                          role="combobox"
-                          aria-expanded={instructorOpen}
-                          aria-controls="instructor-options"
-                          aria-autocomplete="list"
-                          value={instructorSearch}
-                          onChange={(e) => {
-                            setInstructorSearch(e.target.value);
-                            setInstructorOpen(true);
-                            setInstructorActive(0);
-                          }}
-                          onFocus={() => setInstructorOpen(true)}
-                          onBlur={() => setInstructorOpen(false)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              setInstructorOpen(true);
-                              setInstructorActive((n) => Math.min(n + 1, pickable.length - 1));
-                            } else if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              setInstructorActive((n) => Math.max(n - 1, 0));
-                            } else if (e.key === 'Enter' && instructorOpen && pickable[instructorActive]) {
-                              e.preventDefault(); // pick, don't submit the form
-                              pickInstructor(pickable[instructorActive]._id);
-                            } else if (e.key === 'Escape') {
-                              setInstructorOpen(false);
-                            }
-                          }}
-                          placeholder="Type a name or email, e.g. Amr or ta1@"
-                        />
-                      </Field>
-                      {instructorOpen && (
-                        <ul
-                          id="instructor-options"
-                          role="listbox"
-                          className="instructor-options"
-                          // Pressing on the list (its scrollbar too) must not take the focus from the
-                          // search box, or the list would close before it can be scrolled
-                          onMouseDown={(e) => e.preventDefault()}
-                        >
-                          {pickable.length === 0 ? (
-                            <li className="instructor-option-empty">No instructor matches</li>
-                          ) : (
-                            pickable.map((i, n) => (
-                              <li
-                                key={i._id}
-                                role="option"
-                                aria-selected={n === instructorActive}
-                                className={`instructor-option${n === instructorActive ? ' is-active' : ''}`}
-                                // mousedown, not click: picks before the box loses focus and closes the list
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  pickInstructor(i._id);
-                                }}
-                                onMouseEnter={() => setInstructorActive(n)}
-                              >
-                                <span className="instructor-option-name">{i.name}</span>
-                                {i.email && <span className="instructor-option-email">{i.email}</span>}
-                              </li>
-                            ))
-                          )}
-                        </ul>
-                      )}
-                    </div>
-                    <Field label="Show">
-                      <Select value={instructorFilter} onChange={(e) => setInstructorFilter(e.target.value)}>
-                        <option value="all">All instructors</option>
-                        <option value="lecturers">Lecturers (Dr.)</option>
-                        <option value="tas">Teaching assistants (Eng.)</option>
-                      </Select>
-                    </Field>
-                  </div>
-                </>
+                </div>
               )}
             </div>
           </FormStep>
+          )}
 
+          {shown === 'groups' && (
           <FormStep
             id="offering-step-groups"
             number={3}
             title="Eligible groups"
             hint="Who may take it. Groups in different semesters become one offering per semester."
-            done={doneOf('groups')}
           >
             <div className="stack-sm">
               {groups.length === 0 && (
@@ -581,13 +575,14 @@ export function OfferingFormPage() {
               )}
             </div>
           </FormStep>
+          )}
 
+          {shown === 'slots' && (
           <FormStep
             id="offering-step-slots"
             number={4}
             title="Slots"
             hint="One line per weekly meeting of each group."
-            done={doneOf('slots')}
           >
             <div className="slots-editor">
               {reference && (
@@ -907,8 +902,10 @@ export function OfferingFormPage() {
               </div>
             </div>
           </FormStep>
+          )}
 
           {/* A preview, not a step: no number */}
+          {shown === 'slots' && (
           <FormStep
             id="offering-step-week"
             title="Week so far"
@@ -917,6 +914,7 @@ export function OfferingFormPage() {
             {/* the open semester only: different semesters are different students */}
             <WeeklySchedule slots={previewSlots(semRows, course)} emptyText="Give a slot a room to see it here." />
           </FormStep>
+          )}
 
           <div className="form-actions">
             {/* The offering as it will be created */}
@@ -932,7 +930,7 @@ export function OfferingFormPage() {
                 </span>
               ))}
             </p>
-            {!canSave && (
+            {lastStep && !canSave && (
               <span className="form-actions-note text-footnote text-secondary">
                 {!(courseCode && termId && instructorIds.length && groups.length)
                   ? 'Choose a course, a term, an instructor and an eligible group.'
@@ -950,9 +948,20 @@ export function OfferingFormPage() {
             <Button variant="secondary" onClick={() => navigate(back.to)}>
               Cancel
             </Button>
-            <Button type="submit" variant="success" loading={saving} disabled={!canSave}>
-              Create offering
-            </Button>
+            {stepIndex > 0 && (
+              <Button variant="secondary" icon="chevron-left" onClick={() => goTo(stepIndex - 1)}>
+                Back
+              </Button>
+            )}
+            {lastStep ? (
+              <Button type="submit" variant="success" loading={saving} disabled={!canSave}>
+                Create offering
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={() => goTo(stepIndex + 1)} disabled={!steps[stepIndex].done} data-testid="offering-next">
+                Next: {steps[stepIndex + 1].title}
+              </Button>
+            )}
           </div>
         </Panel>
       </form>

@@ -252,7 +252,7 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--space-3);
-  align-items: end;
+  align-items: start; /* the Show filter stays beside the search box, above the list */
 }
 
 /* the search box and the list of matching names that drops down under it */
@@ -524,4 +524,305 @@
 .reference-split {
   margin: var(--space-1) 0 var(--space-2);
   padding-left: var(--space-5);
+}
+
+/* ---------- New offering, step 2: the instructor picker ----------
+   Search and an All / Lecturers / TAs switch on top, the chosen ones as chips, then every instructor
+   as a card: click to choose (orange edge and a check), click again to remove. */
+.instructor-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.instructor-picker-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.instructor-picker-search {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.instructor-picker-search .input {
+  width: 100%;
+  padding-left: 2.25rem;
+}
+
+.instructor-picker-search-icon {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+}
+
+/* A segmented switch: the three groups with their counts */
+.instructor-picker-filter {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.instructor-picker-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.instructor-picker-filter button span {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-footnote-size);
+}
+
+.instructor-picker-filter button.is-on {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-1);
+}
+
+.instructor-picker-filter button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* The chosen ones */
+.instructor-picker-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+}
+
+.instructor-picker-chosen-label {
+  margin-right: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.instructor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.875rem;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg, var(--accent-700));
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.instructor-chip:hover {
+  background: color-mix(in srgb, var(--accent-500) 22%, var(--color-surface));
+}
+
+/* The cards, in a scrolling grid */
+.instructor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-2);
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: 2px; /* room for the focus ring */
+}
+
+.instructor-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  padding-right: 2.25rem;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+}
+
+.instructor-card:hover {
+  border-color: var(--color-separator-strong);
+  background: var(--color-surface-sunken);
+}
+
+.instructor-card:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.instructor-card.is-on {
+  border-color: var(--accent-500);
+  background: color-mix(in srgb, var(--accent-500) 7%, var(--color-surface));
+}
+
+.instructor-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.instructor-card-name {
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instructor-card-email {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* second line: the role, then the email */
+.instructor-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: 0.125rem;
+}
+
+.instructor-card-role {
+  flex: none;
+  padding: 0.1rem var(--space-2);
+  border-radius: 999px;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+}
+
+.instructor-card-role.is-lecturer {
+  background: color-mix(in srgb, var(--blue-600) 12%, var(--color-surface));
+  color: var(--blue-600);
+}
+
+.instructor-card-role.is-ta {
+  background: color-mix(in srgb, var(--teal-600) 12%, var(--color-surface));
+  color: var(--teal-600);
+}
+
+/* The tick in the corner: an empty ring until chosen */
+.instructor-card-check {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: 50%;
+  transform: translateY(-50%);
+  color: #fff;
+}
+
+.instructor-card.is-on .instructor-card-check {
+  border-color: var(--accent-500);
+  background: var(--accent-500);
+}
+
+.instructor-picker-empty {
+  margin: 0;
+  padding: var(--space-4) 0;
+}
+
+/* Copy from a previous term: the preview grouped by semester, each a row that opens in place (the
+   same look as Pending work's groups) */
+.copy-groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.copy-group + .copy-group {
+  border-top: 1px solid var(--color-separator);
+}
+
+.copy-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.copy-group-head:hover {
+  background: var(--color-surface-sunken);
+}
+
+.copy-group-head:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.copy-group.is-open > .copy-group-head {
+  background: var(--color-accent-soft);
+}
+
+.copy-group-chevron {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.copy-group-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.copy-group-count {
+  min-width: 2rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-align: end;
+}
+
+.copy-group-body {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-separator);
 }

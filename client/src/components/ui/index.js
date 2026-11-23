@@ -11,4 +11,4 @@ export { Skeleton, Spinner } from './Spinner.jsx';
 export { Tabs } from './Tabs.jsx';
 export { ToastProvider, useToast } from './Toast.jsx';
 export { ClearFilters, FilterBar, FilterChips, FilterDate, FilterMenu, FilterSelect, Pagination, SearchField, Toolbar } from './Toolbar.jsx';
-export { PersonCell } from './PersonCell.jsx';
+export { PersonAvatar, PersonCell } from './PersonCell.jsx';

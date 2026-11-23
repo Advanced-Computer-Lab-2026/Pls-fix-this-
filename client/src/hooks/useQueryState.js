@@ -18,12 +18,16 @@ export function useQueryState(defaults = {}) {
   );
 
   // Each change starts from the URL as it is now, so a search that lands after a filter changed
-  // can't undo that filter
+  // can't undo that filter.
+  // A change replaces the current history entry instead of adding one, so Back always goes to the
+  // previous screen (not the previous filter or tab), and the screen's navigation state (e.g. where
+  // it was opened from) is kept. The list's URL still holds its filters, so coming back to it
+  // shows the same results.
   const update = useCallback(
     (edit, options) => {
       const next = new URLSearchParams(window.location.search);
       edit(next);
-      setParams(next, options);
+      setParams(next, { replace: true, state: window.history.state?.usr, ...options });
     },
     [setParams]
   );

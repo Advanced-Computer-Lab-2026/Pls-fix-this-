@@ -2,7 +2,7 @@
 // Three steps in one dialog: choose the source -> Preview (a dry run, nothing saved) -> Copy -> done.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Badge, Dialog, Field, Notice, Select } from '../../components/ui';
+import { Badge, Dialog, Field, Icon, Notice, Select } from '../../components/ui';
 import { groupsText } from './offeringFields.js';
 
 // The terms that start before the target, newest first; the latest one of the same season first
@@ -14,17 +14,92 @@ function sourcesFor(terms, target) {
   return same ? [same, ...before.filter((t) => t !== same)] : before;
 }
 
+// The semester(s) an offering is for, from its eligible groups: 5, or '5, 7', or null when it has none
+function semesterKeyOf(offering) {
+  const semesters = [...new Set((offering.eligibleGroups ?? []).map((g) => g.semester).filter((s) => s != null))].sort((a, b) => a - b);
+  return semesters.length ? semesters.join(', ') : null;
+}
+
+// The offerings to copy and the skipped ones, grouped by semester, in semester order
+function bySemester(result) {
+  const groups = new Map();
+  const add = (kind, item) => {
+    const key = semesterKeyOf(item);
+    if (!groups.has(key)) groups.set(key, { key, copied: [], skipped: [] });
+    groups.get(key)[kind].push(item);
+  };
+  result.copied.forEach((c) => add('copied', c));
+  result.skipped.forEach((s) => add('skipped', s));
+  const order = (key) => (key == null ? Infinity : Number(String(key).split(',')[0]));
+  return [...groups.values()].sort((a, b) => order(a.key) - order(b.key));
+}
+
+const semesterTitle = (key) => (key == null ? 'No semester' : key.includes(',') ? `Semesters ${key}` : `Semester ${key}`);
+
+// One semester: a row that opens to show its offerings (same look as Pending work's groups)
+function SemesterGroup({ group, dryRun, open, onToggle }) {
+  const conflicts = group.copied.filter((c) => c.conflicts.length).length;
+  const total = group.copied.length + group.skipped.length;
+  const parts = [
+    group.copied.length && `${group.copied.length} ${dryRun ? 'to copy' : 'copied'}`,
+    group.skipped.length && `${group.skipped.length} skipped`,
+  ].filter(Boolean);
+  const bodyId = `copy-semester-${group.key ?? 'none'}`;
+  return (
+    <li className={`copy-group${open ? ' is-open' : ''}`}>
+      <button type="button" className="copy-group-head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={16} className="copy-group-chevron" />
+        <span className="copy-group-title">
+          <strong>{semesterTitle(group.key)}</strong>
+          <span className="text-footnote text-secondary">{parts.join(' · ')}</span>
+        </span>
+        {conflicts > 0 && <Badge tone="danger">{`${conflicts} with conflicts`}</Badge>}
+        <span className="copy-group-count tabular">{total}</span>
+      </button>
+      {open && (
+        <div id={bodyId} className="copy-group-body stack-sm">
+          {group.copied.length > 0 && <CopiedList items={group.copied} />}
+          {group.skipped.length > 0 && (
+            <section className="stack-sm">
+              <h3 className="text-footnote text-secondary">Skipped ({group.skipped.length})</h3>
+              <SkippedList items={group.skipped} />
+            </section>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
 function Summary({ result }) {
+  const groups = bySemester(result);
+  // Each semester opens on its own (several can be open to compare); a single semester starts open
+  const [openKeys, setOpenKeys] = useState(() => new Set(groups.length === 1 ? [groups[0].key] : []));
+  const toggle = (key) =>
+    setOpenKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   return (
     <div className="stack-sm">
       <Notice tone={result.dryRun ? 'info' : 'success'}>{result.message}</Notice>
-      {result.copied.length > 0 && (
-        <section className="stack-sm">
-          <h3 className="text-callout">
-            {result.dryRun ? 'Would be copied' : 'Copied'} ({result.copied.length})
-          </h3>
+      {groups.length > 0 && (
+        <ul className="copy-groups" aria-label="Offerings by semester">
+          {groups.map((g) => (
+            <SemesterGroup key={g.key ?? 'none'} group={g} dryRun={result.dryRun} open={openKeys.has(g.key)} onToggle={() => toggle(g.key)} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function CopiedList({ items }) {
+  return (
           <ul className="rows text-callout">
-            {result.copied.map((c) => (
+            {items.map((c) => (
               <li key={`${c.course.code}-${groupsText(c.eligibleGroups)}`}>
                 <div className="inline-between">
                   <span>
@@ -49,21 +124,18 @@ function Summary({ result }) {
               </li>
             ))}
           </ul>
-        </section>
-      )}
-      {result.skipped.length > 0 && (
-        <section className="stack-sm">
-          <h3 className="text-callout">Skipped ({result.skipped.length})</h3>
-          <ul className="rows text-callout">
-            {result.skipped.map((s) => (
-              <li key={`${s.course.code}-${groupsText(s.eligibleGroups)}`}>
-                <strong className="tabular">{s.course.code}</strong> <span className="text-secondary">{s.reason}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
+  );
+}
+
+function SkippedList({ items }) {
+  return (
+    <ul className="rows text-callout">
+      {items.map((s) => (
+        <li key={`${s.course.code}-${groupsText(s.eligibleGroups)}`}>
+          <strong className="tabular">{s.course.code}</strong> <span className="text-secondary">{s.reason}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -3,7 +3,8 @@
 // shown the way the earlier inbox showed an opened notification (NotificationView), with Back
 // returning to the list.
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { useGoBack } from '../../hooks/useGoBack.js';
 import { Icon, Spinner } from '../../components/ui';
 import { useNotifications } from '../../session/NotificationsContext.jsx';
 import { NotificationView } from '../home/StudentPanels.jsx';
@@ -11,7 +12,7 @@ import './notifications.css';
 
 export function NotificationDetailsPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useGoBack(); // one step back: the notifications list as it was left
   const { notifications, status, error, markRead } = useNotifications();
   const note = notifications.find((n) => String(n.id) === id);
   // Marked read once per opened notification: if the server refuses, the shared list puts it back
@@ -59,7 +60,7 @@ export function NotificationDetailsPage() {
         </p>
       )}
       <section className="panel notification-page">
-        <NotificationView note={note} onBack={() => navigate('/notifications')} />
+        <NotificationView note={note} onBack={() => goBack('/notifications')} />
       </section>
     </div>
   );

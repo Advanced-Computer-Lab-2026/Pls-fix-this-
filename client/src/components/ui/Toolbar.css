@@ -880,3 +880,54 @@
 .frow-dateend-clear:hover {
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
+
+/* The Filters button beside the search: opens the filter row underneath. Filled while open; the
+   number of filters set shows in a small badge, so a closed row still says something is filtered. */
+.filter-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem; /* the search field's height */
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.filter-toggle:hover {
+  background: var(--color-surface-sunken);
+}
+
+.filter-toggle.is-set {
+  border-color: var(--accent-500);
+  color: var(--tone-accent-fg);
+}
+
+.filter-toggle.is-open {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.filter-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.filter-toggle-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--accent-500);
+  color: #fff;
+  font-size: var(--text-caption-size);
+}

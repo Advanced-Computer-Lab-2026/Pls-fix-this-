@@ -89,7 +89,7 @@ export function TemplateBuilderPage({ kind }) {
         await api.patch(`/tutorial-groups/${tutorialGroupId}`, { tutorialNum: Number(number), slotIds: picked });
       }
       toast.success(editing ? 'Template saved' : 'Template created');
-      navigate(`/templates?termId=${termId}`);
+      navigate(`/templates?termId=${termId}`, { replace: true });
     } catch (e) {
       setError(e.message);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -105,7 +105,7 @@ export function TemplateBuilderPage({ kind }) {
       const path = kind === 'lecture' ? `/lecture-groups/${lectureGroupId}` : `/tutorial-groups/${tutorialGroupId}`;
       await api.del(path);
       toast.success('Template deleted');
-      navigate(`/templates?termId=${termId}`);
+      navigate(`/templates?termId=${termId}`, { replace: true });
     } catch (e) {
       setError(e.message);
       setConfirmDelete(false);

@@ -94,12 +94,14 @@ function GroupStudents({ tab, group, query, setQuery }) {
   const { data, loading, error } = useLoad(() => api.get('/dashboard', criteria), [JSON.stringify(criteria)]);
   const total = data?.pagination?.total ?? 0;
 
+  // Normal students have no advisor, no advising workflow to block and no requests to wait on
+  const normal = group.filter.studentType === 'normal';
   const columns = [
     { key: 'student', header: 'Student', render: (s) => <PersonCell name={s.fullName} detail={s.studentId} /> },
     tab !== 'type' && { key: 'type', header: 'Student type', render: (s) => (s.studentType === 'advising' ? 'Advising' : 'Normal') },
     { key: 'status', header: 'Workflow status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
-    { key: 'blocking', header: 'Blocking step', render: (s) => (s.blockingStep === 'None' ? none : s.blockingStep) },
-    {
+    !normal && { key: 'blocking', header: 'Blocking step', render: (s) => (s.blockingStep === 'None' ? none : s.blockingStep) },
+    !normal && {
       key: 'requests',
       header: 'Requests awaiting action',
       render: (s) =>
@@ -115,16 +117,16 @@ function GroupStudents({ tab, group, query, setQuery }) {
           none
         ),
     },
-    tab !== 'advisor' && { key: 'advisor', header: 'Advisor', render: (s) => s.advisor?.fullName ?? none },
+    tab !== 'advisor' && !normal && { key: 'advisor', header: 'Advisor', render: (s) => s.advisor?.fullName ?? none },
     { key: 'lastUpdate', header: 'Last change', render: (s) => <span className="nowrap">{formatDateTime(s.lastUpdate)}</span> },
   ].filter(Boolean);
 
   return (
     <div className="dashboard-group-body">
       <Toolbar>
-        <FilterChips>
-          {/* Within a student type: narrow to one workflow status */}
-          {group.statuses && (
+        {/* Within a student type: narrow to one workflow status. Outside FilterChips: the filter row
+            only draws real filters (FilterSelect, FilterDate), so these buttons would be dropped */}
+        {group.statuses && (
             <span className="chip-group">
               {group.statuses
                 .filter((s) => s.count)
@@ -144,7 +146,8 @@ function GroupStudents({ tab, group, query, setQuery }) {
                 })}
             </span>
           )}
-          {tab !== 'request' && (
+        <FilterChips>
+          {tab !== 'request' && !normal && (
             <FilterSelect
               label="Show"
               value={query.pendingOnly}

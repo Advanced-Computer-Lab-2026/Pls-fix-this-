@@ -1,5 +1,6 @@
 // Reqs 50-52: the advisor's advising students (every active one, theirs first by the Advisor filter),
 // searchable and filterable. A row opens the student's advising workspace.
+import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
@@ -59,6 +60,33 @@ export function AdvisingStudentsPage() {
   const majors = [...new Set((students ?? []).map((s) => s.major))].sort();
   const onlyMine = query.advisor === String(user.id);
 
+  // "Only my students" stays on until the advisor turns it off: the choice is remembered, so the
+  // list opened again (Back, the menu, Home) still shows only their students
+  const prefKey = `advising.onlyMine.${user.id}`;
+  const rememberOnlyMine = (on) => {
+    try {
+      if (on) localStorage.setItem(prefKey, '1');
+      else localStorage.removeItem(prefKey);
+    } catch {
+      // storage blocked: the toggle still works for this visit
+    }
+  };
+  useEffect(() => {
+    let remembered = false;
+    try {
+      remembered = localStorage.getItem(prefKey) === '1';
+    } catch {
+      remembered = false;
+    }
+    if (remembered && !query.advisor) setQuery({ advisor: user.id, page: query.page });
+    // only when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setAdvisor = (advisor) => {
+    rememberOnlyMine(String(advisor) === String(user.id));
+    setQuery({ advisor });
+  };
+
   return (
     <>
       <PageHeader
@@ -68,7 +96,7 @@ export function AdvisingStudentsPage() {
           // A toggle: stays on screen, filled while it is on; clicking again shows every student
           <Button
             variant={onlyMine ? 'primary' : 'secondary'}
-            onClick={() => setQuery({ advisor: onlyMine ? '' : user.id })}
+            onClick={() => setAdvisor(onlyMine ? '' : user.id)}
             icon={onlyMine ? 'check' : 'advisor'}
             aria-pressed={onlyMine}
             data-testid="only-my-students"
@@ -84,7 +112,10 @@ export function AdvisingStudentsPage() {
           <FilterBar
             count={students ? students.length : undefined}
             noun="students"
-            onClearAll={() => clearQuery([...FILTER_KEYS, 'search'])}
+            onClearAll={() => {
+              rememberOnlyMine(false);
+              clearQuery([...FILTER_KEYS, 'search']);
+            }}
             filters={[
               <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={STATUSES.map((s) => ({ value: s, label: s }))} />,
               <FilterSelect label="Waiting on" value={query.pendingType} onChange={(v) => setQuery({ pendingType: v })} options={Object.entries(PENDING).map(([value, label]) => ({ value, label }))} />,
@@ -93,7 +124,7 @@ export function AdvisingStudentsPage() {
               <FilterSelect
                 label="Advisor"
                 value={query.advisor}
-                onChange={(v) => setQuery({ advisor: v })}
+                onChange={(v) => setAdvisor(v)}
                 options={(advisors ?? []).map((a) => ({ value: a.id, label: String(a.id) === String(user.id) ? `${a.fullName} (you)` : a.fullName }))}
               />,
             ]}

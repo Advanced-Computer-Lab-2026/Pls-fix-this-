@@ -50,7 +50,7 @@ export function TermFormPage() {
         ? await api.patch(`/academic-terms/${id}`, changes)
         : await api.post('/academic-terms', values);
       toast.success(editing ? `${saved.name} saved` : `${saved.name} created`);
-      navigate(`/terms/${saved._id}`);
+      navigate(`/terms/${saved._id}`, { replace: true });
     } catch (err) {
       setErrors(splitServerErrors(err.message, FIELD_KEYS));
     } finally {

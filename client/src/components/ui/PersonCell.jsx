@@ -17,12 +17,19 @@ function toneOf(name) {
   return hash % TONES;
 }
 
+// The round initials avatar on its own (e.g. inside a card)
+export function PersonAvatar({ name }) {
+  return (
+    <span className={`person-avatar person-tone-${toneOf(name)}`} aria-hidden="true">
+      {initialsOf(name)}
+    </span>
+  );
+}
+
 export function PersonCell({ name, detail }) {
   return (
     <span className="person-cell">
-      <span className={`person-avatar person-tone-${toneOf(name)}`} aria-hidden="true">
-        {initialsOf(name)}
-      </span>
+      <PersonAvatar name={name} />
       <span className="cell-two">
         <strong>{name || '—'}</strong>
         {detail ? <span className="tabular">{detail}</span> : null}

@@ -197,6 +197,7 @@ export function FilterChips({ children, label = 'Filters' }) {
       label={label}
       onReset={clear?.props.onClear}
       resetVisible={clear ? Boolean(clear.props.visible) : undefined}
+      collapsible
     />
   );
 }
@@ -421,9 +422,13 @@ export function Pagination({ page, totalPages, total, pageSize, onPage, noun = '
 //            onChange, options, anyLabel, min, max)
 //   onReset: clears every filter (left out: each filter's onChange('') is called)
 //   count + noun: "12 students" beside Reset
-export function FilterRow({ filters, onReset, resetVisible, count, noun = 'results', label = 'Filters' }) {
+//   collapsible: the row is hidden behind a "Filters" button that sits beside the search field
+//                (the toolbar's next item); the button shows how many filters are set
+export function FilterRow({ filters, onReset, resetVisible, count, noun = 'results', label = 'Filters', collapsible = false }) {
   const list = groupDateRanges([filters].flat().filter((el) => el && el.props && el.props.label));
   const [open, setOpen] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
   const setOf = (el) =>
     el.type === DATE_RANGE
       ? el.props.range.some(setOf)
@@ -473,8 +478,8 @@ export function FilterRow({ filters, onReset, resetVisible, count, noun = 'resul
     return `${name}: ${chosen ? chosen.label : value}`;
   };
 
-  return (
-    <div className="frow">
+  const row = (
+    <div className="frow" id={panelId}>
       <div className="frow-buttons" role="group" aria-label={label}>
         {list.map((el, index) => {
           const isOpen = open === index;
@@ -500,6 +505,30 @@ export function FilterRow({ filters, onReset, resetVisible, count, noun = 'resul
       </div>
       {current && <FilterChoices el={current} />}
     </div>
+  );
+  if (!collapsible) return row;
+
+  // Beside the search: the Filters button (with the number set); the row opens on its own line
+  const setCount = list.filter(setOf).length;
+  return (
+    <>
+      <button
+        type="button"
+        className={`filter-toggle${expanded ? ' is-open' : ''}${setCount ? ' is-set' : ''}`}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() => {
+          setExpanded(!expanded);
+          setOpen(null);
+        }}
+        data-testid="filter-toggle"
+      >
+        <Icon name="filter" size={16} />
+        Filters
+        {setCount > 0 && <span className="filter-toggle-count tabular">{setCount}</span>}
+      </button>
+      {expanded && row}
+    </>
   );
 }
 
@@ -614,5 +643,5 @@ function DateRangeChoices({ label, range: [from, to] }) {
 // The filters of a list (kept for the pages that use it): the filter row with a result count
 // <FilterBar filters={[<FilterSelect ... />, <FilterDate ... />]} count={total} noun="students" onClearAll={...} />
 export function FilterBar({ filters, count, noun = 'results', onClearAll, label = 'Filters' }) {
-  return <FilterRow filters={filters} count={count} noun={noun} onReset={onClearAll} label={label} />;
+  return <FilterRow filters={filters} count={count} noun={noun} onReset={onClearAll} label={label} collapsible />;
 }

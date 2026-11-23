@@ -95,6 +95,7 @@ export function Login() {
           label="Password"
           type="password"
           autoComplete="current-password"
+          placeholder="Enter your password"
           value={password}
           onChange={(e) => {
             setPassword(e.target.value);

@@ -126,7 +126,7 @@ export function OfferingDetailsPage() {
     try {
       const result = await api.del(`/course-offerings/${id}`);
       toast.success(result.message);
-      navigate(`/admin/offerings?termId=${offering.term._id}`);
+      navigate(`/admin/offerings?termId=${offering.term._id}`, { replace: true });
     } catch (e) {
       setDialogError(e.message);
       setWorking(false);

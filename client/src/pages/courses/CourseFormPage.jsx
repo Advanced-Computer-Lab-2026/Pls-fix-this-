@@ -149,6 +149,7 @@ export function CourseFormPage() {
           const { offeringsToAdjust: queue } = await api.get(`/courses/${id}/offerings-to-adjust`, hours);
           if (queue.length) {
             navigate(`/admin/offerings/${queue[0].offeringId}/adjust`, {
+              replace: true,
               state: { queue, returnTo: `/admin/courses/${id}`, pending: { courseId: id, code: values.code, changes, hours } },
             });
             return;
@@ -156,12 +157,12 @@ export function CourseFormPage() {
         }
         const { course } = await api.patch(`/courses/${id}`, changes);
         toast.success(`${course.code} saved`);
-        navigate(`/admin/courses/${course._id}`);
+        navigate(`/admin/courses/${course._id}`, { replace: true });
       } else {
         const { course } = await api.post('/courses', toBody(values));
         draft.clear(); // created: the draft isn't needed any more
         toast.success(`${course.code} added to the catalogue`);
-        navigate(`/admin/courses/${course._id}`);
+        navigate(`/admin/courses/${course._id}`, { replace: true });
       }
     } catch (e) {
       setErrors(splitServerErrors(e.message, FIELD_KEYS));

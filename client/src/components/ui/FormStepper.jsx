@@ -27,19 +27,27 @@ export function nextStepIndex(steps) {
 }
 
 // steps: [{ id, title, done, failed, optional }]; idPrefix: each step's section has id `${idPrefix}-${id}`
-export function FormStepper({ steps, idPrefix, label = 'Form steps' }) {
-  const next = nextStepIndex(steps);
+// One step at a time (like the template wizard): pass current (the index shown) and onSelect(index);
+// a click then switches to that step instead of scrolling to it.
+export function FormStepper({ steps, idPrefix, label = 'Form steps', current, onSelect }) {
+  const paged = typeof current === 'number' && Boolean(onSelect);
+  const next = paged ? current : nextStepIndex(steps);
   return (
     <nav className="form-stepper" aria-label={label}>
       <ol style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((step, i) => {
-          const done = step.done && !step.failed;
+          // One step at a time: a tick only on a step already passed (before the one shown)
+          const done = step.done && !step.failed && (!paged || i < current);
           return (
             <li
               key={step.id}
               className={`form-stepper-step${done ? ' is-done' : ''}${step.failed ? ' is-failed' : ''}${i === next ? ' is-current' : ''}${i < next ? ' is-passed' : ''}`}
             >
-              <button type="button" onClick={() => scrollToStep(`${idPrefix}-${step.id}`)}>
+              <button
+                type="button"
+                aria-current={paged && i === current ? 'step' : undefined}
+                onClick={() => (paged ? onSelect(i) : scrollToStep(`${idPrefix}-${step.id}`))}
+              >
                 <span className="form-stepper-dot" aria-hidden="true">
                   {done ? <Icon name="check" size={14} /> : i + 1}
                 </span>
