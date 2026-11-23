@@ -20,7 +20,7 @@ function wrap(heading, bodyHtml) {
     <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #222;">
       <h2 style="color: #1a3c6e;">${heading}</h2>
       ${bodyHtml}
-      <p style="margin-top: 24px;">Advisely</p>
+      <p style="margin-top: 24px; font-size: 14px; line-height: 22px; color: #52606d;">Sincerely,<br/><strong>Pls-fix-this- team</strong></p>
     </div>`;
 }
 
@@ -36,7 +36,7 @@ function buildAddedEmail(advisor, performedBy, date) {
       <p>You can now log in with your GUC email.</p>
       <p><a href="${SITE_URL}" style="color: #1a3c6e;">Go to Advisely</a></p>`),
     text: `Dear ${advisor.fullName}, you were added as an advisor in the GUC advising system${
-      performedBy?.name ? ` by ${performedBy.name}` : ''} on ${formatDate(date)}. You can now log in with your GUC email at ${SITE_URL}.`,
+      performedBy?.name ? ` by ${performedBy.name}` : ''} on ${formatDate(date)}. You can now log in with your GUC email at ${SITE_URL}.\n\nSincerely,\nPls-fix-this- team\n`,
   };
 }
 
@@ -52,7 +52,7 @@ function buildRemovedEmail(advisor, performedBy, date) {
       <p>Your previous actions stay in the schedule activity history.
          Please contact the coordinator if you think this is a mistake.</p>`),
     text: `Dear ${advisor.fullName}, you were removed from the GUC advising system${
-      performedBy?.name ? ` by ${performedBy.name}` : ''} on ${formatDate(date)}. Your previous actions stay in the schedule activity history. Please contact the coordinator if you think this is a mistake.`,
+      performedBy?.name ? ` by ${performedBy.name}` : ''} on ${formatDate(date)}. Your previous actions stay in the schedule activity history. Please contact the coordinator if you think this is a mistake.\n\nSincerely,\nPls-fix-this- team\n`,
   };
 }
 
