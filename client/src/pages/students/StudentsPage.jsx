@@ -2,6 +2,7 @@
 // Search, filters and page live in the URL. A row opens the student.
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { formatDate, formatDateTime, timeAgo } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
@@ -9,6 +10,7 @@ import {
   Badge, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, StatusBadge, Toolbar,
 } from '../../components/ui';
 import { standingLabel, studentTypeLabel } from './studentFormat.js';
+import './students.css';
 
 const PAGE_SIZE = 20;
 const FILTER_KEYS = ['studentType', 'major', 'currentSemester', 'academicStanding', 'advisor', 'workflowStatus', 'accountStatus'];
@@ -21,11 +23,49 @@ const COLUMNS = [
       <PersonCell name={s.fullName} detail={s.studentId} />
     ),
   },
-  { key: 'studentType', header: 'Type', render: (s) => <Badge tone={s.studentType === 'advising' ? 'accent' : 'neutral'}>{s.studentType === 'advising' ? 'Advising' : 'Normal'}</Badge> },
-  { key: 'program', header: 'Major', render: (s) => `${s.major} · semester ${s.currentSemester}` },
-  { key: 'standing', header: 'Standing', render: (s) => standingLabel(s.academicStanding) },
+  { key: 'gucEmail', header: 'GUC email', render: (s) => <span className="students-email">{s.gucEmail ?? '—'}</span> },
+  // Two lines per cell so the whole row fits without scrolling: the type with the standing under it,
+  // and the major with the semester under it
+  {
+    key: 'studentType',
+    header: 'Type',
+    render: (s) => (
+      <span className="cell-two">
+        <span>
+          <Badge tone={s.studentType === 'advising' ? 'accent' : 'neutral'}>{s.studentType === 'advising' ? 'Advising' : 'Normal'}</Badge>
+        </span>
+        <span>{standingLabel(s.academicStanding)}</span>
+      </span>
+    ),
+  },
+  {
+    key: 'program',
+    header: 'Major',
+    render: (s) => (
+      <span className="cell-two">
+        <span className="nowrap">{s.major}</span>
+        <span className="nowrap">Semester {s.currentSemester}</span>
+      </span>
+    ),
+  },
   { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? <span className="text-secondary">—</span> },
   { key: 'workflowStatus', header: 'Status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
+  // Worked out by the system with the status: what the schedule is waiting on ('None' when nothing)
+  { key: 'blockingStep', header: 'Blocking step', render: (s) => (!s.blockingStep || s.blockingStep === 'None' ? <span className="text-secondary">—</span> : <span className="students-blocking">{s.blockingStep}</span>) },
+  // The date, and how long ago under it (the exact time on hover)
+  {
+    key: 'lastUpdate',
+    header: 'Last update',
+    render: (s) =>
+      s.lastUpdate ? (
+        <span className="cell-two" title={formatDateTime(s.lastUpdate)}>
+          <span className="nowrap tabular">{formatDate(s.lastUpdate)}</span>
+          <span className="nowrap">{timeAgo(s.lastUpdate)}</span>
+        </span>
+      ) : (
+        <span className="text-secondary">—</span>
+      ),
+  },
   {
     key: 'account',
     header: 'Account',
@@ -55,7 +95,7 @@ export function StudentsPage() {
     <>
       <PageHeader title="Students" subtitle={data ? `${total} ${total === 1 ? 'student' : 'students'}${narrowed ? ' match' : ''}` : 'Every student, normal and advising.'} />
       {error && <Notice tone="danger">{error.message}</Notice>}
-      <Panel padded={false}>
+      <Panel padded={false} className="students-list">
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by name, student ID or email" />
           <FilterBar
