@@ -143,7 +143,7 @@ export function OfferingsPage() {
         subtitle={offerings ? `${total} ${total === 1 ? 'offering' : 'offerings'} in this term` : 'A course given in one term, with its lecture, tutorial and lab groups.'}
         actions={
           <>
-            <Button onClick={() => setDuplicating(true)} disabled={!termId || Boolean(busyId)}>
+            <Button onClick={() => setDuplicating(true)} disabled={Boolean(busyId)}>
               Copy from a previous term
             </Button>
             <Button onClick={publishAll} loading={busyId === 'all'} disabled={!termId || Boolean(busyId)}>
@@ -228,7 +228,8 @@ export function OfferingsPage() {
         open={duplicating}
         targetTermId={termId}
         onClose={() => setDuplicating(false)}
-        onCopied={reload}
+        // Copied into another term: show that term, so the new drafts are on screen
+        onCopied={(intoId) => (intoId && intoId !== termId ? setQuery({ termId: intoId }) : reload())}
       />
     </>
   );
