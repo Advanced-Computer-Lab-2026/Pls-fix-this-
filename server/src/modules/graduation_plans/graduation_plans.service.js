@@ -11,7 +11,9 @@ import {
   getCourseOutcomes,
   getRemainingCourseContext,
 } from '../academic-records/academic-records.service.js';
-import { calcAllowance, canIncreaseAllowance, isBachelorEligible } from '../advising/advising.rules.js';
+import { calcAllowance, canIncreaseAllowance, isBachelorEligible, pickBachelorTerm } from '../advising/advising.rules.js';
+// Team 4's draft schedules: where the bachelor project was added from the Overview (req 60)
+import { getDraft } from '../advisingSchedules/advisingSchedules.service.js';
 // Team 2's exit-exam requests (reqs 108-109): a failed course with an approved exit exam may stay
 // unassigned when the plan is submitted (req 107)
 import { hasApprovedExitExam } from '../exit-exams/exit-exams.service.js';
@@ -21,7 +23,9 @@ import {
   canViewPlan,
   checkComplete,
   BACHELOR_PROJECT_CODE,
+  BACHELOR_SEASONS,
   bachelorTermOf,
+  scheduledBachelorProblems,
   doneBeforeBachelor,
   isBachelorHuma,
   isBachelorPlace,
@@ -129,6 +133,46 @@ function bachelorEligibilityOf(context, assignments, bachelorTerm) {
 }
 
 
+
+// Req 60: the Winter / Spring term whose draft schedule holds BACH 800 (added from the Overview),
+// as { academicYear, season }, or null. A draft the viewer cannot open counts as none.
+async function findScheduledBachelorTerm(student, user) {
+  const terms = await listTerms();
+  for (const season of BACHELOR_SEASONS) {
+    const term = pickBachelorTerm(terms, season);
+    if (!term) continue;
+    const draft = await getDraft(student._id, term._id, user).catch((error) => {
+      if (error instanceof AppError && error.status < 500) return null;
+      throw error;
+    });
+    if (draft?.schedule.courses.some((course) => isBachelorProject(course.courseCode))) {
+      return { academicYear: term.academicYear, season: term.season };
+    }
+  }
+  return null;
+}
+
+// Everything that stops a plan from being submitted or accepted: completeness (107) and the
+// bachelor project matching the student's draft schedule (60)
+async function submissionProblems(plan, student, context, user) {
+  const assignments = assignmentsOf(plan);
+  const bachelorTerm = bachelorTermOf(assignments);
+  const candidate = exitExamCandidate({ assignments, ...context });
+  const [approved, scheduledTerm] = await Promise.all([
+    candidate ? hasApprovedExitExam(student._id, candidate) : false,
+    findScheduledBachelorTerm(student, user),
+  ]);
+  return [
+    ...checkComplete({
+      assignments,
+      ...context,
+      approvedExitExamCodes: approved ? [candidate] : [],
+      bachelorTerm,
+      bachelorEligibility: bachelorEligibilityOf(context, assignments, bachelorTerm),
+    }),
+    ...scheduledBachelorProblems({ scheduledTerm, bachelorTerm, places: context.places }),
+  ];
+}
 
 // Throws 400 with every problem found, or returns the plan's terms with their courses
 function buildTerms(assignments, context) {
@@ -240,20 +284,9 @@ export async function submitPlan(advisor, planId) {
   if (!isEditable(plan)) throw new ConflictError('This graduation plan has already been submitted');
 
   const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
-  const assignments = assignmentsOf(plan);
-  const bachelorTerm = bachelorTermOf(assignments);
-  const terms = buildTerms(assignments, context); // 400 if a placement is no longer valid
+  const terms = buildTerms(assignmentsOf(plan), context); // 400 if a placement is no longer valid
 
-  const candidate = exitExamCandidate({ assignments, ...context });
-  const approvedExitExamCodes =
-    candidate && (await hasApprovedExitExam(student._id, candidate)) ? [candidate] : [];
-  const errors = checkComplete({
-    assignments,
-    ...context,
-    approvedExitExamCodes,
-    bachelorTerm,
-    bachelorEligibility: bachelorEligibilityOf(context, assignments, bachelorTerm),
-  });
+  const errors = await submissionProblems(plan, student, context, advisor);
   if (errors.length) throw new AppError(400, `The plan cannot be submitted: ${errors.join('; ')}`);
 
   const submitted = await GraduationPlan.findOneAndUpdate(
@@ -301,7 +334,10 @@ export async function getPlanningOptions(advisor, studentId, { extraSemesters } 
   const plan = await GraduationPlan.findOne({ student: student._id });
   // From the query string: validated as a whole number, but Express 5 hands the query over as text
   const extra = extraSemesters != null ? Number(extraSemesters) : (plan?.extraSemesters ?? 0);
-  const context = await loadPlanningContext(student, extra);
+  const [context, scheduledTerm] = await Promise.all([
+    loadPlanningContext(student, extra),
+    findScheduledBachelorTerm(student, advisor),
+  ]);
   const assignedToYou = isAssignedAdvisor(advisor, assignedAdvisorIdOf(student));
   const assigned = assignedAdvisorOf(student);
 
@@ -318,6 +354,8 @@ export async function getPlanningOptions(advisor, studentId, { extraSemesters } 
       courseCode: BACHELOR_PROJECT_CODE,
       done: context.passedCodes.includes(BACHELOR_PROJECT_CODE) || context.currentCodes.includes(BACHELOR_PROJECT_CODE),
       suggestedTerm: suggestBachelorTerm(context.places),
+      // The term whose draft schedule already holds it (req 60); the plan must use that term
+      scheduledTerm,
     },
     remainingCourses: context.remainingCourses.map(
       ({ code, name, creditHours, courseType, offeringSeasons, prerequisites }) => ({
@@ -392,6 +430,9 @@ export async function listPlans(viewer, { search, status, advisor, submittedOn }
       submittedAt: plan.submittedAt,
       graduatesOnTime: graduatesOnTime({ assignments, places }),
       lastSemester: lastPlannedSemester({ assignments, places }),
+      // The viewer opens it in the plan builder to correct it: it was rejected and they are the
+      // student's Advisor. Submitted and accepted plans open read-only.
+      canEdit: Boolean(student) && plan.status === 'Rejected' && isAssignedAdvisor(viewer, assignedAdvisorIdOf(student)),
     };
   });
   return rows.filter(matches);
@@ -407,6 +448,14 @@ export async function decidePlan(coordinator, planId, { decision, responseNote }
   if (!plan) throw new NotFoundError('Graduation plan not found');
   if (plan.status !== 'Submitted') {
     throw new ConflictError('Only a submitted graduation plan can be accepted or rejected');
+  }
+  // Accepting checks the plan again: the student's record or schedule may have changed since it
+  // was submitted (e.g. BACH 800 added to a draft in another term); the Coordinator rejects it instead
+  if (decision === 'Accepted') {
+    const student = await findAdvisingStudent(plan.studentId);
+    const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
+    const errors = await submissionProblems(plan, student, context, coordinator);
+    if (errors.length) throw new AppError(400, `The plan cannot be accepted: ${errors.join('; ')}`);
   }
   // Only while still submitted: two Coordinators deciding at once cannot both win
   const decided = await GraduationPlan.findOneAndUpdate(

@@ -689,16 +689,55 @@
   color: var(--color-text-secondary);
 }
 
-.gp-plan-grid {
+/* The read-only plan: terms stacked, each one collapsible */
+.gp-plan-stack {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5);
-  align-items: stretch;
+  gap: var(--space-3);
 }
 
-@media (max-width: 1000px) {
-  .gp-plan-grid {
-    grid-template-columns: minmax(0, 1fr);
+.gp-fold > summary {
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+}
+
+.gp-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gp-fold:not([open]) {
+  gap: 0;
+}
+
+.gp-fold:not([open]) > summary {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.gp-fold > summary:focus-visible {
+  outline: 2px solid var(--color-accent, currentColor);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm, 4px);
+}
+
+.gp-fold-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.gp-fold-icon {
+  flex: none;
+  color: var(--color-text-secondary);
+  transition: transform 0.15s ease;
+}
+
+.gp-fold:not([open]) .gp-fold-icon {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-fold-icon {
+    transition: none;
   }
 }
 

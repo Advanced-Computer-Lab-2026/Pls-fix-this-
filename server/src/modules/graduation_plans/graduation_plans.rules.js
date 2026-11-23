@@ -204,6 +204,19 @@ export function checkBachelorTerm({ bachelorTerm, assignments, places, remaining
   return errors;
 }
 
+// Req 60 and the plan kept in sync: once BACH 800 is in the student's draft schedule of a plan term
+// (added from the Overview), the plan must place it in that same term. A scheduled term that is
+// not one of the plan's terms (e.g. the running term) has nothing to match.
+//   scheduledTerm: { academicYear, season } of the draft holding BACH 800, or null
+export function scheduledBachelorProblems({ scheduledTerm, bachelorTerm, places }) {
+  if (!scheduledTerm || !places.some((p) => sameTerm(p, scheduledTerm))) return [];
+  if (sameTerm(bachelorTerm, scheduledTerm)) return [];
+  const label = seasonLabel(scheduledTerm);
+  return bachelorTerm
+    ? [`${BACHELOR_PROJECT_CODE} is in the student's ${label} schedule, so the bachelor semester must be ${label}, not ${seasonLabel(bachelorTerm)}`]
+    : [`${BACHELOR_PROJECT_CODE} is in the student's ${label} schedule; place it in ${label} in the graduation plan`];
+}
+
 // Req 59's eligibility (passed to it as `eligibility`), as messages for submitting the plan
 export function bachelorEligibilityProblems(eligibility, bachelorTerm) {
   if (!eligibility || eligibility.eligible) return [];

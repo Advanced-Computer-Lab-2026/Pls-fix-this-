@@ -9,6 +9,7 @@ import {
   checkBachelorTerm,
   doneBeforeBachelor,
   isBachelorHuma,
+  scheduledBachelorProblems,
   suggestBachelorTerm,
   checkComplete,
   checkPlacements,
@@ -390,4 +391,17 @@ test('submitting needs eligibility by the bachelor semester', () => {
   const [problem] = bachelorEligibilityProblems(notEligible, { academicYear: '2027/2028', season: 'Spring' });
   assert.match(problem, /not bachelor-eligible by Spring 2027\/2028: it needs every English course \(missing RPW 401\)/);
   assert.deepEqual(bachelorEligibilityProblems({ eligible: true }, null), []);
+});
+
+test('scheduledBachelorProblems: the plan must place BACH 800 where the draft schedule has it', () => {
+  const winter = { academicYear: '2027/2028', season: 'Winter' };
+  const spring = { academicYear: '2027/2028', season: 'Spring' };
+  const places = [winter, spring];
+  assert.deepEqual(scheduledBachelorProblems({ scheduledTerm: null, bachelorTerm: null, places }), []);
+  assert.deepEqual(scheduledBachelorProblems({ scheduledTerm: winter, bachelorTerm: winter, places }), []);
+  assert.match(scheduledBachelorProblems({ scheduledTerm: winter, bachelorTerm: null, places })[0], /place it in Winter 2027\/2028/);
+  assert.match(scheduledBachelorProblems({ scheduledTerm: winter, bachelorTerm: spring, places })[0], /must be Winter 2027\/2028, not Spring 2027\/2028/);
+  // A scheduled term outside the plan (e.g. the running term) has nothing to match
+  const running = { academicYear: '2026/2027', season: 'Winter' };
+  assert.deepEqual(scheduledBachelorProblems({ scheduledTerm: running, bachelorTerm: null, places }), []);
 });

@@ -16,6 +16,12 @@ export const PLAN_TONES = { Draft: 'neutral', Submitted: 'warning', Accepted: 's
 // A draft or a plan the Coordinator rejected can still be changed by the Advisor (104, 113)
 const isEditable = (plan) => plan.status === 'Draft' || plan.status === 'Rejected';
 
+// Every "bachelor" in a text shown in bold (any case: Bachelor, bachelor, bachelor-eligible...)
+export function Bach({ children }) {
+  if (typeof children !== 'string') return children ?? null;
+  return children.split(/(bachelor)/i).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+}
+
 // Req 113: the Coordinator's response note on an accepted or rejected plan
 function DecisionNote({ plan, testId }) {
   if (!plan?.decision) return null;
@@ -25,7 +31,7 @@ function DecisionNote({ plan, testId }) {
       <p className="gplan-errors-title">
         {plan.status} by {decidedBy?.fullName ?? 'the Coordinator'} · {new Date(decidedAt).toLocaleString()}
       </p>
-      <p className="gplan-decision-note">{responseNote}</p>
+      <p className="gplan-decision-note"><Bach>{responseNote}</Bach></p>
     </div>
   );
 }
@@ -133,12 +139,18 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   // The bachelor project: where it is placed is the bachelor semester (usually semester 8)
   const project = planning.bachelorProject ?? { courseCode: 'BACH 800', done: false, suggestedTerm: null };
   const projectRemaining = remainingCourses.some((c) => c.courseCode === project.courseCode);
-  // courseCode -> term name ('' = not assigned). A new plan starts with the project in the suggested term.
-  const [choices, setChoices] = useState(() =>
-    !plan && projectRemaining && project.suggestedTerm
-      ? { ...initialChoices, [project.courseCode]: termName(project.suggestedTerm) }
-      : initialChoices
-  );
+  // The plan term whose draft schedule already holds the project (added from the Overview, req 60):
+  // the plan must place it there too ('' = not scheduled, or not one of the plan's terms)
+  const scheduledName =
+    projectRemaining && project.scheduledTerm && terms.some((t) => t.name === termName(project.scheduledTerm))
+      ? termName(project.scheduledTerm)
+      : '';
+  // courseCode -> term name ('' = not assigned). A new plan starts with the project in the scheduled
+  // term, else the suggested one; a saved plan that left it out picks up the scheduled term.
+  const [choices, setChoices] = useState(() => {
+    const start = scheduledName || (!plan && projectRemaining && project.suggestedTerm ? termName(project.suggestedTerm) : '');
+    return start && !initialChoices[project.courseCode] ? { ...initialChoices, [project.courseCode]: start } : initialChoices;
+  });
   const [saving, setSaving] = useState(false);
   const [changingTerms, setChangingTerms] = useState(false);
   const [saveErrors, setSaveErrors] = useState([]);
@@ -220,7 +232,9 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   const lastTerms = new Set(terms.filter((t) => t.semester === lastSemester).map((t) => t.name));
   const canRemoveSemester = extraSemesters > 0 && !Object.values(choices).some((name) => lastTerms.has(name));
 
+  const bachelorOutOfSync = Boolean(scheduledName) && bachelorName !== scheduledName;
   const hasIssues =
+    bachelorOutOfSync ||
     limits.some((l) => !l.bachelor && l.assignedHours > l.maxHours) ||
     bachelorBroken ||
     remainingCourses.some((c) => prerequisiteIssues(c).length > 0);
@@ -345,7 +359,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
     ? [
         currentIsBachelor ? 'Bachelor semester' : `Semester ${current.semester}`,
         currentLimit ? `${currentLimit.assignedHours} of ${currentLimit.maxHours} h${currentLimit.places.length > 1 ? ' (both summer rounds)' : ''}` : `${currentHours} h planned`,
-        current.afterGraduation ? 'after graduation' : '',
+        current.afterGraduation ? 'extra semester' : '',
       ]
         .filter(Boolean)
         .join(' · ')
@@ -401,22 +415,31 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
           <Notice tone="danger" title={errorTitle}>
             <ul className="gp-errors">
               {saveErrors.map((message) => (
-                <li key={message}>{message}</li>
+                <li key={message}><Bach>{message}</Bach></li>
               ))}
             </ul>
           </Notice>
         )}
-        {projectRemaining && !bachelorName && (
-          <Notice tone="warning" title="Bachelor project not placed">
+        {bachelorOutOfSync && (
+          <Notice tone="warning" title={<><strong>Bachelor</strong> project out of sync with the schedule</>}>
+            {project.courseCode} is in the student&apos;s {scheduledName} draft schedule, so it must be placed in {scheduledName} here
+            {bachelorName ? ` (not ${bachelorName})` : ''}.{' '}
+            <Button variant="secondary" size="sm" onClick={() => choose(project.courseCode, scheduledName)}>
+              Place in {scheduledName}
+            </Button>
+          </Notice>
+        )}
+        {projectRemaining && !bachelorName && !scheduledName && (
+          <Notice tone="warning" title={<><strong>Bachelor</strong> project not placed</>}>
             Add {project.courseCode} to a Winter or Spring term{project.suggestedTerm ? `, usually ${termName(project.suggestedTerm)}` : ''}. That
-            term becomes the bachelor semester.
+            term becomes the <strong>bachelor</strong> semester.
           </Notice>
         )}
         {bachelorOther.length > 0 && (
-          <Notice tone="warning">Only core courses and humanities fit in the bachelor semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.</Notice>
+          <Notice tone="warning">Only core courses and humanities fit in the <strong>bachelor</strong> semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.</Notice>
         )}
         {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
-          <Notice tone="warning" title="Not bachelor-eligible by then">
+          <Notice tone="warning" title={<>Not <strong>bachelor</strong>-eligible by then</>}>
             Pass or place before it:{' '}
             {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses].join(', ') || 'at most 2 failed semester 1-6 courses may be left'}.
           </Notice>
@@ -483,7 +506,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
             </div>
           </div>
           <div className="gp-timeline-sub">
-            <span className="text-secondary">{subtitle}</span>
+            <span className="text-secondary"><Bach>{subtitle}</Bach></span>
             <button type="button" className="gp-link" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
               {showAll ? 'Hide term overview' : 'View all terms'}
               <Icon name={showAll ? 'chevron-up' : 'chevron-down'} size={16} />
@@ -506,8 +529,8 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
                       <strong>{term.name}</strong>
                       <span>
                         Semester {term.semester}
-                        {term.name === bachelorName ? ' · Bachelor' : ''}
-                        {term.afterGraduation ? ' · late' : ''}
+                        {term.name === bachelorName && <> · <strong>Bachelor</strong></>}
+                        {term.afterGraduation ? ' · Extra semester' : ''}
                       </span>
                     </span>
                     <span className="gp-term-load">{load.text}</span>
@@ -567,7 +590,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
                     <li key={code}>
                       <span className="gp-code">{code}</span>
                       <span className="gp-name">
-                        {course.courseName}
+                        <Bach>{course.courseName}</Bach>
                         {issues.map((issue) => (
                           <span key={issue} className="gp-issue">
                             {issue}
@@ -624,7 +647,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
                             <span>
                               <strong>{course.courseCode}</strong>
                               <span className="gp-option-sub">
-                                {course.courseName} · {course.creditHours} h
+                                <Bach>{course.courseName}</Bach> · {course.creditHours} h
                               </span>
                             </span>
                             <Button size="sm" icon="plus" onClick={() => choose(course.courseCode, current.name)} aria-label={`Add ${course.courseCode} to ${current.name}`}>
@@ -635,7 +658,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
                         {group.courses.length === 0 && <p className="gp-empty">Nothing left to place.</p>}
                         {hidden > 0 && (
                           <p className="gp-empty">
-                            {hidden} more can&apos;t go in {current.name}: {group.courses.filter((c) => reasonFor(c)).map((c) => `${c.courseCode} (${reasonFor(c)})`).join(', ')}.
+                            {hidden} more can&apos;t go in {current.name}: <Bach>{group.courses.filter((c) => reasonFor(c)).map((c) => `${c.courseCode} (${reasonFor(c)})`).join(', ')}</Bach>.
                           </p>
                         )}
                       </div>
@@ -719,7 +742,7 @@ export function PlanView({ plan, testId }) {
       {plan.unassignedCourses.length > 0 && (
         <Notice tone="warning" title="Still to assign">
           <span data-testid={`${testId}-unassigned`}>
-            {plan.unassignedCourses.map((c) => `${c.courseCode} ${c.courseName}`).join(', ')}
+            <Bach>{plan.unassignedCourses.map((c) => `${c.courseCode} ${c.courseName}`).join(', ')}</Bach>
           </span>
         </Notice>
       )}
@@ -762,7 +785,7 @@ export function PlanView({ plan, testId }) {
             <Icon name={plan.bachelorDone || plan.bachelorTerm ? 'check' : 'alert'} size={20} />
           </span>
           <div>
-            <dt>Bachelor project</dt>
+            <dt><strong>Bachelor</strong> project</dt>
             <dd data-testid={`${testId}-bachelor-summary`}>
               {plan.bachelorDone ? 'Done' : plan.bachelorTerm ? plan.bachelorTerm.name : 'Not placed'}
             </dd>
@@ -770,33 +793,38 @@ export function PlanView({ plan, testId }) {
         </div>
       </dl>
 
-      <div className="gp-plan-grid">
+      {/* One collapsible section per term, stacked; all open at first */}
+      <div className="gp-plan-stack">
         {used.map((term) => (
-          <section key={term.name} className="gp-card" data-testid={`${testId}-term`}>
-            <header className="gp-card-head">
-              <div>
+          <details key={term.name} className="gp-card gp-fold" data-testid={`${testId}-term`} open>
+            <summary className="gp-card-head">
+              <Icon name="chevron-down" size={18} className="gp-fold-icon" />
+              <div className="gp-fold-title">
                 <p className="gp-eyebrow">
                   Semester {term.semester ?? '—'}
-                  {term.afterGraduation ? ' · after graduation' : ''}
+                  {term.afterGraduation ? ' · Extra semester' : ''}
                 </p>
                 <h3>{term.name}</h3>
               </div>
               <span className="gp-term-tags">
-                {term.isBachelor && <span className="gp-count is-accent">Bachelor</span>}
+                {term.isBachelor && <span className="gp-count is-accent"><strong>Bachelor</strong></span>}
+                <span className="gp-count">
+                  {term.courses.length} course{term.courses.length === 1 ? '' : 's'}
+                </span>
                 <span className="gp-count">{term.creditHours} h</span>
               </span>
-            </header>
+            </summary>
             <ul className="gp-courses is-read-only">
               {term.courses.map((c) => (
                 <li key={c.courseCode}>
                   <span className="gp-code">{c.courseCode}</span>
-                  <span className="gp-name">{c.courseName}</span>
+                  <span className="gp-name"><Bach>{c.courseName}</Bach></span>
                   <span className="gp-tag">{typeName(c.courseType)}</span>
                   <span className="gp-hours">{c.creditHours} h</span>
                 </li>
               ))}
             </ul>
-          </section>
+          </details>
         ))}
       </div>
     </div>

@@ -6,7 +6,7 @@ import { api } from '../../lib/api.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Button, ConfirmDialog, Field, Notice, Panel, Skeleton, TextArea, useToast } from '../../components/ui';
-import { PlanView } from './GraduationPlanTab.jsx';
+import { Bach, PlanView } from './GraduationPlanTab.jsx';
 import './graduationPlans.css';
 
 export function GraduationPlanDetailsPage() {
@@ -84,7 +84,7 @@ function DecisionPanel({ plan, onDecided }) {
         <Field label="Response note" hint="Required: the reason for your decision, shown to the Advisor">
           <TextArea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
         </Field>
-        {error && <Notice tone="danger">{error}</Notice>}
+        {error && <Notice tone="danger"><Bach>{error}</Bach></Notice>}
         <div className="gplan-actions">
           <Button variant="destructive" onClick={() => setConfirming('Rejected')} disabled={noteMissing || saving}>
             Reject

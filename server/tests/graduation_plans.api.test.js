@@ -602,6 +602,7 @@ describe('Req 110: view submitted graduation plans and their statuses', () => {
     assert.deepEqual(res.body.graduationPlans.length, 1);
     const [row] = res.body.graduationPlans;
     assert.deepEqual(Object.keys(row).sort(), [
+      'canEdit',
       'graduatesOnTime',
       'id',
       'lastSemester',
@@ -786,6 +787,7 @@ describe('Graduation plans: the bachelor semester', () => {
       courseCode: 'BACH 800',
       done: false,
       suggestedTerm: { academicYear: '2028/2029', season: 'Winter' },
+      scheduledTerm: null,
     });
   });
 

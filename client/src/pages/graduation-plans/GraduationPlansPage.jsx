@@ -124,7 +124,13 @@ export function GraduationPlansPage() {
           rows={paged.pageRows}
           rowKey={(r) => r.id}
           loading={loading && !allRows}
-          onRowClick={(r) => navigate(`/graduation-plans/${r.id}`, { state: { fromList: location.search } })}
+          // Rejected (the student's own Advisor): the plan builder on the student's Graduation plan
+          // tab, to correct and resubmit. Submitted / accepted: the read-only plan.
+          onRowClick={(r) =>
+            r.canEdit
+              ? navigate(`/advising/${r.student.studentId}?tab=graduation`, { state: { fromGraduationPlans: location.search } })
+              : navigate(`/graduation-plans/${r.id}`, { state: { fromList: location.search } })
+          }
           empty={narrowed ? { icon: 'search', title: 'No plans match' } : { icon: 'history', title: 'No submitted graduation plans yet' }}
         />
         <Pagination {...paged} onPage={(page) => setQuery({ page })} noun="plans" />
