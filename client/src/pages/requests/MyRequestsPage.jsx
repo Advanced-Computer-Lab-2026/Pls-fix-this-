@@ -10,7 +10,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { DataTable, Icon, Notice, Panel, StatusBadge } from '../../components/ui';
-import { ExtraHoursHistoryDialog, RequestHistory } from './RequestHistory.jsx';
+import { ExpandChevron, ExtraHoursHistory, RequestHistory } from './RequestHistory.jsx';
 import './requests.css';
 
 export function MyRequestsPage() {
@@ -30,7 +30,7 @@ export function MyRequestsPage() {
         <Section
           id="extra"
           title="Extra hours"
-          description="Hours above your allowance. Select a request to see its history."
+          description="Hours above your allowance. Select a request to open its history under it."
           count={extra.data?.length}
           open={openSection === 'extra'}
           onToggle={toggle}
@@ -46,9 +46,13 @@ export function MyRequestsPage() {
             rows={extra.data ?? []}
             rowKey={(r) => r.id}
             loading={!extra.data && !extra.error}
-            onRowClick={(r) => setHistoryOf(r.id)}
+            // Req 95: a request's history opens in place under it; clicking again closes it
+            onRowClick={(r) => setHistoryOf((open) => (open === r.id ? null : r.id))}
+            expandedKey={historyOf}
+            renderExpanded={(r) => <ExtraHoursHistory requestId={r.id} />}
             empty={{ icon: 'hours', title: 'No extra-hours requests', text: 'If your advisor requests extra hours for you, they show here.' }}
             columns={[
+              { key: 'open', header: <span className="visually-hidden">History</span>, width: '2.5rem', render: () => <ExpandChevron /> },
               { key: 'term', header: 'Term', render: (r) => r.term?.name ?? '—' },
               { key: 'courses', header: 'Courses', render: (r) => (r.courses ?? []).map((c) => c.courseCode).join(', ') },
               { key: 'hours', header: 'Hours', align: 'end', render: (r) => r.requestedHours },
@@ -99,7 +103,6 @@ export function MyRequestsPage() {
         </Section>
         </ul>
       </Panel>
-      {historyOf && <ExtraHoursHistoryDialog requestId={historyOf} onClose={() => setHistoryOf(null)} />}
     </>
   );
 }

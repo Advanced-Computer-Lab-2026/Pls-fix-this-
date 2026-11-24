@@ -32,6 +32,7 @@ import { AdvisorsPage } from './pages/staff/AdvisorsPage.jsx';
 import { AccountsPage } from './pages/staff/AccountsPage.jsx';
 import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
+import { RequestExtraHoursPage } from './pages/advising/RequestExtraHoursPage.jsx';
 import { SlotChangeRequestsPage } from './pages/requests/SlotChangeRequestsPage.jsx';
 import { SlotChangeRequestPage } from './pages/requests/SlotChangeRequestPage.jsx';
 import { RemovalRequestPage, RemovalRequestsPage } from './pages/requests/RemovalRequestsPage.jsx';
@@ -100,6 +101,10 @@ export default function App() {
         <Route element={<FocusLayout />}>
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
+          {/* Req 83: an Advisor requests extra hours for their advising student, full screen */}
+          <Route element={<ProtectedRoute roles={['advisor']} />}>
+            <Route path="/advising/:studentId/extra-hours/new" element={<RequestExtraHoursPage />} />
+          </Route>
         </Route>
 
         <Route element={<AppShell />}>

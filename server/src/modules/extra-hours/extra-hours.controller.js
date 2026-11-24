@@ -51,3 +51,8 @@ export const getHistory = asyncHandler(async (req, res) => {
 export const withdrawRequest = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await service.withdrawRequest(req.user, req.params.id) });
 });
+
+// GET /api/extra-hours-requests/eligibility?studentId=&termId=  (req 83: before the Advisor picks courses)
+export const getRequestEligibility = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.getRequestEligibility(req.user, req.query) });
+});

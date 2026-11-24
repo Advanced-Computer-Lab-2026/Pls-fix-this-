@@ -230,3 +230,30 @@
 .person-tone-3 { --tone: var(--violet-600); }
 .person-tone-4 { --tone: var(--teal-600); }
 .person-tone-5 { --tone: var(--amber-700); }
+
+/* A row opened in place (expandedKey): it and what opens under it read as one block */
+.table tr.is-expanded > td {
+  background: var(--color-accent-soft);
+  border-bottom-color: transparent;
+}
+
+.table tr.table-expanded > td {
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface-sunken);
+  cursor: default;
+}
+
+.table-clickable tr.table-expanded:hover > td {
+  background: var(--color-surface-sunken);
+}
+
+/* The chevron column of an expandable list */
+.table-chevron {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+  transition: transform var(--duration-fast);
+}
+
+tr.is-expanded .table-chevron {
+  transform: rotate(90deg);
+}

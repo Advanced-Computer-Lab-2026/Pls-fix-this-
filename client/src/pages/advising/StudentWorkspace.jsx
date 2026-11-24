@@ -4,8 +4,9 @@
 //   student: { id (database id), studentId (university ID), fullName, studentType, ... }
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { rememberReturnTo } from '../../components/layout/FocusLayout.jsx';
 import { api } from '../../lib/api.js';
-import { formatDate, formatDateTime, formatMoney } from '../../lib/format.js';
+import { formatDate, formatDateTime } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
@@ -22,7 +23,7 @@ import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studen
 import { DraftSchedule } from './DraftSchedule.jsx';
 import { BachelorProjectPanel } from './BachelorProject.jsx';
 import { GraduationPlanTab } from '../graduation-plans/GraduationPlanTab.jsx';
-import { ExtraHoursHistoryDialog, RequestHistory } from '../requests/RequestHistory.jsx';
+import { ExpandChevron, ExtraHoursHistory, RequestHistory } from '../requests/RequestHistory.jsx';
 import { CostTotal, SettlementBadge, settlementLabel } from '../requests/ExtraHoursCost.jsx';
 import { activityColumns } from '../requests/ActivityHistoryPage.jsx';
 import '../schedule/schedule.css';
@@ -87,8 +88,8 @@ export function StudentWorkspace({ student }) {
       {tab === 'transcript' && <Transcript studentId={student.studentId} />}
       {tab === 'preferences' && <PreferencesTab student={student} terms={terms} termId={termId} onTermChange={setTerm} />}
       {tab === 'mandatory' && <MandatoryTab student={student} />}
-      {tab === 'extra' && <ExtraHoursTab student={student} terms={terms} termId={termId} />}
-      {tab === 'exit' && <ExitExamTab student={student} />}
+      {tab === 'extra' && <ExtraHoursTab student={student} terms={terms} termId={termId} mine={mine} />}
+      {tab === 'exit' && <ExitExamTab student={student} mine={mine} />}
       {tab === 'graduation' && <GraduationPlanTab studentId={student.studentId} />}
       {tab === 'activity' && <ActivityTab student={student} />}
     </>
@@ -514,7 +515,8 @@ function RemovalDialog({ student, course, onClose, onDone }) {
 }
 
 // ---------- Extra hours (reqs 83, 95-96) ----------
-function ExtraHoursTab({ student, terms, termId }) {
+// mine: the viewer is the student's assigned Advisor; only they may request extra hours (req 83)
+function ExtraHoursTab({ student, terms, termId, mine }) {
   const { user } = useSession();
   const toast = useToast();
   const navigate = useNavigate();
@@ -526,10 +528,15 @@ function ExtraHoursTab({ student, terms, termId }) {
         : api.get('/extra-hours-requests', { studentId: student.studentId, limit: 100 }).then((d) => d.data ?? []),
     [student.studentId, isAdvisor]
   );
-  const [asking, setAsking] = useState(false);
   const [historyOf, setHistoryOf] = useState(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+
+  // Req 83: the request is made on a screen of its own; its Close comes back to this tab
+  function startRequest() {
+    rememberReturnTo(`/advising/${student.studentId}?tab=extra`);
+    navigate(`/advising/${student.studentId}/extra-hours/new${termId ? `?termId=${termId}` : ''}`);
+  }
 
   async function withdraw(r) {
     setBusy(r.id);
@@ -553,8 +560,8 @@ function ExtraHoursTab({ student, terms, termId }) {
         title="Extra-hours requests"
         description="Hours above the allowance, approved by a coordinator."
         actions={
-          isAdvisor && (
-            <Button size="sm" icon="plus" onClick={() => setAsking(true)}>
+          isAdvisor && mine && (
+            <Button size="sm" icon="plus" onClick={startRequest} data-testid="request-extra-hours">
               Request extra hours
             </Button>
           )
@@ -565,15 +572,21 @@ function ExtraHoursTab({ student, terms, termId }) {
           rows={rows ?? []}
           rowKey={(r) => r.id}
           loading={!rows}
-          // The coordinator opens the full request (itemized cost, payment, decision); the Advisor its history
-          onRowClick={(r) => (isAdvisor ? setHistoryOf(r.id) : navigate(`/extra-hours/${r.id}`))}
+          // The coordinator opens the full request (itemized cost, payment, decision); for the Advisor
+          // its history (req 95) opens in place under the row, and clicking again closes it
+          onRowClick={(r) => (isAdvisor ? setHistoryOf((open) => (open === r.id ? null : r.id)) : navigate(`/extra-hours/${r.id}`))}
+          expandedKey={isAdvisor ? historyOf : undefined}
+          // keyed on the decision, so it reloads after a withdrawal
+          renderExpanded={isAdvisor ? (r) => <ExtraHoursHistory key={`${r.id}-${r.decision}`} requestId={r.id} /> : undefined}
           empty={{ icon: 'hours', title: 'No requests', text: 'Extra-hours requests for this student show here.' }}
           columns={[
+            ...(isAdvisor ? [{ key: 'open', header: <span className="visually-hidden">History</span>, width: '2.5rem', render: () => <ExpandChevron /> }] : []),
             // Req 84's order (this is one student, so no student column); clicking opens the details
             { key: 'advisor', header: 'Requesting Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
             { key: 'courses', header: 'Requested courses', render: (r) => r.courses.map((c) => c.courseCode).join(', ') },
             { key: 'hours', header: 'Hours', align: 'end', render: (r) => r.requestedHours },
-            { key: 'cost', header: 'Itemized cost', align: 'end', render: (r) => <CostTotal cost={r.cost} /> },
+            // The coordinator sees the itemized cost on the request's own page (the row opens it)
+            ...(isAdvisor ? [{ key: 'cost', header: 'Itemized cost', align: 'end', render: (r) => <CostTotal cost={r.cost} /> }] : []),
             { key: 'decision', header: 'Coordinator decision', render: (r) => <StatusBadge status={r.decision} /> },
             { key: 'settlementOption', header: 'Settlement option', render: (r) => (r.settlementOption && r.settlementOption !== 'none' ? settlementLabel(r.settlementOption) : <span className="text-secondary">—</span>) },
             { key: 'settlementStatus', header: 'Settlement status', render: (r) => <SettlementBadge status={r.settlementStatus} /> },
@@ -601,131 +614,7 @@ function ExtraHoursTab({ student, terms, termId }) {
           ]}
         />
       </Panel>
-      {historyOf && <ExtraHoursHistoryDialog requestId={historyOf} onClose={() => setHistoryOf(null)} />}
-      {asking && (
-        <ExtraHoursDialog
-          student={student}
-          terms={terms}
-          termId={termId}
-          onClose={() => setAsking(false)}
-          onDone={() => {
-            setAsking(false);
-            toast.success('Extra hours requested');
-            reload();
-          }}
-        />
-      )}
     </div>
-  );
-}
-
-const NEW_HOUR_PRICE = 800; // EGP per hour of a course not taken before (req 84)
-
-// Checkboxes for courses: code, hours, and for a mandatory course whether it is a repeat
-function CourseChoices({ courses, codes, onToggle, empty }) {
-  if (!courses.length) return <p className="text-callout text-secondary">{empty}</p>;
-  return (
-    <div className="chip-group">
-      {courses.map((c) => {
-        const checked = codes.includes(c.courseCode);
-        return (
-          <label key={c.courseCode} className="chip" title={c.courseName}>
-            <input type="checkbox" checked={checked} onChange={() => onToggle(c.courseCode)} />
-            {checked && <Icon name="check" size={15} />}
-            {c.courseCode} · {c.creditHours}h
-            {c.reason && <span className="text-secondary"> · {c.isRepeated ? 'Repeated' : 'Never taken'}</span>}
-          </label>
-        );
-      })}
-    </div>
-  );
-}
-
-function ExtraHoursDialog({ student, terms, termId: initialTerm, onClose, onDone }) {
-  const [termId, setTermId] = useState(initialTerm ?? '');
-  // The courses the student can take in the chosen term, in two lists: their mandatory courses
-  // (failed, absent from the exam, or an earlier semester's course never taken; Team 2) and the
-  // other courses they are eligible for (Team 3, req 70, which leaves the mandatory ones out)
-  const { data: options, error: optionsError } = useLoad(
-    () =>
-      termId
-        ? Promise.all([
-            api.get('/extra-hours-requests/mandatory-courses', { studentId: student.studentId, termId }).then((d) => d.data ?? []),
-            api.get(`/eligible-courses/${student.studentId}`, { termId }).then((d) => d.courses ?? []),
-          ]).then(([mandatory, eligible]) => ({
-            mandatory,
-            other: eligible.map((c) => ({ ...c, isRepeated: false, pricePerHour: NEW_HOUR_PRICE })),
-          }))
-        : null,
-    [termId]
-  );
-  const { data: catalogue } = useLoad(() => api.get('/courses').then((d) => d.courses), []);
-  const [codes, setCodes] = useState([]);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => setCodes([]), [termId]);
-
-  const offered = options ? [...options.mandatory, ...options.other] : [];
-  const picked = offered.filter((c) => codes.includes(c.courseCode));
-  const chosen = (catalogue ?? []).filter((c) => codes.includes(c.code));
-  const hours = chosen.reduce((n, c) => n + c.creditHours, 0);
-  // An estimate for the advisor; the server prices the request when it is sent
-  const cost = picked.reduce((sum, c) => sum + c.creditHours * c.pricePerHour, 0);
-  const toggle = (code) => setCodes((list) => (list.includes(code) ? list.filter((x) => x !== code) : [...list, code]));
-
-  async function send() {
-    setSaving(true);
-    setError('');
-    try {
-      await api.post('/extra-hours-requests', { studentId: student.studentId, termId, courses: chosen.map((c) => c._id), requestedHours: hours });
-      onDone();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open
-      title="Request extra hours"
-      description="Pick the courses to take above the allowance. The coordinator approves; the student pays."
-      onClose={onClose}
-      submitLabel={hours ? `Request ${hours} hours` : 'Request'}
-      onSubmit={send}
-      submitting={saving}
-      submitDisabled={!codes.length || !termId}
-    >
-      {error && <Notice tone="danger">{error}</Notice>}
-      <Field label="Term">
-        <Select value={termId} onChange={(e) => setTermId(e.target.value)}>
-          <option value="">Choose a term…</option>
-          {(terms ?? []).map((t) => (
-            <option key={t._id} value={t._id}>
-              {t.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      {optionsError && <Notice tone="danger">{optionsError.message}</Notice>}
-      {termId && !options && !optionsError && <Skeleton width="60%" />}
-      {options && (
-        <>
-          <Field label="Mandatory courses" hint="Failed, missed or skipped earlier, and offered this term. Repeated hours cost EGP 1,000, new ones EGP 800.">
-            <CourseChoices courses={options.mandatory} codes={codes} onToggle={toggle} empty="No mandatory course is offered in this term." />
-          </Field>
-          <Field label="Other courses" hint="Courses the student is eligible for in this term (EGP 800 per hour).">
-            <CourseChoices courses={options.other} codes={codes} onToggle={toggle} empty="No other eligible course in this term." />
-          </Field>
-          {picked.length > 0 && (
-            <p className="text-callout">
-              <strong className="tabular">{hours} hours</strong> · estimated cost <strong className="tabular">{formatMoney(cost * 100)}</strong>
-            </p>
-          )}
-        </>
-      )}
-    </Dialog>
   );
 }
 
@@ -736,7 +625,8 @@ const EXIT_REASONS = [
   { value: 'other', label: 'Another reason (explain below)' },
 ];
 
-function ExitExamTab({ student }) {
+// mine: the viewer is the student's assigned Advisor; only they may request an exit exam (req 108)
+function ExitExamTab({ student, mine }) {
   const { user } = useSession();
   const toast = useToast();
   const navigate = useNavigate();
@@ -759,7 +649,7 @@ function ExitExamTab({ student }) {
         title="Exit-exam requests"
         description="When the student's one remaining failed course cannot be placed before graduation, an approved exit exam can cover it in the graduation plan."
         actions={
-          isAdvisor && (
+          isAdvisor && mine && (
             <Button size="sm" icon="plus" onClick={() => setAsking(true)}>
               Request exit exam
             </Button>
