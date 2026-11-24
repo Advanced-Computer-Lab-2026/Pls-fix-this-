@@ -25,6 +25,8 @@ const STEPS = [
   'mandatory-removals.seed.js',
   'activity-history.seed.js',
   'requests.seed.js',
+  // Req 118: Jennie Ayoub, on probation two semesters in a row (gets the warning on the next check)
+  'probation-warning.seed.js',
 ];
 
 const failed = [];

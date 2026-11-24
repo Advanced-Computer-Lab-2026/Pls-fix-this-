@@ -4,7 +4,7 @@
 import ProbationWarning from './probation-warnings.model.js';
 import { findStudents } from '../users/users.service.js';
 import { getRecordEntries } from '../academic-records/academic-records.service.js';
-import { sendEmail } from '../../shared/services/email.service.js';
+import { sendNotificationEmail } from '../../shared/services/email.service.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { semesterStandings, warningDue, probationWarningEmail } from './probation-warnings.rules.js';
 
@@ -33,7 +33,7 @@ async function warnStudent(student, warnedStreaks) {
   }
 
   try {
-    const emailId = await sendEmail({
+    const emailId = await sendNotificationEmail({
       to: student.gucEmail,
       ...probationWarningEmail({ fullName: student.fullName, semesters: due.semesters, gpa: due.gpa }),
       tags: [{ name: 'category', value: 'probation_warning' }],

@@ -1,7 +1,7 @@
 // Req 13: email an advisor when they are added to or removed from the advising system.
 // Called by addAdvisor / removeAdvisor in service.js AFTER the change is saved.
 
-import { sendEmail } from '../../shared/services/email.service.js';
+import { sendNotificationEmail } from '../../shared/services/email.service.js';
 
 const SITE_URL = 'https://advisely.site';
 
@@ -64,7 +64,7 @@ async function send(advisor, email, type) {
   }
 
   try {
-    const id = await sendEmail({
+    const id = await sendNotificationEmail({
       to: advisor.gucEmail,
       subject: email.subject,
       html: email.html,

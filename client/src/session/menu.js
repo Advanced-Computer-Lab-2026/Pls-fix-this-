@@ -31,6 +31,7 @@ const ITEMS = {
   extraHours: { to: '/extra-hours', label: 'Extra hours', icon: 'hours' },
   extraHoursGroup: { label: 'Extra hours', icon: 'hours', children: ['extraHours', 'financialRecords'] },
   activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
+  probationWarnings: { to: '/probation-warnings', label: 'Probation warnings', icon: 'alert' },
   // Team 1: Financial records (reqs 98-101, 127)
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
   paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'history' },
@@ -65,8 +66,8 @@ const MENUS = {
   ],
   advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
-  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'probationWarnings', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'probationWarnings', 'financialRecords', 'profile'],
 };
 
 const toItem = (id) => {
