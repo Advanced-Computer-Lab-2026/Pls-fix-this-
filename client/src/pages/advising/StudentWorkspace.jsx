@@ -4,7 +4,6 @@
 //   student: { id (database id), studentId (university ID), fullName, studentType, ... }
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { rememberReturnTo } from '../../components/layout/FocusLayout.jsx';
 import { api } from '../../lib/api.js';
 import { formatDate, formatDateTime } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
@@ -23,7 +22,7 @@ import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studen
 import { DraftSchedule } from './DraftSchedule.jsx';
 import { BachelorProjectPanel } from './BachelorProject.jsx';
 import { GraduationPlanTab } from '../graduation-plans/GraduationPlanTab.jsx';
-import { ExpandChevron, ExtraHoursHistory, RequestHistory } from '../requests/RequestHistory.jsx';
+import { ExitExamHistory, ExpandChevron, ExtraHoursHistory } from '../requests/RequestHistory.jsx';
 import { CostTotal, SettlementBadge, settlementLabel } from '../requests/ExtraHoursCost.jsx';
 import { activityColumns } from '../requests/ActivityHistoryPage.jsx';
 import '../schedule/schedule.css';
@@ -532,9 +531,8 @@ function ExtraHoursTab({ student, terms, termId, mine }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
-  // Req 83: the request is made on a screen of its own; its Close comes back to this tab
+  // Req 83: the request is made on a screen of its own; its Back comes back to this tab
   function startRequest() {
-    rememberReturnTo(`/advising/${student.studentId}?tab=extra`);
     navigate(`/advising/${student.studentId}/extra-hours/new${termId ? `?termId=${termId}` : ''}`);
   }
 
@@ -619,38 +617,55 @@ function ExtraHoursTab({ student, terms, termId, mine }) {
 }
 
 // ---------- Exit exam (reqs 108-109) ----------
-const EXIT_REASONS = [
-  { value: 'not_offered', label: 'The course is not offered in the next Winter, Spring or Summer term' },
-  { value: 'no_valid_placement', label: 'No valid placement remains in the next Winter, Spring or Summer term' },
-  { value: 'other', label: 'Another reason (explain below)' },
-];
-
-// mine: the viewer is the student's assigned Advisor; only they may request an exit exam (req 108)
+// mine: the viewer is the student's assigned Advisor; only they may request an exit exam (req 108).
+// The request is made on a screen of its own. Whether one is possible is checked first, so the button
+// is off from the start when it is not, with the reasons beside it.
 function ExitExamTab({ student, mine }) {
   const { user } = useSession();
-  const toast = useToast();
   const navigate = useNavigate();
   const isAdvisor = user.role === 'advisor';
+  const canAsk = isAdvisor && mine;
   // Advisors see their own students' requests; coordinators search all of them by this student's ID
-  const { data: rows, error, reload } = useLoad(
+  const { data: rows, error } = useLoad(
     () =>
       (isAdvisor ? api.get('/exit-exam-requests/mine') : api.get('/exit-exam-requests', { studentId: student.studentId, limit: 100 }))
         .then((d) => (d.data ?? []).filter((r) => r.student?.studentId === student.studentId)),
     [student.studentId, isAdvisor]
   );
-  const [asking, setAsking] = useState(false);
-  const [open, setOpen] = useState(null);
+  const { data: eligibility } = useLoad(
+    () => (canAsk ? api.get('/exit-exam-requests/eligibility', { studentId: student.studentId }).then((d) => d.data) : null),
+    [student.studentId, canAsk]
+  );
+  const [openId, setOpenId] = useState(null);
+  const blocked = eligibility && !eligibility.canRequest;
 
   return (
     <div className="stack">
       {error && <Notice tone="danger">{error.message}</Notice>}
+      {canAsk && blocked && (
+        <Notice tone="warning" title="An exit exam can’t be requested for this student">
+          <ul className="exit-blockers">
+            {eligibility.blockers.map((b) => (
+              <li key={b.rule}>
+                <strong>{b.title}.</strong> {b.message}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
       <Panel
         padded={false}
         title="Exit-exam requests"
         description="When the student's one remaining failed course cannot be placed before graduation, an approved exit exam can cover it in the graduation plan."
         actions={
-          isAdvisor && mine && (
-            <Button size="sm" icon="plus" onClick={() => setAsking(true)}>
+          canAsk && (
+            <Button
+              size="sm"
+              icon="plus"
+              disabled={!eligibility || blocked}
+              onClick={() => navigate(`/advising/${student.studentId}/exit-exam/new`)}
+              data-testid="request-exit-exam"
+            >
               Request exit exam
             </Button>
           )
@@ -661,9 +676,14 @@ function ExitExamTab({ student, mine }) {
           rows={rows ?? []}
           rowKey={(r) => r.id}
           loading={!rows && !error}
-          onRowClick={(r) => (isAdvisor ? setOpen(r) : navigate(`/exit-exams/${r.id}`))}
+          // The coordinator opens the full request to decide on it; for the Advisor its history
+          // opens in place under the row (like extra hours), and clicking again closes it
+          onRowClick={(r) => (isAdvisor ? setOpenId((open) => (open === r.id ? null : r.id)) : navigate(`/exit-exams/${r.id}`))}
+          expandedKey={isAdvisor ? openId : undefined}
+          renderExpanded={isAdvisor ? (r) => <ExitExamHistory request={r} /> : undefined}
           empty={{ icon: 'requests', title: 'No requests', text: 'Exit-exam requests for this student show here.' }}
           columns={[
+            ...(isAdvisor ? [{ key: 'open', header: <span className="visually-hidden">History</span>, width: '2.5rem', render: () => <ExpandChevron /> }] : []),
             {
               key: 'course',
               header: 'Course',
@@ -679,108 +699,7 @@ function ExitExamTab({ student, mine }) {
           ]}
         />
       </Panel>
-      {open && (
-        <Dialog open title={`Exit exam in ${open.course.courseCode}`} description={`Status: ${open.status}`} onClose={() => setOpen(null)} cancelLabel="Close">
-          <p className="text-callout">
-            <span className="text-secondary">Why: </span>
-            {open.reasonLabel}. {open.explanation}
-          </p>
-          {open.coordinatorResponse && (
-            <p className="text-callout">
-              <span className="text-secondary">Coordinator’s response: </span>
-              {open.coordinatorResponse.note}
-            </p>
-          )}
-          <RequestHistory entries={open.history} />
-        </Dialog>
-      )}
-      {asking && (
-        <ExitExamDialog
-          student={student}
-          onClose={() => setAsking(false)}
-          onDone={() => {
-            setAsking(false);
-            toast.success('Exit exam requested');
-            reload();
-          }}
-        />
-      )}
     </div>
-  );
-}
-
-function ExitExamDialog({ student, onClose, onDone }) {
-  // The student's failed courses (Team 5's academic history); the server checks there is exactly one left
-  const { data: failed, error: loadError } = useLoad(
-    () => api.get(`/academic-records/${student.studentId}/history`).then((d) => d.failedCourses ?? []),
-    [student.studentId]
-  );
-  const { data: catalogue } = useLoad(() => api.get('/courses').then((d) => d.courses), []);
-  const [code, setCode] = useState('');
-  const [reason, setReason] = useState('not_offered');
-  const [explanation, setExplanation] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const course = (catalogue ?? []).find((c) => c.code === code);
-
-  useEffect(() => {
-    if (failed?.length === 1) setCode(failed[0].courseCode);
-  }, [failed]);
-
-  async function send() {
-    setSaving(true);
-    setError('');
-    try {
-      await api.post('/exit-exam-requests', { studentId: student.studentId, courseId: course._id, reason, explanation: explanation.trim() });
-      onDone();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open
-      title="Request an exit exam"
-      description="For the student's one remaining failed course, when it cannot be placed in the next Winter, Spring or Summer term."
-      onClose={onClose}
-      submitLabel="Request exit exam"
-      onSubmit={send}
-      submitting={saving}
-      submitDisabled={!course || !explanation.trim()}
-    >
-      {(error || loadError) && <Notice tone="danger">{error || loadError.message}</Notice>}
-      {failed?.length === 0 && <Notice tone="warning">This student has no failed course, so an exit exam is not possible.</Notice>}
-      {failed && failed.length > 1 && (
-        <Notice tone="warning">
-          This student has {failed.length} failed courses. An exit exam is only possible when exactly one remains (one being retaken this term does not count).
-        </Notice>
-      )}
-      <Field label="Failed course">
-        <Select value={code} onChange={(e) => setCode(e.target.value)} disabled={!failed?.length}>
-          <option value="">Choose the course…</option>
-          {(failed ?? []).map((c) => (
-            <option key={c.courseCode} value={c.courseCode}>
-              {c.courseCode} · {c.courseName} ({c.grade})
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Why it cannot be placed">
-        <Select value={reason} onChange={(e) => setReason(e.target.value)}>
-          {EXIT_REASONS.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Explanation" hint={`${explanation.length}/1000`}>
-        <TextArea value={explanation} maxLength={1000} rows={3} onChange={(e) => setExplanation(e.target.value)} />
-      </Field>
-    </Dialog>
   );
 }
 

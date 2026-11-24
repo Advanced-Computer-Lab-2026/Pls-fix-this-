@@ -459,3 +459,12 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/* Exit exams tab (req 108): why the request button is off */
+.exit-blockers {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}

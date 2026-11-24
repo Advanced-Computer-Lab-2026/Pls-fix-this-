@@ -50,6 +50,28 @@ export function ExtraHoursHistory({ requestId }) {
   );
 }
 
+// Req 115 (and the Advisor's view): one exit-exam request's history, opened in place under its row,
+// in the same shape as the extra-hours one. The request already carries everything (from /mine).
+// The row above already shows the course and status, so they are not repeated here.
+//   request: { reasonLabel, explanation, coordinatorResponse, history }
+export function ExitExamHistory({ request }) {
+  return (
+    <div className="stack-sm">
+      <p className="text-callout">
+        <span className="text-secondary">Reason: </span>
+        {request.reasonLabel}. {request.explanation}
+      </p>
+      {request.coordinatorResponse?.note && (
+        <p className="text-callout">
+          <span className="text-secondary">Coordinator’s note: </span>
+          {request.coordinatorResponse.note}
+        </p>
+      )}
+      <RequestHistory entries={request.history} />
+    </div>
+  );
+}
+
 // The chevron that shows a row opens in place (it turns when the row is open)
 export function ExpandChevron() {
   return (

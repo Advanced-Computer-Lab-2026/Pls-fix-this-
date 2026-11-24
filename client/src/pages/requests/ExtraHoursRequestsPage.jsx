@@ -10,7 +10,8 @@ import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   Badge, Button, DataTable, DescriptionList, FilterBar, FilterSelect, Icon, Notice, Pagination, Panel, PersonCell, SearchField, Skeleton, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
-import { DecisionDialog } from './DecisionDialog.jsx';
+import { DecisionForm } from './DecisionForm.jsx';
+import './requests.css';
 import { SettlementBadge, settlementLabel as label } from './ExtraHoursCost.jsx';
 import '../advising/advising.css';
 
@@ -90,7 +91,6 @@ export function ExtraHoursRequestPage() {
   const location = useLocation();
   const toast = useToast();
   const { data: r, error, setData } = useLoad(() => api.get(`/extra-hours-requests/${id}`).then((d) => d.data), [id]);
-  const [deciding, setDeciding] = useState(null);
   const back = { to: `/extra-hours${location.state?.fromList ?? ''}`, label: 'Extra-hours requests' };
 
   if (error) {
@@ -109,19 +109,7 @@ export function ExtraHoursRequestPage() {
         subtitle={r && `${r.term?.name ?? ''} · requested by ${r.requestedBy?.fullName ?? '—'} on ${formatDateTime(r.submittedAt)}`}
         back={back}
         actions={
-          r &&
-          (r.decision === 'Pending' ? (
-            <>
-              <Button variant="destructive" onClick={() => setDeciding('Rejected')}>
-                Reject
-              </Button>
-              <Button variant="success" onClick={() => setDeciding('Approved')}>
-                Approve
-              </Button>
-            </>
-          ) : (
-            <StatusBadge status={r.decision} />
-          ))
+          r && r.decision !== 'Pending' && <StatusBadge status={r.decision} />
         }
       />
       {!r ? (
@@ -174,7 +162,14 @@ export function ExtraHoursRequestPage() {
           <div className="columns-2">
             <Panel title="Decision">
               {r.decision === 'Pending' ? (
-                <p className="text-callout text-secondary">Waiting for a coordinator’s decision.</p>
+                <DecisionForm
+                  hints={{ Approved: 'The student then chooses how to pay.', Rejected: 'The student keeps their normal allowance.' }}
+                  send={async ({ decision, note }) => {
+                    const { data } = await api.patch(`/extra-hours-requests/${id}/decision`, { decision, note });
+                    setData(data);
+                    toast.success(decision === 'Approved' ? 'Extra hours approved' : 'Request rejected');
+                  }}
+                />
               ) : (
                 <DescriptionList
                   columns={2}
@@ -204,19 +199,6 @@ export function ExtraHoursRequestPage() {
             </Panel>
           </div>
         </div>
-      )}
-      {deciding && (
-        <DecisionDialog
-          decision={deciding}
-          hint={deciding === 'Approved' ? 'The student then chooses how to pay.' : 'The student keeps their normal allowance.'}
-          onClose={() => setDeciding(null)}
-          send={async ({ decision, note }) => {
-            const { data } = await api.patch(`/extra-hours-requests/${id}/decision`, { decision, note });
-            setData(data);
-            setDeciding(null);
-            toast.success(decision === 'Approved' ? 'Extra hours approved' : 'Request rejected');
-          }}
-        />
       )}
     </>
   );

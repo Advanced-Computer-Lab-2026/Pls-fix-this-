@@ -237,14 +237,15 @@
   border-bottom-color: transparent;
 }
 
+/* What opens under the row: a light grey (the page's own grey, brighter than surface-sunken) */
 .table tr.table-expanded > td {
   padding: var(--space-4) var(--space-5);
-  background: var(--color-surface-sunken);
+  background: var(--neutral-50);
   cursor: default;
 }
 
 .table-clickable tr.table-expanded:hover > td {
-  background: var(--color-surface-sunken);
+  background: var(--neutral-50);
 }
 
 /* The chevron column of an expandable list */

@@ -33,6 +33,7 @@ import { AccountsPage } from './pages/staff/AccountsPage.jsx';
 import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
 import { RequestExtraHoursPage } from './pages/advising/RequestExtraHoursPage.jsx';
+import { RequestExitExamPage } from './pages/advising/RequestExitExamPage.jsx';
 import { SlotChangeRequestsPage } from './pages/requests/SlotChangeRequestsPage.jsx';
 import { SlotChangeRequestPage } from './pages/requests/SlotChangeRequestPage.jsx';
 import { RemovalRequestPage, RemovalRequestsPage } from './pages/requests/RemovalRequestsPage.jsx';
@@ -101,9 +102,14 @@ export default function App() {
         <Route element={<FocusLayout />}>
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
-          {/* Req 83: an Advisor requests extra hours for their advising student, full screen */}
+        </Route>
+        {/* Req 83: an Advisor requests extra hours for their advising student, full screen. No Close
+            button: the page has its own Back to the student */}
+        <Route element={<FocusLayout closable={false} />}>
           <Route element={<ProtectedRoute roles={['advisor']} />}>
             <Route path="/advising/:studentId/extra-hours/new" element={<RequestExtraHoursPage />} />
+            {/* Req 108: an exit exam for the student's one remaining failed course */}
+            <Route path="/advising/:studentId/exit-exam/new" element={<RequestExitExamPage />} />
           </Route>
         </Route>
 

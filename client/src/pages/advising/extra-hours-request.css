@@ -123,8 +123,20 @@
   transition: width var(--duration-fast);
 }
 
+.eh-meter.is-ok > span {
+  background: var(--tone-success-fg);
+}
+
 .eh-meter.is-over > span {
   background: var(--tone-danger-fg);
+}
+
+.eh-good {
+  color: var(--tone-success-fg);
+}
+
+.eh-bad {
+  color: var(--tone-danger-fg);
 }
 
 /* The eligibility rules, checked live */
@@ -227,4 +239,29 @@
   .eh-summary {
     position: static;
   }
+}
+
+/* Req 108: the Request an exit exam screen reuses the cards above */
+.ee-course {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  cursor: default;
+}
+
+.ee-reason {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.ee-radio {
+  border-radius: var(--radius-pill);
+}
+
+.eh-course.is-on .ee-radio {
+  background: var(--color-surface);
+}
+
+.ee-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
 }

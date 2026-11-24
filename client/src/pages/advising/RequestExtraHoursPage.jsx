@@ -11,6 +11,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { defaultTerm, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { Badge, Button, EmptyState, Field, Icon, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
+import { RequestBlockers, RuleCheck } from './RequestBlockers.jsx';
 import './extra-hours-request.css';
 
 const NEW_HOUR_PRICE = 800; // EGP per hour of a course not taken before
@@ -56,43 +57,10 @@ function CourseGroup({ title, description, courses, codes, onToggle, empty }) {
   );
 }
 
-// A rule with a tick or a cross, and the numbers behind it
-function Check({ passed, title, detail }) {
-  return (
-    <li className={`eh-check ${passed ? 'is-pass' : 'is-fail'}`}>
-      <Icon name={passed ? 'check' : 'alert'} size={16} />
-      <span>
-        <span className="eh-check-title">{title}</span>
-        {detail && <span className="text-footnote text-secondary">{detail}</span>}
-      </span>
-    </li>
-  );
-}
-
 // Why nothing can be requested: one card per reason, each with what to do
 function Blockers({ eligibility }) {
   const first = eligibility.student.fullName?.split(' ')[0] ?? 'This student';
-  return (
-    <Panel>
-      <div className="eh-blocked">
-        <span className="eh-blocked-icon" aria-hidden="true"><Icon name="alert" size={22} /></span>
-        <div className="stack-sm">
-          <h2 className="eh-blocked-title">Extra hours can’t be requested for {first} in {eligibility.term.name}</h2>
-          <p className="text-callout text-secondary">
-            {eligibility.blockers.length === 1 ? 'One rule stops this request:' : `${eligibility.blockers.length} rules stop this request:`}
-          </p>
-          <ul className="eh-reasons">
-            {eligibility.blockers.map((b) => (
-              <li key={b.rule}>
-                <strong>{b.title}</strong>
-                <span className="text-callout text-secondary">{b.message}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </Panel>
-  );
+  return <RequestBlockers title={`Extra hours can’t be requested for ${first} in ${eligibility.term.name}`} blockers={eligibility.blockers} />;
 }
 
 export function RequestExtraHoursPage() {
@@ -257,21 +225,22 @@ export function RequestExtraHoursPage() {
                 <div>
                   <div className="inline-between text-callout">
                     <span>Extra hours</span>
-                    <strong className="tabular">{hours} of {max}</strong>
+                    <strong className={`tabular${over > 0 ? ' eh-bad' : hours > 0 ? ' eh-good' : ''}`}>{hours} of {max}</strong>
                   </div>
-                  <div className={`eh-meter${over > 0 ? ' is-over' : ''}`} role="presentation">
+                  {/* Green while the picked hours keep every rule, red once they break one */}
+                  <div className={`eh-meter${over > 0 ? ' is-over' : hours > 0 ? ' is-ok' : ''}`} role="presentation">
                     <span style={{ width: `${max ? Math.min(100, (hours / max) * 100) : 100}%` }} />
                   </div>
                 </div>
 
                 <ul className="eh-checks">
-                  <Check passed title="Not on academic probation" />
-                  <Check
+                  <RuleCheck passed title="Not on academic probation" />
+                  <RuleCheck
                     passed={total <= eligibility.maxTotalHours}
                     title={`At most ${eligibility.maxTotalHours} hours in total`}
                     detail={`${allowance} allowance + ${hours} extra = ${total}`}
                   />
-                  <Check passed={over <= 0} title={capRule} detail={over > 0 ? `${hoursText(over)} too many` : `${hoursText(max - hours)} left`} />
+                  <RuleCheck passed={over <= 0} title={capRule} detail={over > 0 ? `${hoursText(over)} too many` : `${hoursText(max - hours)} left`} />
                 </ul>
 
                 {picked.length > 0 ? (

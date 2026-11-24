@@ -1,22 +1,23 @@
 // For the advising student: the requests their advisor submitted for them.
 // Req 95: extra hours with their status and history (decision, then payment: awaiting payment choice,
 // paid, deferred to the next installment, failed, cancelled, refunded).
-// Req 115: exit exams with their status and the coordinator's response.
+// Req 115: exit exams with their status and the coordinator's response (no history: the req doesn't ask for it).
 // The two lists are collapsible sections; one is open at a time (kept in the URL, so Back keeps it).
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
-import { formatDate, formatDateTime } from '../../lib/format.js';
+import { formatDate } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { DataTable, Icon, Notice, Panel, StatusBadge } from '../../components/ui';
-import { ExpandChevron, ExtraHoursHistory, RequestHistory } from './RequestHistory.jsx';
+import { ExpandChevron, ExtraHoursHistory } from './RequestHistory.jsx';
 import './requests.css';
 
 export function MyRequestsPage() {
   const extra = useLoad(() => api.get('/extra-hours-requests/mine').then((d) => d.data ?? []), []);
   const exits = useLoad(() => api.get('/exit-exam-requests/mine').then((d) => d.data ?? []), []);
   const [historyOf, setHistoryOf] = useState(null);
+
   const [query, setQuery] = useQueryState();
   // Extra hours opens first; "none" means the student closed both
   const openSection = query.open ?? 'extra';
@@ -69,37 +70,41 @@ export function MyRequestsPage() {
           count={exits.data?.length}
           open={openSection === 'exit'}
           onToggle={toggle}
+          padded={false}
         >
-          {exits.error && <Notice tone="danger">{exits.error.message}</Notice>}
-          {exits.data?.length === 0 && <p className="text-callout text-secondary">No exit-exam requests.</p>}
-          <div className="stack">
-            {(exits.data ?? []).map((r) => (
-              <div key={r.id} className="stack">
-                <div className="inline-between">
-                  <strong>
-                    {r.course.courseCode} · {r.course.courseName}
-                  </strong>
-                  <StatusBadge status={r.status} />
-                </div>
-                <p className="text-callout">
-                  <span className="text-secondary">Why: </span>
-                  {r.reasonLabel}. {r.explanation}
-                </p>
-                {r.coordinatorResponse ? (
-                  <Notice tone={r.coordinatorResponse.decision === 'Approved' ? 'success' : 'warning'} title={`Coordinator’s response: ${r.coordinatorResponse.decision}`}>
-                    {r.coordinatorResponse.note}
-                    <span className="text-footnote text-secondary">
-                      {' '}
-                      · {r.coordinatorResponse.decidedBy?.fullName ?? 'Coordinator'}, {formatDateTime(r.coordinatorResponse.decidedAt)}
-                    </span>
-                  </Notice>
-                ) : (
-                  <p className="text-callout text-secondary">Waiting for a coordinator’s decision.</p>
-                )}
-                <RequestHistory entries={r.history} />
-              </div>
-            ))}
-          </div>
+          {exits.error && (
+            <div className="panel-body">
+              <Notice tone="danger">{exits.error.message}</Notice>
+            </div>
+          )}
+          {/* Req 115 asks for the status and the Coordinator's response only, so there is no history here */}
+          <DataTable
+            label="Exit-exam requests"
+            rows={exits.data ?? []}
+            rowKey={(r) => r.id}
+            loading={!exits.data && !exits.error}
+            empty={{ icon: 'requests', title: 'No exit-exam requests', text: 'If your advisor requests an exit exam for you, it shows here.' }}
+            columns={[
+              {
+                key: 'course',
+                header: 'Course',
+                render: (r) => (
+                  <span className="cell-two">
+                    <strong className="tabular">{r.course.courseCode}</strong>
+                    <span>{r.course.courseName}</span>
+                  </span>
+                ),
+              },
+              { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+              {
+                key: 'response',
+                header: 'Coordinator’s response',
+                render: (r) =>
+                  r.coordinatorResponse?.note ?? <span className="text-secondary">Waiting for a decision</span>,
+              },
+              { key: 'submittedAt', header: 'Sent', render: (r) => formatDate(r.submittedAt) },
+            ]}
+          />
         </Section>
         </ul>
       </Panel>

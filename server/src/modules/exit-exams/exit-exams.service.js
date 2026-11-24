@@ -5,12 +5,12 @@ import ExitExamRequest from './exit-exams.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { findStudents, findStudentByStudentId, findUserById } from '../users/users.service.js';
-import { getCoursesByIds } from '../courses/courses.service.js';
+import { getCoursesByIds, getCourseByCode } from '../courses/courses.service.js';
 import { getCourseOutcomes } from '../academic-records/academic-records.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { notifyExitExamRequested } from '../staff-notifications/staff-notifications.service.js';
 import {
-  remainingFailedCourses, exitExamRefusal, buildDecisionNotification, reasonLabel, courseMatch,
+  remainingFailedCourses, exitExamRefusal, exitExamBlockers, buildDecisionNotification, reasonLabel, courseMatch,
 } from './exit-exams.rules.js';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -72,6 +72,46 @@ async function findOwnAdvisingStudent(studentId, advisorId) {
     throw new ForbiddenError('You can only request exit exams for your own advising students');
   }
   return student;
+}
+
+// Req 108, before the Advisor fills the form in: can an exit exam be requested for this student,
+// for which course, and if not, why (each reason says what to do). Same checks as createRequest.
+// advisor = the logged-in user; query = { studentId }
+export async function getRequestEligibility(advisor, { studentId }) {
+  const student = await findOwnAdvisingStudent(studentId, advisor.id);
+  const [remaining, hasPending, approved] = await Promise.all([
+    loadRemainingFailed(student._id),
+    ExitExamRequest.exists({ student: student._id, decision: 'Pending' }),
+    ExitExamRequest.find({ student: student._id, decision: 'Approved' }).select('courseCode').lean(),
+  ]);
+  const blockers = exitExamBlockers({
+    remainingFailed: remaining, hasPending: Boolean(hasPending), approvedCodes: approved.map((r) => r.courseCode),
+  });
+
+  // The one course the request is for, with its catalogue id (the request names the course by id)
+  let course = null;
+  if (!blockers.length) {
+    const [entry] = remaining;
+    const catalogue = await getCourseByCode(entry.courseCode).catch(() => null);
+    course = {
+      id: catalogue?._id ?? null,
+      courseCode: entry.courseCode,
+      courseName: entry.courseName ?? catalogue?.name ?? null,
+      creditHours: entry.creditHours ?? catalogue?.creditHours ?? null,
+      grade: entry.grade,
+      lastAttempt: `${entry.season} ${entry.academicYear}`,
+    };
+  }
+
+  return {
+    student: { studentId: student.studentId, fullName: student.fullName, major: student.major, currentSemester: student.currentSemester },
+    remainingFailed: remaining.map((entry) => ({ courseCode: entry.courseCode, courseName: entry.courseName ?? null, grade: entry.grade })),
+    course,
+    canRequest: blockers.length === 0 && Boolean(course?.id),
+    blockers: course && !course.id
+      ? [{ rule: 'notInCatalogue', title: `${course.courseCode} is not in the course catalogue`, message: 'The exit exam is requested for a catalogue course. Ask the Administrator to restore it first.' }]
+      : blockers,
+  };
 }
 
 // advisor = the logged-in user { id, name, email, role }
