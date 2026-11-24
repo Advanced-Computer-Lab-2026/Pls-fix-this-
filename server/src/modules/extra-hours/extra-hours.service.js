@@ -11,11 +11,13 @@ import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifica
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
 import { calcAllowance, isGraduatingWithinYear, bachelorCourseProblems } from '../advising/advising.rules.js';
-import { getBachelorSemester } from '../advising/advising.service.js';
+import { getBachelorSemester, getMandatoryCandidates } from '../advising/advising.service.js';
+import { findOfferings } from '../courseOfferings/courseOfferings.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { getTermPhase } from '../academicTerms/academicTerms.rules.js';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
+  findOfferingProblems, listMandatoryOptions,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
   approvedInTermFilter, activeInTermFilter, sumRequestedHours,
@@ -149,6 +151,26 @@ async function findOwnAdvisingStudent(studentId, advisorId) {
   return student;
 }
 
+// The codes of the courses with a published offering in the term (Team 3's offerings)
+async function publishedCodesInTerm(termId) {
+  const offerings = await findOfferings({ termId, status: 'published' });
+  return new Set(offerings.map((offering) => offering.course?.code).filter(Boolean));
+}
+
+// Req 83: the student's mandatory courses (failed, absent, or never taken from an earlier semester)
+// the Advisor can ask for with extra hours in a term. The other courses come from Team 3's
+// eligible-courses list (req 70), which leaves these out.
+// advisor = the logged-in user; query = { studentId, termId }
+export async function listMandatoryCourses(advisor, { studentId, termId }) {
+  const student = await findOwnAdvisingStudent(studentId, advisor.id);
+  const term = await getTermById(termId);
+  const [candidates, offeredCodes] = await Promise.all([
+    getMandatoryCandidates(student.studentId),
+    publishedCodesInTerm(term._id),
+  ]);
+  return listMandatoryOptions({ candidates, offeredCodes });
+}
+
 // advisor = the logged-in user { id, name, email, role }
 // body = { studentId: '58-1001', termId, courses: [courseId, ...], requestedHours }
 export async function createRequest(advisor, { studentId, termId, courses: courseIds, requestedHours }) {
@@ -167,9 +189,10 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
   const courses = await getCoursesByIds(courseIds);
   if (courses.length !== courseIds.length) throw new NotFoundError('One or more courses were not found');
 
-  const [outcomes, curriculum] = await Promise.all([
+  const [outcomes, curriculum, offeredCodes] = await Promise.all([
     getCourseOutcomes(student._id),
     findCurriculum(student.major),
+    publishedCodesInTerm(term._id),
   ]);
   const failedCodes = new Set(outcomes.failed.map((attempt) => attempt.courseCode));
   const passedCodes = new Set(outcomes.attemptedCodes.filter((code) => !failedCodes.has(code)));
@@ -179,6 +202,7 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
   const bachelor = await getBachelorSemester(student, term._id, advisor);
   const problems = [
     ...findCourseProblems({ courses, passedCodes, currentCodes: new Set(outcomes.currentCodes), requestedHours }),
+    ...findOfferingProblems({ courses, offeredCodes, termName: term.name }),
     ...(bachelor ? bachelorCourseProblems(courses.map((c) => ({ courseCode: c.code, courseType: c.courseType }))) : []),
   ];
   if (problems.length) throw new AppError(400, problems.join('; '));

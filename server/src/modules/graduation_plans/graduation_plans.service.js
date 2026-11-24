@@ -17,6 +17,8 @@ import { getDraft } from '../advisingSchedules/advisingSchedules.service.js';
 // Team 2's exit-exam requests (reqs 108-109): a failed course with an approved exit exam may stay
 // unassigned when the plan is submitted (req 107)
 import { hasApprovedExitExam } from '../exit-exams/exit-exams.service.js';
+// Req 120: the Coordinators hear about a submitted plan (Team 2)
+import { notifyGraduationPlanSubmitted } from '../staff-notifications/staff-notifications.service.js';
 import {
   GRADUATION_SEMESTER,
   REQUIRED_ELECTIVES,
@@ -295,6 +297,8 @@ export async function submitPlan(advisor, planId) {
     { new: true, runValidators: true }
   );
   if (!submitted) throw new ConflictError('This graduation plan has already been submitted');
+  // Req 120: the Coordinators are told the plan waits for their decision (a failure is only logged)
+  await notifyGraduationPlanSubmitted({ studentId: student._id, advisorName: advisor.name });
   return toPlanResponse(submitted, { student, createdBy: await creatorOf(submitted), context });
 }
 

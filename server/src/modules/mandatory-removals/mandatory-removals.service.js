@@ -9,6 +9,8 @@ import { startOfCairoDay, startOfNextCairoDay } from '../../core/utils/cairoDate
 import { findStudentByStudentId } from '../users/users.service.js';
 import { findCurriculum, getCourseOutcomes } from '../academic-records/academic-records.service.js';
 import { getCourseByCode } from '../courses/courses.service.js';
+// Req 120: the Coordinators hear about a new removal request (Team 2)
+import { notifyMandatoryRemovalRequested } from '../staff-notifications/staff-notifications.service.js';
 // Team 4 owns drafts; a namespace import, so approval works before their removeCourse exists
 import * as schedulesService from '../schedules/schedules.service.js';
 import { listMandatoryCandidates } from '../advising/advising.rules.js';
@@ -144,6 +146,8 @@ export async function createRemovalRequest(user, { studentId, courseCode, reason
     if (err.code === DUPLICATE_KEY) throw new ConflictError(`${courseCode} already has a pending removal request`);
     throw err;
   }
+  // Req 120: the Coordinators are told a request waits for their decision (a failure is only logged)
+  await notifyMandatoryRemovalRequested({ studentId: student._id, courseCode: course.courseCode });
   return getRemovalRequest(request._id);
 }
 

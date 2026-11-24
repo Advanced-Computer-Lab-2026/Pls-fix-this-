@@ -7,6 +7,8 @@ import { findSlotsByIds } from '../courseOfferings/courseOfferings.service.js';
 import { assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { findUserById } from '../users/users.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
+// req 119: the student's Advisor hears when a request is submitted or withdrawn (Team 2)
+import { notifySlotChangeSubmitted, notifySlotChangeWithdrawn } from '../staff-notifications/staff-notifications.service.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 // req 43 (Advisor / Coordinator list)
 import { seesAllSlotChanges } from './slot-changes.rules.js';
@@ -111,17 +113,8 @@ export async function requestSlotChange(user, { slotId, preferenceNote }) {
     throw err;
   }
   // 6. tell the student's advisor (req 119). The request is already saved, so a failed
-  //    notification is logged instead of failing it.
-  if (account.advisorId) {
-    try {
-      await notifyUser(account.advisorId, {
-        title: 'New slot-change request',
-        message: `${account.fullName} asked to change their ${slot.course.code} ${slot.type.toLowerCase()} slot.`,
-      });
-    } catch (err) {
-      console.error('Notification failed:', err.message);
-    }
-  }
+  //    notification is only logged.
+  await notifySlotChangeSubmitted({ studentId: user.id, courseCode: slot.course.code, componentType: slot.type });
 
   return toRequestView(request.toObject(), slot);
 }
@@ -249,6 +242,9 @@ export async function withdrawSlotChange(user, requestId) {
   // 4. the withdrawn request, as req 41 shows it
   const updated = await SlotChangeRequest.findById(requestId).lean();
   const [slot] = await findSlotsByIds([updated.currentSlotId]);
+
+  // 5. tell the student's advisor no response is needed any more (req 119; a failure is only logged)
+  await notifySlotChangeWithdrawn({ studentId: user.id, courseCode: slot?.course?.code, componentType: slot?.type ?? updated.componentType });
   return toRequestView(updated, slot);
 }
 

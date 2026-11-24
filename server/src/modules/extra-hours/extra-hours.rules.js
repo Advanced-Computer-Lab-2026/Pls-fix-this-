@@ -45,6 +45,36 @@ export function findCourseProblems({ courses, passedCodes, currentCodes, request
 // A repeated course is one the student has failed and not passed since
 export const isRepeatedCourse = (code, failedCodes) => failedCodes.has(code);
 
+// Req 83: extra hours are for courses the term actually runs. One message per chosen course with no
+// published offering in the term (removed courses already have their own message).
+// courses: [{ code, deletedAt }]; offeredCodes: Set of the codes published in the term
+export function findOfferingProblems({ courses, offeredCodes, termName }) {
+  return courses
+    .filter((course) => !course.deletedAt && !offeredCodes.has(course.code))
+    .map((course) => `${course.code} has no published offering in ${termName}`);
+}
+
+// Req 83: the student's mandatory courses (Team 5's candidates, req 61: failed, absent from the exam,
+// or an earlier semester's core course never taken) that the term publishes, so the Advisor can ask
+// for them with extra hours. A course attempted before is repeated (EGP 1,000/h, the same rule as
+// isRepeatedCourse); one never taken is new (EGP 800/h).
+// candidates: [{ courseCode, courseName, creditHours, reason, lastAttempt? }]; offeredCodes: Set
+export function listMandatoryOptions({ candidates, offeredCodes }) {
+  return candidates
+    .filter((course) => offeredCodes.has(course.courseCode))
+    .map((course) => {
+      const isRepeated = Boolean(course.lastAttempt);
+      return {
+        courseCode: course.courseCode,
+        courseName: course.courseName,
+        creditHours: course.creditHours,
+        reason: course.reason,
+        isRepeated,
+        pricePerHour: pricePerHour(isRepeated),
+      };
+    });
+}
+
 // One line per course plus the total, in EGP
 export function calcItemizedCost(courses) {
   const items = courses.map((course) => {

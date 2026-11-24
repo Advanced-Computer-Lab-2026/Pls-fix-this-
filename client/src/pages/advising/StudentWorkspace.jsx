@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { formatDate, formatDateTime } from '../../lib/format.js';
+import { formatDate, formatDateTime, formatMoney } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
@@ -619,10 +619,44 @@ function ExtraHoursTab({ student, terms, termId }) {
   );
 }
 
+const NEW_HOUR_PRICE = 800; // EGP per hour of a course not taken before (req 84)
+
+// Checkboxes for courses: code, hours, and for a mandatory course whether it is a repeat
+function CourseChoices({ courses, codes, onToggle, empty }) {
+  if (!courses.length) return <p className="text-callout text-secondary">{empty}</p>;
+  return (
+    <div className="chip-group">
+      {courses.map((c) => {
+        const checked = codes.includes(c.courseCode);
+        return (
+          <label key={c.courseCode} className="chip" title={c.courseName}>
+            <input type="checkbox" checked={checked} onChange={() => onToggle(c.courseCode)} />
+            {checked && <Icon name="check" size={15} />}
+            {c.courseCode} · {c.creditHours}h
+            {c.reason && <span className="text-secondary"> · {c.isRepeated ? 'Repeated' : 'Never taken'}</span>}
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
 function ExtraHoursDialog({ student, terms, termId: initialTerm, onClose, onDone }) {
   const [termId, setTermId] = useState(initialTerm ?? '');
-  const { data: eligible } = useLoad(
-    () => (termId ? api.get(`/eligible-courses/${student.studentId}`, { termId }).then((d) => d.courses) : null),
+  // The courses the student can take in the chosen term, in two lists: their mandatory courses
+  // (failed, absent from the exam, or an earlier semester's course never taken; Team 2) and the
+  // other courses they are eligible for (Team 3, req 70, which leaves the mandatory ones out)
+  const { data: options, error: optionsError } = useLoad(
+    () =>
+      termId
+        ? Promise.all([
+            api.get('/extra-hours-requests/mandatory-courses', { studentId: student.studentId, termId }).then((d) => d.data ?? []),
+            api.get(`/eligible-courses/${student.studentId}`, { termId }).then((d) => d.courses ?? []),
+          ]).then(([mandatory, eligible]) => ({
+            mandatory,
+            other: eligible.map((c) => ({ ...c, isRepeated: false, pricePerHour: NEW_HOUR_PRICE })),
+          }))
+        : null,
     [termId]
   );
   const { data: catalogue } = useLoad(() => api.get('/courses').then((d) => d.courses), []);
@@ -631,8 +665,13 @@ function ExtraHoursDialog({ student, terms, termId: initialTerm, onClose, onDone
   const [error, setError] = useState('');
   useEffect(() => setCodes([]), [termId]);
 
+  const offered = options ? [...options.mandatory, ...options.other] : [];
+  const picked = offered.filter((c) => codes.includes(c.courseCode));
   const chosen = (catalogue ?? []).filter((c) => codes.includes(c.code));
   const hours = chosen.reduce((n, c) => n + c.creditHours, 0);
+  // An estimate for the advisor; the server prices the request when it is sent
+  const cost = picked.reduce((sum, c) => sum + c.creditHours * c.pricePerHour, 0);
+  const toggle = (code) => setCodes((list) => (list.includes(code) ? list.filter((x) => x !== code) : [...list, code]));
 
   async function send() {
     setSaving(true);
@@ -669,22 +708,22 @@ function ExtraHoursDialog({ student, terms, termId: initialTerm, onClose, onDone
           ))}
         </Select>
       </Field>
-      {termId && !eligible && <Skeleton width="60%" />}
-      {eligible && (
-        <div className="chip-group">
-          {eligible.map((c) => (
-            <label key={c.courseCode} className="chip">
-              <input
-                type="checkbox"
-                checked={codes.includes(c.courseCode)}
-                onChange={() => setCodes((list) => (list.includes(c.courseCode) ? list.filter((x) => x !== c.courseCode) : [...list, c.courseCode]))}
-              />
-              {codes.includes(c.courseCode) && <Icon name="check" size={15} />}
-              {c.courseCode} · {c.creditHours}h
-            </label>
-          ))}
-          {eligible.length === 0 && <p className="text-callout text-secondary">No eligible course in this term.</p>}
-        </div>
+      {optionsError && <Notice tone="danger">{optionsError.message}</Notice>}
+      {termId && !options && !optionsError && <Skeleton width="60%" />}
+      {options && (
+        <>
+          <Field label="Mandatory courses" hint="Failed, missed or skipped earlier, and offered this term. Repeated hours cost EGP 1,000, new ones EGP 800.">
+            <CourseChoices courses={options.mandatory} codes={codes} onToggle={toggle} empty="No mandatory course is offered in this term." />
+          </Field>
+          <Field label="Other courses" hint="Courses the student is eligible for in this term (EGP 800 per hour).">
+            <CourseChoices courses={options.other} codes={codes} onToggle={toggle} empty="No other eligible course in this term." />
+          </Field>
+          {picked.length > 0 && (
+            <p className="text-callout">
+              <strong className="tabular">{hours} hours</strong> · estimated cost <strong className="tabular">{formatMoney(cost * 100)}</strong>
+            </p>
+          )}
+        </>
       )}
     </Dialog>
   );

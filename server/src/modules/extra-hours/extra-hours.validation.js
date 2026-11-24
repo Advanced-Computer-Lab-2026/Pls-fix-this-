@@ -27,14 +27,21 @@ export const listQuerySchema = Joi.object({
 
 export const idParamsSchema = Joi.object({ id: objectId.required() });
 
+// The university ID, e.g. 58-1001 or 64-12345
+const studentId = Joi.string()
+  .trim()
+  .pattern(/^\d{2}-\d{4,5}$/)
+  .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' });
+
+// GET /api/extra-hours-requests/mandatory-courses (req 83: mandatory courses to ask for in a term)
+export const mandatoryCoursesQuerySchema = Joi.object({
+  studentId: studentId.required(),
+  termId: objectId.required(),
+});
+
 // POST /api/extra-hours-requests (req 83)
 export const createSchema = Joi.object({
-  // The university ID, e.g. 58-1001 or 64-12345
-  studentId: Joi.string()
-    .trim()
-    .pattern(/^\d{2}-\d{4,5}$/)
-    .required()
-    .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' }),
+  studentId: studentId.required(),
   // The academic term the extra hours are for
   termId: objectId.required(),
   courses: Joi.array().items(objectId).min(1).max(10).unique().required(),

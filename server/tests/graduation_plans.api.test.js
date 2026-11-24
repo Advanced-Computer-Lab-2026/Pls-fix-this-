@@ -20,6 +20,7 @@ import { buildTeam5World } from './helpers/team5Fixtures.js';
 import Course from '../src/modules/courses/courses.model.js';
 import User from '../src/modules/users/user.model.js';
 import GraduationPlan from '../src/modules/graduation_plans/graduation_plans.model.js';
+import { Notification } from '../src/modules/notifications/notifications.model.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -535,6 +536,10 @@ describe('Req 107: the assigned Advisor submits a finished plan', () => {
     assert.deepEqual(plan.unassignedCourses, []);
     assert.deepEqual(plan.electives, { required: 4, passed: 0, assigned: 4, stillNeeded: 0 });
     assert.equal(plan.graduatesOnTime, true);
+
+    // Req 120: the Coordinator is told the plan waits for their decision
+    const note = await Notification.findOne({ user: world.users.coordinator._id, title: 'Graduation plan submitted' }).lean();
+    assert.match(note?.message ?? '', /submitted a graduation plan for .*\(58-1001\)\. It is waiting for your decision\.$/);
 
     assertError(await patch(omarPlan, { assignments: [] }, 'advisor'), 409, /cannot be changed/);
     assertError(await remove(omarPlan, 'advisor'), 409, /cannot be deleted/);

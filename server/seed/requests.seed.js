@@ -16,6 +16,7 @@ import User from '../src/modules/users/user.model.js';
 import Course from '../src/modules/courses/courses.model.js';
 import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
+import CourseOffering from '../src/modules/courseOfferings/courseOfferings.model.js';
 import { Schedule, ScheduleSlot } from '../src/modules/schedules/schedules.model.js';
 import { createRequest, decideRequest } from '../src/modules/extra-hours/extra-hours.service.js';
 import ExtraHoursRequest from '../src/modules/extra-hours/extra-hours.model.js';
@@ -33,11 +34,15 @@ async function step(label, action) {
   }
 }
 
-// The first courses of the student's programme they have not passed, up to maxHours in total
-async function coursesToRequest(student, maxHours) {
+// The first courses of the student's programme they have not taken, up to maxHours in total.
+// Only courses the term publishes: an extra-hours request may only name those (req 83).
+async function coursesToRequest(student, term, maxHours) {
   const record = await AcademicRecord.findOne({ student: student._id }).lean();
   const attempted = new Set((record?.entries ?? []).map((e) => e.courseCode));
-  const courses = await Course.find({ deletedAt: null, 'recommendedFor.major': student.major }).sort({ creditHours: 1, code: 1 }).lean();
+  const offered = await CourseOffering.distinct('course', { term: term._id, status: 'published' });
+  const courses = await Course.find({ _id: { $in: offered }, deletedAt: null, 'recommendedFor.major': student.major })
+    .sort({ creditHours: 1, code: 1 })
+    .lean();
   const picked = [];
   let hours = 0;
   for (const course of courses) {
@@ -46,7 +51,7 @@ async function coursesToRequest(student, maxHours) {
     hours += course.creditHours;
     if (picked.length === 2) break;
   }
-  if (!picked.length) throw new Error(`no course of at most ${maxHours} hours left to take`);
+  if (!picked.length) throw new Error(`no course of at most ${maxHours} hours left to take in ${term.season} ${term.academicYear}`);
   return { ids: picked.map((c) => String(c._id)), hours, codes: picked.map((c) => c.code).join(', ') };
 }
 
@@ -55,7 +60,7 @@ async function extraHours(studentId, term, maxHours, decision) {
   const student = await User.findOne({ studentId }).populate('advisorId');
   if (!student?.advisorId) throw new Error(`${studentId} or their advisor not found`);
   if (await ExtraHoursRequest.exists({ student: student._id })) throw new Error(`${studentId} already has an extra-hours request`);
-  const { ids, hours, codes } = await coursesToRequest(student, maxHours);
+  const { ids, hours, codes } = await coursesToRequest(student, term, maxHours);
   const request = await createRequest(asUser(student.advisorId), { studentId, termId: String(term._id), courses: ids, requestedHours: hours });
   if (decision) {
     const coordinator = await User.findOne({ role: 'coordinator', isActive: true });

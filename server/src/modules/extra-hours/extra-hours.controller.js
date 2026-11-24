@@ -14,6 +14,12 @@ export const getRequest = asyncHandler(async (req, res) => {
   res.json({ success: true, data: request });
 });
 
+// GET /api/extra-hours-requests/mandatory-courses?studentId=&termId=  (req 83: mandatory courses to ask for)
+export const listMandatoryCourses = asyncHandler(async (req, res) => {
+  const courses = await service.listMandatoryCourses(req.user, req.query);
+  res.json({ success: true, data: courses });
+});
+
 // POST /api/extra-hours-requests  (req 83: an Advisor submits a request)
 export const createRequest = asyncHandler(async (req, res) => {
   const request = await service.createRequest(req.user, req.body);

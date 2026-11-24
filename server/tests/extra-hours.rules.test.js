@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse, buildRequestFilter,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
-  sumRequestedHours, approvedInTermFilter, activeInTermFilter,
+  sumRequestedHours, approvedInTermFilter, activeInTermFilter, findOfferingProblems, listMandatoryOptions,
 } from '../src/modules/extra-hours/extra-hours.rules.js';
 import { calcAllowance, isGraduatingWithinYear } from '../src/modules/advising/advising.rules.js';
 
@@ -176,5 +176,36 @@ describe('extra hours in a term (used by req 79)', () => {
 
   it('filters the Coordinator list by term', () => {
     assert.deepEqual(buildRequestFilter({ termId: 't', decision: 'Pending' }), { term: 't', decision: 'Pending' });
+  });
+});
+
+describe('findOfferingProblems (req 83)', () => {
+  const offeredCodes = new Set(['CSEN 401']);
+  it('names each chosen course the term does not publish', () => {
+    const courses = [{ code: 'CSEN 401' }, { code: 'CSEN 1001' }];
+    assert.deepEqual(findOfferingProblems({ courses, offeredCodes, termName: 'Winter 2026/2027' }), [
+      'CSEN 1001 has no published offering in Winter 2026/2027',
+    ]);
+  });
+  it('leaves removed courses to their own message', () => {
+    assert.deepEqual(findOfferingProblems({ courses: [{ code: 'DMET 999', deletedAt: new Date() }], offeredCodes, termName: 'W' }), []);
+  });
+});
+
+describe('listMandatoryOptions (req 83)', () => {
+  const lastAttempt = { academicYear: '2025/2026', season: 'Winter', attempt: 1, grade: 'FF' };
+  const candidates = [
+    { courseCode: 'CSEN 401', courseName: 'Algorithms', creditHours: 2, reason: 'failed', lastAttempt },
+    { courseCode: 'CSEN 402', courseName: 'Networks', creditHours: 3, reason: 'unattended', lastAttempt: { ...lastAttempt, grade: 'FA' } },
+    { courseCode: 'MATH 203', courseName: 'Math', creditHours: 1, reason: 'unattended' },
+    { courseCode: 'PHYS 101', courseName: 'Physics', creditHours: 4, reason: 'failed', lastAttempt },
+  ];
+  it('keeps the ones the term publishes; attempted before is repeated, never taken is new', () => {
+    const offeredCodes = new Set(['CSEN 401', 'CSEN 402', 'MATH 203']);
+    assert.deepEqual(listMandatoryOptions({ candidates, offeredCodes }).map((c) => [c.courseCode, c.isRepeated, c.pricePerHour]), [
+      ['CSEN 401', true, 1000],
+      ['CSEN 402', true, 1000],
+      ['MATH 203', false, 800],
+    ]);
   });
 });
