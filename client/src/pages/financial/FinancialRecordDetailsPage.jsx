@@ -37,6 +37,18 @@ function eventOf(entry) {
   }
 }
 
+// A panel heading: a coloured icon chip and the title (the panel's colour comes from its fin-tone class)
+const heading = (icon, text) => (
+  <span className="fin-heading">
+    <span className="fin-heading-icon" aria-hidden="true">
+      <Icon name={icon} size={18} strokeWidth={2.25} />
+    </span>
+    {text}
+  </span>
+);
+// The summary's colour follows the bill: waiting (accent), settled (green), reversed (amber)
+const SUMMARY_TONE = { paid: 'success', deferred: 'success', refunded: 'warning', deferred_cancelled: 'warning' };
+
 // Where the bill is in its life, as steps: done, current or still to come
 function lifecycle(record) {
   const { status, payment, deferredCharge } = record;
@@ -154,7 +166,7 @@ export function FinancialRecordDetailsPage() {
         )}
 
         {/* The bill at a glance: the amount, what it's for, and where it is in its life */}
-        <section className="fin-summary" aria-label="Summary">
+        <section className={`fin-summary is-${SUMMARY_TONE[record.status] ?? 'accent'}`} aria-label="Summary">
           <div className="fin-summary-top">
             <div className="fin-amount">
               <span className="fin-amount-label inline">
@@ -205,7 +217,7 @@ export function FinancialRecordDetailsPage() {
         <div className={isStudent ? 'stack' : 'split'}>
           <div className="stack">
             {/* What the bill charges for */}
-            <Panel padded={false} title="Charges" description={`${items.length} course${items.length === 1 ? '' : 's'}, ${totalHours} credit hours`}>
+            <Panel className="fin-panel fin-tone-blue" padded={false} title={heading('invoice', 'Charges')} description={`${items.length} course${items.length === 1 ? '' : 's'}, ${totalHours} credit hours`}>
               <table className="fin-table" data-testid="financial-items-table">
                 <thead>
                   <tr>
@@ -241,7 +253,7 @@ export function FinancialRecordDetailsPage() {
 
             {/* How it was settled */}
             {payment && (
-              <Panel title="Payment" actions={<StatusBadge status={payment.refund ? 'Refunded' : capitalize(payment.status)} />}>
+              <Panel className="fin-panel fin-tone-green" title={heading('wallet', 'Payment')} actions={<StatusBadge status={payment.refund ? 'Refunded' : capitalize(payment.status)} />}>
                 <div className="stack-sm">
                   <DescriptionList
                     columns={2}
@@ -266,7 +278,7 @@ export function FinancialRecordDetailsPage() {
               </Panel>
             )}
             {deferredCharge && (
-              <Panel title="Deferred to the next installment" actions={<StatusBadge status={capitalize(deferredCharge.status)} />}>
+              <Panel className="fin-panel fin-tone-violet" title={heading('clock', 'Deferred to the next installment')} actions={<StatusBadge status={capitalize(deferredCharge.status)} />}>
                 <div className="stack-sm">
                   <DescriptionList
                     columns={2}
@@ -286,7 +298,7 @@ export function FinancialRecordDetailsPage() {
             )}
 
             {/* Every status change, newest last, with who made it */}
-            <Panel title="History" description="Every change to this bill and who made it.">
+            <Panel className="fin-panel fin-tone-accent" title={heading('history', 'History')} description="Every change to this bill and who made it.">
               {history.length === 0 ? (
                 <EmptyState icon="history" title="No changes yet" />
               ) : (
@@ -322,7 +334,8 @@ export function FinancialRecordDetailsPage() {
           {!isStudent && (
             <aside className="fin-aside">
               <Panel
-                title="Student"
+                className="fin-panel fin-tone-teal"
+                title={heading('profile', 'Student')}
                 actions={
                   student?._id && (
                     <Button size="sm" variant="plain" to={`/students/${student._id}`}>
