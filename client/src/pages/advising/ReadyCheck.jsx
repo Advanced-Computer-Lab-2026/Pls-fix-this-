@@ -13,12 +13,14 @@ const KINDS = [
   { key: 'slots', label: 'Slots to assign', types: ['missingSlot'] },
   { key: 'unlisted', label: 'Slots without a course', types: ['notInCourseList'] },
   { key: 'clash', label: 'Time clashes', types: ['clash'] },
+  { key: 'capacity', label: 'Over capacity', types: ['overCapacity'] },
   { key: 'duplicate', label: 'Duplicate groups', types: ['duplicateGroup'] },
   { key: 'prerequisite', label: 'Prerequisites not met', types: ['prerequisite'] },
   { key: 'offering', label: 'Unpublished offerings', types: ['unpublishedOffering'] },
   { key: 'lecture', label: 'Groups from another lecture', types: ['lectureGroupMismatch'] },
 ];
-const FIXABLE = ['missingSlot', 'duplicateGroup', 'clash', 'lectureGroupMismatch'];
+// Issues fixed by picking other slots (a full slot is fixed by moving to one with seats)
+const FIXABLE = ['missingSlot', 'duplicateGroup', 'clash', 'overCapacity', 'lectureGroupMismatch'];
 
 // "CSEN 701 has no Lab assigned" -> "has no Lab assigned" (the code is shown as a tag)
 const withoutCode = (message, code) => (code && message.startsWith(`${code} `) ? message.slice(code.length + 1) : message);

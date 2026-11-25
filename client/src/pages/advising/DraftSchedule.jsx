@@ -29,7 +29,7 @@ import {
 import './advising.css';
 
 const meetingText = (m) => `${m.day} ${m.startTime}–${m.endTime}${m.room ? ` · ${m.room}` : ''}`;
-const PROGRESSION = {
+export const PROGRESSION = {
   earlier: { label: 'Earlier semester', tone: 'accent' },
   current: { label: 'This semester', tone: 'success' },
   noFixedSemester: { label: 'Any semester', tone: 'neutral' },

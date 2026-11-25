@@ -122,3 +122,58 @@
   max-height: min(60vh, 32rem);
   overflow-y: auto;
 }
+
+/* ---------- Side sheet (side="right"): full height, square, slides in from the right edge ---------- */
+.dialog.dialog-sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(30rem, calc(100vw - var(--space-6)));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  filter: none;
+  transform: translateX(calc(100% * var(--motion-on)));
+  opacity: var(--motion-on);
+  transition:
+    transform var(--duration-exit) var(--ease-in-out, ease),
+    opacity var(--duration-exit) ease,
+    overlay var(--duration-exit) allow-discrete,
+    display var(--duration-exit) allow-discrete;
+}
+
+.dialog.dialog-sheet[open] {
+  transform: translateX(0);
+  opacity: 1;
+  transition-duration: 360ms;
+  transition-timing-function: var(--ease-out);
+}
+
+@starting-style {
+  .dialog.dialog-sheet[open] {
+    transform: translateX(calc(100% * var(--motion-on)));
+    opacity: var(--motion-on);
+    filter: none;
+  }
+}
+
+/* The title stays at the top and the buttons at the bottom; only the form between them scrolls */
+.dialog-sheet .dialog-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dialog-sheet .dialog-body {
+  flex: 1;
+  max-height: none;
+  min-height: 0;
+  padding-bottom: var(--space-2);
+}
+
+.dialog-sheet .dialog-actions {
+  margin-top: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-separator);
+}

@@ -19,7 +19,7 @@ import { AcademicHistory } from '../academic/AcademicHistory.jsx';
 import { Transcript } from '../academic/Transcript.jsx';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
 import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studentFormat.js';
-import { DraftSchedule } from './DraftSchedule.jsx';
+import { DraftSchedule, PROGRESSION } from './DraftSchedule.jsx';
 import { BachelorProjectPanel } from './BachelorProject.jsx';
 import { GraduationPlanTab } from '../graduation-plans/GraduationPlanTab.jsx';
 import { ExitExamHistory, ExpandChevron, ExtraHoursHistory } from '../requests/RequestHistory.jsx';
@@ -35,7 +35,7 @@ const ALL_TABS = [
   { id: 'history', label: 'Academic history' },
   { id: 'transcript', label: 'Transcript' },
   { id: 'preferences', label: 'Preferences' },
-  { id: 'mandatory', label: 'Mandatory courses' },
+  { id: 'mandatory', label: 'Eligible/Mandatory' }, // reqs 61, 64 and 70
   { id: 'extra', label: 'Extra hours' },
   { id: 'exit', label: 'Exit exam' },
   { id: 'graduation', label: 'Graduation plan' }, // Team 5: reqs 103-107
@@ -86,7 +86,7 @@ export function StudentWorkspace({ student }) {
       {tab === 'history' && <AcademicHistory studentId={student.studentId} />}
       {tab === 'transcript' && <Transcript studentId={student.studentId} />}
       {tab === 'preferences' && <PreferencesTab student={student} terms={terms} termId={termId} onTermChange={setTerm} />}
-      {tab === 'mandatory' && <MandatoryTab student={student} />}
+      {tab === 'mandatory' && <MandatoryTab student={student} terms={terms} termId={termId} onTermChange={setTerm} />}
       {tab === 'extra' && <ExtraHoursTab student={student} terms={terms} termId={termId} mine={mine} />}
       {tab === 'exit' && <ExitExamTab student={student} mine={mine} />}
       {tab === 'graduation' && <GraduationPlanTab studentId={student.studentId} />}
@@ -98,8 +98,8 @@ export function StudentWorkspace({ student }) {
 // What each stored advising reason means, in a line an advisor can act on
 const REASON_EXPLANATIONS = {
   probation: 'GPA is on probation, so the credit-hour allowance is reduced by 25% and can’t be increased.',
-  failed_courses: 'Has failed courses that must be taken again (see Mandatory courses).',
-  unattended_courses: 'Missed courses (FA) that must be taken again (see Mandatory courses).',
+  failed_courses: 'Has failed courses that must be taken again (see Eligible/Mandatory).',
+  unattended_courses: 'Missed courses (FA) that must be taken again (see Eligible/Mandatory).',
   graduation: 'Close to graduating: the remaining courses need planning.',
   transfer: 'Transferred from another program or university, so earlier courses don’t follow the standard plan.',
   other: 'Advised for another reason given by the faculty.',
@@ -261,7 +261,9 @@ const REMOVAL_REASONS = {
   restricted_pair: 'Can’t be taken with another course',
 };
 
-function MandatoryTab({ student }) {
+// One tab for what the student must and may take: the mandatory courses first (req 61) with the
+// approved removals folded under them (req 64), then the courses eligible in a term (Team 3, req 70)
+function MandatoryTab({ student, terms, termId, onTermChange }) {
   const toast = useToast();
   const { data: candidates } = useLoad(
     () => api.get(`/advising/students/${student.studentId}/mandatory-candidates`).then((d) => d.mandatoryCandidates),
@@ -271,76 +273,86 @@ function MandatoryTab({ student }) {
   const [requesting, setRequesting] = useState(null);
   const requestOf = (code) => removals?.removalRequests.find((r) => r.courseCode === code && r.status !== 'Rejected');
   const approvedRemovals = (removals?.removalRequests ?? []).filter((r) => r.status === 'Approved');
+  const mandatoryCodes = (candidates ?? []).map((c) => c.courseCode);
 
   return (
     <div className="stack">
-      <Panel padded={false} title="Mandatory candidates" description="Failed or unattended courses the student must take again.">
-        <DataTable
-          label="Mandatory candidates"
-          rows={candidates ?? []}
-          rowKey={(c) => c.courseCode}
-          loading={!candidates}
-          empty={{ icon: 'check', title: 'No mandatory courses', text: 'Nothing failed or unattended.' }}
-          columns={[
-            {
-              key: 'courseCode',
-              header: 'Course',
-              render: (c) => (
-                <span className="cell-two">
-                  <strong className="tabular">{c.courseCode}</strong>
-                  <span>{c.courseName}</span>
-                </span>
-              ),
-            },
-            { key: 'reason', header: 'Why', render: (c) => <Badge tone={c.reason === 'failed' ? 'danger' : 'warning'}>{c.reason}</Badge> },
-            {
-              key: 'last',
-              header: 'Last attempt',
-              render: (c) => (c.lastAttempt ? `${c.lastAttempt.season} ${c.lastAttempt.academicYear} · ${c.lastAttempt.grade}` : 'Never taken'),
-            },
-            {
-              key: 'removal',
-              header: 'Removal',
-              align: 'end',
-              render: (c) => {
-                const r = requestOf(c.courseCode);
-                if (r) return <StatusBadge status={r.status} />;
-                return removals?.canRequest ? (
-                  <Button size="sm" onClick={() => setRequesting(c)}>
-                    Request removal
-                  </Button>
-                ) : (
-                  '—'
-                );
-              },
-            },
-          ]}
-        />
-      </Panel>
-      {/* Only courses whose removal the coordinator approved: they are no longer mandatory. A pending
-          request shows on its course's row above; a rejected one leaves the course mandatory. */}
-      {approvedRemovals.length > 0 && (
-        <Panel title="Removed mandatory courses" description="Removals the coordinator approved: these courses are no longer mandatory.">
-          <ul className="rows">
-            {approvedRemovals.map((r) => (
-              <li key={r.id} className="stack-xs">
-                <span className="inline-between">
-                  <span>
-                    <strong className="tabular">{r.courseCode}</strong> {r.courseName} · {REMOVAL_REASONS[r.reason] ?? r.reason}
+      <Panel
+        title="Mandatory courses"
+        description="Failed or unattended courses the student must take again."
+        actions={candidates && <Badge tone={candidates.length ? 'danger' : 'success'}>{candidates.length}</Badge>}
+      >
+        {!candidates ? (
+          <Skeleton width="60%" />
+        ) : candidates.length === 0 ? (
+          <EmptyState icon="check" title="No mandatory courses">
+            Nothing failed or unattended.
+          </EmptyState>
+        ) : (
+          <ul className="rows" data-testid="mandatory-list">
+            {candidates.map((c) => {
+              const r = requestOf(c.courseCode);
+              return (
+                <li key={c.courseCode} className="inline-between">
+                  <span className="cell-two">
+                    <span>
+                      <strong className="tabular">{c.courseCode}</strong> {c.courseName}
+                    </span>
+                    <span className="inline">
+                      <Badge tone={c.reason === 'failed' ? 'danger' : 'warning'}>{c.reason}</Badge>
+                      {c.lastAttempt
+                        ? `Last attempt ${c.lastAttempt.season} ${c.lastAttempt.academicYear} · ${c.lastAttempt.grade}`
+                        : 'Never taken'}
+                    </span>
                   </span>
-                  <Badge tone="success">Removed</Badge>
-                </span>
-                <span className="text-footnote text-secondary">
-                  Requested by {r.requestedBy?.fullName ?? '—'} · approved
-                  {r.decidedBy?.fullName ? ` by ${r.decidedBy.fullName}` : ''}
-                  {r.decidedAt ? ` on ${formatDate(r.decidedAt)}` : ''}
-                  {r.responseNote ? ` · Coordinator: ${r.responseNote}` : ''}
-                </span>
-              </li>
-            ))}
+                  {r ? (
+                    <StatusBadge status={r.status} />
+                  ) : (
+                    removals?.canRequest && (
+                      <Button size="sm" variant="plain" onClick={() => setRequesting(c)}>
+                        Request removal
+                      </Button>
+                    )
+                  )}
+                </li>
+              );
+            })}
           </ul>
-        </Panel>
-      )}
+        )}
+
+        {/* Courses whose removal the coordinator approved: no longer mandatory. A pending request shows
+            on its course's row above; a rejected one leaves the course mandatory. */}
+        {approvedRemovals.length > 0 && (
+          <details className="removed-list">
+            <summary>
+              <Icon name="chevron-down" size={16} />
+              Removed by the coordinator
+              <span className="ready-group-count tabular">{approvedRemovals.length}</span>
+            </summary>
+            <ul className="rows">
+              {approvedRemovals.map((r) => (
+                <li key={r.id} className="stack-xs">
+                  <span className="inline-between">
+                    <span>
+                      <strong className="tabular">{r.courseCode}</strong> {r.courseName} · {REMOVAL_REASONS[r.reason] ?? r.reason}
+                    </span>
+                    <Badge tone="success">Removed</Badge>
+                  </span>
+                  <span className="text-footnote text-secondary">
+                    Requested by {r.requestedBy?.fullName ?? '—'} · approved
+                    {r.decidedBy?.fullName ? ` by ${r.decidedBy.fullName}` : ''}
+                    {r.decidedAt ? ` on ${formatDate(r.decidedAt)}` : ''}
+                    {r.responseNote ? ` · Coordinator: ${r.responseNote}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Panel>
+
+      <EligibleCourses student={student} terms={terms} termId={termId} onTermChange={onTermChange} mandatoryCodes={mandatoryCodes} />
+
       {requesting && (
         <RemovalDialog
           student={student}
@@ -406,6 +418,7 @@ function RemovalDialog({ student, course, onClose, onDone }) {
     return (
       <Dialog
         open
+        side="right"
         title="Removal not applicable"
         description={`A removal can’t be requested for ${course.courseCode} for this student: none of the removal reasons apply.`}
         onClose={onClose}
@@ -426,6 +439,7 @@ function RemovalDialog({ student, course, onClose, onDone }) {
   return (
     <Dialog
       open
+      side="right"
       title={`Remove ${course.courseCode} from the mandatory list?`}
       description="The coordinator decides. Approved courses leave the list and the student’s draft."
       onClose={onClose}
@@ -510,6 +524,68 @@ function RemovalDialog({ student, course, onClose, onDone }) {
         />
       </Field>
     </Dialog>
+  );
+}
+
+// Req 70 (Team 3's list): the courses the student may take in a term, in Team 3's order. Only the
+// student's own Advisor and Coordinators may see it; anyone else gets the server's message.
+function EligibleCourses({ student, terms, termId, onTermChange, mandatoryCodes }) {
+  const { data: eligible, error } = useLoad(
+    () => (termId ? api.get(`/eligible-courses/${student.studentId}`, { termId }) : null),
+    [student.studentId, termId]
+  );
+  const courses = eligible?.courses ?? [];
+  return (
+    <Panel
+      title="Eligible courses"
+      description="Courses the student may take in the term: prerequisites met, not yet completed, offered for their major."
+      actions={eligible && <Badge tone="accent">{courses.length}</Badge>}
+    >
+      <div className="stack">
+        <Toolbar>
+          <FilterSelect
+            label="Term"
+            anyLabel={terms ? 'Choose a term' : 'Loading…'}
+            value={termId ?? ''}
+            onChange={onTermChange}
+            options={(terms ?? []).filter((t) => t.phase !== 'ended').map((t) => ({ value: t._id, label: t.name }))}
+          />
+        </Toolbar>
+        {error ? (
+          <Notice tone={error.status === 403 ? 'info' : 'danger'}>{error.message}</Notice>
+        ) : !termId ? (
+          <EmptyState icon="terms" title="Choose a term" />
+        ) : !eligible ? (
+          <Skeleton width="60%" />
+        ) : courses.length === 0 ? (
+          <EmptyState icon="courses" title="No eligible courses in this term" />
+        ) : (
+          <ul className="rows" data-testid="eligible-list">
+            {courses.map((c) => {
+              const progression = PROGRESSION[c.progression];
+              return (
+                <li key={c.courseCode} className="inline-between">
+                  <span className="cell-two">
+                    <span>
+                      <strong className="tabular">{c.courseCode}</strong> {c.courseName}
+                    </span>
+                    <span className="inline">
+                      {c.creditHours} credit hours
+                      {c.courseType === 'elective' && <Badge tone="accent">Elective</Badge>}
+                      {c.courseType === 'huma' && <Badge>Humanities</Badge>}
+                    </span>
+                  </span>
+                  <span className="inline nowrap">
+                    {mandatoryCodes.includes(c.courseCode) && <Badge tone="danger">Mandatory</Badge>}
+                    {progression && <Badge tone={progression.tone}>{progression.label}</Badge>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Panel>
   );
 }
 
