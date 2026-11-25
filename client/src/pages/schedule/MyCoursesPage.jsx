@@ -65,14 +65,25 @@ export function MyCoursesPage() {
   }
 
   const courses = data?.courses ?? [];
-  const count = `${courses.length} ${courses.length === 1 ? 'course' : 'courses'}`;
   return (
     <>
-      <PageHeader
-        title="My courses"
-        subtitle={data ? `${count} · ${data.totalCreditHours} credit hours. Open a course to see where and when it meets.` : undefined}
-      />
+      <PageHeader title="My courses" subtitle="Open a course to see where and when it meets." />
       {error && <Notice tone="danger">{error.message}</Notice>}
+      {/* Req 32: the total credit hours, as a big figure so it stands out from the per-course hours */}
+      {courses.length > 0 && (
+        <Panel className="my-courses-summary">
+          <div className="figures my-courses-totals">
+            <div className="figure">
+              <span className="figure-value">{data.totalCreditHours}</span>
+              <span className="figure-label">Total credit hours</span>
+            </div>
+            <div className="figure">
+              <span className="figure-value">{courses.length}</span>
+              <span className="figure-label">{courses.length === 1 ? 'Course' : 'Courses'}</span>
+            </div>
+          </div>
+        </Panel>
+      )}
       {loading && !data && (
         <Panel>
           <div className="stack-sm">

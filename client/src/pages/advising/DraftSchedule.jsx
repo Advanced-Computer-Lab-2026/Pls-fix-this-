@@ -5,7 +5,7 @@
 //   req 73  the credit-hour summary: selected, allowed, extra, remaining (negative when over)
 //   req 74  save the draft and come back to it (last saved, what's left to do)
 //   req 75-78  a course's lecture, tutorial and lab groups with live seats and clashes (Team 3)
-//   req 79/80  every issue (Team 3's validation + the course list and hours), then Mark ready
+//   req 79/80  every issue (Team 3's validation + the course list and hours), then Ready for review
 //   req 81-82  process a schedule that's ready, reopen a processed one with a reason
 // Only the student's own advisor or a coordinator builds it; anyone else sees the schedule read-only.
 // Used by the advisor's advising details and the coordinator's student details.
@@ -65,7 +65,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
         : null,
     [student.id, termId, canBuild]
   );
-  // Req 80: every issue Mark ready would find (Team 3's validation + course list + hours), as a list
+  // Req 80: every issue Ready for review would find (Team 3's validation + course list + hours), as a list
   const { data: readiness, reload: reloadReadiness } = useLoad(
     () => (termId && canBuild && draft ? api.get(`/students/${student.id}/draft-schedule/readiness`, { termId }).catch(() => null) : null),
     [student.id, termId, canBuild, draft]
@@ -208,7 +208,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                 {acting === 'saved' ? 'Saved' : 'Save draft'}
               </Button>
               <Button variant="success" onClick={() => setConfirming('ready')} loading={acting === 'ready'}>
-                Mark ready
+                Ready for review
               </Button>
             </>
           )}
@@ -589,7 +589,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
         title="Mark ready for student review?"
         description={`${student.fullName} will be able to see this schedule and request slot changes before the advising deadline. You can’t edit it unless it’s reopened.`}
         onClose={() => setConfirming('')}
-        submitLabel="Mark ready"
+        submitLabel="Ready for review"
         onSubmit={markReady}
         submitting={acting === 'ready'}
       />

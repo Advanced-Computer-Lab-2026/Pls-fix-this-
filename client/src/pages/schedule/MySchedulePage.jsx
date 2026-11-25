@@ -11,9 +11,9 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
+import { DAYS, PERIODS, WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Badge, Button, DataTable, Dialog, EmptyState, Field, Icon, Notice, Panel, Select, Skeleton, StatusBadge, Tabs, TextArea, useToast,
+  Badge, Button, DataTable, Dialog, EmptyState, Field, Icon, Notice, Panel, Skeleton, StatusBadge, Tabs, TextArea, useToast,
 } from '../../components/ui';
 import { QRCodeSVG } from 'qrcode.react';
 import { slotText } from './scheduleFormat.js';
@@ -224,7 +224,10 @@ export function MySchedulePage() {
       render: (r) =>
         r.response ? (
           <span className="cell-two">
-            <span>{r.response.note || (r.response.approvedSlot ? `New slot: ${slotText(r.response.approvedSlot)}` : '—')}</span>
+            {/* req 41: the approved replacement slot, and the note when there is one */}
+            {r.response.approvedSlot && <strong>New slot: {slotText(r.response.approvedSlot)}</strong>}
+            {r.response.note && <span>{r.response.note}</span>}
+            {!r.response.approvedSlot && !r.response.note && <span>—</span>}
             <span>
               {r.response.respondedBy?.name} · {formatDateTime(r.response.respondedAt)}
             </span>
@@ -256,9 +259,15 @@ export function MySchedulePage() {
           schedule && (
             <>
               <StatusBadge status={schedule.status} />
-              {canAsk && (
-                <Button icon="swap" onClick={() => setAsking(true)}>
-                  Ask to change a slot
+              {canAsk && !asking && (
+                <Button
+                  icon="swap"
+                  onClick={() => {
+                    setAsking(true);
+                    setQuery({ tab: '' }); // the request is made in the week
+                  }}
+                >
+                   Slot Change Request
                 </Button>
               )}
               {canSync && (
@@ -362,7 +371,24 @@ export function MySchedulePage() {
             />
           ) : (
             <div className="panel-body">
-              {schedule ? <WeeklySchedule slots={schedule.slots} /> : <Skeleton width="100%" height="18rem" radius="var(--radius-md)" />}
+              {!schedule ? (
+                <Skeleton width="100%" height="18rem" radius="var(--radius-md)" />
+              ) : asking && canAsk ? (
+                <AskChangeInWeek
+                  slots={schedule.slots}
+                  pendingSlotIds={pending.map((r) => String(r.currentSlot?.slotId))}
+                  onCancel={() => setAsking(false)}
+                  onSent={() => {
+                    setAsking(false);
+                    toast.success('Request sent to your advisor');
+                    reloadRequests();
+                    reloadSchedule();
+                    setQuery({ tab: 'requests' });
+                  }}
+                />
+              ) : (
+                <WeeklySchedule slots={schedule.slots} />
+              )}
               {schedule && schedule.daysOff?.length > 0 && (
                 <p className="text-footnote text-secondary mt-4">Days off: {schedule.daysOff.join(', ')}</p>
               )}
@@ -370,21 +396,6 @@ export function MySchedulePage() {
           )}
         </Panel>
       </div>
-
-      {asking && schedule && (
-        <AskChangeDialog
-          slots={schedule.slots}
-          pendingSlotIds={pending.map((r) => String(r.currentSlot?.slotId))}
-          onClose={() => setAsking(false)}
-          onSent={() => {
-            setAsking(false);
-            toast.success('Request sent to your advisor');
-            reloadRequests();
-            reloadSchedule();
-            setQuery({ tab: 'requests' });
-          }}
-        />
-      )}
 
       {appleQrOpen && appleSyncData && (
         <AppleQrDialog
@@ -396,65 +407,130 @@ export function MySchedulePage() {
   );
 }
 
-// Req 40: pick one slot of the schedule, add an optional preference note
-function AskChangeDialog({ slots, pendingSlotIds, onClose, onSent }) {
+// Req 40, in the week (the same way an offering's slots are edited): click the class to change, then
+// optionally click the free times that would suit better ("Prefer here"), add a note and send.
+// The student never moves the slot; the preferred times go to the advisor inside the preference note.
+const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
+const timeKey = (t) => `${t.day}|${t.startTime}`;
+const timeText = (t) => {
+  const p = PERIODS.find((x) => x.startTime === t.startTime);
+  const day = DAYS.find((d) => d.key === t.day)?.label ?? t.day;
+  return `${day} ${ORDINALS[(p?.number ?? 1) - 1]} (${t.startTime}–${t.endTime})`;
+};
+
+function AskChangeInWeek({ slots, pendingSlotIds, onCancel, onSent }) {
   const [slotId, setSlotId] = useState('');
+  const [preferred, setPreferred] = useState([]); // [{ day, startTime, endTime }]
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const choices = [...slots].sort((a, b) => a.courseCode.localeCompare(b.courseCode) || a.type.localeCompare(b.type));
+  const chosen = slots.find((s) => String(s.slotId) === String(slotId));
+
+  // every period of the week without one of my classes, once a class is chosen
+  const busy = new Set(slots.map(timeKey));
+  const picked = new Set(preferred.map(timeKey));
+  const freeTimes = chosen
+    ? DAYS.flatMap((d) =>
+        PERIODS.map((p) => ({ day: d.key, startTime: p.startTime, endTime: p.endTime }))
+      )
+        .filter((t) => !busy.has(timeKey(t)))
+        .map((t) => (picked.has(timeKey(t)) ? { ...t, chosen: true, label: 'Preferred' } : { ...t, chosen: false }))
+    : [];
+
+  // what the advisor reads: the preferred times first, then the student's own words
+  const prefix = preferred.length ? `Preferred times: ${preferred.map(timeText).join(', ')}.` : '';
+  const noteRoom = NOTE_MAX - (prefix ? prefix.length + 1 : 0);
+  const preferenceNote = [prefix, note.trim()].filter(Boolean).join(' ');
+
+  function chooseSlot(slot) {
+    setError('');
+    if (pendingSlotIds.includes(String(slot.slotId))) {
+      setError(`You already asked to change ${slot.courseCode} ${slot.type} ${slot.groupNumber}. Wait for the answer, or withdraw it under Change requests.`);
+      return;
+    }
+    const same = String(slot.slotId) === String(slotId);
+    setSlotId(same ? '' : slot.slotId);
+    setPreferred([]);
+  }
+
+  function togglePreferred(time) {
+    const key = timeKey(time);
+    setPreferred((list) =>
+      list.some((t) => timeKey(t) === key)
+        ? list.filter((t) => timeKey(t) !== key)
+        : [...list, { day: time.day, startTime: time.startTime, endTime: time.endTime }]
+    );
+  }
 
   async function send() {
     setSending(true);
     setError('');
     try {
-      await api.post('/slot-change-requests', { slotId, preferenceNote: note.trim() });
+      await api.post('/slot-change-requests', { slotId, preferenceNote });
       onSent();
     } catch (e) {
-      setError(e.message);
+      setError(e.message); // e.g. 403 after the advising deadline, 409 already pending
     } finally {
       setSending(false);
     }
   }
 
   return (
-    <Dialog
-      open
-      title="Ask to change a slot"
-      description="Your advisor sees the request and the alternatives, and answers it."
-      onClose={onClose}
-      submitLabel="Send request"
-      onSubmit={send}
-      submitting={sending}
-      submitDisabled={!slotId}
-    >
+    <div className="stack-sm ask-change">
+      <div className="ask-change-bar">
+        <span className="text-footnote text-secondary">
+          {chosen
+            ? `Changing ${chosen.courseCode} ${chosen.type} ${chosen.groupNumber}. Click ✓ cells for times that suit you better (optional).`
+            : 'Click the class you want to change.'}
+        </span>
+        <Button size="sm" variant="plain" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
       {error && <Notice tone="danger">{error}</Notice>}
-      <Field label="Slot to change">
-        <Select value={slotId} onChange={(e) => setSlotId(e.target.value)}>
-          <option value="">Choose a slot…</option>
-          {choices.map((s) => (
-            <option key={s.slotId} value={s.slotId} disabled={pendingSlotIds.includes(String(s.slotId))}>
-              {s.courseCode} · {slotText(s)}
-              {pendingSlotIds.includes(String(s.slotId)) ? ' (already requested)' : ''}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label="Preference" optional hint={`${note.length}/${NOTE_MAX}`}>
-        <TextArea
-          value={note}
-          maxLength={NOTE_MAX}
-          onChange={(e) => setNote(e.target.value)}
-          rows={3}
-          placeholder="For example: any tutorial on Tuesday"
-        />
-      </Field>
-      {slotId && (
-        <p className="text-footnote text-secondary">
-          <Badge tone="accent">Note</Badge> You can’t change the slot yourself; your advisor picks the replacement.
-        </p>
+      <WeeklySchedule
+        slots={slots}
+        onSlotClick={chooseSlot}
+        selected={(s) => String(s.slotId) === String(slotId)}
+        freeTimes={freeTimes}
+        onFreeClick={togglePreferred}
+        freeLabel="Prefer here"
+        freeMark=""
+      />
+      {chosen && (
+        <div className="ask-change-editor">
+          <div className="ask-change-head">
+            <h3 className="text-title3">
+              {chosen.courseCode} {chosen.type} {chosen.groupNumber}
+            </h3>
+            <span className="text-footnote text-secondary">{slotText(chosen)}</span>
+          </div>
+          <p className="text-callout">
+            <span className="text-secondary">Preferred times: </span>
+            {preferred.length ? preferred.map(timeText).join(', ') : <span className="text-secondary">none picked (optional)</span>}
+          </p>
+          <Field label="Note" optional hint={`${note.length}/${Math.max(noteRoom, 0)}`}>
+            <TextArea
+              value={note}
+              maxLength={Math.max(noteRoom, 0)}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+              placeholder="For example: a group with my friends, or any tutorial on Tuesday"
+            />
+          </Field>
+          <p className="text-footnote text-secondary">
+            <Badge tone="accent">Note</Badge> You can’t change the slot yourself; your advisor sees the alternatives and picks the
+            replacement.
+          </p>
+          <div className="ask-change-actions">
+            <Button onClick={() => chooseSlot(chosen)}>Choose another class</Button>
+            <Button variant="primary" onClick={send} loading={sending} disabled={preferenceNote.length > NOTE_MAX}>
+              Send request
+            </Button>
+          </div>
+        </div>
       )}
-    </Dialog>
+    </div>
   );
 }
 

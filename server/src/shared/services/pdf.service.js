@@ -361,17 +361,23 @@ export function renderReceiptDocumentPdf(stream, {
   pdf.end();
 }
 
-// Card colours, the same tones the web app uses (client/src/styles/tokens.css)
-const TONES = {
-  info: { fill: '#e3ebf8', edge: '#23529a' },
-  progress: { fill: '#ece6f7', edge: '#5b3f9a' },
-  warning: { fill: '#fbefd2', edge: '#7f5200' },
-  neutral: { fill: '#e8ecea', edge: '#46524f' },
+// The app's theme (client/src/styles/tokens.css), so the PDF looks like the website: charcoal
+// text on white, grey lines, the brand accent on top, and the weekly grid's tints (lectures in
+// the accent tint, tutorials green, labs violet; no side edge, like the web cards)
+const THEME = {
+  brand: '#b84d0c', // --accent-500
+  ink: '#1c1c1e', // --neutral-900
+  muted: '#6c6c72', // --neutral-500
+  line: '#dcdce1', // --neutral-200
+  sunken: '#f5f5f7', // --neutral-50
+  head: '#ececf0', // --neutral-100
 };
-const INK = '#1d2725';
-const MUTED = '#5b6764';
-const LINE = '#d9dfdd';
-const SUNKEN = '#eaeeec';
+const TONES = {
+  lecture: '#fff1e6', // --color-accent-soft
+  tutorial: '#e8f5ec', // --green-50
+  lab: '#ede9f6', // --violet-600 at 12% on white
+  neutral: '#ececf0',
+};
 
 /**
  * Streams a landscape PDF of a weekly grid (rows = days, columns = periods), drawn like the
@@ -389,83 +395,114 @@ const SUNKEN = '#eaeeec';
  * @param {{heading: string, lines: string[]}} [doc.notes]  shown under the grid when it has lines
  */
 export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [], columns, rows, notes }) {
-  const pdf = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36 });
+  const margin = 36;
+  const pdf = new PDFDocument({ size: 'A4', layout: 'landscape', margin });
   pdf.pipe(stream);
-  const left = 36;
-  const width = pdf.page.width - 72;
-  const bottom = pdf.page.height - 36 - 14;
+  const left = margin;
+  const width = pdf.page.width - margin * 2;
+  const footerY = pdf.page.height - margin - 10;
+  const bottom = footerY - 10;
 
-  pdf.fillColor(INK).font('Helvetica-Bold').fontSize(16).text(title, left, 36);
-  if (subtitle) pdf.font('Helvetica').fontSize(10).fillColor(MUTED).text(subtitle, left);
+  // Header: the accent bar, the title, and the app's name on the right (like the other PDFs)
+  pdf.rect(left, 24, width, 3).fill(THEME.brand);
+  pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(18).text(title, left, 36, { width: width - 200 });
+  pdf.fillColor(THEME.brand).font('Helvetica-Bold').fontSize(11)
+    .text('Advisely', left + width - 200, 38, { width: 200, align: 'right' });
+  pdf.fillColor(THEME.muted).font('Helvetica').fontSize(8)
+    .text('German University in Cairo', left + width - 200, 52, { width: 200, align: 'right' });
+  pdf.y = 60;
+  if (subtitle) pdf.font('Helvetica').fontSize(10).fillColor(THEME.muted).text(subtitle, left, 60);
   if (details.length) {
-    // One line: "Name: ...     Student ID: ..."
-    pdf.moveDown(0.3).font('Helvetica').fontSize(9).fillColor(INK)
-      .text(details.map(([label, value]) => `${label}: ${value ?? '-'}`).join('      '), left, undefined, { width, lineBreak: false });
+    // One line: the label in grey, the value in bold ("Student ID  64-93401")
+    const y = pdf.y + 4;
+    let x = left;
+    for (const [label, value] of details) {
+      const shown = String(value ?? '-');
+      pdf.font('Helvetica').fontSize(9).fillColor(THEME.muted).text(`${label}  `, x, y, { lineBreak: false });
+      x += pdf.widthOfString(`${label}  `);
+      pdf.font('Helvetica-Bold').fillColor(THEME.ink).text(shown, x, y, { lineBreak: false });
+      x += pdf.widthOfString(shown) + 24;
+    }
+    pdf.y = y + 14;
   }
 
+  // The facts, as one rounded card with a figure per fact (like the app's figures)
   if (facts.length) {
-    const top = pdf.y + 10;
-    const boxWidth = width / facts.length;
-    let tallest = 0;
+    const top = pdf.y + 8;
+    const inset = 12;
+    const boxWidth = (width - inset * 2) / facts.length;
+    pdf.font('Helvetica-Bold').fontSize(12);
+    const tallest = Math.max(...facts.map(([, value]) => pdf.heightOfString(value ?? '-', { width: boxWidth - 12 })));
+    const boxHeight = inset + 12 + tallest + inset;
+    pdf.roundedRect(left, top, width, boxHeight, 6).fill(THEME.sunken);
+    pdf.roundedRect(left, top, width, boxHeight, 6).lineWidth(0.5).strokeColor(THEME.line).stroke();
     facts.forEach(([label, value], i) => {
-      const x = left + i * boxWidth;
-      pdf.font('Helvetica').fontSize(8).fillColor(MUTED).text(label, x, top, { width: boxWidth - 8, lineBreak: false });
-      // A long value (e.g. five days off) wraps; the grid starts below the tallest one
-      pdf.font('Helvetica-Bold').fontSize(10).fillColor(INK).text(value ?? '-', x, top + 11, { width: boxWidth - 8 });
-      tallest = Math.max(tallest, pdf.heightOfString(value ?? '-', { width: boxWidth - 8 }));
+      const x = left + inset + i * boxWidth;
+      pdf.font('Helvetica').fontSize(8).fillColor(THEME.muted).text(label, x, top + inset, { width: boxWidth - 12, lineBreak: false });
+      // A long value (e.g. five days off) wraps; the card is as tall as the tallest one
+      pdf.font('Helvetica-Bold').fontSize(12).fillColor(THEME.ink).text(value ?? '-', x, top + inset + 12, { width: boxWidth - 12 });
     });
-    pdf.y = top + 11 + tallest + 8;
+    pdf.y = top + boxHeight + 12;
   }
 
   // Grid geometry: a day column, then equal period columns
   const labelWidth = 78;
   const colWidth = (width - labelWidth) / columns.length;
-  const headHeight = 28;
-  const cardHeight = 34;
+  const headHeight = 30;
+  const cardHeight = 38;
   const pad = 4;
 
   const drawHead = (y) => {
-    pdf.rect(left, y, width, headHeight).fill(SUNKEN);
+    pdf.roundedRect(left, y, width, headHeight, 4).fill(THEME.head);
     columns.forEach((col, i) => {
       const x = left + labelWidth + i * colWidth;
-      pdf.fillColor(INK).font('Helvetica-Bold').fontSize(9).text(col.title, x, y + 5, { width: colWidth, align: 'center' });
-      if (col.subtitle) pdf.fillColor(MUTED).font('Helvetica').fontSize(8).text(col.subtitle, x, y + 16, { width: colWidth, align: 'center' });
+      pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(9).text(col.title, x, y + 6, { width: colWidth, align: 'center' });
+      if (col.subtitle) pdf.fillColor(THEME.muted).font('Helvetica').fontSize(8).text(col.subtitle, x, y + 17, { width: colWidth, align: 'center' });
     });
     return y + headHeight;
   };
 
-  let y = drawHead(pdf.y + 4);
+  // One line of a card, cut with "..." when too long: the height limit keeps a long course name
+  // from wrapping onto the line below it
+  const cardLine = (text, x, y, w, size) => pdf.fontSize(size).text(text, x, y, { width: w, height: size + 2, ellipsis: true });
+
+  let y = drawHead(pdf.y);
   for (const row of rows) {
     const empty = row.cells.every((cell) => cell.length === 0);
     const rowHeight = empty ? 24 : Math.max(...row.cells.map((cell) => cell.length)) * (cardHeight + pad) + pad;
     if (y + rowHeight > bottom) {
       pdf.addPage();
-      y = drawHead(36);
+      y = drawHead(margin);
     }
-    pdf.fillColor(INK).font('Helvetica-Bold').fontSize(9).text(row.label, left + 6, y + 8, { width: labelWidth - 10 });
+    pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(9).text(row.label, left + 6, y + 8, { width: labelWidth - 10 });
     if (empty) {
-      pdf.rect(left + labelWidth, y, width - labelWidth, rowHeight).fill(SUNKEN);
-      pdf.fillColor(MUTED).font('Helvetica-Oblique').fontSize(9)
+      pdf.rect(left + labelWidth, y, width - labelWidth, rowHeight).fill(THEME.sunken);
+      pdf.fillColor(THEME.muted).font('Helvetica-Oblique').fontSize(9)
         .text(row.emptyText ?? '', left + labelWidth, y + 8, { width: width - labelWidth, align: 'center' });
     } else {
       row.cells.forEach((cell, i) => {
         const x = left + labelWidth + i * colWidth + pad;
         cell.forEach((card, k) => {
           const top = y + pad + k * (cardHeight + pad);
-          const tone = TONES[card.tone] ?? TONES.neutral;
           const cardWidth = colWidth - 2 * pad;
-          pdf.rect(x, top, cardWidth, cardHeight).fill(tone.fill);
-          pdf.rect(x, top, 2.5, cardHeight).fill(tone.edge);
+          pdf.roundedRect(x, top, cardWidth, cardHeight, 4).fill(TONES[card.tone] ?? TONES.neutral);
           const textX = x + 6;
-          const textWidth = cardWidth - 9;
-          pdf.fillColor(INK).font('Helvetica-Bold').fontSize(8.5).text(card.title, textX, top + 3, { width: textWidth, lineBreak: false, ellipsis: true });
-          if (card.name) pdf.font('Helvetica').fontSize(7.5).text(card.name, textX, top + 13, { width: textWidth, lineBreak: false, ellipsis: true });
-          if (card.meta) pdf.fillColor(MUTED).fontSize(7).text(card.meta, textX, top + 23, { width: textWidth, lineBreak: false, ellipsis: true });
+          const textWidth = cardWidth - 12;
+          pdf.fillColor(THEME.ink).font('Helvetica-Bold');
+          cardLine(card.title, textX, top + 4, textWidth, 8.5);
+          if (card.name) {
+            pdf.fillColor(THEME.ink).font('Helvetica');
+            cardLine(card.name, textX, top + 15, textWidth, 7.5);
+          }
+          if (card.meta) {
+            pdf.fillColor(THEME.muted).font('Helvetica');
+            cardLine(card.meta, textX, top + 26, textWidth, 7);
+          }
         });
       });
     }
     // Row and column lines
-    pdf.lineWidth(0.5).strokeColor(LINE);
+    pdf.lineWidth(0.5).strokeColor(THEME.line);
     pdf.moveTo(left, y + rowHeight).lineTo(left + width, y + rowHeight).stroke();
     if (!empty) {
       for (let i = 0; i <= columns.length; i++) {
@@ -477,17 +514,20 @@ export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [
     }
     y += rowHeight;
   }
-  pdf.y = y + 10;
+  pdf.y = y + 12;
 
   if (notes?.lines?.length) {
     if (pdf.y + 14 * (notes.lines.length + 1) > bottom) pdf.addPage();
-    pdf.fillColor(INK).font('Helvetica-Bold').fontSize(10).text(notes.heading, left);
+    pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(10).text(notes.heading, left);
     pdf.font('Helvetica').fontSize(9);
     for (const line of notes.lines) pdf.text(line, left);
   }
 
-  pdf.font('Helvetica').fontSize(8).fillColor('gray')
-    .text(`Generated ${new Date().toISOString().slice(0, 10)}`, left, pdf.page.height - 36 - 10, { lineBreak: false });
+  // Footer, the same as the other PDFs
+  pdf.moveTo(left, footerY - 5).lineTo(left + width, footerY - 5).lineWidth(0.5).strokeColor(THEME.line).stroke();
+  pdf.fillColor(THEME.muted).font('Helvetica').fontSize(7.5)
+    .text('Advisely Academic Advising System · German University in Cairo', left, footerY, { width: 350, lineBreak: false });
+  pdf.text(`Generated on ${new Date().toISOString().slice(0, 10)}`, left + width - 180, footerY, { width: 180, align: 'right', lineBreak: false });
   pdf.end();
 }
 

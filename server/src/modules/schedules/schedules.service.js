@@ -1167,7 +1167,7 @@ export async function getMyProcessedSchedule(user, termId) {
 // req 49 — writes the schedule as a PDF into stream (e.g. the Express response): the same weekly
 // grid and facts the student sees and prints. Takes a schedule returned by
 // getMyProcessedSchedule, so access is already checked
-const SLOT_TONES = { Lecture: 'info', Tutorial: 'progress', Lab: 'warning' }; // the web grid's colours
+const SLOT_TONES = { Lecture: 'lecture', Tutorial: 'tutorial', Lab: 'lab' }; // the web grid's colours
 
 export function writeSchedulePdf(schedule, stream) {
   const { student } = schedule;

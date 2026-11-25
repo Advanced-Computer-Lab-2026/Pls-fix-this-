@@ -56,8 +56,10 @@ function SlotCard({ slot, highlighted, selected, showInstructor, onClick }) {
 // course's week says "No class"). showInstructor: each card also names its lecturer or TA.
 // Optional, for editing (Edit offering):
 //   onSlotClick(slot): the cards become buttons; selected(slot) -> true rings the chosen one
-//   freeTimes: [{ day, startTime, endTime, warnings? }] cells offered to the chosen slot, each a
-//   button (freeLabel) calling onFreeClick(time)
+//   freeTimes: [{ day, startTime, endTime, warnings?, chosen?, label? }] cells offered to the chosen
+//   slot, each a button (freeLabel, or its own label) calling onFreeClick(time); chosen: true shows
+//   it as picked (e.g. a time the student prefers, My schedule). freeMark: the sign before the
+//   label ('✓'; empty for none)
 export function WeeklySchedule({
   slots = [],
   highlight,
@@ -69,6 +71,7 @@ export function WeeklySchedule({
   freeTimes = [],
   onFreeClick,
   freeLabel = 'Free',
+  freeMark = '✓',
 }) {
   const placed = slots.filter(inGrid);
   const unplaced = slots.filter((s) => !inGrid(s));
@@ -125,11 +128,13 @@ export function WeeklySchedule({
                           {free && (
                             <button
                               type="button"
-                              className={`week-free${free.warnings?.length ? ' has-warning' : ''}`}
+                              className={`week-free${free.warnings?.length ? ' has-warning' : ''}${free.chosen ? ' is-chosen' : ''}`}
                               title={free.warnings?.length ? free.warnings.join(' ') : undefined}
+                              aria-pressed={free.chosen === undefined ? undefined : free.chosen}
                               onClick={() => onFreeClick?.(free)}
                             >
-                              {free.warnings?.length ? '⚠' : '✓'} {freeLabel}
+                              {free.warnings?.length ? '⚠ ' : freeMark ? `${freeMark} ` : ''}
+                              {free.label ?? freeLabel}
                               <span className="visually-hidden">
                                 {' '}
                                 {day.label} {p.startTime}

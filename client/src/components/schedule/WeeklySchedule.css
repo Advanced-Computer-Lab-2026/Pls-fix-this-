@@ -176,6 +176,13 @@ button.week-slot {
   border-style: solid;
 }
 
+/* a free time that was picked (e.g. a time the student prefers): solid and filled */
+.week-free.is-chosen {
+  border-style: solid;
+  background: var(--green-600);
+  color: var(--color-on-accent);
+}
+
 .week-free:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;

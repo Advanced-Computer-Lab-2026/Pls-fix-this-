@@ -96,7 +96,7 @@ export function ReadyCheck({ readiness, courseCodes, editable, onAssign }) {
         </div>
       ) : issues.length === 0 ? (
         <p className="ready-empty ready-clear text-callout">
-          <Icon name="check" size={16} strokeWidth={2.5} /> Every check passed.{editable ? ' Use Mark ready at the top.' : ''}
+          <Icon name="check" size={16} strokeWidth={2.5} /> Every check passed.{editable ? ' Use Ready for review at the top.' : ''}
         </p>
       ) : (
         <div className="ready-groups">
