@@ -4,6 +4,7 @@ import morgan from 'morgan';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import routes from './routes.js';
+import { webhookRouter as stripeWebhook } from './modules/gateway/gateway.routes.js';
 import { notFound, errorHandler } from './core/middleware/errorHandler.js';
 import { allowedOrigins } from './config/auth.js';
 
@@ -21,6 +22,9 @@ app.use(
     exposedHeaders: ['Retry-After'],
   })
 );
+// Stripe signs the exact bytes it sends, so its webhook gets the raw body and must come before
+// express.json() (which would replace the body with parsed JSON)
+app.use('/api/gateway/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
 app.use(express.json());
 app.use(cookieParser());
 

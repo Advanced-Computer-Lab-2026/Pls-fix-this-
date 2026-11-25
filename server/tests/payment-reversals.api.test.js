@@ -23,7 +23,7 @@ import { ScheduleCourse } from '../src/modules/advisingSchedules/advisingSchedul
 import { getActiveExtraHours, getApprovedExtraHours } from '../src/modules/extra-hours/extra-hours.service.js';
 import { buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
-import { starterCard } from './helpers/gatewayCards.js';
+import { installStripeFake, payCheckout, removeStripeFake } from './helpers/stripeFake.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -39,6 +39,7 @@ let otherCourse;
 let advisor;
 let coordinator;
 let staff; // { coordinator, administrator, advisor } http clients
+let stripe; // the fake Stripe client (helpers/stripeFake.js)
 
 const as = (token) => ({
   get: (path) => api().get(path).set('Authorization', `Bearer ${token}`),
@@ -83,10 +84,11 @@ async function settledStudent(how) {
     assert.equal(res.status, 200, res.text);
   } else if (how === 'card') {
     const opened = await student.http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
-    const paid = await student.http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
-      card: await starterCard((path) => student.http.get(path)),
-    });
-    assert.equal(paid.body.checkout.status, 'paid', paid.text);
+    assert.equal(opened.status, 201, opened.text);
+    // Stripe charged the card; its webhook pays the bill
+    await payCheckout(stripe, opened.body.checkout);
+    const paid = await Payment.findOne({ reference: opened.body.checkout.reference }).lean();
+    assert.equal(paid.status, 'paid');
   } else {
     const res = await student.http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
     assert.equal(res.status, 200, res.text);
@@ -103,6 +105,7 @@ describe('Req 102: refunding a paid extra-hours charge or cancelling an unpaid d
     await connectTestDb();
     await clearTestDb();
     await buildIndexes();
+    stripe = installStripeFake();
 
     term = await AcademicTerm.create({
       academicYear: '2026/2027',
@@ -132,6 +135,7 @@ describe('Req 102: refunding a paid extra-hours charge or cancelling an unpaid d
   }, VERY_SLOW);
 
   after(async () => {
+    removeStripeFake();
     await dropTestDb();
   }, VERY_SLOW);
 

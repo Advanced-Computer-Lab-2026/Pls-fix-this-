@@ -12,13 +12,16 @@
 //   onClose    the student left: closed it, or pressed Done after paying
 //   onPaid({ checkout, wallet })  the payment was approved (called before the student presses Done)
 //
-// How a payment runs: opening the sheet opens a checkout (a pending PAY- payment) and loads the cards
-// saved to the student's account. Pay sends the card to the API, where the sandbox bank checks it
-// against the cards it issued (expiry against today's date, security code, balance). A declined card
-// is saved as a failed attempt and a new attempt is opened; closing cancels it.
+// How a payment runs (Stripe sandbox): opening the sheet opens a checkout (a pending PAY- payment
+// with a Stripe PaymentIntent) and loads the Stripe test cards saved to the student's account. Pay
+// sends the typed card straight to Stripe (lib/stripe.js, never our server) and confirms the intent;
+// 3D Secure opens in Stripe's own window. Stripe's webhook tells the server, which marks the payment
+// paid; the page polls the checkout until it is. A declined card is saved as a failed attempt and a
+// new attempt is opened; closing cancels it.
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
+import { createCardPaymentMethod, stripePromise } from '../../lib/stripe.js';
 import { Badge, Button, DescriptionList, Icon, Notice } from '../ui';
 import { PaymentCardForm } from '../PaymentCard/PaymentCardForm.jsx';
 import './gateway.css';
@@ -45,7 +48,28 @@ const EXIT_MS = 320;
 // The payment shows as processing for at least this long, like a real provider would
 const PROCESSING_MS = 1200;
 
+// After Stripe accepts the card, the checkout is read again this often until Stripe's webhook has
+// marked it paid, for at most this long
+const POLL_EVERY_MS = 1000;
+const POLL_LIMIT_MS = 15000;
+
+const NOT_CONFIGURED = 'Card payments are not configured (VITE_STRIPE_PUBLISHABLE_KEY is missing)';
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// What the student is told when the card was not charged
+const declined = (message) => `${String(message).replace(/\.$/, '')}. Nothing was charged. Check with your bank or try another card.`;
+
+// The checkout once Stripe's webhook has settled it (paid, or failed when the money had to be given
+// back), or as it still is when the time is up → { checkout, wallet }
+async function settledCheckout(reference) {
+  const deadline = Date.now() + POLL_LIMIT_MS;
+  for (;;) {
+    const result = await api.get(`/gateway/checkouts/${reference}`);
+    if (['paid', 'failed'].includes(result.checkout.status) || Date.now() >= deadline) return result;
+    await wait(POLL_EVERY_MS);
+  }
+}
 
 export function PaymentGateway({ open, purpose, amount, financialRecordId, currency = 'EGP', onClose, onPaid }) {
   const dialogRef = useRef(null);
@@ -108,10 +132,13 @@ export function PaymentGateway({ open, purpose, amount, financialRecordId, curre
 }
 
 function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onClose, onPaid }) {
-  // opening → ready ⇄ processing → paid; unavailable when no checkout could be opened
-  const [phase, setPhase] = useState('opening');
+  // opening → ready ⇄ processing → paid, or received when Stripe took the card but its webhook has not
+  // reached the server yet; unavailable when no checkout could be opened (or Stripe is not configured)
+  const [phase, setPhase] = useState(stripePromise ? 'opening' : 'unavailable');
   const [checkout, setCheckout] = useState(null);
-  const [problem, setProblem] = useState(null);
+  // The PaymentIntent's client secret: what lets this page confirm the checkout with Stripe
+  const [clientSecret, setClientSecret] = useState(null);
+  const [problem, setProblem] = useState(stripePromise ? null : NOT_CONFIGURED);
   const [receipt, setReceipt] = useState(null);
   const [saved, setSaved] = useState({ status: 'loading', cards: [] });
   const opening = useRef(null);
@@ -119,15 +146,21 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
   const kind = PURPOSES[purpose] ?? { label: 'Payment', paid: (text) => `${text} was paid.` };
   const price = formatMoney(amount, currency);
 
+  const opened = (result) => {
+    setCheckout(result.checkout);
+    setClientSecret(result.clientSecret);
+  };
+
   // One checkout per opening of the sheet. The request is kept in a ref so React's development
   // double-run of effects reuses it instead of opening a second checkout.
   useEffect(() => {
+    if (!stripePromise) return undefined;
     let ignore = false;
     if (!opening.current) opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
     opening.current.then(
       (result) => {
         if (ignore) return;
-        setCheckout(result.checkout);
+        opened(result);
         setPhase('ready');
       },
       (error) => {
@@ -154,12 +187,13 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
   }, []);
 
   const retryOpening = () => {
+    if (!stripePromise) return;
     opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
     setProblem(null);
     setPhase('opening');
     opening.current.then(
       (result) => {
-        setCheckout(result.checkout);
+        opened(result);
         setPhase('ready');
       },
       (error) => {
@@ -169,10 +203,11 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
     );
   };
 
-  // Closing is refused while the payment is being processed; an open checkout is cancelled
+  // Closing is refused while the payment is being processed; an open checkout is cancelled (never one
+  // Stripe has already charged)
   const close = () => {
     if (phase === 'processing') return;
-    if (checkout && phase !== 'paid') {
+    if (checkout && phase !== 'paid' && phase !== 'received') {
       api.post(`/gateway/checkouts/${checkout.reference}/cancel`).catch(() => {});
     }
     onClose();
@@ -184,29 +219,60 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
     };
   });
 
+  // The next attempt after this one failed: that attempt stays on record as failed
+  const openNextAttempt = async () => {
+    opened(await api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId, checkout.reference)));
+  };
+
   // Returns false when the card was not charged, so the form keeps what was typed
   const pay = async ({ number, name, month, year, cvv }) => {
     setPhase('processing');
     setProblem(null);
+    const shown = wait(PROCESSING_MS);
     try {
-      // The bank checks the card on the server; the page only shows its answer
-      const [result] = await Promise.all([
-        api.post(`/gateway/checkouts/${checkout.reference}/complete`, { card: { number, name, month, year, cvv } }),
-        wait(PROCESSING_MS),
-      ]);
+      const stripe = await stripePromise;
+
+      // The card goes straight to Stripe. If Stripe cannot read it, no attempt was made, so the same
+      // checkout stays open.
+      let paymentMethod;
+      try {
+        paymentMethod = await createCardPaymentMethod({ number, name, month, year, cvv });
+      } catch (error) {
+        await shown;
+        setProblem(declined(error.message));
+        setPhase('ready');
+        return false;
+      }
+
+      // Stripe charges the card (3D Secure opens in Stripe's own window when the card asks for it)
+      const { error } = await stripe.confirmCardPayment(clientSecret, { payment_method: paymentMethod.id });
+      if (error) {
+        await shown;
+        setProblem(declined(error.message));
+        await openNextAttempt();
+        setPhase('ready');
+        return false;
+      }
+
+      // Stripe accepted the card; the server learns it from Stripe's webhook
+      const [result] = await Promise.all([settledCheckout(checkout.reference), shown]);
       if (result.checkout.status === 'paid') {
         setReceipt(result);
         setPhase('paid');
         onPaid?.(result);
         return true;
       }
-      // Declined: that attempt is on record as failed; the next try is a new attempt
-      setProblem(`${result.checkout.failureReason}. Nothing was charged. Check with your bank or try another card.`);
-      const retry = await api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId, checkout.reference));
-      setCheckout(retry.checkout);
-      setPhase('ready');
-      return false;
+      if (result.checkout.status === 'failed') {
+        // Stripe took the money but it could not be applied, so it was given back (the reason says why)
+        setProblem(result.checkout.failureReason);
+        await openNextAttempt().catch(() => {});
+        setPhase('ready');
+        return false;
+      }
+      setPhase('received');
+      return true;
     } catch (error) {
+      await shown;
       setProblem(error.message);
       setPhase('ready');
       return false;
@@ -242,6 +308,20 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
       <div className="gateway-body">
         {phase === 'paid' ? (
           <Receipt receipt={receipt} message={kind.paid(price)} currency={currency} onDone={onClose} />
+        ) : phase === 'received' ? (
+          <div className="gateway-message" data-testid="gateway-received">
+            <Notice
+              tone="success"
+              title="Payment received"
+              action={
+                <Button size="sm" variant="primary" onClick={onClose} data-testid="gateway-done">
+                  Done
+                </Button>
+              }
+            >
+              Stripe accepted your card; your balance will update shortly.
+            </Notice>
+          </div>
         ) : phase === 'unavailable' ? (
           <div className="gateway-message">
             <Notice

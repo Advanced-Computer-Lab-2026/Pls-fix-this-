@@ -12,12 +12,19 @@ export const createCheckout = asyncHandler(async (req, res) => {
   res.status(201).json(result);
 });
 
-export const completeCheckout = asyncHandler(async (req, res) => {
-  const result = await gatewayService.completeCheckout(req.user, req.params.reference, req.body.card);
+export const getCheckout = asyncHandler(async (req, res) => {
+  const result = await gatewayService.getCheckout(req.user, req.params.reference);
   res.json(result);
 });
 
 export const cancelCheckout = asyncHandler(async (req, res) => {
   const result = await gatewayService.cancelCheckout(req.user, req.params.reference);
   res.json(result);
+});
+
+// req.body is the raw Buffer here (express.raw in app.js), as the signature check needs
+export const handleWebhook = asyncHandler(async (req, res) => {
+  const event = gatewayService.verifyEvent(req.body, req.get('stripe-signature'));
+  await gatewayService.handleEvent(event);
+  res.json({ received: true });
 });

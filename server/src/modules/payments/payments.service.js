@@ -1316,13 +1316,28 @@ export async function findGatewayPayment(reference, studentId) {
   return payment;
 }
 
+// The gateway payment whose provider session (Stripe: the PaymentIntent id) is this one, or null
+export function findGatewayPaymentBySession(sessionId) {
+  return Payment.findOne({ method: 'gateway', 'gateway.sessionId': sessionId }).lean();
+}
+
 // One new pending attempt. A checkout the student left open for the same purpose can no longer be
 // finished from the page that started it, so it is closed as cancelled first.
 // financialRecord: the bill an extra-hours checkout pays (none for a top-up)
+// → { payment, abandonedSessionIds }: the provider sessions of the checkouts it cancelled, so the
+// caller can close them at the provider too
 export async function createGatewayPayment({ studentId, purpose, amount, financialRecord, provider, sessionId, attemptNo = 1 }) {
   const abandoned = { student: studentId, purpose, method: 'gateway', status: 'pending' };
   if (financialRecord) abandoned.financialRecord = financialRecord;
-  await Payment.updateMany(abandoned, { $set: { status: 'cancelled', failureReason: 'Checkout abandoned' } });
+  const open = await Payment.find(abandoned).select('_id gateway.sessionId').lean();
+  let abandonedSessionIds = [];
+  if (open.length) {
+    await Payment.updateMany(
+      { _id: { $in: open.map((p) => p._id) }, status: 'pending' },
+      { $set: { status: 'cancelled', failureReason: 'Checkout abandoned' } }
+    );
+    abandonedSessionIds = open.map((p) => p.gateway?.sessionId).filter(Boolean);
+  }
 
   const reference = await getNextReference('PAY');
   const payment = await Payment.create({
@@ -1335,23 +1350,39 @@ export async function createGatewayPayment({ studentId, purpose, amount, financi
     attemptNo,
     gateway: { provider, sessionId },
   });
-  return payment.toObject();
+  return { payment: payment.toObject(), abandonedSessionIds };
 }
 
-// pending -> paid, with the provider's transaction reference. Null when the payment was no longer
-// pending, so two answers for one checkout can never both win.
-export function markGatewayPaymentPaid(paymentId, transactionRef, { session } = {}) {
+// Saves the provider session (Stripe: the PaymentIntent id) a pending attempt is paid through
+export function attachGatewaySession(paymentId, sessionId) {
   return Payment.findOneAndUpdate(
-    { _id: paymentId, status: 'pending' },
-    { $set: { status: 'paid', paidAt: new Date(), 'gateway.transactionRef': transactionRef } },
+    { _id: paymentId, method: 'gateway' },
+    { $set: { 'gateway.sessionId': sessionId } },
+    { returnDocument: 'after' }
+  ).lean();
+}
+
+// A payment whose provider money was given back is closed for good (see the gateway's REFUNDED_PREFIX)
+const REFUNDED = /^Refunded: /;
+
+// -> paid, with the provider's transaction reference, only from one of fromStatuses (and never once
+// refunded). Null when it was not in one of them, so two answers for one checkout can never both win.
+// The provider is the judge: a success that arrives after a decline or a closed page is real money.
+export function markGatewayPaymentPaid(paymentId, transactionRef, { session, fromStatuses = ['pending'] } = {}) {
+  return Payment.findOneAndUpdate(
+    { _id: paymentId, status: { $in: fromStatuses }, failureReason: { $not: REFUNDED } },
+    {
+      $set: { status: 'paid', paidAt: new Date(), 'gateway.transactionRef': transactionRef },
+      $unset: { failureReason: 1 },
+    },
     { returnDocument: 'after', session }
   ).lean();
 }
 
-// pending -> failed or cancelled, with the reason. Null when the payment was no longer pending.
-export function closeGatewayPayment(paymentId, status, failureReason) {
+// -> failed or cancelled, with the reason, only from one of fromStatuses. Null when it was not in one.
+export function closeGatewayPayment(paymentId, status, failureReason, fromStatuses = ['pending']) {
   return Payment.findOneAndUpdate(
-    { _id: paymentId, status: 'pending' },
+    { _id: paymentId, status: { $in: fromStatuses } },
     { $set: { status, failureReason } },
     { returnDocument: 'after' }
   ).lean();
