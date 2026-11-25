@@ -8,7 +8,6 @@ import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, Button, EmptyState, Notice, Panel, Skeleton, useToast } from '../../components/ui';
-import { SlotDialog } from './SlotDialog.jsx';
 import { changeText, termName } from './offeringFields.js';
 import './offerings.css';
 
@@ -30,7 +29,6 @@ export function OfferingAdjustPage() {
       })),
     [id]
   );
-  const [adding, setAdding] = useState(null);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
   const query = hours ? `?${new URLSearchParams(hours)}` : '';
@@ -144,7 +142,23 @@ export function OfferingAdjustPage() {
                     <span className="text-footnote text-secondary">{changeText(c)}</span>
                   </span>
                   {c.change === 'add' ? (
-                    <Button size="sm" icon="plus" onClick={() => setAdding(c)}>
+                    // Opens the Edit offering page's slot editor for this group (with the new hours),
+                    // which comes back here once the meeting is added
+                    <Button
+                      size="sm"
+                      icon="plus"
+                      onClick={() =>
+                        navigate(`/admin/offerings/${id}/edit?slot=new`, {
+                          state: {
+                            adjust: {
+                              hours,
+                              preset: { type: c.type, groupNumber: c.groupNumber, lectureGroup: c.lectureGroup },
+                              returnState: location.state,
+                            },
+                          },
+                        })
+                      }
+                    >
                       Add a meeting
                     </Button>
                   ) : (
@@ -158,20 +172,6 @@ export function OfferingAdjustPage() {
           )}
         </Panel>
       </div>
-
-      {adding && offering && (
-        <SlotDialog
-          offering={offering}
-          preset={{ type: adding.type, groupNumber: adding.groupNumber, lectureGroup: adding.lectureGroup }}
-          hours={hours}
-          onCancel={() => setAdding(null)}
-          onDone={() => {
-            setAdding(null);
-            toast.success('Meeting added');
-            reload();
-          }}
-        />
-      )}
     </>
   );
 }

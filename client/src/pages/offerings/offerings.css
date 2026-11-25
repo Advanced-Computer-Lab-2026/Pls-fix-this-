@@ -198,6 +198,11 @@
   gap: var(--space-3);
 }
 
+/* Edit offering opened from Adjust's "Add a meeting": the note above the steps */
+.offering-adjust-note {
+  margin-bottom: var(--space-5);
+}
+
 /* ---------- Adjust ---------- */
 .adjust-group {
   display: flex;

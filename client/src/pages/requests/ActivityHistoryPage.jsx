@@ -7,8 +7,8 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Button, ClearFilters, DataTable, FilterDate, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar,
-  PersonCell,
+  Button, ClearFilters, DataTable, FilterDate, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge,
+  Toolbar, PersonCell,
 } from '../../components/ui';
 
 const PAGE_SIZE = 20;
@@ -67,7 +67,21 @@ export function ActivityHistoryPage() {
     <>
       <PageHeader
         title="Activity history"
-        subtitle={data ? `${total} ${total === 1 ? 'entry' : 'entries'}${narrowed ? ' match' : ''}` : 'Every time a schedule was processed or reopened.'}
+        // The description never changes; the count has its own slot after it, a placeholder bar
+        // while loading, so nothing is swapped out when the entries arrive
+        subtitle={
+          <>
+            Every time a schedule was processed or reopened ·{' '}
+            {data ? (
+              <span className="tabular">
+                {total} {total === 1 ? 'entry' : 'entries'}
+                {narrowed ? ' match' : ''}
+              </span>
+            ) : (
+              <Skeleton width="4.5rem" height="0.8em" />
+            )}
+          </>
+        }
         actions={
           <>
             <Button icon="download" onClick={() => exportAs('csv')} loading={exporting === 'csv'} disabled={Boolean(exporting)}>

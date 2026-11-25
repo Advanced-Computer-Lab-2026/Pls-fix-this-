@@ -75,6 +75,14 @@ export function OfferingEditPage() {
   const [slotWarnings, setSlotWarnings] = useState([]);
   const chooseSlot = (value) => setQuery({ slot: value }, { replace: true });
 
+  // Opened from the Adjust screen's "Add a meeting" (state.adjust): the new slot starts as that
+  // group's meeting and is checked against the course's new hours (not saved yet). Once it's added,
+  // or the editor is cancelled, it goes back to Adjust with its queue, so the course's hours can
+  // still be saved at the end. Kept in a ref: changing ?slot= replaces the location and its state.
+  const adjust = useRef(location.state?.adjust ?? null).current;
+  const adjustPath = `/admin/offerings/${id}/adjust`;
+  const backToAdjust = () => navigate(adjustPath, { state: adjust.returnState, replace: true });
+
   // A newly chosen slot starts at its own time (a new one at the first safe time)
   useEffect(() => {
     setTime(selectedSlot ? timeKey(selectedSlot) : '');
@@ -128,6 +136,11 @@ export function OfferingEditPage() {
   }
 
   function slotSaved(result, what) {
+    if (adjust && what === 'added') {
+      toast.success('Meeting added');
+      backToAdjust();
+      return;
+    }
     setData((d) => ({ ...d, offering: result.offering }));
     setSlotWarnings(result.warnings ?? []);
     toast.success(what === 'added' ? 'Slot added' : 'Slot changed');
@@ -227,6 +240,21 @@ export function OfferingEditPage() {
         subtitle="Instructors and eligible groups. Only what you change is saved; slots are changed on the offering’s page."
         back={back}
       />
+      {adjust && (
+        <div className="offering-adjust-note">
+        <Notice
+          tone="info"
+          title={`Adding a meeting for ${adjust.preset.type} ${adjust.preset.groupNumber}`}
+          action={
+            <Button size="sm" onClick={backToAdjust}>
+              Back to the hours check
+            </Button>
+          }
+        >
+          Pick its time in the Slots step below. Once it’s added you go back to the hours check to finish.
+        </Notice>
+        </div>
+      )}
       <FormStepper steps={steps} idPrefix="offering-edit-step" label="Edit offering steps" />
       <form onSubmit={submit} noValidate>
         <Panel padded={false}>
@@ -494,11 +522,13 @@ export function OfferingEditPage() {
                   key={slotParam}
                   offering={offering}
                   slot={selectedSlot}
+                  preset={adding && adjust ? adjust.preset : undefined}
+                  hours={adjust?.hours}
                   time={time}
                   onTimeChange={setTime}
                   onOptions={setOptions}
                   onSaved={slotSaved}
-                  onCancel={() => chooseSlot('')}
+                  onCancel={() => (adding && adjust ? backToAdjust() : chooseSlot(''))}
                   onDelete={askDelete}
                 />
               )}

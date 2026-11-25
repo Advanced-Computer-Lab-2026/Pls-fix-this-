@@ -7,6 +7,8 @@
 //   onOptions(options | null): the safe times (null while asking), for the grid's free cells
 //   onSaved(result, 'changed' | 'added'), onCancel
 //   onDelete(slot): shows Delete slot for a saved slot (the page asks before deleting)
+//   preset: { type, groupNumber, lectureGroup } for a new meeting of a known group (from Adjust)
+//   hours: proposed course hours while an update of them waits for its offerings (from Adjust)
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, Field, Input, Notice, Select } from '../../components/ui';
@@ -15,7 +17,7 @@ import { SLOT_TYPES, dayLabel, timeText } from './offeringFields.js';
 export const timeKey = (t) => `${t.day}|${t.startTime}|${t.endTime}`;
 const timeLabel = (t) => `${dayLabel(t.day)} ${timeText(t)}`;
 
-export function SlotEditor({ offering, slot = null, time, onTimeChange, onOptions, onSaved, onCancel, onDelete }) {
+export function SlotEditor({ offering, slot = null, preset = {}, hours, time, onTimeChange, onOptions, onSaved, onCancel, onDelete }) {
   const editing = Boolean(slot);
   const majors = [...new Set(offering.eligibleGroups.map((g) => g.major))];
   const severalMajors = majors.length > 1;
@@ -31,9 +33,9 @@ export function SlotEditor({ offering, slot = null, time, onTimeChange, onOption
           major: slot.major ?? '',
         }
       : {
-          type: 'Lecture',
-          groupNumber: '1',
-          lectureGroup: '',
+          type: preset.type ?? 'Lecture',
+          groupNumber: String(preset.groupNumber ?? 1),
+          lectureGroup: String(preset.lectureGroup ?? ''),
           room: '',
           instructorId: offering.instructors.length === 1 ? offering.instructors[0]._id : '',
           maxCapacity: '25',
@@ -67,6 +69,7 @@ export function SlotEditor({ offering, slot = null, time, onTimeChange, onOption
           lectureGroup: type === 'Lecture' ? undefined : lectureGroup,
           room: room.trim(),
           instructorId,
+          ...hours,
         })
         .then((d) => {
           if (id !== latest.current) return;
@@ -118,7 +121,8 @@ export function SlotEditor({ offering, slot = null, time, onTimeChange, onOption
           ...(values.instructorId ? { instructorId: values.instructorId } : {}),
           maxCapacity: Number(values.maxCapacity),
         };
-        onSaved(await api.post(`/course-offerings/${offering._id}/slots`, body), 'added');
+        const proposed = hours ? `?${new URLSearchParams(hours)}` : '';
+        onSaved(await api.post(`/course-offerings/${offering._id}/slots${proposed}`, body), 'added');
       }
     } catch (e) {
       setError(e.message);
