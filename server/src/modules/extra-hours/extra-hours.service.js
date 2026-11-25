@@ -258,7 +258,12 @@ export async function decideRequest(coordinator, id, { decision, note }) {
     // (standing or semester may have changed since the Advisor submitted)
     const student = await findUserById(request.student);
     if (!student) throw new NotFoundError('Student not found');
-    const snapshot = buildEligibilitySnapshot(student, await findCurriculum(student.major));
+    // Team 5, req 60: still the student's bachelor semester? Then the same rule as when it was sent
+    const [curriculum, bachelor] = await Promise.all([
+      findCurriculum(student.major),
+      getBachelorSemester(student, request.term, coordinator),
+    ]);
+    const snapshot = buildEligibilitySnapshot(student, curriculum, bachelor);
     assertEligible(snapshot, requestedHours, 409);
 
     // The student now chooses how to pay (Team 1). The hours and courses are NOT activated here.

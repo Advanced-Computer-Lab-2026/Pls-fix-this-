@@ -283,7 +283,7 @@ export function addBachelorProjectBlocker({ season, eligibility, passedProject, 
   }
   if (!term) return { status: 404, message: `There is no upcoming ${season} term` };
   if (!offered) return { status: 404, message: `${BACHELOR_PROJECT_CODE} has no published offering in ${term.name}` };
-  if (!draft) return { status: 404, message: `The student has no draft schedule for ${term.name}; create the draft first` };
+  if (!draft) return null; // no schedule yet: the service creates the draft first (req 62)
   if (!draft.editable) {
     return { status: 409, message: `The ${term.name} schedule is ${draft.status}; the project can only be added while it is a draft` };
   }

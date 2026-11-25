@@ -7,11 +7,9 @@ import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
-import { Badge, Button, Dialog, Notice, Panel, Skeleton, useToast } from '../../components/ui';
+import { Badge, Button, Dialog, Icon, Notice, Panel, Skeleton, useToast } from '../../components/ui';
 import { canBuildDraft } from './draftRules.js';
 import './advising.css';
-
-const codes = (list) => list.map((c) => c.courseCode ?? c.code).join(', ');
 
 // student: the workspace's student; eligibility: req 59's bachelorEligibility (null while loading)
 export function BachelorProjectPanel({ student, eligibility: b }) {
@@ -43,11 +41,7 @@ export function BachelorProjectPanel({ student, eligibility: b }) {
           {b.eligible ? (
             !semester && <p className="text-callout">Every requirement for the bachelor project is met.</p>
           ) : (
-            <ul className="rows text-callout">
-              {b.incompleteCourses.length > 0 && <li>Not completed: {codes(b.incompleteCourses)}</li>}
-              {b.failedCourses.length > 0 && <li>Failed: {codes(b.failedCourses)}</li>}
-              {b.missingEnglish.length > 0 && <li>English still needed: {codes(b.missingEnglish)}</li>}
-            </ul>
+            <EligibilityChecklist b={b} />
           )}
           {error && <Notice tone="danger">{error.message}</Notice>}
           {data?.passedProject && <p className="text-callout text-secondary">The student has already passed {data.projectCode}.</p>}
@@ -73,6 +67,114 @@ export function BachelorProjectPanel({ student, eligibility: b }) {
         />
       )}
     </Panel>
+  );
+}
+
+// Req 59, not eligible: the three requirements, each met or not, with the courses holding it back
+const MAX_FAILED = 2;
+function EligibilityChecklist({ b }) {
+  const failed = b.failedCourses.length;
+  const items = [
+    {
+      key: 'incomplete',
+      title: 'Semester 1-6 courses completed',
+      met: b.incompleteCourses.length === 0,
+      detail: `${b.incompleteCourses.length} not passed yet (absent or never taken)`,
+      courses: b.incompleteCourses,
+    },
+    {
+      key: 'failed',
+      title: `At most ${MAX_FAILED} failed courses`,
+      met: failed <= MAX_FAILED,
+      detail: failed ? `${failed} failed` : 'None failed',
+      courses: b.failedCourses,
+    },
+    {
+      key: 'english',
+      title: 'English courses passed',
+      met: b.missingEnglish.length === 0,
+      detail: `${b.missingEnglish.length} still needed`,
+      courses: b.missingEnglish,
+    },
+  ];
+  return (
+    <ul className="bachelor-reqs" aria-label="Bachelor project requirements">
+      {items.map((item) => (
+        <li key={item.key} className={`bachelor-req${item.met ? ' is-met' : ''}`}>
+          <span className="bachelor-req-icon" aria-hidden="true">
+            <Icon name={item.met ? 'check' : 'alert'} size={14} strokeWidth={2.5} />
+          </span>
+          <span className="stack-xs">
+            <span className="bachelor-req-title">
+              {item.title}
+              <span className="visually-hidden">{item.met ? ': met' : ': not met'}</span>
+            </span>
+            {(!item.met || item.courses.length > 0) && <span className="text-footnote text-secondary">{item.detail}</span>}
+            {!item.met && item.courses.length > 0 && <CourseChips courses={item.courses} />}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Course codes as chips (full name on hover); long lists show the first few and a "more" toggle
+const CHIPS_SHOWN = 6;
+function CourseChips({ courses }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? courses : courses.slice(0, CHIPS_SHOWN);
+  const hidden = courses.length - shown.length;
+  return (
+    <span className="course-chips">
+      {shown.map((c) => (
+        <span key={c.courseCode} className="course-chip tabular" title={c.courseName}>
+          {c.courseCode}
+        </span>
+      ))}
+      {(hidden > 0 || all) && courses.length > CHIPS_SHOWN && (
+        <button type="button" className="course-chip-more" onClick={() => setAll((v) => !v)}>
+          {all ? 'Show less' : `+${hidden} more`}
+        </button>
+      )}
+    </span>
+  );
+}
+
+// Req 60 from the draft screen: adds the project to this draft's term, when the student is eligible
+// and the project is offered there. Hidden otherwise (and once the project is in a schedule).
+export function AddBachelorProjectButton({ student, termId, courseCodes, onAdded }) {
+  const { user } = useSession();
+  const canManage = canBuildDraft(user, student);
+  const { data, reload } = useLoad(
+    () =>
+      canManage && termId
+        ? api.get(`/advising/students/${student.studentId}/bachelor-project`).then((d) => d.bachelorProject).catch(() => null)
+        : null,
+    [student.studentId, canManage, termId, courseCodes]
+  );
+  const [choosing, setChoosing] = useState(false);
+  const season = data?.seasons.find((s) => s.termId === termId);
+  const inDraft = data && courseCodes.split(',').includes(data.projectCode);
+  const show = data && data.eligible && !data.passedProject && !data.bachelorSemester && !inDraft && season?.offered && season.editable;
+  if (!show) return null;
+  return (
+    <>
+      <Button size="sm" icon="plus" onClick={() => setChoosing(true)} data-testid="draft-add-bachelor">
+        Add bachelor project
+      </Button>
+      {choosing && (
+        <AddProjectDialog
+          studentId={student.studentId}
+          project={{ ...data, seasons: [season] }}
+          onClose={() => setChoosing(false)}
+          onAdded={() => {
+            setChoosing(false);
+            reload();
+            onAdded();
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -129,7 +231,8 @@ function BachelorSemester({ semester, limits }) {
 // Req 60: choose Winter or Spring; the project goes into that term's draft
 function AddProjectDialog({ studentId, project, onClose, onAdded }) {
   const toast = useToast();
-  const usable = (s) => s.termId && s.offered && s.hasDraft && s.editable;
+  // A term with no schedule yet is fine: its draft is created with the project in it
+  const usable = (s) => s.termId && s.offered && (!s.hasDraft || s.editable);
   const [season, setSeason] = useState(project.seasons.find(usable)?.season ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -137,8 +240,9 @@ function AddProjectDialog({ studentId, project, onClose, onAdded }) {
   const why = (s) => {
     if (!s.termId) return `No upcoming ${s.season} term`;
     if (!s.offered) return `${project.projectCode} is not offered in ${s.termName}`;
-    if (!s.hasDraft) return 'No draft yet: create it on the Draft schedule tab first';
-    if (!s.editable) return `The schedule is ${s.draftStatus}`;
+    if (!s.hasDraft) return 'A new draft is created with the project';
+    if (s.draftStatus === 'Ready for Student Review') return 'Locked while awaiting student review: process it, then reopen it to change it';
+    if (!s.editable) return `The schedule is ${s.draftStatus}: reopen it to change it`;
     return 'Draft schedule';
   };
 
@@ -160,7 +264,11 @@ function AddProjectDialog({ studentId, project, onClose, onAdded }) {
     <Dialog
       open
       title="Add the bachelor project"
-      description={`Choose when the student takes ${project.projectCode}. With it they may take up to ${project.limits.core} core courses and ${project.limits.huma} humanities, as extra hours.`}
+      description={`${
+        project.seasons.length === 1
+          ? `${project.projectCode} goes into the ${project.seasons[0].termName} draft.`
+          : `Choose when the student takes ${project.projectCode}.`
+      } With it they may take up to ${project.limits.core} core courses and ${project.limits.huma} humanities, as extra hours.`}
       onClose={onClose}
       submitLabel="Add to schedule"
       submitVariant="primary"

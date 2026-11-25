@@ -13,6 +13,7 @@
     "seed:schedule": "node seed/seedAllAdvisingSchedules.js",
     "seed:winter": "node seed/winter-schedules.seed.js",
     "seed:bachelor": "node seed/bachelor.seed.js",
+    "seed:draft-testing": "node seed/bachelor.seed.js && node seed/draft-testing.seed.js",
     "seed:notifications": "node seed/notifications.seed.js",
     "seed:removals": "node seed/mandatory-removals.seed.js",
     "seed:swap": "node seed/swapGroupStudent.seed.js",

@@ -409,6 +409,15 @@ export function checkRemoval({ course, slotIds, courseSlots }) {
 
 // --- Req 79: every validation issue in an advising student's draft schedule ---
 
+// The mandatory courses a term's schedule must hold: only those given in that term (a published
+// offering). A failed Winter-only course can't be in a Spring schedule, so it isn't missing there;
+// the same rule Team 5's mandatory selection (req 63) uses to offer them.
+//   mandatoryCandidates: [{ courseCode, ... }]; offeredCodes: the codes with a published offering in the term
+export function mandatoryDueInTerm(mandatoryCandidates, offeredCodes) {
+  const offered = new Set([...offeredCodes].map(codeKey));
+  return mandatoryCandidates.filter((candidate) => offered.has(codeKey(candidate.courseCode)));
+}
+
 // Blocking issues stop the schedule from being marked Ready for Student Review (Team 4's req 80);
 // warnings are shown but allowed
 export const ISSUE_SEVERITIES = { BLOCKING: 'blocking', WARNING: 'warning' };

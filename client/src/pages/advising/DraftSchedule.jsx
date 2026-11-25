@@ -21,6 +21,8 @@ import {
 } from '../../components/ui';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
 import { MandatorySelectionDialog } from './MandatorySelection.jsx';
+import { AddBachelorProjectButton } from './BachelorProject.jsx';
+import { ReadyCheck } from './ReadyCheck.jsx';
 import {
   EDITABLE_STATUSES, canBuildDraft, courseBadge, hoursBar, leftToDo, matchesSearch, pickerRow, savedAt, slotGroups, slotSummary,
 } from './draftRules.js';
@@ -68,9 +70,17 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
     () => (termId && canBuild && draft ? api.get(`/students/${student.id}/draft-schedule/readiness`, { termId }).catch(() => null) : null),
     [student.id, termId, canBuild, draft]
   );
+  // The mandatory courses this term's draft must hold: only those given in the term (Team 5, req 63;
+  // the same rule as the Ready check), so a Winter-only course isn't "missing" from Spring
   const { data: mandatory } = useLoad(
-    () => (canBuild ? api.get(`/advising/students/${sid}/mandatory-candidates`).then((d) => d.mandatoryCandidates).catch(() => []) : null),
-    [sid, canBuild]
+    () =>
+      canBuild && termId && draft
+        ? api
+            .get(`/advising/students/${sid}/mandatory-selection`, { termId })
+            .then((d) => d.mandatorySelection.mandatoryCourses)
+            .catch(() => [])
+        : null,
+    [sid, canBuild, termId, draft]
   );
   const { data: prefs } = useLoad(
     () => (termId ? api.get(`/schedule-preferences/students/${sid}/terms/${termId}`).catch(() => null) : null),
@@ -319,8 +329,6 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
 
   // ---------- the draft ----------
   const by = schedule.lastSavedBy;
-  const blocking = readiness?.blocking ?? [];
-  const warnings = readiness?.warnings ?? [];
   const bar = hoursBar(hours);
 
   return (
@@ -380,7 +388,14 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                 <Button size="sm" icon="plus" onClick={() => setMandatoryOpen(true)} data-testid="add-mandatory">
                   Add mandatory courses
                 </Button>
-                <Button size="sm" variant="primary" icon="plus" onClick={() => setPickerOpen(true)}>
+                {/* Team 5, req 60: only when the student is eligible and the project is offered this term */}
+                <AddBachelorProjectButton
+                  student={student}
+                  termId={termId}
+                  courseCodes={courses.map((c) => c.courseCode).join(',')}
+                  onAdded={reloadDraft}
+                />
+                <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
                   Add course
                 </Button>
               </span>
@@ -397,10 +412,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                 const badge = courseBadge(c);
                 const hasSlots = c.slots?.length > 0;
                 return (
-                  <li key={c.courseId} className={`draft-course${hasSlots ? ' is-added' : ''}`} data-code={c.courseCode}>
-                    <span className="draft-course-mark" aria-hidden="true">
-                      {hasSlots && <Icon name="check" size={14} strokeWidth={2.5} />}
-                    </span>
+                  <li key={c.courseId} className="draft-course" data-code={c.courseCode}>
                     <span className="cell-two">
                       <span>
                         <strong className="tabular">{c.courseCode}</strong> {c.courseName}
@@ -492,37 +504,12 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
             )}
           </Panel>
 
-          <Panel
-            title="Ready check"
-            description="Blocking issues stop the schedule from being marked ready."
-            actions={readiness && <Badge tone={readiness.ready ? 'success' : 'danger'}>{readiness.ready ? 'Ready' : `${blocking.length} blocking`}</Badge>}
-          >
-            {!readiness ? (
-              <Skeleton width="70%" />
-            ) : blocking.length === 0 && warnings.length === 0 ? (
-              <p className="inline text-callout">
-                <Icon name="check" size={16} /> No issues. The schedule can be marked ready.
-              </p>
-            ) : (
-              <ul className="rows issues">
-                {[...blocking, ...warnings].map((issue, i) => {
-                  const fixable = editable && issue.courseCode && courses.some((c) => c.courseCode === issue.courseCode)
-                    && ['missingSlot', 'duplicateGroup', 'clash', 'lectureGroupMismatch'].includes(issue.type);
-                  return (
-                    <li key={i} className={`issue is-${issue.severity}`}>
-                      <Icon name={issue.severity === 'blocking' ? 'alert' : 'info'} size={16} />
-                      <span className="text-callout">{issue.message}</span>
-                      {fixable && (
-                        <Button size="sm" variant="plain" onClick={() => setPicking(issue.courseCode)}>
-                          Assign slots
-                        </Button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Panel>
+          <ReadyCheck
+            readiness={readiness}
+            courseCodes={courses.map((c) => c.courseCode)}
+            editable={editable}
+            onAssign={setPicking}
+          />
         </div>
       </div>
 

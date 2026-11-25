@@ -38,7 +38,7 @@ import {
   getApprovedRemovalCodes,
 } from '../mandatory-removals/mandatory-removals.service.js';
 // Req 63: the draft belongs to Team 4 and the offerings to Team 3; both are used through their services
-import { getDraft, addMandatoryCourses, addCourse } from '../advisingSchedules/advisingSchedules.service.js';
+import { getDraft, addMandatoryCourses, addCourse, openDraftSchedule } from '../advisingSchedules/advisingSchedules.service.js';
 import { EDITABLE_STATUSES } from '../advisingSchedules/advisingSchedules.rules.js';
 import { findOfferings } from '../courseOfferings/courseOfferings.service.js';
 
@@ -359,8 +359,8 @@ export async function getBachelorProject(user, studentId) {
   return toBachelorProject(await loadBachelorContext(user, studentId));
 }
 
-// Adds BACH 800 to the draft of the chosen season's term, through Team 4's add-course (so its
-// checks apply too), and answers like the GET
+// Adds BACH 800 to the draft of the chosen season's term (creating the draft when there is none),
+// through Team 4's create-draft and add-course (so their checks apply too), and answers like the GET
 export async function addBachelorProject(user, studentId, { season }) {
   const context = await loadBachelorContext(user, studentId);
   const choice = context.choices.find((c) => c.season === season);
@@ -376,6 +376,8 @@ export async function addBachelorProject(user, studentId, { season }) {
   });
   if (problem) throw new AppError(problem.status, problem.message);
 
+  // No schedule in that term yet: open its draft first, through Team 4's req 62
+  if (!choice.draft) await openDraftSchedule(context.student._id, choice.term._id, user);
   await addCourse(context.student._id, choice.term._id, choice.offering._id, user);
   return getBachelorProject(user, studentId);
 }

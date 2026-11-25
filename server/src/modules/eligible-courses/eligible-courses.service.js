@@ -34,7 +34,7 @@ import { checkRemoval } from './eligible-courses.rules.js';
 import { calcAllowance } from '../advising/advising.rules.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getActiveExtraHours } from '../extra-hours/extra-hours.service.js';
-import { validateSchedule } from './eligible-courses.rules.js';
+import { validateSchedule, mandatoryDueInTerm } from './eligible-courses.rules.js';
 // The advising draft (Team 4, reqs 71-80): its course list, read through their exported getDraft,
 // and "who changed it and when" (req 74), through schedules.service. advisingSchedules.service also
 // imports this file; that's fine because both only call each other inside functions.
@@ -421,13 +421,19 @@ export async function getScheduleValidation(user, studentId, termId) {
   //    term (Team 2: approved and paid or deferred; approved but unpaid hours can't be used yet) — all at once
   //    The draft's course list too (Team 4's req 71 / Team 5's req 63), so a listed course with no
   //    slots yet is checked as well
-  const [slots, outcomes, mandatoryCandidates, activeExtraHours, listed] = await Promise.all([
+  const [slots, outcomes, allMandatory, activeExtraHours, listed, termOfferings] = await Promise.all([
     findSlotsByIds(schedule.slots.map((s) => s.slotId)),
     getCourseOutcomes(student._id),
     getMandatoryCandidates(student.studentId),
     getActiveExtraHours(student._id, term._id),
     loadDraftCourses(student, term, user),
+    findOfferings({ termId: term._id, status: 'published' }),
   ]);
+  // Only the mandatory courses given in this term can be missing from its schedule
+  const mandatoryCandidates = mandatoryDueInTerm(
+    allMandatory,
+    termOfferings.filter((o) => o.course).map((o) => o.course.code)
+  );
   // The listed courses as catalogue courses (their lecture, tutorial and lab hours decide what's needed)
   const draftCourses = listed.length ? await getCoursesByIds(listed.map((c) => c.courseId)) : [];
   const courseIds = [

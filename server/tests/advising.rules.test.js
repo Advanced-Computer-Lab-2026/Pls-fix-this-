@@ -370,7 +370,7 @@ test('the project is added only for an eligible student, in a Winter or Spring d
   assert.match(addBachelorProjectBlocker({ ...ok, bachelorTermName: 'Spring 2026/2027' }).message, /already in the Spring 2026\/2027 schedule/);
   assert.equal(addBachelorProjectBlocker({ ...ok, term: null }).status, 404);
   assert.equal(addBachelorProjectBlocker({ ...ok, offered: false }).status, 404);
-  assert.match(addBachelorProjectBlocker({ ...ok, draft: null }).message, /create the draft first/);
+  assert.equal(addBachelorProjectBlocker({ ...ok, draft: null }), null); // the service creates the draft
   assert.equal(addBachelorProjectBlocker({ ...ok, draft: { ...ok.draft, status: 'Processed', editable: false } }).status, 409);
   const elective = { courseCode: 'CSEN 905', courseType: 'elective' };
   assert.match(addBachelorProjectBlocker({ ...ok, draft: { ...ok.draft, courses: [elective] } }).message, /Remove the other courses/);
