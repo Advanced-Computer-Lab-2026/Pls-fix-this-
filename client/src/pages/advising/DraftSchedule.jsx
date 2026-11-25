@@ -29,7 +29,7 @@ import {
 import './advising.css';
 
 const meetingText = (m) => `${m.day} ${m.startTime}–${m.endTime}${m.room ? ` · ${m.room}` : ''}`;
-const PROGRESSION = {
+export const PROGRESSION = {
   earlier: { label: 'Earlier semester', tone: 'accent' },
   current: { label: 'This semester', tone: 'success' },
   noFixedSemester: { label: 'Any semester', tone: 'neutral' },
@@ -630,6 +630,9 @@ function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, o
   const { data: eligible, error } = useLoad(() => api.get(`/eligible-courses/${student.studentId}`, { termId }), [student.studentId, termId]);
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState('');
+  // The dialog stays open after each add, and an open dialog covers the page's toasts, so the outcome
+  // is also shown here: { tone: 'success' | 'danger', text }. The toast stays too (seen once it closes).
+  const [feedback, setFeedback] = useState(null);
 
   const context = {
     draftCodes: courses.map((c) => c.courseCode),
@@ -642,11 +645,14 @@ function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, o
 
   async function add(course, offeringId) {
     setAdding(course.courseCode);
+    setFeedback(null);
     try {
       const result = await api.post(`/students/${student.id}/draft-schedule/courses`, { termId, offeringId });
+      setFeedback({ tone: 'success', text: `${course.courseCode} ${course.courseName} added to the draft.` });
       toast.success(`${course.courseCode} added`);
       onAdded(result);
     } catch (e) {
+      setFeedback({ tone: 'danger', text: e.message });
       toast.error(e.message);
     } finally {
       setAdding('');
@@ -662,6 +668,11 @@ function AddCourseDialog({ student, termId, termName, courses, hours, onAdded, o
       onClose={onClose}
       cancelLabel="Done"
     >
+      {feedback && (
+        <div aria-live="polite">
+          <Notice tone={feedback.tone}>{feedback.text}</Notice>
+        </div>
+      )}
       {usedUp && <Notice tone="warning">The allowed hours are used up: no other course can be added without approved extra hours.</Notice>}
       {error && <Notice tone="danger">{error.message}</Notice>}
       <Field label="Search">

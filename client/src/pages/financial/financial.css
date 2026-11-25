@@ -353,3 +353,82 @@
   position: sticky;
   top: var(--space-5);
 }
+
+/* ---------- Colour: each panel has its own tone, shown in its header ---------- */
+.fin-panel {
+  --fin-tone: var(--color-accent);
+  overflow: hidden;
+  border-top: 3px solid var(--fin-tone);
+}
+
+.fin-tone-blue { --fin-tone: var(--blue-600); }
+.fin-tone-green { --fin-tone: var(--tone-success-fg); }
+.fin-tone-violet { --fin-tone: var(--violet-600); }
+.fin-tone-teal { --fin-tone: var(--teal-600); }
+.fin-tone-accent { --fin-tone: var(--color-accent); }
+
+.fin-panel > .panel-header {
+  align-items: center;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--fin-tone) 10%, var(--color-surface)), var(--color-surface) 70%);
+}
+
+/* Bigger, clearer panel titles */
+.fin-panel .panel-heading > h2 {
+  font-size: var(--text-title2-size);
+  line-height: var(--text-title2-leading);
+  letter-spacing: var(--text-title2-tracking);
+  font-weight: var(--weight-bold);
+}
+
+.fin-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.fin-heading-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--fin-tone) 16%, var(--color-surface));
+  color: var(--fin-tone);
+}
+
+/* the description lines up under the title text, not the icon */
+.fin-panel .panel-heading > p {
+  padding-left: calc(2.25rem + var(--space-3));
+}
+
+/* The charges table picks up the panel's colour */
+.fin-tone-blue .fin-table th {
+  background: color-mix(in srgb, var(--fin-tone) 8%, var(--color-surface));
+  color: var(--fin-tone);
+}
+
+.fin-tone-blue .fin-table tfoot td {
+  background: color-mix(in srgb, var(--fin-tone) 6%, var(--color-surface));
+  color: var(--fin-tone);
+}
+
+/* The summary takes the bill's state colour */
+.fin-summary {
+  --fin-tone: var(--color-accent);
+  border-color: color-mix(in srgb, var(--fin-tone) 30%, var(--color-separator));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--fin-tone) 13%, transparent), transparent 60%),
+    var(--color-surface);
+}
+
+.fin-summary.is-success { --fin-tone: var(--tone-success-fg); }
+.fin-summary.is-warning { --fin-tone: var(--tone-warning-fg); }
+
+.fin-amount-value {
+  color: var(--fin-tone);
+}
+
+.fin-facts > div {
+  border-left-color: color-mix(in srgb, var(--fin-tone) 35%, var(--color-separator));
+}
