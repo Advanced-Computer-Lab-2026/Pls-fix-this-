@@ -12,6 +12,7 @@ import { mockResend } from './helpers/emailFixtures.js';
 import { buildTeam5World } from './helpers/team5Fixtures.js';
 import CourseOffering from '../src/modules/courseOfferings/courseOfferings.model.js';
 import { Schedule } from '../src/modules/schedules/schedules.model.js';
+import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -37,6 +38,9 @@ before(async () => {
   await buildIndexes();
   world = await buildTeam5World();
   termId = String(world.closedTerm._id);
+  // The draft is built before the term's advising deadline (staff are blocked after it too), so this
+  // upcoming term gets a deadline in the future; the last test moves it into the past
+  await AcademicTerm.updateOne({ _id: termId }, { advisingDeadline: new Date(Date.now() + 30 * 86_400_000) });
   for (const code of ['CSEN 102', 'NETW 501']) {
     offerings[code] = String(
       (
@@ -131,5 +135,12 @@ describe('Req 63: select the mandatory courses to include in an advising student
     const res = await select([{ courseCode: 'NETW 501', offeringId: offerings['NETW 501'] }], 'coordinator');
     assertError(res, 409, /The schedule is Processed/);
     assert.equal((await view('coordinator')).body.mandatorySelection.draft.editable, false);
+  });
+
+  it('refuses changes after the advising deadline, for staff too (403)', SLOW, async () => {
+    await Schedule.updateOne({ student: world.users.omar._id, termId: world.closedTerm._id }, { status: 'Draft' });
+    await AcademicTerm.updateOne({ _id: termId }, { advisingDeadline: new Date(Date.now() - 86_400_000) });
+    const res = await select([{ courseCode: 'NETW 501', offeringId: offerings['NETW 501'] }], 'coordinator');
+    assertError(res, 403, /advising deadline/);
   });
 });

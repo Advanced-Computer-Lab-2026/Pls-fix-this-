@@ -32,7 +32,7 @@ import {
   pickBachelorTerm,
   addBachelorProjectBlocker,
 } from './advising.rules.js';
-import { listTerms } from '../academicTerms/academicTerms.service.js';
+import { listTerms, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import {
   findStudentsWithPendingRemoval,
   getApprovedRemovalCodes,
@@ -188,6 +188,8 @@ export async function getMandatorySelection(user, studentId, termId) {
 
 // Adds the selected mandatory courses to the draft (all or none) and answers like the GET
 export async function selectMandatoryCourses(user, studentId, { termId, courses }) {
+  // the draft can't be changed after the term's advising deadline (403), like every draft change
+  await assertBeforeDeadline(termId, 'advising');
   const { schedule, hours, items } = await loadMandatorySelection(user, studentId, termId);
   const problem = checkMandatorySelection({
     editable: EDITABLE_STATUSES.includes(schedule.status),

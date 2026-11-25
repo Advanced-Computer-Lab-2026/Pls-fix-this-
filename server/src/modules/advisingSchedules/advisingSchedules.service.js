@@ -13,7 +13,7 @@ import {
 } from '../schedules/schedules.service.js';
 import { getScheduleValidation } from '../eligible-courses/eligible-courses.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
-import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { findUserById } from '../users/users.service.js';
 import { getStudentPreferences } from '../schedule-preferences/schedule-preferences.service.js';
 import { getEligibleCourses } from '../eligible-courses/eligible-courses.service.js';
@@ -43,6 +43,8 @@ export async function openDraftSchedule(studentId, termId, user) {
   // 1. the student and the term must exist (404)
   const student = await loadPlannableStudent(studentId, user);
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
 
   // 2. an active advising student (400): checked on its own first, so a normal student who already
   //    has a schedule still gets 400 "not an advising student", not 409
@@ -154,7 +156,9 @@ async function lastSaved(schedule) {
 // clashes are only checked at req 80). Every change is already saved as it happens; this records the
 // moment and who saved it, so the advisor gets a confirmation. The status does not change.
 export async function saveDraft(studentId, termId, user) {
-  const { schedule } = await loadDraft(studentId, termId, user);
+  const { term, schedule } = await loadDraft(studentId, termId, user);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const problem = saveBlocker(schedule);
   if (problem) throw new AppError(problem.status, problem.message);
 
@@ -225,6 +229,8 @@ export async function getReadiness(studentId, termId, user) {
 export async function markReady(studentId, termId, user) {
   // 1. the student, the term and the draft (404 / 403 / 400), still a Draft or Reopened (409)
   const { student, term, schedule } = await loadDraft(studentId, termId, user);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const problem = readyBlocker(schedule);
   if (problem) throw new AppError(problem.status, problem.message);
 
@@ -264,6 +270,8 @@ export async function addCourse(studentId, termId, offeringId, user) {
   const student = await loadPlannableStudent(studentId, user);
   const blocked = draftBlocker(student, null);
   if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(termId, 'advising');
 
   // 2. what the student may take (Team 3, req 70; also 404 for an unknown term), their mandatory
   //    courses (Team 5), their schedule in the term and the picked offering (404). Both teams'
@@ -331,6 +339,8 @@ export async function removeCourse(studentId, termId, courseId, user) {
   const blocked = draftBlocker(student, null);
   if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
 
   // 2. the draft, the course's row in it, and the course (Team 3's catalogue) for its code
   const schedule = await findStudentSchedule(student._id, term._id);

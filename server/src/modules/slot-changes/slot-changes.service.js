@@ -360,6 +360,8 @@ async function loadComparison(user, request) {
 export async function decideSlotChange(user, requestId, { decision, approvedSlotId, responseNote }) {
   // 1. The request and who may answer it (404 / 403)
   const { request } = await loadAnswerable(user, requestId);
+  // the advising deadline of the request's term applies to staff too (403 once it has passed)
+  await assertBeforeDeadline(request.termId, 'advising');
 
   // 2. For an approval: the comparison, from fresh data, and the schedule it changes
   const loaded = decision === 'Approved' ? await loadComparison(user, request) : {};

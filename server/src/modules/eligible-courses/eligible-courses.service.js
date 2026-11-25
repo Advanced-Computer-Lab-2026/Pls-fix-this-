@@ -2,7 +2,7 @@
 // This module stores nothing (eligibility is always computed, never stored), so it has no model:
 // it reads other modules only through their services (guide convention 2).
 import { findStudentByStudentId } from '../users/users.service.js';
-import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { findCurriculum, getCourseOutcomes } from '../academic-records/academic-records.service.js';
 import { getMandatoryCandidates } from '../advising/advising.service.js';
 import { findOfferings } from '../courseOfferings/courseOfferings.service.js';
@@ -179,6 +179,8 @@ export async function assignCourseSlots(user, studentId, { termId, courseCode, s
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const course = await getCourseByCode(courseCode);
 
   // 2. The student's schedule for the term (Team 4): it must exist (req 62 opens it) and still be
@@ -261,6 +263,8 @@ export async function changeCourseSlots(
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const course = await getCourseByCode(courseCode);
 
   // 2. The student's schedule for the term (Team 4): it must exist and be open for changes (404 / 409)
@@ -337,6 +341,8 @@ export async function removeCourseSlots(
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const course = await getCourseByCode(courseCode);
 
   // 2. The student's schedule for the term (Team 4): it must exist and be open for changes (404 / 409)
