@@ -441,7 +441,17 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
         {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
           <Notice tone="warning" title={<>Not <strong>bachelor</strong>-eligible by then</>}>
             Pass or place before it:{' '}
-            {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses].join(', ') || 'at most 2 failed semester 1-6 courses may be left'}.
+            <Bach>
+            {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses]
+              // Where each missing course is placed now (or that it is not placed yet)
+              .map((code) => {
+                const at = choices[code];
+                if (!at) return `${code} (not placed yet)`;
+                return `${code} (placed in ${at}${at === bachelorName ? ', the bachelor semester itself' : termIndex.get(at) > termIndex.get(bachelorName) ? ', after it' : ''})`;
+              })
+              .join(', ') || 'at most 2 failed semester 1-6 courses may be left'}
+            </Bach>
+            .
           </Notice>
         )}
       </div>
@@ -796,7 +806,7 @@ export function PlanView({ plan, testId }) {
       {/* One collapsible section per term, stacked; all open at first */}
       <div className="gp-plan-stack">
         {used.map((term) => (
-          <details key={term.name} className="gp-card gp-fold" data-testid={`${testId}-term`} open>
+          <details key={term.name} className={`gp-card gp-fold${term.isBachelor ? ' is-bachelor' : ''}`} data-testid={`${testId}-term`} open>
             <summary className="gp-card-head">
               <Icon name="chevron-down" size={18} className="gp-fold-icon" />
               <div className="gp-fold-title">

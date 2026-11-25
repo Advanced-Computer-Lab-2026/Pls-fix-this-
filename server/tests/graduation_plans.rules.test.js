@@ -389,8 +389,26 @@ test('the bachelor project itself does not count toward the 2 + 2', () => {
 test('submitting needs eligibility by the bachelor semester', () => {
   const notEligible = { eligible: false, missingEnglish: [{ courseCode: 'RPW 401' }], incompleteCourses: [], failedCourses: [] };
   const [problem] = bachelorEligibilityProblems(notEligible, { academicYear: '2027/2028', season: 'Spring' });
-  assert.match(problem, /not bachelor-eligible by Spring 2027\/2028: it needs every English course \(missing RPW 401\)/);
+  assert.match(problem, /not bachelor-eligible by Spring 2027\/2028: it needs every English course \(missing RPW 401 \(not placed yet\)\)/);
   assert.deepEqual(bachelorEligibilityProblems({ eligible: true }, null), []);
+});
+
+test('the eligibility message says where each missing course is placed now', () => {
+  const bachelorTerm = { academicYear: '2027/2028', season: 'Winter' };
+  const notEligible = {
+    eligible: false,
+    missingEnglish: [],
+    incompleteCourses: [{ courseCode: 'CS 789' }, { courseCode: 'CSEN 601' }, { courseCode: 'MATH 501' }],
+    failedCourses: [],
+  };
+  const assignments = [
+    { courseCode: 'CS 789', academicYear: '2027/2028', season: 'Winter' },
+    { courseCode: 'CSEN 601', academicYear: '2027/2028', season: 'Spring' },
+  ];
+  const [problem] = bachelorEligibilityProblems(notEligible, bachelorTerm, assignments);
+  assert.match(problem, /CS 789 \(placed in Winter 2027\/2028, the bachelor semester itself\)/);
+  assert.match(problem, /CSEN 601 \(placed in Spring 2027\/2028, after the bachelor semester\)/);
+  assert.match(problem, /MATH 501 \(not placed yet\)/);
 });
 
 test('scheduledBachelorProblems: the plan must place BACH 800 where the draft schedule has it', () => {

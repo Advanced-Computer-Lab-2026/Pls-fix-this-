@@ -218,13 +218,22 @@ export function scheduledBachelorProblems({ scheduledTerm, bachelorTerm, places 
 }
 
 // Req 59's eligibility (passed to it as `eligibility`), as messages for submitting the plan
-export function bachelorEligibilityProblems(eligibility, bachelorTerm) {
+//   assignments: the plan's placements, so each missing course says where it is now:
+//   "CS 789 (placed in Spring 2028/2029, after the bachelor semester)" or "CS 789 (not placed yet)"
+export function bachelorEligibilityProblems(eligibility, bachelorTerm, assignments = []) {
   if (!eligibility || eligibility.eligible) return [];
   const label = seasonLabel(bachelorTerm);
   const codes = (list) => list.map((c) => c.courseCode).join(', ');
+  const placedAt = new Map(assignments.map((a) => [a.courseCode, a]));
+  const where = (code) => {
+    const at = placedAt.get(code);
+    if (!at) return `${code} (not placed yet)`;
+    return `${code} (placed in ${seasonLabel(at)}, ${sameTerm(at, bachelorTerm) ? 'the bachelor semester itself' : 'after the bachelor semester'})`;
+  };
+  const located = (list) => list.map((c) => where(c.courseCode)).join(', ');
   const parts = [];
-  if (eligibility.missingEnglish.length) parts.push(`every English course (missing ${codes(eligibility.missingEnglish)})`);
-  if (eligibility.incompleteCourses.length) parts.push(`every semester 1-6 course (missing ${codes(eligibility.incompleteCourses)})`);
+  if (eligibility.missingEnglish.length) parts.push(`every English course (missing ${located(eligibility.missingEnglish)})`);
+  if (eligibility.incompleteCourses.length) parts.push(`every semester 1-6 course (missing ${located(eligibility.incompleteCourses)})`);
   if (eligibility.failedCourses.length > 2) parts.push(`no more than 2 failed semester 1-6 courses (${codes(eligibility.failedCourses)})`);
   return [`The student is not bachelor-eligible by ${label}: it needs ${parts.join(', ')} to be passed or placed before it`];
 }
@@ -325,7 +334,7 @@ export function checkComplete({
   bachelorEligibility = null,
 }) {
   const errors = [];
-  errors.push(...bachelorEligibilityProblems(bachelorEligibility, bachelorTerm));
+  errors.push(...bachelorEligibilityProblems(bachelorEligibility, bachelorTerm, assignments));
   const placed = new Set(assignments.map((a) => a.courseCode));
   const unassigned = remainingCourses.filter((c) => c.courseType !== 'elective' && !placed.has(c.code));
 

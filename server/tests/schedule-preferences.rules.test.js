@@ -55,9 +55,10 @@ test('treats only the term running on the date as current, start and end days in
   assert.equal(isCurrentTerm(term, new Date('2027-01-24T00:00:00Z')), false);
 });
 
-test('refuses preferred and avoided days together', () => {
-  assert.deepEqual(conflicts({ preferredDays: days('Sunday'), avoidedDays: days('Monday') }), [
-    'Choose either preferred days or avoided days, not both',
+test('lets preferred and avoided days be mixed, but not on the same day', () => {
+  assert.deepEqual(conflicts({ preferredDays: days('Sunday', 'Tuesday'), avoidedDays: days('Monday') }), []);
+  assert.deepEqual(conflicts({ preferredDays: days('Sunday', 'Monday'), avoidedDays: days('Monday') }), [
+    'Monday is both a preferred day and an avoided day',
   ]);
 });
 

@@ -1,3 +1,16 @@
+/* One colour per meaning, used everywhere on the preferences screens:
+   Prefer = green, Avoid = red, Day off = grey (striped) */
+:root {
+  --pref-prefer: var(--tone-success-fg);
+  --pref-prefer-fg: var(--tone-success-fg);
+  --pref-prefer-bg: var(--tone-success-bg);
+  --pref-avoid: var(--tone-danger-fg);
+  --pref-avoid-fg: var(--tone-danger-fg);
+  --pref-avoid-bg: var(--tone-danger-bg);
+  --pref-off: var(--color-text-secondary);
+  --pref-off-bg: var(--tone-neutral-bg);
+}
+
 /* Req 57: scheduling preferences as one week grid, in the app's palette (tokens only).
    Prefer = the accent (warm orange); Keep free / day off = green; flexible = empty. */
 
@@ -159,14 +172,23 @@
 }
 
 .pref-swatch.is-prefer {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+  border-color: var(--pref-prefer);
+  background: var(--pref-prefer);
 }
 
-.pref-swatch.is-free,
+.pref-swatch.is-avoid {
+  border-color: var(--pref-avoid);
+  background: var(--pref-avoid);
+}
+
 .pref-swatch.is-off {
-  border-color: var(--tone-success-fg);
-  background: var(--tone-success-fg);
+  border-color: var(--pref-off);
+  background: repeating-linear-gradient(135deg, var(--pref-off) 0 2px, var(--color-surface) 2px 4px);
+}
+
+.pref-swatch.is-group {
+  border-color: var(--color-text);
+  background: var(--color-text);
 }
 
 /* The grid card */
@@ -196,8 +218,8 @@
 
 .pref-tools {
   display: inline-flex;
-  gap: var(--space-1);
-  padding: var(--space-1);
+  gap: 2px;
+  padding: 2px;
   border-radius: var(--radius-md);
   background: var(--color-surface-sunken);
 }
@@ -206,7 +228,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 2.5rem;
+  /* With the 2px track around it, the switch is exactly as tall as the Reset button */
+  min-height: calc(2.5rem - 4px);
   padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
@@ -222,6 +245,11 @@
   color: var(--color-text);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
+
+/* The chosen tool is underlined in its own colour */
+.pref-tool.is-on.is-prefer { box-shadow: inset 0 -2px 0 var(--pref-prefer), 0 1px 2px rgb(0 0 0 / 0.08); }
+.pref-tool.is-on.is-avoid { box-shadow: inset 0 -2px 0 var(--pref-avoid), 0 1px 2px rgb(0 0 0 / 0.08); }
+.pref-tool.is-on.is-off { box-shadow: inset 0 -2px 0 var(--pref-off), 0 1px 2px rgb(0 0 0 / 0.08); }
 
 .pref-rule {
   display: flex;
@@ -287,16 +315,21 @@
 }
 
 .pref-day-state.is-prefer {
-  color: var(--tone-accent-fg);
-}
-
-.pref-day-state.is-free {
-  color: var(--tone-success-fg);
+  color: var(--pref-prefer-fg);
 }
 
 .pref-day-state.is-avoid {
-  color: var(--tone-warning-fg);
+  color: var(--pref-avoid-fg);
 }
+
+.pref-day-state.is-off {
+  color: var(--pref-off);
+}
+
+/* A whole-day mark also tints the day's name */
+.pref-day.is-prefer { background: var(--pref-prefer-bg); }
+.pref-day.is-avoid { background: var(--pref-avoid-bg); }
+.pref-day.is-off { background: var(--pref-off-bg); }
 
 .pref-period {
   text-align: right;
@@ -358,19 +391,32 @@
 }
 
 .pref-cell.is-prefer {
-  border-color: var(--color-accent);
-  background: var(--tone-accent-bg);
-  color: var(--tone-accent-fg);
+  border-color: var(--pref-prefer);
+  background: var(--pref-prefer-bg);
+  color: var(--pref-prefer-fg);
 }
 
-.pref-cell.is-free {
-  border-color: var(--tone-success-fg);
-  background: var(--tone-success-bg);
-  color: var(--tone-success-fg);
+.pref-cell.is-avoid {
+  border-color: var(--pref-avoid);
+  background: var(--pref-avoid-bg);
+  color: var(--pref-avoid-fg);
 }
 
 .pref-cell.is-off {
+  border-color: var(--pref-off);
+  background: repeating-linear-gradient(135deg, var(--pref-off-bg) 0 6px, var(--color-surface) 6px 12px);
+  color: var(--pref-off);
+}
+
+/* Showing its day's mark (no mark of its own): dashed and lighter, so a period's own mark stands out */
+.pref-cell.is-whole-day {
   border-style: dashed;
+  font-weight: var(--weight-medium);
+}
+
+.pref-cell.is-whole-day.is-prefer,
+.pref-cell.is-whole-day.is-avoid {
+  background: color-mix(in srgb, currentColor 6%, var(--color-surface));
 }
 
 .pref-cell:disabled {
@@ -418,7 +464,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-5);
-  align-items: stretch; /* side-by-side boxes are equal height */
+  /* Each card is as tall as its own content, so opening one does not stretch the other. Closed, they
+     are the same height: the summary line always takes one line. */
+  align-items: start;
 }
 
 @media (max-width: 800px) {
@@ -480,11 +528,6 @@
   min-height: calc(var(--text-footnote-size) * var(--text-footnote-leading));
   color: var(--color-text-secondary);
   font-size: var(--text-footnote-size);
-}
-
-/* Equal-height cards: the header stays at the top */
-.pref-card {
-  align-self: stretch;
 }
 
 .pref-card-body {
@@ -572,4 +615,270 @@
 .pref-view.is-compact .pref-cell.is-static {
   height: 2rem;
   font-size: var(--text-caption-size);
+}
+
+/* Req 57: the student ranks every section ("Your priorities") */
+.pref-priorities {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.pref-priorities-empty {
+  margin: 0;
+  padding: var(--space-5);
+  border: 1px dashed var(--color-separator-strong);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.pref-priority-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+}
+
+.pref-priority-list {
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.pref-priority-list h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-callout-size);
+}
+
+.pref-priority-list ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pref-priority-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.5rem;
+  border-top: 1px solid var(--color-separator);
+}
+
+.pref-priority-rank {
+  flex: none;
+  min-width: 2rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.pref-priority-list li:first-child .pref-priority-rank {
+  color: var(--color-text);
+}
+
+.pref-priority-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-footnote-size);
+}
+
+.pref-priority-actions {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Req 57: desired days off, in their own section under the grid */
+.pref-daysoff {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.pref-pill-off.is-on {
+  background: var(--pref-off-bg);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--pref-off);
+}
+
+.pref-pill-off.is-on .pref-pill-rank {
+  background: var(--pref-off);
+  color: var(--color-surface);
+}
+
+/* A short message about what a tap changed, under the page's notices */
+.pref-rule.pref-hint {
+  margin: 0;
+}
+
+/* Req 58: the summary under the read-only grid (PreferencesView) */
+.pref-summary {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.pref-summary-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+.pref-summary-row + .pref-summary-row {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-separator);
+}
+
+.pref-summary-block {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pref-summary-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pref-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+}
+
+.pref-chip.is-prefer {
+  border-color: color-mix(in srgb, var(--pref-prefer) 35%, transparent);
+  background: var(--pref-prefer-bg);
+  color: var(--pref-prefer-fg);
+}
+
+.pref-chip.is-avoid {
+  border-color: color-mix(in srgb, var(--pref-avoid) 35%, transparent);
+  background: var(--pref-avoid-bg);
+  color: var(--pref-avoid-fg);
+}
+
+.pref-chip.is-off {
+  border-color: var(--pref-off);
+  border-style: dashed;
+  background: var(--pref-off-bg);
+}
+
+/* The rank badge: a filled circle in the chip's colour */
+.pref-chip-rank {
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-left: calc(var(--space-1) * -1);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+
+.pref-chip.is-prefer .pref-chip-rank {
+  background: var(--pref-prefer);
+  color: var(--pref-prefer-bg);
+}
+
+.pref-chip.is-avoid .pref-chip-rank {
+  background: var(--pref-avoid);
+  color: var(--pref-avoid-bg);
+}
+
+.pref-chip.is-off .pref-chip-rank {
+  background: var(--pref-off);
+  color: var(--color-surface);
+}
+
+.pref-ranges {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pref-ranges li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.pref-range-time {
+  display: grid;
+  min-width: 6.5rem;
+  line-height: 1.25;
+}
+
+.pref-range-time strong {
+  font-size: var(--text-footnote-size);
+}
+
+.pref-range-time span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.pref-note-quote {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-separator-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pref-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.pref-disclaimer svg {
+  flex: none;
+  margin-top: 2px;
 }

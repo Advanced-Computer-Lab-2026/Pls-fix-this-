@@ -107,14 +107,6 @@ export function AcademicHistory({ studentId }) {
           <dt>Current semester</dt>
           <dd className="tabular">{student.currentSemester ?? '—'}</dd>
         </div>
-        <div>
-          <dt>GPA</dt>
-          <dd className="tabular">{gpaText(student.gpa)}</dd>
-        </div>
-        <div>
-          <dt>Completed hours</dt>
-          <dd className="tabular">{completedHours}</dd>
-        </div>
       </dl>
 
       {/* Where the student stands */}

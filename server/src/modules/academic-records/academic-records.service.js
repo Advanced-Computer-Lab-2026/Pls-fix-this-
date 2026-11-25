@@ -1,5 +1,6 @@
 // Service: all business logic; the only file that uses the model
 import AcademicRecord from './academic-records.model.js';
+import { cairoCalendarDate } from '../../core/utils/cairoDate.js';
 import { findStudents } from '../users/users.service.js';
 import { listCourses } from '../courses/courses.service.js';
 import { getCurrentTerm } from '../academicTerms/academicTerms.service.js';
@@ -240,7 +241,7 @@ export function writeTranscriptPdf(transcript, stream) {
       ['Cumulative completed hours', String(transcript.cumulativeCompletedHours)],
     ],
     footer: {
-      left: `Generated electronically by Advisely on ${today.toISOString().slice(0, 10)}`,
+      left: `Generated electronically by Advisely on ${cairoCalendarDate(today)}`,
       right: `Student ID ${student.studentId}  ·  Page 1 of 1`,
     },
   });

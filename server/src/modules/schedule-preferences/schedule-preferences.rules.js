@@ -19,10 +19,6 @@ export const SECTIONS = {
 };
 export const SECTION_KEYS = Object.keys(SECTIONS);
 
-// Section pairs a student fills only one of: [preferred, avoided, what they hold]. Times are not
-// here: a student may prefer some periods and avoid others, just never the same period both ways.
-export const EITHER_OR = [['preferredDays', 'avoidedDays', 'days']];
-
 // The single periods ("Sunday|2") a time item covers; an item without a day covers every day
 const periodsOf = (item) =>
   (item.day ? [item.day] : DAYS).flatMap((day) =>
@@ -141,11 +137,10 @@ export function findPreferenceConflicts(sections) {
     }
   }
 
-  // Days are given one way: as preferred or as avoided, not both
-  for (const [preferredKey, avoidedKey, what] of EITHER_OR) {
-    if (sections[preferredKey].length && sections[avoidedKey].length) {
-      errors.push(`Choose either preferred ${what} or avoided ${what}, not both`);
-    }
+  // Days may be mixed (prefer some, avoid others), but one day cannot be both preferred and avoided
+  const avoidedDays = new Set(sections.avoidedDays.map((i) => i.day));
+  for (const { day } of sections.preferredDays) {
+    if (avoidedDays.has(day)) errors.push(`${day} is both a preferred day and an avoided day`);
   }
 
   // Times may be mixed, but one period cannot be both preferred and avoided

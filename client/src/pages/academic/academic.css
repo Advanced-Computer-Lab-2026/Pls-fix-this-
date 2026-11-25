@@ -831,7 +831,7 @@
 /* Req 54: who the student is, in one line above the cards (Advisor, major, semester, GPA, hours) */
 .history-facts {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3) var(--space-5);
   margin: 0;
   padding: var(--space-4) var(--space-5);
