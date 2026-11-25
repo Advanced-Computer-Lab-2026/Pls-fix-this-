@@ -238,3 +238,55 @@ export const activeInTermFilter = (student, term) => ({
 // Total credit hours of several requests ([] gives 0)
 export const sumRequestedHours = (requests) =>
   requests.reduce((sum, request) => sum + totalRequestedHours(request.courses), 0);
+
+// --- Req 83: can extra hours be requested at all, and how many (shown before the Advisor picks) ---
+
+// The most extra hours the student may get above the allowance (0 when none).
+//   snapshot: { academicStanding, standardAllowance, graduatingWithinYear, bachelorSemester }
+export function maxExtraHours({ academicStanding, standardAllowance, graduatingWithinYear, bachelorSemester = false }) {
+  if (academicStanding === 'probation' || standardAllowance == null) return 0;
+  const upToMax = Math.max(0, MAX_TOTAL_HOURS - standardAllowance);
+  return bachelorSemester || graduatingWithinYear ? upToMax : Math.min(MAX_EXTRA_NOT_GRADUATING, upToMax);
+}
+
+// Why no extra hours can be requested for this student in this term: [{ rule, title, message }],
+// [] when a request can be made. Each message says what the Advisor can do about it.
+//   facts: { termName, termPhase, hasPending, academicStanding, standardAllowance, currentSemester }
+export function requestBlockers({ termName, termPhase, hasPending, academicStanding, standardAllowance, currentSemester }) {
+  const blockers = [];
+  if (termPhase === 'ended') {
+    blockers.push({
+      rule: 'termEnded',
+      title: `${termName} has ended`,
+      message: 'Extra hours can only be requested for a current or upcoming term. Choose another term.',
+    });
+  }
+  if (hasPending) {
+    blockers.push({
+      rule: 'pendingRequest',
+      title: 'A request is already waiting for the Coordinator',
+      message: 'A student can have one pending extra-hours request at a time. Wait for the decision, or withdraw that request first.',
+    });
+  }
+  if (academicStanding === 'probation') {
+    blockers.push({
+      rule: 'notOnProbation',
+      title: 'The student is on academic probation',
+      message: 'Students on probation cannot receive extra hours. They can be requested again once the student is back in good standing.',
+    });
+  }
+  if (standardAllowance == null) {
+    blockers.push({
+      rule: 'noAllowance',
+      title: `Semester ${currentSemester} has no credit-hour allowance`,
+      message: 'First-year students (semesters 1 and 2) have no allowance, so there is nothing to add extra hours to.',
+    });
+  } else if (academicStanding !== 'probation' && standardAllowance >= MAX_TOTAL_HOURS) {
+    blockers.push({
+      rule: 'withinMaxTotal',
+      title: `The allowance is already ${standardAllowance} hours`,
+      message: `A student may not take more than ${MAX_TOTAL_HOURS} hours in a term, so no extra hours are left to request.`,
+    });
+  }
+  return blockers;
+}

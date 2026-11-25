@@ -5,6 +5,7 @@ import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse, buildRequestFilter,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
   sumRequestedHours, approvedInTermFilter, activeInTermFilter, findOfferingProblems, listMandatoryOptions,
+  maxExtraHours, requestBlockers,
 } from '../src/modules/extra-hours/extra-hours.rules.js';
 import { calcAllowance, isGraduatingWithinYear } from '../src/modules/advising/advising.rules.js';
 
@@ -207,5 +208,30 @@ describe('listMandatoryOptions (req 83)', () => {
       ['CSEN 402', true, 1000],
       ['MATH 203', false, 800],
     ]);
+  });
+});
+
+describe('maxExtraHours and requestBlockers (req 83, before the Advisor picks courses)', () => {
+  it('allows 3 hours, or up to 34 in total when graduating or in the bachelor semester, and none on probation', () => {
+    assert.equal(maxExtraHours(good), 3);
+    assert.equal(maxExtraHours({ ...good, standardAllowance: 33 }), 1);
+    assert.equal(maxExtraHours({ ...good, graduatingWithinYear: true, standardAllowance: 28 }), 6);
+    assert.equal(maxExtraHours({ ...good, bachelorSemester: true, standardAllowance: 12 }), 22);
+    assert.equal(maxExtraHours({ ...good, academicStanding: 'probation' }), 0);
+    assert.equal(maxExtraHours({ ...good, standardAllowance: null }), 0);
+  });
+
+  const facts = { termName: 'Winter 2026/2027', termPhase: 'upcoming', hasPending: false, academicStanding: 'good_standing', standardAllowance: 30, currentSemester: 5 };
+  const rules = (overrides) => requestBlockers({ ...facts, ...overrides }).map((b) => b.rule);
+
+  it('has nothing to say when a request can be made', () => {
+    assert.deepEqual(requestBlockers(facts), []);
+  });
+
+  it('names every reason a request cannot be made, each with what to do', () => {
+    assert.deepEqual(rules({ termPhase: 'ended', hasPending: true, academicStanding: 'probation' }), ['termEnded', 'pendingRequest', 'notOnProbation']);
+    assert.deepEqual(rules({ standardAllowance: null, currentSemester: 2 }), ['noAllowance']);
+    assert.deepEqual(rules({ standardAllowance: 34 }), ['withinMaxTotal']);
+    assert.match(requestBlockers({ ...facts, hasPending: true })[0].message, /withdraw that request first/);
   });
 });

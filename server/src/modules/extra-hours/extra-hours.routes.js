@@ -17,6 +17,8 @@ router.get('/filter-options', auth, requireRole('coordinator'), controller.getFi
 // Req 83: the student's mandatory courses (failed, absent, never taken) an Advisor can ask for with
 // extra hours in a term. Above '/:id'.
 router.get('/mandatory-courses', auth, requireRole('advisor'), validate(mandatoryCoursesQuerySchema, 'query'), controller.listMandatoryCourses);
+// Req 83: whether extra hours can be requested for the student in a term, how many, and why not. Above '/:id'.
+router.get('/eligibility', auth, requireRole('advisor'), validate(mandatoryCoursesQuerySchema, 'query'), controller.getRequestEligibility);
 // Req 95: a student's or an Advisor's own requests (to open their history). Also above '/:id'.
 router.get('/mine', auth, requireRole('student', 'advisor'), controller.listMyRequests);
 // Req 84: one request's details

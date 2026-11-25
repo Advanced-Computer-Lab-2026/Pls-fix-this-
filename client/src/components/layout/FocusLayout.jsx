@@ -24,7 +24,8 @@ function returnTo() {
   }
 }
 
-export function FocusLayout() {
+// closable: false leaves out the Close button, for a screen that has its own way back
+export function FocusLayout({ closable = true }) {
   const navigate = useNavigate();
 
   return (
@@ -41,17 +42,19 @@ export function FocusLayout() {
               <span className="shell-brand-tag">German University in Cairo · Academic Advising</span>
             </span>
           </NavLink>
-          <div className="shell-tools">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm shell-focus-close"
-              onClick={() => navigate(returnTo())}
-              data-testid="focus-close"
-            >
-              <Icon name="close" size={16} />
-              Close
-            </button>
-          </div>
+          {closable && (
+            <div className="shell-tools">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm shell-focus-close"
+                onClick={() => navigate(returnTo())}
+                data-testid="focus-close"
+              >
+                <Icon name="close" size={16} />
+                Close
+              </button>
+            </div>
+          )}
         </div>
       </header>
       <main id="main" className="shell-content shell-width" tabIndex={-1}>

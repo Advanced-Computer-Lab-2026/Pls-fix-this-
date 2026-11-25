@@ -17,7 +17,7 @@ import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { getTermPhase } from '../academicTerms/academicTerms.rules.js';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
-  findOfferingProblems, listMandatoryOptions,
+  findOfferingProblems, listMandatoryOptions, maxExtraHours, requestBlockers, MAX_TOTAL_HOURS,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
   approvedInTermFilter, activeInTermFilter, sumRequestedHours,
@@ -169,6 +169,46 @@ export async function listMandatoryCourses(advisor, { studentId, termId }) {
     publishedCodesInTerm(term._id),
   ]);
   return listMandatoryOptions({ candidates, offeredCodes });
+}
+
+// Req 83, before the Advisor picks courses: can extra hours be requested for this student in this
+// term, how many, and if not, why (each reason says what to do). Same checks as createRequest.
+// advisor = the logged-in user; query = { studentId, termId }
+export async function getRequestEligibility(advisor, { studentId, termId }) {
+  const student = await findOwnAdvisingStudent(studentId, advisor.id);
+  const term = await getTermById(termId);
+  const [curriculum, hasPending, bachelor] = await Promise.all([
+    findCurriculum(student.major),
+    ExtraHoursRequest.exists({ student: student._id, decision: 'Pending' }),
+    getBachelorSemester(student, term._id, advisor),
+  ]);
+
+  const snapshot = {
+    academicStanding: student.academicStanding,
+    standardAllowance: bachelor ? bachelor.allowedHours : calcAllowance(student.currentSemester, student.academicStanding),
+    graduatingWithinYear: isGraduatingWithinYear(student.currentSemester, curriculum),
+    bachelorSemester: Boolean(bachelor),
+  };
+  const termPhase = getTermPhase(term);
+  const blockers = requestBlockers({
+    termName: term.name, termPhase, hasPending: Boolean(hasPending), currentSemester: student.currentSemester, ...snapshot,
+  });
+
+  return {
+    student: {
+      studentId: student.studentId,
+      fullName: student.fullName,
+      major: student.major,
+      currentSemester: student.currentSemester,
+      academicStanding: student.academicStanding,
+    },
+    term: { id: term._id, name: term.name, phase: termPhase },
+    ...snapshot,
+    maxExtraHours: maxExtraHours(snapshot),
+    maxTotalHours: MAX_TOTAL_HOURS,
+    canRequest: blockers.length === 0,
+    blockers,
+  };
 }
 
 // advisor = the logged-in user { id, name, email, role }

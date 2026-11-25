@@ -97,6 +97,44 @@ after(async () => {
 
 const created = {};
 
+describe('req 108: whether an exit exam can be requested, before the form is filled in', () => {
+  const get = (query, who = 'advisor') => as(api().get(`${URL}/eligibility?${new URLSearchParams(query)}`), who);
+
+  it('gives the one remaining failed course with its catalogue id', SLOW, async () => {
+    const res = await get({ studentId: '58-1004' });
+    assertStatus(res, 200);
+    const { student, ...rest } = res.body.data;
+    assert.equal(student.studentId, '58-1004');
+    assert.deepEqual(rest, {
+      remainingFailed: [{ courseCode: 'CSEN 501', courseName: 'CSEN 501 name', grade: 'FA' }],
+      course: {
+        id: String(courses['CSEN 501']._id), courseCode: 'CSEN 501', courseName: 'CSEN 501 name', creditHours: 4,
+        grade: 'FA', lastAttempt: rest.course.lastAttempt,
+      },
+      canRequest: true,
+      blockers: [],
+    });
+  });
+
+  it('explains why not: two failed courses, none at all', SLOW, async () => {
+    const rules = async (studentId) => {
+      const { body } = await get({ studentId });
+      assert.equal(body.data.canRequest, false);
+      assert.equal(body.data.course, null);
+      return body.data.blockers.map((b) => b.rule);
+    };
+    assert.deepEqual(await rules('58-1002'), ['oneFailedCourse']);
+    assert.deepEqual(await rules('58-1003'), ['noFailedCourse']);
+  });
+
+  it('is only for the student\'s own Advisor, and checks the query', SLOW, async () => {
+    assertError(await get({ studentId: '58-2001' }), 403);
+    assertError(await get({ studentId: '58-1004' }, 'coordinator'), 403);
+    assertError(await get({ studentId: '58-1004' }, null), 401);
+    assertError(await get({ studentId: 'abc' }), 400, /studentId/);
+  });
+});
+
 describe('req 108: an Advisor requests an exit exam', () => {
   it('creates a pending request that names the course and why it cannot be placed', SLOW, async () => {
     const res = await post(body('58-1001', 'CSEN 401'));

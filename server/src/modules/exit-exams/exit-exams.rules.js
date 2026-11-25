@@ -57,3 +57,39 @@ const OBJECT_ID = /^[a-f\d]{24}$/i;
 // hasApprovedExitExam: the course is given by its id or by its code (e.g. "CSEN 401")
 export const courseMatch = (course) =>
   OBJECT_ID.test(String(course)) ? { course: String(course) } : { courseCode: String(course).trim() };
+
+// Req 108, before the Advisor fills anything in: why no exit exam can be requested for this student,
+// as [{ rule, title, message }] ([] when one can). Each message says what the Advisor can do.
+//   remainingFailed: remainingFailedCourses(...); hasPending: an exit-exam request waits for a decision;
+//   approvedCodes: courses whose exit exam is already approved
+export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = [] }) {
+  const blockers = [];
+  if (hasPending) {
+    blockers.push({
+      rule: 'pendingRequest',
+      title: 'A request is already waiting for the Coordinator',
+      message: 'A student can have one pending exit-exam request at a time. Wait for the Coordinator’s decision first.',
+    });
+  }
+  if (remainingFailed.length === 0) {
+    blockers.push({
+      rule: 'noFailedCourse',
+      title: 'The student has no remaining failed course',
+      message: 'An exit exam replaces one failed course in the graduation plan. This student has none left, so there is nothing to cover.',
+    });
+  } else if (remainingFailed.length > 1) {
+    const codes = remainingFailed.map((entry) => entry.courseCode).join(', ');
+    blockers.push({
+      rule: 'oneFailedCourse',
+      title: `The student has ${remainingFailed.length} remaining failed courses (${codes})`,
+      message: 'An exit exam is only possible when exactly one failed course remains. Place the others in the graduation plan first.',
+    });
+  } else if (approvedCodes.includes(remainingFailed[0].courseCode)) {
+    blockers.push({
+      rule: 'alreadyApproved',
+      title: `An exit exam for ${remainingFailed[0].courseCode} is already approved`,
+      message: 'The graduation plan can already represent this course by its exit exam. No new request is needed.',
+    });
+  }
+  return blockers;
+}

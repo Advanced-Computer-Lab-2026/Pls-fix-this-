@@ -34,6 +34,8 @@ const studentId = Joi.string()
   .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' });
 
 // GET /api/extra-hours-requests/mandatory-courses (req 83: mandatory courses to ask for in a term)
+// GET /api/extra-hours-requests/eligibility (req 83: can extra hours be requested, and how many)
+// uses the same query: { studentId, termId }
 export const mandatoryCoursesQuerySchema = Joi.object({
   studentId: studentId.required(),
   termId: objectId.required(),

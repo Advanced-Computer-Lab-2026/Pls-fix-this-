@@ -248,6 +248,46 @@ describe('req 83: mandatory courses the Advisor can ask for (failed, absent, nev
   });
 });
 
+describe('req 83: whether extra hours can be requested, before picking courses', () => {
+  const get = (query, who = 'advisor') => {
+    const req = api().get(`${URL}/eligibility?${new URLSearchParams(query)}`);
+    return who ? req.set('Authorization', `Bearer ${tokens[who]}`) : req;
+  };
+  const current = () => String(terms.current._id);
+
+  it('gives the allowance and the 3 extra hours a student not graduating within a year may get', SLOW, async () => {
+    const res = await get({ studentId: '58-1002', termId: current() });
+    assert.equal(res.status, 200, res.text);
+    const { student, term, ...rest } = res.body.data;
+    assert.equal(student.studentId, '58-1002');
+    assert.deepEqual(term, { id: current(), name: 'Winter 2026/2027', phase: term.phase });
+    assert.deepEqual(rest, {
+      academicStanding: 'good_standing', standardAllowance: 30, graduatingWithinYear: false, bachelorSemester: false,
+      maxExtraHours: 3, maxTotalHours: 34, canRequest: true, blockers: [],
+    });
+  });
+
+  it('explains why not: a pending request, probation, an ended term', SLOW, async () => {
+    const rules = async (studentId, termId = current()) => {
+      const res = await get({ studentId, termId });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.body.data.canRequest, false);
+      return res.body.data.blockers.map((b) => b.rule);
+    };
+    assert.deepEqual(await rules('58-1001'), ['pendingRequest']); // asked for in the first test
+    assert.deepEqual(await rules('58-1004'), ['notOnProbation']);
+    assert.deepEqual(await rules('58-1002', String(terms.ended._id)), ['termEnded']);
+    assert.equal((await get({ studentId: '58-1004', termId: current() })).body.data.maxExtraHours, 0);
+  });
+
+  it('is only for the student\'s own Advisor, and checks the query', SLOW, async () => {
+    assertError(await get({ studentId: '58-2001', termId: current() }), 403);
+    assertError(await get({ studentId: '58-1002', termId: current() }, 'coordinator'), 403);
+    assertError(await get({ studentId: '58-1002', termId: current() }, null), 401);
+    assertError(await get({ studentId: '58-1002' }), 400, /termId/);
+  });
+});
+
 describe('req 83: the academic term of the request', () => {
   it('refuses an unknown term or one that has ended', SLOW, async () => {
     assertError(await post({ studentId: '58-1005', termId: String(new mongoose.Types.ObjectId()), courses: ids('MATH 203'), requestedHours: 1 }),
