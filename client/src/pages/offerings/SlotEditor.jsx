@@ -6,6 +6,7 @@
 //   time / onTimeChange: "day|start|end" of the chosen time
 //   onOptions(options | null): the safe times (null while asking), for the grid's free cells
 //   onSaved(result, 'changed' | 'added'), onCancel
+//   onDelete(slot): shows Delete slot for a saved slot (the page asks before deleting)
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, Field, Input, Notice, Select } from '../../components/ui';
@@ -14,7 +15,7 @@ import { SLOT_TYPES, dayLabel, timeText } from './offeringFields.js';
 export const timeKey = (t) => `${t.day}|${t.startTime}|${t.endTime}`;
 const timeLabel = (t) => `${dayLabel(t.day)} ${timeText(t)}`;
 
-export function SlotEditor({ offering, slot = null, time, onTimeChange, onOptions, onSaved, onCancel }) {
+export function SlotEditor({ offering, slot = null, time, onTimeChange, onOptions, onSaved, onCancel, onDelete }) {
   const editing = Boolean(slot);
   const majors = [...new Set(offering.eligibleGroups.map((g) => g.major))];
   const severalMajors = majors.length > 1;
@@ -223,6 +224,11 @@ export function SlotEditor({ offering, slot = null, time, onTimeChange, onOption
       </div>
       {chosen?.warnings.length > 0 && <Notice tone="warning">{chosen.warnings.join(' ')}</Notice>}
       <div className="slot-editor-actions">
+        {editing && onDelete && (
+          <Button variant="destructive" icon="trash" className="slot-editor-delete" onClick={() => onDelete(slot)} disabled={saving}>
+            Delete slot
+          </Button>
+        )}
         <Button variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>

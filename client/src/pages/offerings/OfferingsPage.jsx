@@ -1,17 +1,17 @@
 // Reqs 23, 24, 27: the course offerings of one academic term. The term and status live in the URL.
 // A row opens the offering; each row can be published or taken back to draft; "Publish all drafts"
 // does every draft of the term and reports what was refused; "Copy from a previous term" is req 24.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
+import { defaultTerm, useTerms } from '../../components/schedule/TermSelect.jsx';
 import {
-  Button, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar, useToast,
+  Button, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
-import { STATUSES, groupCountsText, groupsText } from './offeringFields.js';
+import { STATUSES } from './offeringFields.js';
 import { DuplicateOfferingsDialog } from './DuplicateOfferingsDialog.jsx';
 
 export function OfferingsPage() {
@@ -36,9 +36,19 @@ export function OfferingsPage() {
     (o) => !search || o.course.code.toLowerCase().replace(/\s/g, '').includes(search.replace(/\s/g, '')) || o.course.name.toLowerCase().includes(search)
   );
   const paged = usePaged(shown, query.page);
-  // A course given to several semesters has one offering per semester; the list is sorted by course
-  // then semester, so they're next to each other: the first shows how many, the others sit under it
-  const sameCourse = (o) => shown.filter((other) => other.course.code === o.course.code);
+  const termName = (terms ?? []).find((t) => t._id === termId)?.name ?? '—';
+  const currentTerm = terms ? defaultTerm(terms) : null;
+  const fallbackTermId = () => currentTerm?._id ?? '';
+  const termLabel = (t) => `${t.name}${t.phase ? ` · ${t.phase}` : ''}`;
+
+  // No (or an unknown) term in the URL: open the sensible one, without adding a history entry
+  const knownTerm = terms?.some((t) => t._id === termId);
+  const onCurrentTerm = !knownTerm || termId === currentTerm?._id;
+  useEffect(() => {
+    if (!terms || knownTerm) return;
+    const fallback = defaultTerm(terms);
+    if (fallback) setQuery({ termId: fallback._id }, { replace: true });
+  }, [terms, knownTerm, setQuery]);
 
   const setStatus = (o, next) => api.patch(`/offerings/${o._id}/status`, { status: next });
 
@@ -88,30 +98,15 @@ export function OfferingsPage() {
     {
       key: 'course',
       header: 'Course',
-      render: (o) => {
-        const siblings = sameCourse(o);
-        const semesterCount = new Set(siblings.flatMap((s) => s.eligibleGroups.map((g) => g.semester))).size;
-        if (siblings.length > 1 && siblings[0]._id !== o._id) {
-          return (
-            <span className="cell-two offering-sibling">
-              <strong className="tabular">↳ {o.course.code}</strong>
-              <span>same course, {groupsText(o.eligibleGroups)}</span>
-            </span>
-          );
-        }
-        return (
-          <span className="cell-two">
-            <strong className="tabular">{o.course.code}</strong>
-            <span>{o.course.name}</span>
-            {siblings.length > 1 && <span className="offering-semesters-tag">{semesterCount > 1 ? `${semesterCount} semesters` : `${siblings.length} offerings`}</span>}
-          </span>
-        );
-      },
+      render: (o) => (
+        <span className="cell-two">
+          <strong className="tabular">{o.course.code}</strong>
+          <span>{o.course.name}</span>
+        </span>
+      ),
     },
     { key: 'status', header: 'Status', render: (o) => <StatusBadge status={o.status} label={STATUSES[o.status]?.label} /> },
-    { key: 'eligibleGroups', header: 'Eligible groups', render: (o) => groupsText(o.eligibleGroups) },
-    { key: 'instructors', header: 'Instructors', render: (o) => o.instructors.map((i) => i.name).join(', ') || '—' },
-    { key: 'groupCounts', header: 'Groups', render: (o) => groupCountsText(o.groupCounts) },
+    { key: 'term', header: 'Term', render: () => termName },
     {
       key: 'publish',
       header: <span className="visually-hidden">Publishing</span>,
@@ -140,7 +135,7 @@ export function OfferingsPage() {
     <>
       <PageHeader
         title="Course offerings"
-        subtitle={offerings ? `${total} ${total === 1 ? 'offering' : 'offerings'} in this term` : 'A course given in one term, with its lecture, tutorial and lab groups.'}
+        subtitle={offerings ? `${total} ${total === 1 ? 'offering' : 'offerings'} in ${termName}` : 'A course given in one term, with its lecture, tutorial and lab groups.'}
         actions={
           <>
             <Button onClick={() => setDuplicating(true)} disabled={Boolean(busyId)}>
@@ -182,15 +177,24 @@ export function OfferingsPage() {
         <Panel padded={false}>
           <Toolbar>
             <SearchField value={query.search ?? ''} onChange={(v) => setQuery({ search: v })} placeholder="Search by course code or name" />
-            <TermSelect terms={terms} />
-            <FilterChips>
-            </FilterChips>
-          </Toolbar>
-          <DataTable
-            label="Course offerings"
-            columnFilters={{
-              status: (
+            <FilterBar
+              count={offerings ? shown.length : undefined}
+              noun="offerings"
+              // Reset goes back to the current term (a term is always needed) and any status
+              onClearAll={() => setQuery({ status: '', termId: fallbackTermId() })}
+              filters={[
+                // The current term is like Status's "All": not counted as a set filter (no badge, grey
+                // button), but the button and its pill still name it. Another term counts as set.
                 <FilterSelect
+                  key="term"
+                  label={onCurrentTerm && currentTerm ? `Term: ${termLabel(currentTerm)}` : 'Term'}
+                  value={onCurrentTerm ? '' : termId}
+                  anyLabel={currentTerm ? `Current term: ${termLabel(currentTerm)}` : 'Current term'}
+                  onChange={(v) => setQuery({ termId: v || fallbackTermId() })}
+                  options={(terms ?? []).filter((t) => t !== currentTerm).map((t) => ({ value: t._id, label: termLabel(t) }))}
+                />,
+                <FilterSelect
+                  key="status"
                   label="Status"
                   value={status}
                   onChange={(v) => setQuery({ status: v })}
@@ -198,9 +202,12 @@ export function OfferingsPage() {
                     { value: 'draft', label: 'Draft' },
                     { value: 'published', label: 'Published' },
                   ]}
-                />
-              ),
-            }}
+                />,
+              ]}
+            />
+          </Toolbar>
+          <DataTable
+            label="Course offerings"
             columns={columns}
             rows={paged.pageRows}
             loading={loading && !offerings}

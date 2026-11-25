@@ -516,8 +516,48 @@
 
 .slot-editor-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/* Delete slot sits on the left, away from Save */
+.slot-editor-delete {
+  margin-right: auto;
+}
+
+/* The bin next to Add a slot: grey and dashed at rest, red while a slot is dragged, solid red
+   when the slot is over it */
+.offering-edit-slots-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.slot-bin {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
+  border: 1px dashed var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+.slot-bin.is-armed {
+  border-color: var(--color-danger, #c0362c);
+  background: color-mix(in srgb, var(--color-danger, #c0362c) 8%, var(--color-surface));
+  color: var(--color-danger, #c0362c);
+}
+
+.slot-bin.is-over {
+  border-style: solid;
+  background: color-mix(in srgb, var(--color-danger, #c0362c) 16%, var(--color-surface));
+  transform: scale(1.04);
 }
 
 /* "Why N tutorial groups?": the other course's lecture groups, one per line */

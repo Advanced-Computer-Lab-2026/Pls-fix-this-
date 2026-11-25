@@ -126,13 +126,13 @@
 
 /* Editing (Edit offering): a card is a button that can be chosen, and the free cells for the chosen
    one are dashed green buttons */
-button.week-slot {
-  width: 100%;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  font-size: var(--text-caption-size);
-  text-align: left;
+/* a card that can also be dragged (onto Edit offering's delete bin): a grab hand */
+.week-slot.is-clickable.is-draggable {
+  cursor: grab;
+}
+
+.week-slot.is-clickable.is-draggable:active {
+  cursor: grabbing;
 }
 
 .week-slot.is-clickable {

@@ -4,6 +4,8 @@
 // Step 3 shows the offering's week: click a class to change it in the box under the grid (the free
 // times for it are marked in the grid, click one to move it there), or add one. A slot is saved on
 // its own (Save slot); Save changes is only for steps 1 and 2. ?slot=<id> or ?slot=new opens one.
+// A slot is deleted by dragging it onto the bin next to Add a slot, or with Delete slot in its box;
+// both ask first.
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
@@ -11,9 +13,9 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Button, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
 import { FormStep, FormStepper, scrollToStep } from '../../components/ui/FormStepper.jsx';
-import { MAJORS, SEMESTERS, newGroupRow, termName } from './offeringFields.js';
+import { MAJORS, SEMESTERS, dayLabel, newGroupRow, slotName, termName, timeText } from './offeringFields.js';
 import { SlotEditor, timeKey } from './SlotEditor.jsx';
 import './offerings.css';
 
@@ -87,6 +89,43 @@ export function OfferingEditPage() {
     scrolled.current = true;
     setTimeout(() => scrollToStep('offering-edit-step-slots'), 50);
   }, [offering, slotParam]);
+
+  // Deleting: the slot dragged onto the bin (or whose Delete slot was pressed) waits for a yes
+  const [dragging, setDragging] = useState(false); // a slot is being dragged: the bin lights up
+  const [overBin, setOverBin] = useState(false);
+  const [toDelete, setToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const askDelete = (slot) => {
+    setDeleteError('');
+    setToDelete(slot);
+  };
+  function dropOnBin(e) {
+    e.preventDefault();
+    setOverBin(false);
+    setDragging(false);
+    const slotId = e.dataTransfer.getData('text/plain');
+    if (slotId === 'new') return chooseSlot(''); // the new slot isn't saved: dropping it just drops it
+    const slot = offering?.slots.find((s) => s._id === slotId);
+    if (slot) askDelete(slot);
+  }
+  async function deleteSlot() {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const result = await api.del(`/course-offerings/${id}/slots/${toDelete._id}`);
+      const fresh = await api.get(`/course-offerings/${id}`);
+      setData((d) => ({ ...d, offering: fresh.offering }));
+      setSlotWarnings(result.warnings ?? []);
+      toast.success(result.message ?? 'Slot deleted');
+      if (toDelete._id === slotParam) chooseSlot('');
+      setToDelete(null);
+    } catch (e) {
+      setDeleteError(e.message);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   function slotSaved(result, what) {
     setData((d) => ({ ...d, offering: result.offering }));
@@ -410,11 +449,29 @@ export function OfferingEditPage() {
                       : `Changing ${selectedSlot.type} ${selectedSlot.groupNumber}. Click a ✓ cell to move it there.`
                     : `${offering.slots.length} slot${offering.slots.length === 1 ? '' : 's'}. Click one to change it.`}
                 </span>
-                {!adding && (
-                  <Button size="sm" icon="plus" onClick={() => chooseSlot('new')}>
-                    Add a slot
-                  </Button>
-                )}
+                <div className="offering-edit-slots-tools">
+                  {/* Drop a slot here to delete it (asks first); it lights up while one is dragged */}
+                  {offering.slots.length > 0 && (
+                    <div
+                      className={`slot-bin${dragging ? ' is-armed' : ''}${overBin ? ' is-over' : ''}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                      }}
+                      onDragEnter={() => setOverBin(true)}
+                      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOverBin(false)}
+                      onDrop={dropOnBin}
+                    >
+                      <Icon name="trash" size={16} />
+                      {overBin ? 'Let go to delete' : 'Drag a slot here to delete'}
+                    </div>
+                  )}
+                  {!adding && (
+                    <Button size="sm" icon="plus" onClick={() => chooseSlot('new')}>
+                      Add a slot
+                    </Button>
+                  )}
+                </div>
               </div>
               <WeeklySchedule
                 slots={weekSlots}
@@ -426,6 +483,11 @@ export function OfferingEditPage() {
                 freeTimes={freeTimes}
                 onFreeClick={(t) => setTime(timeKey(t))}
                 freeLabel={adding ? 'Put here' : 'Move here'}
+                onSlotDragStart={() => setDragging(true)}
+                onSlotDragEnd={() => {
+                  setDragging(false);
+                  setOverBin(false);
+                }}
               />
               {editorOpen && (
                 <SlotEditor
@@ -437,12 +499,33 @@ export function OfferingEditPage() {
                   onOptions={setOptions}
                   onSaved={slotSaved}
                   onCancel={() => chooseSlot('')}
+                  onDelete={askDelete}
                 />
               )}
             </div>
           )}
         </FormStep>
       </Panel>
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        destructive
+        title={toDelete ? `Delete ${slotName(toDelete)}?` : ''}
+        confirmLabel="Delete slot"
+        loading={deleting}
+        onConfirm={deleteSlot}
+        onCancel={() => setToDelete(null)}
+        message={
+          <div className="stack-sm">
+            {toDelete && (
+              <p>
+                {dayLabel(toDelete.day)} {timeText(toDelete)}, room {toDelete.room}. This weekly meeting is removed from the offering.
+              </p>
+            )}
+            {deleteError && <Notice tone="danger">{deleteError}</Notice>}
+          </div>
+        }
+      />
     </>
   );
 }

@@ -233,8 +233,11 @@ export function checkMeetingCounts(course, slots) {
     const hours = course[HOURS_FIELD[type]];
     const expected = Math.ceil(hours / 2);
     if (hours > 0 && meetings.length !== expected) {
+      // e.g. "AS 102 Tutorial 1 meets 2 times a week, but 2 tutorial hours usually means 1 meeting a week."
+      const times = meetings.length === 1 ? 'time' : 'times';
+      const usual = expected === 1 ? 'meeting' : 'meetings';
       warnings.push(
-        `${course.code} ${group} meets ${meetings.length} time(s) a week; ${hours} ${type.toLowerCase()} hours usually means ${expected}`
+        `${course.code} ${group} meets ${meetings.length} ${times} a week, but ${hours} ${type.toLowerCase()} hours usually means ${expected} ${usual} a week.`
       );
     }
   }

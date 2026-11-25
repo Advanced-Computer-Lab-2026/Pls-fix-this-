@@ -29,8 +29,9 @@ const periodOf = (slot) => PERIODS.find((p) => p.startTime === slot.startTime) ?
 const inGrid = (slot) => DAYS.some((d) => d.key === slot.day) && periodOf(slot) !== null;
 const keyOf = (slot) => slot.slotId ?? slot._id ?? `${slot.courseCode}-${slot.type}-${slot.groupNumber}-${slot.day}-${slot.startTime}`;
 
-function SlotCard({ slot, highlighted, selected, showInstructor, onClick }) {
-  const className = `week-slot week-slot-${String(slot.type).toLowerCase()}${highlighted ? ' is-highlighted' : ''}${selected ? ' is-selected' : ''}${onClick ? ' is-clickable' : ''}`;
+function SlotCard({ slot, highlighted, selected, showInstructor, onClick, onDragStart, onDragEnd }) {
+  const draggable = Boolean(onDragStart);
+  const className = `week-slot week-slot-${String(slot.type).toLowerCase()}${highlighted ? ' is-highlighted' : ''}${selected ? ' is-selected' : ''}${onClick ? ' is-clickable' : ''}${draggable ? ' is-draggable' : ''}`;
   const content = (
     <>
       <span className="week-slot-code">{slot.courseCode}</span>
@@ -42,11 +43,35 @@ function SlotCard({ slot, highlighted, selected, showInstructor, onClick }) {
       {showInstructor && slot.instructor && <span className="week-slot-meta">{slot.instructor}</span>}
     </>
   );
-  // A clickable card is a button (keyboard and screen readers reach it)
+  // A clickable card acts as a button (keyboard and screen readers reach it). It is a div with the
+  // button role, not a <button>, because Firefox won't start a drag from a <button>.
   return onClick ? (
-    <button type="button" className={className} aria-pressed={Boolean(selected)} onClick={() => onClick(slot)}>
+    <div
+      role="button"
+      tabIndex={0}
+      className={className}
+      aria-pressed={Boolean(selected)}
+      onClick={() => onClick(slot)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick(slot);
+        }
+      }}
+      draggable={draggable || undefined}
+      onDragStart={
+        draggable
+          ? (e) => {
+              e.dataTransfer.setData('text/plain', String(keyOf(slot)));
+              e.dataTransfer.effectAllowed = 'move';
+              onDragStart(slot);
+            }
+          : undefined
+      }
+      onDragEnd={draggable ? () => onDragEnd?.(slot) : undefined}
+    >
       {content}
-    </button>
+    </div>
   ) : (
     <div className={className}>{content}</div>
   );
@@ -60,6 +85,8 @@ function SlotCard({ slot, highlighted, selected, showInstructor, onClick }) {
 //   slot, each a button (freeLabel, or its own label) calling onFreeClick(time); chosen: true shows
 //   it as picked (e.g. a time the student prefers, My schedule). freeMark: the sign before the
 //   label ('✓'; empty for none)
+//   onSlotDragStart(slot) / onSlotDragEnd(slot): the cards can also be dragged (e.g. onto a delete
+//   bin, Edit offering); the drag carries the slot's id as text
 export function WeeklySchedule({
   slots = [],
   highlight,
@@ -72,6 +99,8 @@ export function WeeklySchedule({
   onFreeClick,
   freeLabel = 'Free',
   freeMark = '✓',
+  onSlotDragStart,
+  onSlotDragEnd,
 }) {
   const placed = slots.filter(inGrid);
   const unplaced = slots.filter((s) => !inGrid(s));
@@ -123,6 +152,8 @@ export function WeeklySchedule({
                               selected={selected?.(slot)}
                               showInstructor={showInstructor}
                               onClick={onSlotClick}
+                              onDragStart={onSlotDragStart}
+                              onDragEnd={onSlotDragEnd}
                             />
                           ))}
                           {free && (
