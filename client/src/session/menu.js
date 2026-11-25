@@ -36,8 +36,8 @@ const ITEMS = {
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
   paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'history' },
   paymentRequests: { to: '/payment-requests', label: 'Payment requests', icon: 'requests' },
-  // A group: hovering (or clicking) it opens its pages
-  payments: { label: 'Payments', icon: 'wallet', children: ['paymentHistory', 'paymentRequests'] },
+  // A group: hovering (or clicking) it opens its pages. The advising student's money in one place
+  finances: { label: 'Finances', icon: 'wallet', children: ['wallet', 'paymentHistory', 'paymentRequests'] },
   // Team 2 Sprint 2
   dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
   exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
@@ -58,8 +58,7 @@ const MENUS = {
     'academicHistory',
     'transcript',
     'preferences',
-    'wallet',
-    'payments',
+    'finances',
     'myAdvisor',
     'myRequests',
     'myGraduationPlan',

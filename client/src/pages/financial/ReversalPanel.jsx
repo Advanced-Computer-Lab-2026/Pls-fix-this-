@@ -1,4 +1,4 @@
-// On a financial record's page:
+// On a financial record's page (buttons for its header):
 //   req 94: a link to the bill's payment receipt or deferred-payment confirmation (once it is settled)
 //   req 102 (Coordinator / Administrator): refund a paid bill to the student's wallet, or cancel an
 //   unpaid deferred charge. Either one cancels the extra-hours request, removes its hours and takes its
@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { formatMoney } from '../../lib/format.js';
-import { Button, Dialog, Field, Notice, Panel, TextArea } from '../../components/ui';
+import { Button, Dialog, Field, Notice, TextArea } from '../../components/ui';
 
 const ACTIONS = {
   refund: {
@@ -36,7 +36,7 @@ function availableAction(record) {
 
 //   record: the financial record (GET /financial-records/:id); isStaff: Coordinator or Administrator
 //   onReversed(record, message): after a refund or cancellation, with the updated record
-export function ReversalPanel({ record, isStaff, onReversed }) {
+export function ReversalActions({ record, isStaff, onReversed }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -76,32 +76,17 @@ export function ReversalPanel({ record, isStaff, onReversed }) {
   };
 
   return (
-    <div style={{ marginTop: '1rem' }}>
-      <Panel
-        padded={false}
-        title={record.document ? record.document.title : 'Reversal'}
-        description={
-          action
-            ? 'Staff can reverse this bill if its extra-hours request has to be cancelled.'
-            : 'The document the student received for this bill.'
-        }
-        actions={
-          <span className="inline">
-            {record.document && (
-              <Button size="sm" icon="invoice" to={`/payments/receipts/${record._id}`} state={{ from: `/financial-records/${record._id}` }}>
-                View {record.document.kind === 'receipt' ? 'receipt' : 'confirmation'}
-              </Button>
-            )}
-            {action && (
-              <Button size="sm" variant="destructive" onClick={() => setOpen(true)} data-testid={`reversal-${action}-btn`}>
-                {config.button}
-              </Button>
-            )}
-          </span>
-        }
-      >
-        {null}
-      </Panel>
+    <>
+      {record.document && (
+        <Button icon="invoice" to={`/payments/receipts/${record._id}`} state={{ from: `/financial-records/${record._id}` }}>
+          View {record.document.kind === 'receipt' ? 'receipt' : 'confirmation'}
+        </Button>
+      )}
+      {action && (
+        <Button variant="destructive" onClick={() => setOpen(true)} data-testid={`reversal-${action}-btn`}>
+          {config.button}
+        </Button>
+      )}
 
       {action && (
         <Dialog
@@ -132,6 +117,6 @@ export function ReversalPanel({ record, isStaff, onReversed }) {
           </div>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }
