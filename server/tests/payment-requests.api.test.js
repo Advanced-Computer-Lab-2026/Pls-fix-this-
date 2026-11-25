@@ -17,6 +17,7 @@ import LedgerEntry from '../src/modules/wallet/ledgerEntry.model.js';
 import ExtraHoursRequest from '../src/modules/extra-hours/extra-hours.model.js';
 import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import Course from '../src/modules/courses/courses.model.js';
+import { Notification } from '../src/modules/notifications/notifications.model.js';
 import { getActiveExtraHours } from '../src/modules/extra-hours/extra-hours.service.js';
 import { buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
@@ -78,6 +79,8 @@ async function studentWithBill() {
 }
 
 const billOf = (bill) => FinancialRecord.findById(bill.id).lean();
+// Req 117: the student's notifications of one type, oldest first
+const notesOf = (user, type) => Notification.find({ user: user._id, type }).sort({ createdAt: 1, _id: 1 }).lean();
 const requestOf = (request) => ExtraHoursRequest.findById(request._id).lean();
 
 describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', () => {
@@ -231,6 +234,15 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       const twice = await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
       assert.equal(twice.status, 409);
       assert.equal(await DeferredCharge.countDocuments({ financialRecord: bill.id }), 1);
+
+      // Req 117: told once, with the charge, its installment and the courses
+      const [note, ...more] = await notesOf(user, 'deferred_charge_created');
+      assert.deepEqual(more, []);
+      assert.equal(note.title, 'Extra hours added to your next installment');
+      assert.ok(note.message.includes(charge.reference), note.message);
+      assert.ok(note.message.includes('Next installment · Winter 2026/2027'), note.message);
+      assert.ok(note.message.includes('CSEN 801, CSEN 802'), note.message);
+      assert.equal(await Notification.countDocuments({ user: user._id, type: 'payment_succeeded' }), 0);
     });
 
     it('is refused once the request is no longer approved', SLOW, async () => {
@@ -275,6 +287,13 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       const twice = await http.post(`/api/payments/${bill.id}/pay-with-wallet`);
       assert.equal(twice.status, 409);
       assert.equal((await Wallet.findOne({ student: user._id }).lean()).balance, 60_000);
+
+      // Req 117: told once (the refused second try sends nothing), with the payment reference
+      const [note, ...more] = await notesOf(user, 'payment_succeeded');
+      assert.deepEqual(more, []);
+      assert.equal(note.title, 'Extra-hours payment received');
+      assert.ok(note.message.includes(payment.reference), note.message);
+      assert.match(note.message, /from your wallet/);
     });
 
     it('a balance that does not cover the amount changes nothing, so the student can still defer', SLOW, async () => {
@@ -324,6 +343,13 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       assert.equal((await requestOf(request)).settlementStatus, 'failed');
       assert.equal((await billOf(bill)).status, 'awaiting_payment_choice');
 
+      // Req 117: the decline is told with Stripe's reason, and nothing was paid
+      const [failedNote] = await notesOf(user, 'payment_failed');
+      assert.equal(failedNote.title, 'Card payment failed');
+      assert.ok(failedNote.message.includes(opened.body.checkout.reference), failedNote.message);
+      assert.ok(failedNote.message.includes(DECLINES.card_declined), failedNote.message);
+      assert.deepEqual(await notesOf(user, 'payment_succeeded'), []);
+
       const listed = (await http.get('/api/payments/my-requests')).body.data.bills[0];
       assert.equal(listed.lastFailure.reason, DECLINES.card_declined);
       assert.equal(listed.canPayNow, true);
@@ -347,6 +373,13 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       assert.equal((await billOf(bill)).status, 'paid');
       assert.equal((await requestOf(request)).settlementStatus, 'paid');
       assert.equal(await getActiveExtraHours(user._id, term._id), 5);
+
+      // Req 117: the paid retry is told once, as a card payment
+      const paidNotes = await notesOf(user, 'payment_succeeded');
+      assert.equal(paidNotes.length, 1);
+      assert.ok(paidNotes[0].message.includes(retry.body.checkout.reference), paidNotes[0].message);
+      assert.match(paidNotes[0].message, /by card/);
+      assert.equal((await notesOf(user, 'payment_failed')).length, 1);
       // A card payment never touches the wallet
       assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 0);
     });

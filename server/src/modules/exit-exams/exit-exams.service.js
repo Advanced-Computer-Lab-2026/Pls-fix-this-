@@ -7,7 +7,7 @@ import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { findStudents, findStudentByStudentId, findUserById } from '../users/users.service.js';
 import { getCoursesByIds, getCourseByCode } from '../courses/courses.service.js';
 import { getCourseOutcomes } from '../academic-records/academic-records.service.js';
-import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyUser, notifyStudent } from '../notifications/notifications.service.js';
 import { notifyExitExamRequested } from '../staff-notifications/staff-notifications.service.js';
 import {
   remainingFailedCourses, exitExamRefusal, exitExamBlockers, buildDecisionNotification, reasonLabel, courseMatch,
@@ -215,11 +215,13 @@ export async function decideRequest(coordinator, id, { decision, note }) {
   ).lean();
   if (!saved) throw new ConflictError('This request was decided in the meantime');
 
-  // The student and the requesting Advisor are told; a failed notification must not undo the decision
+  // The student (req 117) and the requesting Advisor are told; a failed notification must not undo
+  // the decision (notifyStudent only logs one)
   const notification = buildDecisionNotification(decision, request.courseCode, note);
-  for (const userId of new Set([String(request.student), String(request.requestedBy)])) {
+  await notifyStudent(request.student, 'exit_exam_decision', notification);
+  if (request.requestedBy && String(request.requestedBy) !== String(request.student)) {
     try {
-      await notifyUser(userId, notification);
+      await notifyUser(request.requestedBy, notification);
     } catch (err) {
       console.error(`Exit-exam decision notification for request ${id} failed: ${err.message}`);
     }

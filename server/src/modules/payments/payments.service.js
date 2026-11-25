@@ -6,7 +6,7 @@ import DeferredCharge from './deferredCharge.model.js';
 import User from '../users/user.model.js';
 import Course from '../courses/courses.model.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
-import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyStudent } from '../notifications/notifications.service.js';
 import { removeMandatoryCourse } from '../advisingSchedules/advisingSchedules.service.js';
 import { renderTablesPdf, renderReceiptDocumentPdf } from '../../shared/services/pdf.service.js';
 import { getNextReference } from '../counters/counters.service.js';
@@ -44,6 +44,8 @@ import {
   refundRefusal,
   cancelDeferralRefusal,
   reversalNotification,
+  REVERSAL_NOTIFICATION_TYPES,
+  settlementNotification,
 } from './payments.rules.js';
 import { EXTRA_HOURS_REQUEST_MODEL } from '../../core/utils/schemaHelpers.js';
 
@@ -485,6 +487,15 @@ export async function getFinancialRecordDetails(idOrRef, currentUser = null) {
   };
 }
 
+// The student hears about their bill (req 117). notifyStudent only logs a failure, so the payment,
+// deferral or reversal already saved stands.
+const courseCodesOf = (record) => record.items.map((item) => item.courseCode).join(', ');
+
+function notifySettlement(record, kind, details) {
+  const { type, ...notification } = settlementNotification(kind, { courses: courseCodesOf(record), ...details });
+  return notifyStudent(record.student, type, notification);
+}
+
 // ---------- Settling a bill: reqs 88, 90, 91 (wallet; the card is in the gateway module), 92 ----------
 // Every step moves the bill and its extra-hours request together, inside one transaction, and only
 // from the status the bill was read in: two clicks (or two tabs) can never both settle it.
@@ -586,6 +597,7 @@ export async function chooseSettlementOption(idOrRef, settlementOption, user) {
 export async function deferToNextInstallment(idOrRef, user) {
   const billId = await resolveOwnBillId(idOrRef, user);
   const actor = actorOf(user);
+  let bill;
   let charge;
   let extraHoursRequest;
 
@@ -593,6 +605,7 @@ export async function deferToNextInstallment(idOrRef, user) {
     const { record, context } = await loadForSettlement(billId, session, (status) =>
       settleRefusal(status, 'next_installment')
     );
+    bill = record;
     const reference = await getNextReference('DEF', { session });
     [charge] = await DeferredCharge.create(
       [
@@ -617,6 +630,12 @@ export async function deferToNextInstallment(idOrRef, user) {
     );
   });
 
+  await notifySettlement(bill, 'deferred', {
+    amount: charge.amount,
+    reference: charge.reference,
+    installment: charge.installmentLabel,
+  });
+
   return {
     message: `${formatEGP(charge.amount)} was added as ${charge.reference} to: ${charge.installmentLabel}. Your extra hours are now active.`,
     financialRecord: await getFinancialRecordDetails(billId, user),
@@ -632,11 +651,13 @@ export async function deferToNextInstallment(idOrRef, user) {
 export async function payWithWallet(idOrRef, user) {
   const billId = await resolveOwnBillId(idOrRef, user);
   const actor = actorOf(user);
+  let bill;
   let wallet;
   let payment;
 
   await transaction(async (session) => {
     const { record } = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
+    bill = record;
 
     const reference = await getNextReference('PAY', { session });
     [payment] = await Payment.create(
@@ -676,6 +697,8 @@ export async function payWithWallet(idOrRef, user) {
     );
   });
 
+  await notifySettlement(bill, 'paid', { amount: payment.amount, reference: payment.reference, method: 'wallet' });
+
   return {
     message: `${formatEGP(payment.amount)} was paid from your wallet (${payment.reference}). Your extra hours are now active.`,
     financialRecord: await getFinancialRecordDetails(billId, user),
@@ -714,13 +737,22 @@ export async function settleBillByGateway(payment, user, { session }) {
 // A declined card payment shows as Failed in the request's history (req 95). The bill stays Awaiting
 // Payment Choice, so the student can try again (req 93) or choose the next installment.
 export async function recordBillPaymentFailure(payment, user) {
-  const record = await FinancialRecord.findById(payment.financialRecord).select('extraHoursRequest').lean();
+  const record = await FinancialRecord.findById(payment.financialRecord).select('extraHoursRequest student items').lean();
   if (!record) return;
   await recordSettlement(record.extraHoursRequest, {
     settlementStatus: 'failed',
     actor: actorOf(user),
     note: `Card payment ${payment.reference} failed: ${payment.failureReason}`,
   });
+  await notifySettlement(record, 'failed', { amount: payment.amount, reference: payment.reference, reason: payment.failureReason });
+}
+
+// Req 117: an approved card payment of a bill, told to its student once the gateway's transaction
+// has committed (settleBillByGateway runs inside it, so it cannot notify itself)
+export async function notifyBillPaidByGateway(payment) {
+  const record = await FinancialRecord.findById(payment.financialRecord).select('student items').lean();
+  if (!record) return;
+  await notifySettlement(record, 'paid', { amount: payment.amount, reference: payment.reference, method: 'gateway' });
 }
 
 // ---------- Req 88: the student's payment requests ----------
@@ -1001,15 +1033,8 @@ async function revokeScheduleAdditions(request, staff) {
 }
 
 // The student hears about it (req 117); a failed notification does not undo the reversal
-async function notifyReversal(studentId, kind, details) {
-  try {
-    await notifyUser(studentId, reversalNotification(kind, details));
-  } catch (err) {
-    console.error(`Reversal notification for student ${studentId} failed: ${err.message}`);
-  }
-}
-
-const courseCodesOf = (record) => record.items.map((item) => item.courseCode).join(', ');
+const notifyReversal = (studentId, kind, details) =>
+  notifyStudent(studentId, REVERSAL_NOTIFICATION_TYPES[kind], reversalNotification(kind, details));
 
 /**
  * Req 102: refunds a paid bill to the student's wallet (it is created if they have none, e.g. they paid

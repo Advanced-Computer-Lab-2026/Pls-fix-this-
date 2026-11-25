@@ -1,12 +1,19 @@
 import mongoose from 'mongoose';
+import { NOTIFICATION_TYPES, GENERAL_NOTIFICATION_TYPE } from './notifications.rules.js';
 
 const notificationSchema = new mongoose.Schema(
   {
-    user: { 
-      type: mongoose.Schema.Types.ObjectId, 
-      ref: 'User', 
-      required: true, 
-      index: true 
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true
+    },
+    // The event it is about (req 117's student events, or 'general'), so a page can group or filter
+    type: {
+      type: String,
+      enum: NOTIFICATION_TYPES,
+      default: GENERAL_NOTIFICATION_TYPE,
     },
     title: { 
       type: String, 

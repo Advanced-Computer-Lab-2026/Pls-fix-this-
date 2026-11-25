@@ -17,6 +17,7 @@ import {
   markGatewayPaymentPaid,
   prepareBillCheckout,
   recordBillPaymentFailure,
+  notifyBillPaidByGateway,
   settleBillByGateway,
 } from '../payments/payments.service.js';
 import {
@@ -266,15 +267,20 @@ async function applySucceeded(intent) {
     const isTopUp = payment.purpose === 'wallet_top_up';
     if (isTopUp) await assertCanTopUp(payment.student);
 
+    let billPaid = null;
     await mongoose.connection.transaction(async (session) => {
+      billPaid = null; // a retried transaction starts over
       const paid = await markGatewayPaymentPaid(payment._id, intent.id, { session, fromStatuses: PAYABLE_STATUSES });
       if (!paid) return; // already applied (or refunded) by another delivery
       if (isTopUp) {
         await creditTopUp(paid.student, { id: paid._id, reference: paid.reference, amount: paid.amount }, { session });
       } else {
         await settleBillByGateway(paid, student, { session });
+        billPaid = paid;
       }
     });
+    // Only after the commit, and only for the delivery that applied it (req 117)
+    if (billPaid) await notifyBillPaidByGateway(billPaid);
   } catch (error) {
     if (!isRefusal(error)) throw error;
     await refuseSucceeded(intent, payment, isDuplicateKey(error) ? 'This bill is already paid' : error.message);

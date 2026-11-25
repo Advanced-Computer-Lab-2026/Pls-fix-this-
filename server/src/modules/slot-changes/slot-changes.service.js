@@ -6,7 +6,7 @@ import { findLatestSchedule, scheduleHasSlot } from '../schedules/schedules.serv
 import { findSlotsByIds } from '../courseOfferings/courseOfferings.service.js';
 import { assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { findUserById } from '../users/users.service.js';
-import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyStudent } from '../notifications/notifications.service.js';
 // req 119: the student's Advisor hears when a request is submitted or withdrawn (Team 2)
 import { notifySlotChangeSubmitted, notifySlotChangeWithdrawn } from '../staff-notifications/staff-notifications.service.js';
 import { NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
@@ -403,8 +403,9 @@ export async function decideSlotChange(user, requestId, { decision, approvedSlot
 
   // 5. Tell the student (req 117). The answer is saved, so a failed notification is only logged.
   try {
-    await notifyUser(
+    await notifyStudent(
       request.student,
+      'slot_change_decision',
       decisionNotification({
         decision,
         courseCode: loaded.current?.course?.code ?? (await findSlotsByIds([request.currentSlotId]))[0]?.course?.code,

@@ -186,3 +186,33 @@ export function reversalNotification(kind, { amount, courses, reference, reason 
     message: `${formatEGP(amount)} for ${courses} was removed from your next installment (${reference}). The extra-hours request was cancelled and its hours removed. Reason: ${reason}`,
   };
 }
+
+// The notification type of each reversal (req 117)
+export const REVERSAL_NOTIFICATION_TYPES = { refund: 'refund_issued', cancel_deferral: 'deferred_charge_cancelled' };
+
+// ---------- Req 117: settling a bill ----------
+
+// What the student is told when their bill is paid (reqs 91, 93), a card payment fails (req 93), or
+// the amount goes on their next installment (req 92). → { type, title, message }
+// details: { amount (piasters), courses ("CSEN 401, ..."), reference, method, installment, reason }
+export function settlementNotification(kind, { amount, courses, reference, method, installment, reason }) {
+  if (kind === 'paid') {
+    return {
+      type: 'payment_succeeded',
+      title: 'Extra-hours payment received',
+      message: `${formatEGP(amount)} for ${courses} was paid ${method === 'wallet' ? 'from your wallet' : 'by card'} (${reference}). Your extra hours are now active, and the receipt is in your payment history.`,
+    };
+  }
+  if (kind === 'failed') {
+    return {
+      type: 'payment_failed',
+      title: 'Card payment failed',
+      message: `Your card payment of ${formatEGP(amount)} for ${courses} (${reference}) failed: ${reason ?? 'the card was declined'}. Nothing was charged. You can try again or add the amount to your next installment.`,
+    };
+  }
+  return {
+    type: 'deferred_charge_created',
+    title: 'Extra hours added to your next installment',
+    message: `${formatEGP(amount)} for ${courses} was added to ${installment} (${reference}). Your extra hours are now active. Nothing was charged to your wallet or card.`,
+  };
+}

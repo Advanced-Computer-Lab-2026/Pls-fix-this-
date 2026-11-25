@@ -382,3 +382,18 @@ export function canViewPlan(viewer, plan, assignedAdvisorId) {
   if (viewer.role === 'advisor') return isViewer(plan.submittedBy) || isAssignedAdvisor(viewer, assignedAdvisorId);
   return viewer.role === 'student' && plan.status === 'Accepted' && String(plan.student) === String(viewer.id);
 }
+
+// Req 117: what the student is told when the Coordinator decides their plan (req 113)
+export function planDecisionNotification(decision, responseNote) {
+  const note = responseNote ? ` Coordinator's note: ${responseNote}` : '';
+  if (decision === 'Accepted') {
+    return {
+      title: 'Your graduation plan was accepted',
+      message: `The Coordinator accepted your graduation plan. You can now view it.${note}`,
+    };
+  }
+  return {
+    title: 'Your graduation plan was rejected',
+    message: `The Coordinator rejected your graduation plan. Your advisor will correct it and submit it again.${note}`,
+  };
+}

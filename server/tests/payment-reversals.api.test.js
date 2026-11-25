@@ -178,6 +178,7 @@ describe('Req 102: refunding a paid extra-hours charge or cancelling an unpaid d
 
       const notice = await Notification.findOne({ user: user._id, title: 'Extra-hours payment refunded' }).lean();
       assert.match(notice.message, new RegExp(payment.refund.reference));
+      assert.equal(notice.type, 'refund_issued'); // req 117
 
       // Never twice
       const twice = await refund(staff.administrator, bill);
@@ -223,7 +224,7 @@ describe('Req 102: refunding a paid extra-hours charge or cancelling an unpaid d
       // Nothing was paid, so nothing goes to the wallet
       assert.equal(await Wallet.countDocuments({ student: user._id }), 0);
       assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 0);
-      assert.ok(await Notification.exists({ user: user._id, title: 'Deferred charge cancelled' }));
+      assert.ok(await Notification.exists({ user: user._id, title: 'Deferred charge cancelled', type: 'deferred_charge_cancelled' }));
 
       assertError(await cancelDeferral(staff.coordinator, bill), 409, 'This deferred charge was already cancelled');
     });

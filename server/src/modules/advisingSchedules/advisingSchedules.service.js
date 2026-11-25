@@ -12,7 +12,7 @@ import {
   replaceScheduleSlots, markScheduleReady,
 } from '../schedules/schedules.service.js';
 import { getScheduleValidation } from '../eligible-courses/eligible-courses.service.js';
-import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyStudent } from '../notifications/notifications.service.js';
 import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { findUserById } from '../users/users.service.js';
 import { getStudentPreferences } from '../schedule-preferences/schedule-preferences.service.js';
@@ -246,8 +246,8 @@ export async function markReady(studentId, termId, user) {
   const marked = await markScheduleReady(schedule._id, EDITABLE_STATUSES, user.id);
   if (!marked) throw new ConflictError('The schedule was changed meanwhile; reload it and try again');
 
-  // 5. tell the student (req 117: the general notification Team 1's module offers)
-  await notifyUser(student._id, {
+  // 5. tell the student (req 117)
+  await notifyStudent(student._id, 'schedule_ready_for_review', {
     title: 'Your schedule is ready for review',
     message: `Your advising schedule for ${term.name} is ready. You can view it and request slot changes before the advising deadline.`,
   });

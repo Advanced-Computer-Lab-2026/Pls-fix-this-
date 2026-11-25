@@ -56,7 +56,7 @@ const UNAUTHENTICATED = /^(Not authenticated|Invalid token|Token expired)$/;
 // are allowed, and any key that is in neither list fails the test that sees it. The id is accepted
 // under "id" or "_id" here, so that its casing fails the two tests written for it (see "the
 // response body") and not every test in the file.
-const OTHER_KNOWN_KEYS = ['_id', 'user', 'updatedAt', '__v'];
+const OTHER_KNOWN_KEYS = ['_id', 'user', 'updatedAt', '__v', 'type'];
 const KNOWN_KEYS = ['id', 'title', 'message', 'read', 'createdAt', ...OTHER_KNOWN_KEYS];
 
 // Rows are stamped a minute apart in the order they are added, unless a test passes its own time

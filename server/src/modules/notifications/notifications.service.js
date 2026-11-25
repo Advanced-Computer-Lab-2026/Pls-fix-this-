@@ -1,5 +1,11 @@
 import { Notification } from './notifications.model.js';
-import { NotFoundError } from '../../core/errors/AppError.js'; 
+import { NotFoundError } from '../../core/errors/AppError.js';
+import { findStudents } from '../users/users.service.js';
+import {
+  GENERAL_NOTIFICATION_TYPE,
+  isRelevantForStudent,
+  isStudentNotificationType,
+} from './notifications.rules.js';
 
 export async function getNotifications(userId) {
   // Return notifications sorted by newest first
@@ -8,18 +14,50 @@ export async function getNotifications(userId) {
 
 export async function markAsRead(userId, notificationId) {
   const notification = await Notification.findOne({ _id: notificationId, user: userId });
-  
+
   if (!notification) {
     throw new NotFoundError('Notification not found or access denied');
   }
-  
+
   notification.read = true;
   await notification.save();
-  
+
   return notification;
 }
-// Creates one in-app notification for a user. Other modules call this from their services
-// (e.g. extra-hours decisions, req 87); Team 1's notify() can replace it when the event types are agreed.
-export async function notifyUser(userId, { title, message }) {
-  return Notification.create({ user: userId, title, message });
+
+// Creates one in-app notification for any user. Staff events (e.g. a new extra-hours request for the
+// Coordinator) use this; student events go through notifyStudent below.
+export async function notifyUser(userId, { title, message, type = GENERAL_NOTIFICATION_TYPE }) {
+  return Notification.create({ user: userId, type, title, message });
+}
+
+/**
+ * Req 117: tells students about an event of theirs. type is one of STUDENT_NOTIFICATION_TYPES; a
+ * student whose type the event is not for (e.g. an advising student and a swap) gets nothing.
+ * Every caller has already saved its action, so a failure here is logged and never thrown: the
+ * action must not fail because its notification did. An unknown type is a programming error and
+ * does throw. → the notifications created
+ */
+export async function notifyStudents(studentIds, type, { title, message }) {
+  if (!isStudentNotificationType(type)) throw new Error(`Unknown student notification type: ${type}`);
+  const ids = [...new Set(studentIds.filter(Boolean).map(String))];
+  if (!ids.length) return [];
+
+  try {
+    const students = await findStudents({ _id: { $in: ids } });
+    const recipients = students.filter((student) => isRelevantForStudent(type, student));
+    if (!recipients.length) return [];
+    return await Notification.insertMany(
+      recipients.map((student) => ({ user: student._id, type, title, message }))
+    );
+  } catch (err) {
+    console.error(`Notification "${type}" for ${ids.length} student(s) failed: ${err.message}`);
+    return [];
+  }
+}
+
+// The same for one student → the notification, or null when none was sent
+export async function notifyStudent(studentId, type, content) {
+  const [notification] = await notifyStudents([studentId], type, content);
+  return notification ?? null;
 }

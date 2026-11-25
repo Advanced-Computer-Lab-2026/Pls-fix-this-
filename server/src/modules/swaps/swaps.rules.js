@@ -76,3 +76,24 @@ export function canCompleteSwap(request, viewer, requester) {
     && requester?.status === 'Processed'                                       // both schedules processed
     && same(requester.tutorialGroupId, request.currentGroupId);                // still in that group
 }
+
+// req 117 — the notifications of a swap. They never name the other student.
+export function swapOpenedNotification(requesterGroup) {
+  return {
+    title: 'A swap request wants your group',
+    message: `A student in group ${requesterGroup} wants to swap into your group. Open Swap groups to see their schedule and accept it before the swap deadline.`,
+  };
+}
+
+export function swapCompletedNotification(role, { newGroup, ownRequestClosed = false }) {
+  if (role === 'requester') {
+    return {
+      title: 'Your swap request was completed',
+      message: `Another student accepted your swap request. You are now in group ${newGroup}.`,
+    };
+  }
+  return {
+    title: 'Swap completed',
+    message: `You are now in group ${newGroup}.${ownRequestClosed ? ' Your own open swap request was closed.' : ''}`,
+  };
+}
