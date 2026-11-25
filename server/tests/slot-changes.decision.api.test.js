@@ -30,6 +30,7 @@ const slots = {};
 let student;
 let schedule;
 let term;
+let advisorId;
 
 const as = (token, method, url) => api()[method](url).set('Authorization', `Bearer ${token}`);
 const decide = (id, body, token = tokens.coordinator) => as(token, 'patch', `/api/slot-change-requests/${id}/decision`).send(body);
@@ -62,6 +63,7 @@ describe('Slot-change requests: compare (req 47) and decide (req 48)', SLOW, () 
 
     const admin = await createUser('administrator');
     const advisor = await createUser('advisor');
+    advisorId = advisor._id;
     const otherAdvisor = await createUser('advisor');
     const coordinator = await createUser('coordinator');
     student = await createUser('student', { studentType: 'advising', advisorId: advisor._id });
@@ -191,5 +193,19 @@ describe('Slot-change requests: compare (req 47) and decide (req 48)', SLOW, () 
     const res = await decide(request._id, { decision: 'Rejected' });
     assert.equal(res.status, 200, res.text);
     await Schedule.updateOne({ _id: schedule._id }, { status: 'Ready for Student Review' });
+  });
+
+  // Req 119 (Team 2): the student's Advisor hears when a request is submitted and when it is withdrawn
+  it('req 119: notifies the Advisor on submit and on withdraw', async () => {
+    const res = await as(tokens.student, 'post', '/api/slot-change-requests').send({ slotId: String(slots.math._id) });
+    assert.equal(res.status, 201, res.text);
+    const id = res.body.request.requestId;
+    const submitted = await Notification.findOne({ user: advisorId, title: 'Slot-change request submitted' }).lean();
+    assert.match(submitted?.message ?? '', /submitted a slot-change request for the MATH 103 lecture\. It is waiting for your response\.$/);
+
+    const withdrawn = await as(tokens.student, 'patch', `/api/slot-change-requests/${id}/withdraw`);
+    assert.equal(withdrawn.status, 200, withdrawn.text);
+    const note = await Notification.findOne({ user: advisorId, title: 'Slot-change request withdrawn' }).lean();
+    assert.match(note?.message ?? '', /withdrew their slot-change request for the MATH 103 lecture\. No response is needed\.$/);
   });
 });

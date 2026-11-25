@@ -3,7 +3,7 @@ import { Router } from 'express';
 import * as controller from './exit-exams.controller.js';
 import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';
-import { createSchema, listQuerySchema, idParamsSchema, decisionSchema } from './exit-exams.validation.js';
+import { createSchema, listQuerySchema, idParamsSchema, decisionSchema, eligibilityQuerySchema } from './exit-exams.validation.js';
 
 const router = Router();
 
@@ -15,6 +15,8 @@ router.get('/', auth, requireRole('coordinator'), validate(listQuerySchema, 'que
 // Req 115: an advising student sees the requests submitted for them. Must stay above '/:id'.
 // Advisors use it too, for their own advising students' requests.
 router.get('/mine', auth, requireRole('student', 'advisor'), controller.listMyRequests);
+// Req 108: whether an exit exam can be requested for the student, for which course, and why not. Above '/:id'.
+router.get('/eligibility', auth, requireRole('advisor'), validate(eligibilityQuerySchema, 'query'), controller.getRequestEligibility);
 router.get('/:id', auth, requireRole('coordinator'), validate(idParamsSchema, 'params'), controller.getRequest);
 
 // Req 109: the Coordinator approves or rejects a pending request with a response note

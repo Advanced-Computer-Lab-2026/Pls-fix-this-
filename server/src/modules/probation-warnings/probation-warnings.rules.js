@@ -80,7 +80,7 @@ export function probationWarningEmail({ fullName, semesters, gpa }) {
 
   return {
     subject: 'Academic probation warning: two consecutive semesters',
-    text: `${greeting}\n\n${fact}\n\n${warning}\n\n${advice}\n\n${BRAND}\n`,
+    text: `${greeting}\n\n${fact}\n\n${warning}\n\n${advice}\n\nSincerely,\nPls-fix-this- team\n`,
     html: `<!doctype html>
 <html lang="en">
   <body style="margin:0;padding:24px;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
@@ -95,6 +95,7 @@ export function probationWarningEmail({ fullName, semesters, gpa }) {
                 ${paragraph(fact)}
                 ${paragraph(warning, 'font-weight:bold;color:#9b1c1c;')}
                 ${paragraph(advice)}
+                <p style="margin:0;font-size:14px;line-height:22px;color:#52606d;">Sincerely,<br/><strong>Pls-fix-this- team</strong></p>
               </td>
             </tr>
           </table>

@@ -1,7 +1,7 @@
 // Req 79: unit tests for the schedule validation rules (no database)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSchedule } from '../src/modules/eligible-courses/eligible-courses.rules.js';
+import { validateSchedule, mandatoryDueInTerm } from '../src/modules/eligible-courses/eligible-courses.rules.js';
 
 // CSEN 401: 4 lecture hours (2 meetings), 2 tutorial hours (1), no lab; 6 credit hours
 const csen401 = { _id: 'c1', code: 'CSEN 401', name: 'Computer Programming Lab', creditHours: 6, lectureHours: 4, tutorialHours: 2, labHours: 0 };
@@ -139,4 +139,16 @@ test('with no allowance for the semester, credit hours are not checked (warning 
   assert.deepEqual(result.summary, { blocking: 0, warnings: 1, valid: true });
   assert.equal(result.creditHours.allowed, null);
   assert.equal(result.creditHours.remaining, null);
+});
+
+test('only the mandatory courses given in the term count: a Winter-only course is not missing from Spring', () => {
+  const candidates = [
+    { courseCode: 'CSEN 701', reason: 'failed' },
+    { courseCode: 'CSEN 702', reason: 'unattended' },
+    { courseCode: 'MATH 203', reason: 'failed' },
+  ];
+  // the term offers MATH 203 only (codes compared without spaces or case)
+  assert.deepEqual(mandatoryDueInTerm(candidates, ['math203', 'CSEN 1001']).map((c) => c.courseCode), ['MATH 203']);
+  assert.deepEqual(mandatoryDueInTerm(candidates, []), []);
+  assert.equal(mandatoryDueInTerm(candidates, ['CSEN 701', 'CSEN 702', 'MATH 203']).length, 3);
 });

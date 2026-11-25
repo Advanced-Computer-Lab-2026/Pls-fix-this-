@@ -11,7 +11,6 @@ import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   DataTable, FilterBar, FilterDate, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, StatusBadge, Toolbar,
 } from '../../components/ui';
-import { slotText } from '../schedule/scheduleFormat.js';
 
 const KEYS = ['search', 'status', 'termId', 'advisorId', 'courseCode', 'from', 'to'];
 
@@ -52,8 +51,8 @@ export function SlotChangeRequestsPage() {
           '—'
         ),
     },
-    { key: 'slot', header: 'Current slot', render: (r) => slotText(r.currentSlot) },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'term', header: 'Term', render: (r) => (terms ?? []).find((t) => String(t._id) === String(r.termId))?.name ?? '—' },
     { key: 'createdAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.createdAt)}</span> },
   ];
 

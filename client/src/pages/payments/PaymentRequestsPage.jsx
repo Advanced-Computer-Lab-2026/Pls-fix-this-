@@ -42,19 +42,13 @@ function BillCard({ bill, onPay, onDefer }) {
       actions={<StatusBadge status={bill.statusLabel} />}
     >
       <div data-testid={`payment-request-${bill.reference}`}>
-        {(bill.lastFailure || bill.status === 'awaiting_payment' || bill.decisionNote) && (
+        {(bill.lastFailure || bill.decisionNote) && (
           <div className="panel-body stack-sm">
-            {bill.lastFailure ? (
+            {bill.lastFailure && (
               <Notice tone="danger" title="Your last card payment did not go through">
                 {bill.lastFailure.reason ?? 'The payment failed'}. Nothing was charged. You can try again with another card or
-                your wallet.
+                your wallet, or add the amount to your next installment.
               </Notice>
-            ) : (
-              bill.status === 'awaiting_payment' && (
-                <Notice tone="info" title="You chose to pay now">
-                  Pay with your wallet balance or by card to activate these hours.
-                </Notice>
-              )
             )}
             {bill.decisionNote && (
               <p className="text-callout">

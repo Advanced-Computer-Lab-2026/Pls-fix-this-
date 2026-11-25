@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { TEST_DB_NAME, buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
-import { mockResend, emailsTo, withResendReply, resendError } from './helpers/emailFixtures.js';
+import { mockResend, emailsTo, withResendReply, resendError, TEST_FROM_NOTIFY } from './helpers/emailFixtures.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
 import ProbationWarning from '../src/modules/probation-warnings/probation-warnings.model.js';
 import { runProbationWarnings } from '../src/modules/probation-warnings/probation-warnings.service.js';
@@ -77,6 +77,8 @@ describe('req 118: probation warning email', () => {
     assert.deepEqual(summary.failed, []);
 
     const [mail] = emailsTo(users.omar.gucEmail);
+    // Sent from the notification sender, never the one used for login codes
+    assert.equal(mail.from, TEST_FROM_NOTIFY);
     assert.equal(mail.subject, 'Academic probation warning: two consecutive semesters');
     assert.match(mail.text, /^Dear Omar Ali,/);
     assert.match(mail.text, /2 consecutive semesters \(Spring 2024\/2025 and Winter 2025\/2026\)/);

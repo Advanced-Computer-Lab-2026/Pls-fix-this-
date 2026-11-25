@@ -403,7 +403,7 @@ Error tests: use an unused code such as `CSEN 103` so you don't hit the duplicat
 
 `warnings` lists things that are allowed but unusual:
 - the course is not normally offered in the term's season
-- a group's meetings per week don't match the course's hours (2 hours = 1 meeting, odd hours round up), e.g. `TST 406 Lecture 1 meets 1 time(s) a week; 4 lecture hours usually means 2`
+- a group's meetings per week don't match the course's hours (2 hours = 1 meeting, odd hours round up), e.g. `TST 406 Lecture 1 meets 1 time a week, but 4 lecture hours usually means 2 meetings a week.`
 - **electives** (only warnings, each explaining why): a different group structure from the study group (`Elective TST 409: ... Electives can have fewer or different groups because not every student takes them, so this is only a warning`), or a clash with a core course's students (`Elective clash, not blocked: ... it is allowed because not every student takes electives`)
 - a lecture-only course with several lecture groups: its students can't be told apart, so its lectures weren't checked against other courses
 
@@ -707,9 +707,9 @@ Folder **"9 Delete (req 26)"**, run after everything else on the run's own test 
 | D1 delete TST 401 Lab 2 (group 2's only session; the study group has group 2) | `409` "group 2 would have no tutorial or lab left in TST 401" |
 | D2 delete the CSEN sem 8 TST 401's only Lab | `409` "Update the course's lab hours to 0 first, or delete the whole offering" |
 | D3 delete its only Lecture | `409` (lecture hours) |
-| D3b delete one of TST 411 Lab 1's two weekly meetings | `200` + warning "Lab 1 meets 1 time(s) a week" |
+| D3b delete one of TST 411 Lab 1's two weekly meetings | `200` + warning "Lab 1 meets 1 time a week" |
 | D3c delete Lab 1's last meeting (TST 411 is alone in CSEN semester 10) | `200` |
-| D4 delete one of TST 405 Lecture 2's two meetings | `200` + warning "Lecture 2 meets 1 time(s) a week" |
+| D4 delete one of TST 405 Lecture 2's two meetings | `200` + warning "Lecture 2 meets 1 time a week" |
 | D5 delete Lecture 2's last meeting while Tutorial 2 belongs to it | `409` "last meeting of lecture group 2" |
 | D6 / D7 slot through the wrong offering / unknown slot | `404` |
 | D8 bad ids | `400` |

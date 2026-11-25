@@ -52,7 +52,7 @@ export function OfferingAdjustPage() {
   // Done with this offering: the next one in the queue, or save the course's waiting hours
   async function finish() {
     if (nextInQueue) {
-      navigate(`/admin/offerings/${nextInQueue.offeringId}/adjust`, { state: location.state });
+      navigate(`/admin/offerings/${nextInQueue.offeringId}/adjust`, { state: location.state, replace: true });
       return;
     }
     if (pending) {
@@ -61,14 +61,14 @@ export function OfferingAdjustPage() {
       try {
         const { course } = await api.patch(`/courses/${pending.courseId}`, pending.changes);
         toast.success(`${course.code} saved with its new hours`);
-        navigate(`/admin/courses/${course._id}`);
+        navigate(`/admin/courses/${course._id}`, { replace: true });
       } catch (e) {
         setActionError(e.message);
         setBusy('');
       }
       return;
     }
-    navigate(returnTo ?? `/admin/offerings/${id}`);
+    navigate(returnTo ?? `/admin/offerings/${id}`, { replace: true });
   }
 
   const offering = data?.offering;

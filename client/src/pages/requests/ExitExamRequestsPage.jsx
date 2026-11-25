@@ -12,7 +12,8 @@ import {
   StatusBadge, Toolbar, useToast,
   PersonCell,
 } from '../../components/ui';
-import { DecisionDialog } from './DecisionDialog.jsx';
+import { DecisionForm } from './DecisionForm.jsx';
+import './requests.css';
 import { RequestHistory } from './RequestHistory.jsx';
 
 const PAGE_SIZE = 20;
@@ -47,6 +48,7 @@ export function ExitExamRequestsPage() {
         </span>
       ),
     },
+    // The reason is on the request's own page (clicking the row opens it), not in the list
     { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
     { key: 'decision', header: 'Status', render: (r) => <StatusBadge status={r.decision} /> },
     { key: 'submittedAt', header: 'Sent', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
@@ -91,7 +93,6 @@ export function ExitExamRequestPage() {
   const location = useLocation();
   const toast = useToast();
   const { data: r, error, setData } = useLoad(() => api.get(`/exit-exam-requests/${id}`).then((d) => d.data), [id]);
-  const [deciding, setDeciding] = useState(null);
   const back = { to: `/exit-exams${location.state?.fromList ?? ''}`, label: 'Exit-exam requests' };
 
   if (error) {
@@ -110,19 +111,7 @@ export function ExitExamRequestPage() {
         subtitle={r && `${r.student?.studentId ?? ''} · requested by ${r.requestedBy?.fullName ?? '—'} on ${formatDateTime(r.submittedAt)}`}
         back={back}
         actions={
-          r &&
-          (r.decision === 'Pending' ? (
-            <>
-              <Button variant="destructive" onClick={() => setDeciding('Rejected')}>
-                Reject
-              </Button>
-              <Button variant="success" onClick={() => setDeciding('Approved')}>
-                Approve
-              </Button>
-            </>
-          ) : (
-            <StatusBadge status={r.decision} />
-          ))
+          r && r.decision !== 'Pending' && <StatusBadge status={r.decision} />
         }
       />
       {!r ? (
@@ -144,7 +133,17 @@ export function ExitExamRequestPage() {
           <div className="columns-2">
             <Panel title="Decision">
               {r.decision === 'Pending' ? (
-                <p className="text-callout text-secondary">Waiting for a coordinator’s decision.</p>
+                <DecisionForm
+                  hints={{
+                    Approved: 'The graduation plan may then represent the course by an exit exam.',
+                    Rejected: 'The advisor must then place the course in a valid term before submitting the graduation plan.',
+                  }}
+                  send={async ({ decision, note }) => {
+                    const { data } = await api.patch(`/exit-exam-requests/${id}/decision`, { decision, note });
+                    setData(data);
+                    toast.success(decision === 'Approved' ? 'Exit exam approved' : 'Request rejected');
+                  }}
+                />
               ) : (
                 <DescriptionList
                   columns={2}
@@ -162,23 +161,6 @@ export function ExitExamRequestPage() {
             </Panel>
           </div>
         </div>
-      )}
-      {deciding && (
-        <DecisionDialog
-          decision={deciding}
-          hint={
-            deciding === 'Approved'
-              ? 'The graduation plan may then represent the course by an exit exam.'
-              : 'The advisor must then place the course in a valid term before submitting the graduation plan.'
-          }
-          onClose={() => setDeciding(null)}
-          send={async ({ decision, note }) => {
-            const { data } = await api.patch(`/exit-exam-requests/${id}/decision`, { decision, note });
-            setData(data);
-            setDeciding(null);
-            toast.success(decision === 'Approved' ? 'Exit exam approved' : 'Request rejected');
-          }}
-        />
       )}
     </>
   );

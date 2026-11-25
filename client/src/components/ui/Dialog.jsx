@@ -6,7 +6,9 @@ import './ConfirmDialog.css';
 // It dims the page (§12 dim to focus) and materializes like ConfirmDialog.
 //   open, title, description, children, onClose
 //   submitLabel, onSubmit, submitting, submitDisabled, destructive — the footer's main button
+//   submitVariant — the main button's colour when it isn't the usual green/red (e.g. 'primary')
 //   cancelLabel — the other button (e.g. Close once a task is done); wide — for tables and grids
+//   side — 'right' shows it as a full-height sheet sliding in from the right (a longer form)
 // The content is a <form>, so Enter submits; Escape, Cancel and a click outside close it.
 export function Dialog({
   open,
@@ -21,6 +23,7 @@ export function Dialog({
   destructive = false,
   submitVariant,
   wide = false,
+  side,
   cancelLabel = 'Cancel',
 }) {
   const ref = useRef(null);
@@ -35,7 +38,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={`dialog${wide ? ' dialog-wide' : ''}`}
+      className={`dialog${wide ? ' dialog-wide' : ''}${side === 'right' ? ' dialog-sheet' : ''}`}
       aria-labelledby="form-dialog-title"
       onCancel={(event) => {
         event.preventDefault();

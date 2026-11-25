@@ -15,7 +15,7 @@ import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
   findSlotsByIds, findSlots, findOfferings, reserveSeats, releaseSeats, GUC_SLOTS as GUC_PERIODS,
 } from '../courseOfferings/courseOfferings.service.js';
-import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 import { findUserById, findStudents } from '../users/users.service.js';
 // req 81: pending slot-change requests (the slot-changes module also imports this service; that's fine
@@ -1167,7 +1167,7 @@ export async function getMyProcessedSchedule(user, termId) {
 // req 49 — writes the schedule as a PDF into stream (e.g. the Express response): the same weekly
 // grid and facts the student sees and prints. Takes a schedule returned by
 // getMyProcessedSchedule, so access is already checked
-const SLOT_TONES = { Lecture: 'info', Tutorial: 'progress', Lab: 'warning' }; // the web grid's colours
+const SLOT_TONES = { Lecture: 'lecture', Tutorial: 'tutorial', Lab: 'lab' }; // the web grid's colours
 
 export function writeSchedulePdf(schedule, stream) {
   const { student } = schedule;
@@ -1250,6 +1250,10 @@ export async function processSchedule(scheduleId, staff) {
   const schedule = await Schedule.findById(scheduleId).lean();
   if (!schedule) throw new NotFoundError('Schedule not found');
 
+  // 1b. the advising deadline of the schedule's term applies to staff too (Team 3's check, 403
+  //     once it has passed): affected actions are blocked after their deadline (reqs 16-17)
+  await assertBeforeDeadline(schedule.termId, 'advising');
+
   // 2. the facts the rule needs: our slot changes, Team 2's extra hours, Team 5's removals
   const student = await findUserById(schedule.student);
   const [pendingSlotChanges, unresolvedExtraHours, unresolvedPaymentChoice, pendingRemoval] = await Promise.all([
@@ -1294,6 +1298,9 @@ export async function reopenSchedule(scheduleId, reason, staff) {
   // 1. the schedule (404)
   const schedule = await Schedule.findById(scheduleId).lean();
   if (!schedule) throw new NotFoundError('Schedule not found');
+
+  // 1b. not after the advising deadline of its term (403), the same as processing
+  await assertBeforeDeadline(schedule.termId, 'advising');
 
   // 2. only a Processed advising schedule (409)
   const reasons = reopenBlockers(schedule);

@@ -2,7 +2,6 @@
 
 export const FINANCIAL_RECORD_STATUSES = [
   'awaiting_payment_choice',
-  'awaiting_payment',
   'paid',
   'deferred',
   'refunded',
@@ -13,7 +12,6 @@ export const SETTLEMENT_OPTIONS = ['pay_now', 'next_installment'];
 
 export const STATUS_LABELS = {
   awaiting_payment_choice: 'Awaiting Payment Choice',
-  awaiting_payment: 'Awaiting Payment',
   paid: 'Paid',
   deferred: 'Deferred',
   refunded: 'Refunded',
@@ -94,16 +92,16 @@ export function summarizeRecords(records = []) {
 
 // ---------- Settling a bill (reqs 88, 90-92) and its invoice (req 97) ----------
 
-// Bills still waiting on the student: the Payment requests page (req 88)
-export const UNSETTLED_STATUSES = ['awaiting_payment_choice', 'awaiting_payment'];
+// Bills still waiting on the student: the Payment requests page (req 88). A bill stays Awaiting
+// Payment Choice until it is paid or deferred, including after a failed or cancelled card payment.
+export const UNSETTLED_STATUSES = ['awaiting_payment_choice'];
 // Bills with an outcome: the payment history (req 97). Each has a receipt or a confirmation (req 94).
 export const SETTLED_STATUSES = ['paid', 'deferred', 'refunded', 'deferred_cancelled'];
 
-// Pay now (req 91) works until the bill is paid or deferred, including after a failed card payment
+// Req 90: both options stay open until one is confirmed: pay now (req 91) by a successful payment,
+// the next installment (req 92) by deferring. Starting or failing a card payment confirms nothing.
 export const canPayNow = (status) => UNSETTLED_STATUSES.includes(status);
-// Req 90: the next installment can be chosen only while no option is confirmed. Once the student has
-// started paying (pay now), the bill stays pay now.
-export const canDefer = (status) => status === 'awaiting_payment_choice';
+export const canDefer = (status) => UNSETTLED_STATUSES.includes(status);
 
 // The installment a deferred charge is added to (req 92), named after the request's term
 export const installmentLabel = (termName) => (termName ? `Next installment · ${termName}` : 'Next installment');
@@ -112,9 +110,6 @@ export const installmentLabel = (termName) => (termName ? `Next installment · $
 export function settleRefusal(status, option) {
   const allowed = option === 'next_installment' ? canDefer(status) : canPayNow(status);
   if (allowed) return null;
-  if (status === 'awaiting_payment') {
-    return 'You already chose to pay now, so this amount cannot be moved to the next installment';
-  }
   return `This bill is already ${statusLabel(status).toLowerCase()}`;
 }
 

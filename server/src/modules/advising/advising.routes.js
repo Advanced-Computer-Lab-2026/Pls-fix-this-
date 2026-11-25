@@ -4,7 +4,13 @@ import { auth } from '../../core/middleware/auth.js';
 import { requireRole } from '../../core/middleware/requireRole.js';
 import { validate } from '../../core/middleware/validate.js';
 import * as advisingController from './advising.controller.js';
-import { listStudentsQuerySchema, studentIdParamsSchema } from './advising.validation.js';
+import {
+  listStudentsQuerySchema,
+  studentIdParamsSchema,
+  termQuerySchema,
+  mandatorySelectionSchema,
+  bachelorProjectSchema,
+} from './advising.validation.js';
 
 const router = Router();
 
@@ -36,6 +42,39 @@ router.get(
   requireRole('advisor', 'coordinator'),
   validate(studentIdParamsSchema, 'params'),
   advisingController.getMandatoryCandidates
+);
+
+// Req 63: the mandatory courses that can go into the term's draft, and adding the selected ones.
+// The student's own Advisor or any Coordinator (Team 4's draft rule, checked in the service).
+router.get(
+  '/students/:studentId/mandatory-selection',
+  requireRole('advisor', 'coordinator'),
+  validate(studentIdParamsSchema, 'params'),
+  validate(termQuerySchema, 'query'),
+  advisingController.getMandatorySelection
+);
+router.post(
+  '/students/:studentId/mandatory-selection',
+  requireRole('advisor', 'coordinator'),
+  validate(studentIdParamsSchema, 'params'),
+  validate(mandatorySelectionSchema),
+  advisingController.selectMandatoryCourses
+);
+
+// Req 60: whether the student can take the bachelor project and in which Winter or Spring term, and
+// adding it to that term's draft. The student's own Advisor or any Coordinator (Team 4's draft rule).
+router.get(
+  '/students/:studentId/bachelor-project',
+  requireRole('advisor', 'coordinator'),
+  validate(studentIdParamsSchema, 'params'),
+  advisingController.getBachelorProject
+);
+router.post(
+  '/students/:studentId/bachelor-project',
+  requireRole('advisor', 'coordinator'),
+  validate(studentIdParamsSchema, 'params'),
+  validate(bachelorProjectSchema),
+  advisingController.addBachelorProject
 );
 
 export default router;

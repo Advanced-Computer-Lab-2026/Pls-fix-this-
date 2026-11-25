@@ -157,3 +157,23 @@ export const duplicateOfferingsSchema = Joi.object({
   targetTermId: objectId.required(),
   dryRun: Joi.boolean().default(false),
 });
+
+// --- One course for several semesters at once ---
+
+// POST /multi-semester: the course, term and instructors once, then one part per semester with its
+// eligible groups and slots (same shapes as create offering). Each part becomes its own offering.
+export const createMultiSemesterSchema = Joi.object({
+  courseCode: createOfferingSchema.extract('courseCode'),
+  termId: createOfferingSchema.extract('termId'),
+  instructorIds: createOfferingSchema.extract('instructorIds'),
+  parts: Joi.array()
+    .items(
+      Joi.object({
+        eligibleGroups: createOfferingSchema.extract('eligibleGroups'),
+        slots: createOfferingSchema.extract('slots'),
+      })
+    )
+    .min(2)
+    .required()
+    .messages({ 'array.min': 'Give at least two semesters in {{#label}}; a course for one semester is a normal offering' }),
+});

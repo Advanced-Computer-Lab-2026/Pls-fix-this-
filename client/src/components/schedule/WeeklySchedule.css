@@ -91,6 +91,8 @@
   margin-top: var(--space-1);
 }
 
+/* Each kind has its own tint (no side edge): orange lectures, green tutorials, violet labs
+   (labs used to be amber, too close to the lectures' orange) */
 .week-slot-lecture {
   background: var(--color-accent-soft);
 }
@@ -100,7 +102,7 @@
 }
 
 .week-slot-lab {
-  background: var(--amber-50);
+  background: color-mix(in srgb, var(--violet-600) 12%, var(--color-surface));
 }
 
 .week-slot.is-highlighted {
@@ -120,6 +122,77 @@
 
 .week-slot-meta {
   color: var(--color-text-secondary);
+}
+
+/* Editing (Edit offering): a card is a button that can be chosen, and the free cells for the chosen
+   one are dashed green buttons */
+/* a card that can also be dragged (onto Edit offering's delete bin): a grab hand */
+.week-slot.is-clickable.is-draggable {
+  cursor: grab;
+}
+
+.week-slot.is-clickable.is-draggable:active {
+  cursor: grabbing;
+}
+
+.week-slot.is-clickable {
+  cursor: pointer;
+}
+
+.week-slot.is-clickable:hover {
+  filter: brightness(0.96);
+}
+
+.week-slot.is-clickable:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* the chosen card: an orange ring (after is-highlighted, so it wins) */
+.week-slot.is-selected {
+  box-shadow: 0 0 0 2px var(--accent-500);
+}
+
+.week-free {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-2);
+  border: 1px dashed var(--green-600);
+  border-radius: var(--radius-sm);
+  background: var(--green-50);
+  color: var(--green-600);
+  font: inherit;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.week-free:first-child {
+  margin-top: 0;
+}
+
+.week-free:hover {
+  border-style: solid;
+}
+
+/* a free time that was picked (e.g. a time the student prefers): solid and filled */
+.week-free.is-chosen {
+  border-style: solid;
+  background: var(--green-600);
+  color: var(--color-on-accent);
+}
+
+.week-free:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* a free time with a note (e.g. a long day): amber, the note on hover */
+.week-free.has-warning {
+  border-color: var(--accent-500);
+  background: var(--accent-50);
+  color: var(--accent-700);
 }
 
 .week-other {

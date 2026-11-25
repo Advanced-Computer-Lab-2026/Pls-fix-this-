@@ -29,17 +29,22 @@ const ITEMS = {
   slotChanges: { to: '/slot-change-requests', label: 'Slot changes', icon: 'swap' },
   removals: { to: '/mandatory-removals', label: 'Removals', icon: 'requests' },
   extraHours: { to: '/extra-hours', label: 'Extra hours', icon: 'hours' },
+  extraHoursGroup: { label: 'Extra hours', icon: 'hours', children: ['extraHours', 'financialRecords'] },
   activity: { to: '/activity-history', label: 'Activity', icon: 'history' },
+  probationWarnings: { to: '/probation-warnings', label: 'Probation warnings', icon: 'alert' },
   // Team 1: Financial records (reqs 98-101, 127)
   financialRecords: { to: '/financial-records', label: 'Financial records', icon: 'wallet' },
   paymentHistory: { to: '/payment-history', label: 'Payment history', icon: 'history' },
   paymentRequests: { to: '/payment-requests', label: 'Payment requests', icon: 'requests' },
-  // A group: hovering (or clicking) it opens its pages
-  payments: { label: 'Payments', icon: 'wallet', children: ['paymentHistory', 'paymentRequests'] },
+  // A group: hovering (or clicking) it opens its pages. The advising student's money in one place
+  finances: { label: 'Finances', icon: 'wallet', children: ['wallet', 'paymentHistory', 'paymentRequests'] },
   // Team 2 Sprint 2
   dashboard: { to: '/dashboard', label: 'Pending work', icon: 'clock' },
   exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
   myRequests: { to: '/my-requests', label: 'My requests', icon: 'requests' },
+  // Team 5: graduation plans (reqs 110-114)
+  graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'history' },
+  myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'history' },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
@@ -53,15 +58,15 @@ const MENUS = {
     'academicHistory',
     'transcript',
     'preferences',
-    'wallet',
-    'payments',
+    'finances',
     'myAdvisor',
     'myRequests',
+    'myGraduationPlan',
   ],
-  advisor: ['home', 'advising', 'slotChanges', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHours', 'exitExams', 'activity', 'financialRecords', 'profile'],
-  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'probationWarnings', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'probationWarnings', 'financialRecords', 'profile'],
 };
 
 const toItem = (id) => {

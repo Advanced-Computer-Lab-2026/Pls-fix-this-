@@ -770,7 +770,7 @@
                   "pm.test('meeting-count warning', () => {",
                   "  const { warnings } = pm.response.json();",
                   "  pm.expect(warnings).to.have.length(1);",
-                  "  pm.expect(warnings[0]).to.include('Lecture 1 meets 1 time(s) a week; 4 lecture hours usually means 2');",
+                  "  pm.expect(warnings[0]).to.include('Lecture 1 meets 1 time a week, but 4 lecture hours usually means 2 meetings a week.');",
                   "});"
                 ]
               }
@@ -3399,7 +3399,7 @@
                 "exec": [
                   "pm.test('status is 200', () => pm.response.to.have.status(200));",
                   "pm.test('warns that Lab 1 now meets once a week', () => {",
-                  "  pm.expect(pm.response.json().warnings.join(' ')).to.include('Lab 1 meets 1 time(s) a week; 4 lab hours usually means 2');",
+                  "  pm.expect(pm.response.json().warnings.join(' ')).to.include('Lab 1 meets 1 time a week, but 4 lab hours usually means 2 meetings a week.');",
                   "});"
                 ]
               }
@@ -3474,7 +3474,7 @@
                 "exec": [
                   "pm.test('status is 200', () => pm.response.to.have.status(200));",
                   "pm.test('warns that Lecture 2 now meets once a week', () => {",
-                  "  pm.expect(pm.response.json().warnings.join(' ')).to.include('Lecture 2 meets 1 time(s) a week');",
+                  "  pm.expect(pm.response.json().warnings.join(' ')).to.include('Lecture 2 meets 1 time a week');",
                   "});"
                 ]
               }
@@ -4140,7 +4140,7 @@
                   "pm.test('status is 201', () => pm.response.to.have.status(201));",
                   "const { offering, warnings } = pm.response.json();",
                   "pm.test('warns that Lab 1 meets more often than its hours call for', () => {",
-                  "  pm.expect(warnings.join(' ')).to.include('Lab 1 meets 2 time(s) a week; 2 lab hours usually means 1');",
+                  "  pm.expect(warnings.join(' ')).to.include('Lab 1 meets 2 times a week, but 2 lab hours usually means 1 meeting a week.');",
                   "});",
                   "const lab = (day) => offering.slots.find((s) => s.type === 'Lab' && s.day === day)._id;",
                   "pm.collectionVariables.set('tst412Id', offering._id);",
@@ -4871,7 +4871,7 @@
                   "pm.test('Lab 1 now meets twice', () => pm.expect(offering.slots.filter((s) => s.type === 'Lab' && s.groupNumber === 1)).to.have.length(2));",
                   "pm.test('only Lab 2 still meets too little', () => {",
                   "  pm.expect(warnings).to.have.length(1);",
-                  "  pm.expect(warnings[0]).to.include('Lab 2 meets 1 time(s) a week; 4 lab hours usually means 2');",
+                  "  pm.expect(warnings[0]).to.include('Lab 2 meets 1 time a week, but 4 lab hours usually means 2 meetings a week.');",
                   "});"
                 ]
               }

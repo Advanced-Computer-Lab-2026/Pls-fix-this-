@@ -52,7 +52,7 @@
   display: grid;
   grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
   gap: var(--space-6);
-  align-items: start;
+  align-items: stretch; /* side-by-side boxes are equal height */
 }
 
 .builder-slots {

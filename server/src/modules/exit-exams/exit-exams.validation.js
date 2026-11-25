@@ -38,3 +38,12 @@ export const decisionSchema = Joi.object({
   decision: Joi.string().valid(...COORDINATOR_DECISIONS).required(),
   note: Joi.string().trim().min(1).max(1000).required(),
 });
+
+// GET /api/exit-exam-requests/eligibility (req 108: can an exit exam be requested, and for which course)
+export const eligibilityQuerySchema = Joi.object({
+  studentId: Joi.string()
+    .trim()
+    .pattern(/^\d{2}-\d{4,5}$/)
+    .required()
+    .messages({ 'string.pattern.base': 'studentId must use the XX-XXXX format, for example 58-1001' }),
+});

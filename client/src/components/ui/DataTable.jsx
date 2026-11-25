@@ -1,6 +1,7 @@
+import { Fragment } from 'react';
 import { Skeleton } from './Spinner.jsx';
 import { EmptyState } from './Panel.jsx';
-import { HeaderFilterContext } from './Toolbar.jsx';
+import { FilterRow } from './Toolbar.jsx';
 import './DataTable.css';
 
 // A table of records.
@@ -12,7 +13,9 @@ import './DataTable.css';
 // footer: an optional closing row (a total or summary), as { [column key]: what to show in that column }
 // columnFilters: { [column key]: <FilterSelect … /> }: that column's header becomes its filter (the
 //   header text with a funnel; set, it shows the value and an × to clear it)
-export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label, footer, columnFilters }) {
+// expandedKey + renderExpanded(row): the row whose key is expandedKey opens in place, with what
+//   renderExpanded returns in a full-width row right under it (e.g. a request's history)
+export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label, footer, columnFilters, expandedKey, renderExpanded }) {
   const clickable = Boolean(onRowClick);
 
   function onKeyDown(event, row) {
@@ -31,8 +34,24 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
   // filter that left nothing can be changed or cleared right there.
   const isEmpty = !loading && rows.length === 0 && empty;
   if (isEmpty && !columnFilters) return emptyState;
+  // Column filters show in the site's filter row above the table, like every other list's filters
+  const filterRow = columnFilters && (
+    <div className="table-filters">
+      <FilterRow filters={Object.values(columnFilters)} />
+    </div>
+  );
+  if (isEmpty) {
+    return (
+      <>
+        {filterRow}
+        {emptyState}
+      </>
+    );
+  }
 
   return (
+    <>
+    {filterRow}
     <div className="table-frame">
       <table className={`table${clickable ? ' table-clickable' : ''}`} aria-label={label} aria-busy={loading || undefined}>
         <thead>
@@ -41,14 +60,10 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
               <th
                 key={col.key}
                 scope="col"
-                className={[col.align === 'end' && 'align-end', columnFilters?.[col.key] && 'th-filter'].filter(Boolean).join(' ') || undefined}
+                className={col.align === 'end' ? 'align-end' : undefined}
                 style={{ width: col.width }}
               >
-                {columnFilters?.[col.key] ? (
-                  <HeaderFilterContext.Provider value>{columnFilters[col.key]}</HeaderFilterContext.Provider>
-                ) : (
-                  col.header
-                )}
+                {col.header}
               </th>
             ))}
           </tr>
@@ -66,20 +81,32 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
                       ))}
                     </tr>
                   ))
-                : rows.map((row) => (
-                    <tr
-                      key={rowKey(row)}
-                      onClick={clickable ? () => onRowClick(row) : undefined}
-                      onKeyDown={clickable ? (event) => onKeyDown(event, row) : undefined}
-                      tabIndex={clickable ? 0 : undefined}
-                    >
-                      {columns.map((col) => (
-                        <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
-                          {col.render ? col.render(row) : row[col.key]}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                : rows.map((row) => {
+                    const key = rowKey(row);
+                    const expanded = Boolean(renderExpanded) && key === expandedKey;
+                    return (
+                      <Fragment key={key}>
+                        <tr
+                          onClick={clickable ? () => onRowClick(row) : undefined}
+                          onKeyDown={clickable ? (event) => onKeyDown(event, row) : undefined}
+                          tabIndex={clickable ? 0 : undefined}
+                          aria-expanded={renderExpanded ? expanded : undefined}
+                          className={expanded ? 'is-expanded' : undefined}
+                        >
+                          {columns.map((col) => (
+                            <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
+                              {col.render ? col.render(row) : row[col.key]}
+                            </td>
+                          ))}
+                        </tr>
+                        {expanded && (
+                          <tr className="table-expanded">
+                            <td colSpan={columns.length}>{renderExpanded(row)}</td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
             </tbody>
             {footer && !loading && (
               <tfoot>
@@ -97,5 +124,6 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
       </table>
       {isEmpty && emptyState}
     </div>
+    </>
   );
 }

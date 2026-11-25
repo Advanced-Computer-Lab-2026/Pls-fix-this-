@@ -1,0 +1,183 @@
+/* The stepper above a stepped form (components/ui/FormStepper.jsx): circles on one line, labelled, no box around it. The line between two
+   steps is orange once the first of them is passed (up to the step to do next). */
+.form-stepper {
+  margin: var(--space-2) 0 var(--space-6);
+}
+
+.form-stepper ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.form-stepper-step {
+  position: relative;
+}
+
+/* the line from this step's circle to the next one's (behind the circles) */
+.form-stepper-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(1.1rem - 2px);
+  left: 50%;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-separator);
+  z-index: 0;
+  transition: background-color var(--duration-base) ease;
+}
+
+.form-stepper-step.is-passed::after {
+  background: var(--accent-500);
+}
+
+.form-stepper-step button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  text-align: center;
+  cursor: pointer;
+}
+
+.form-stepper-step button:focus-visible {
+  outline: none;
+}
+
+.form-stepper-step button:focus-visible .form-stepper-dot {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.form-stepper-dot {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 3px solid var(--color-separator);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+.form-stepper-step button:hover .form-stepper-dot {
+  border-color: var(--accent-500);
+}
+
+.form-stepper-step button:active .form-stepper-dot {
+  transform: scale(0.94);
+}
+
+.form-stepper-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: var(--weight-medium);
+}
+
+.form-stepper-optional {
+  font-size: 0.7rem;
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+
+/* done: a filled orange circle with a check */
+.form-stepper-step.is-done button,
+.form-stepper-step.is-current button {
+  color: var(--accent-700);
+}
+
+.form-stepper-step.is-done .form-stepper-dot {
+  border-color: var(--accent-500);
+  background: var(--accent-500);
+  color: var(--color-surface);
+}
+
+/* the step to do next: an orange ring */
+.form-stepper-step.is-current:not(.is-done) .form-stepper-dot {
+  border-color: var(--accent-500);
+  color: var(--accent-700);
+  box-shadow: 0 0 0 4px var(--accent-50);
+}
+
+/* rejected by the server */
+.form-stepper-step.is-failed button {
+  color: var(--color-danger);
+}
+
+.form-stepper-step.is-failed .form-stepper-dot {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: var(--color-surface);
+}
+
+@media (max-width: 640px) {
+  .form-stepper-label {
+    font-size: 0.7rem;
+  }
+}
+
+/* A numbered section: the badge beside its title (orange check once done, red when it failed) */
+.form-step-head {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.form-step-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg);
+  font-family: var(--font-display);
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.form-step-badge.is-done {
+  background: var(--accent-500);
+  color: var(--color-surface);
+}
+
+.form-step-badge.is-failed {
+  background: var(--color-danger);
+  color: var(--color-surface);
+}
+
+.form-step.has-error {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}
+
+.form-step-optional {
+  margin-left: var(--space-2);
+  padding: 0.1rem var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+  vertical-align: middle;
+}

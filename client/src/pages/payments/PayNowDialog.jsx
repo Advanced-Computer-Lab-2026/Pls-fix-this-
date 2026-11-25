@@ -62,6 +62,7 @@ export function PayNowDialog({ bill, wallet, onClose, onPaid, onCard }) {
       onSubmit={submit}
       submitting={submitting}
       submitLabel={method === 'wallet' ? `Pay ${amount} from wallet` : 'Continue to card payment'}
+      submitVariant="primary"
     >
       <div className="stack">
         <p className="paynow-amount">

@@ -2,8 +2,13 @@
 // Three steps in one dialog: choose the source -> Preview (a dry run, nothing saved) -> Copy -> done.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Badge, Dialog, Field, Notice, Select } from '../../components/ui';
+import { Badge, Dialog, Field, Icon, Notice, Select } from '../../components/ui';
 import { groupsText } from './offeringFields.js';
+
+// The terms that can take a copy: every term that has an earlier one, newest first
+function targetsOf(terms) {
+  return terms.filter((t) => sourcesFor(terms, t).length > 0).sort((a, b) => new Date(b.startDate) - new Date(a.startDate));
+}
 
 // The terms that start before the target, newest first; the latest one of the same season first
 function sourcesFor(terms, target) {
@@ -14,17 +19,92 @@ function sourcesFor(terms, target) {
   return same ? [same, ...before.filter((t) => t !== same)] : before;
 }
 
+// The semester(s) an offering is for, from its eligible groups: 5, or '5, 7', or null when it has none
+function semesterKeyOf(offering) {
+  const semesters = [...new Set((offering.eligibleGroups ?? []).map((g) => g.semester).filter((s) => s != null))].sort((a, b) => a - b);
+  return semesters.length ? semesters.join(', ') : null;
+}
+
+// The offerings to copy and the skipped ones, grouped by semester, in semester order
+function bySemester(result) {
+  const groups = new Map();
+  const add = (kind, item) => {
+    const key = semesterKeyOf(item);
+    if (!groups.has(key)) groups.set(key, { key, copied: [], skipped: [] });
+    groups.get(key)[kind].push(item);
+  };
+  result.copied.forEach((c) => add('copied', c));
+  result.skipped.forEach((s) => add('skipped', s));
+  const order = (key) => (key == null ? Infinity : Number(String(key).split(',')[0]));
+  return [...groups.values()].sort((a, b) => order(a.key) - order(b.key));
+}
+
+const semesterTitle = (key) => (key == null ? 'No semester' : key.includes(',') ? `Semesters ${key}` : `Semester ${key}`);
+
+// One semester: a row that opens to show its offerings (same look as Pending work's groups)
+function SemesterGroup({ group, dryRun, open, onToggle }) {
+  const conflicts = group.copied.filter((c) => c.conflicts.length).length;
+  const total = group.copied.length + group.skipped.length;
+  const parts = [
+    group.copied.length && `${group.copied.length} ${dryRun ? 'to copy' : 'copied'}`,
+    group.skipped.length && `${group.skipped.length} skipped`,
+  ].filter(Boolean);
+  const bodyId = `copy-semester-${group.key ?? 'none'}`;
+  return (
+    <li className={`copy-group${open ? ' is-open' : ''}`}>
+      <button type="button" className="copy-group-head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={16} className="copy-group-chevron" />
+        <span className="copy-group-title">
+          <strong>{semesterTitle(group.key)}</strong>
+          <span className="text-footnote text-secondary">{parts.join(' · ')}</span>
+        </span>
+        {conflicts > 0 && <Badge tone="danger">{`${conflicts} with conflicts`}</Badge>}
+        <span className="copy-group-count tabular">{total}</span>
+      </button>
+      {open && (
+        <div id={bodyId} className="copy-group-body stack-sm">
+          {group.copied.length > 0 && <CopiedList items={group.copied} />}
+          {group.skipped.length > 0 && (
+            <section className="stack-sm">
+              <h3 className="text-footnote text-secondary">Skipped ({group.skipped.length})</h3>
+              <SkippedList items={group.skipped} />
+            </section>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
 function Summary({ result }) {
+  const groups = bySemester(result);
+  // Each semester opens on its own (several can be open to compare); a single semester starts open
+  const [openKeys, setOpenKeys] = useState(() => new Set(groups.length === 1 ? [groups[0].key] : []));
+  const toggle = (key) =>
+    setOpenKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   return (
     <div className="stack-sm">
       <Notice tone={result.dryRun ? 'info' : 'success'}>{result.message}</Notice>
-      {result.copied.length > 0 && (
-        <section className="stack-sm">
-          <h3 className="text-callout">
-            {result.dryRun ? 'Would be copied' : 'Copied'} ({result.copied.length})
-          </h3>
+      {groups.length > 0 && (
+        <ul className="copy-groups" aria-label="Offerings by semester">
+          {groups.map((g) => (
+            <SemesterGroup key={g.key ?? 'none'} group={g} dryRun={result.dryRun} open={openKeys.has(g.key)} onToggle={() => toggle(g.key)} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function CopiedList({ items }) {
+  return (
           <ul className="rows text-callout">
-            {result.copied.map((c) => (
+            {items.map((c) => (
               <li key={`${c.course.code}-${groupsText(c.eligibleGroups)}`}>
                 <div className="inline-between">
                   <span>
@@ -49,26 +129,26 @@ function Summary({ result }) {
               </li>
             ))}
           </ul>
-        </section>
-      )}
-      {result.skipped.length > 0 && (
-        <section className="stack-sm">
-          <h3 className="text-callout">Skipped ({result.skipped.length})</h3>
-          <ul className="rows text-callout">
-            {result.skipped.map((s) => (
-              <li key={`${s.course.code}-${groupsText(s.eligibleGroups)}`}>
-                <strong className="tabular">{s.course.code}</strong> <span className="text-secondary">{s.reason}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
   );
 }
 
+function SkippedList({ items }) {
+  return (
+    <ul className="rows text-callout">
+      {items.map((s) => (
+        <li key={`${s.course.code}-${groupsText(s.eligibleGroups)}`}>
+          <strong className="tabular">{s.course.code}</strong> <span className="text-secondary">{s.reason}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// targetTermId: the term the page shows, the first choice for "Copy into"; any term with an earlier
+// term to copy from can be picked in the dialog. onCopied(termId) runs after the copy.
 export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied }) {
   const [terms, setTerms] = useState(null);
+  const [intoId, setIntoId] = useState('');
   const [sourceId, setSourceId] = useState('');
   const [preview, setPreview] = useState(null);
   const [result, setResult] = useState(null);
@@ -88,7 +168,10 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
       .then(({ terms: all }) => {
         if (cancelled) return;
         setTerms(all);
-        const target = all.find((t) => t._id === targetTermId);
+        // Into: the page's term when it can take a copy, else the newest term that can
+        const targets = targetsOf(all);
+        const target = targets.find((t) => t._id === targetTermId) ?? targets[0];
+        setIntoId(target?._id ?? '');
         setSourceId(target ? sourcesFor(all, target)[0]?._id ?? '' : '');
       })
       .catch((e) => !cancelled && setError(e.message));
@@ -97,7 +180,8 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
     };
   }, [open, targetTermId]);
 
-  const target = terms?.find((t) => t._id === targetTermId);
+  const targets = terms ? targetsOf(terms) : [];
+  const target = targets.find((t) => t._id === intoId);
   const sources = terms && target ? sourcesFor(terms, target) : [];
   const source = sources.find((t) => t._id === sourceId);
 
@@ -108,13 +192,13 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
       const answer = await api.post('/course-offerings/duplicate', {
         sourceAcademicYear: source.academicYear,
         sourceSeason: source.season,
-        targetTermId,
+        targetTermId: intoId,
         dryRun,
       });
       if (dryRun) setPreview(answer);
       else {
         setResult(answer);
-        onCopied();
+        onCopied(intoId);
       }
     } catch (e) {
       setError(e.message);
@@ -134,7 +218,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
     <Dialog
       open={open}
       wide
-      title={`Copy offerings into ${target?.name ?? 'this term'}`}
+      title={step === 'done' && target ? `Copied into ${target.name}` : 'Copy offerings from a previous term'}
       description={
         step !== 'done' &&
         'Copies are unpublished drafts. Students, seat counts and schedules are not copied, and offerings the term already has are skipped.'
@@ -145,11 +229,34 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
       onSubmit={submit?.run}
       submitting={loading}
       submitDisabled={submit?.disabled}
+      submitVariant="primary"
     >
       {step !== 'done' &&
-        (terms && sources.length === 0 ? (
+        (terms && targets.length === 0 ? (
           <Notice>There’s no earlier term to copy from.</Notice>
         ) : (
+          <div className="form-fields">
+          {/* Into which term first: the terms to copy from depend on it */}
+          <Field label="Copy into">
+            <Select
+              value={intoId}
+              disabled={!terms || loading}
+              onChange={(e) => {
+                const next = targets.find((t) => t._id === e.target.value);
+                setIntoId(e.target.value);
+                setSourceId(next ? sourcesFor(terms, next)[0]?._id ?? '' : '');
+                setPreview(null);
+              }}
+              data-testid="copy-into"
+            >
+              {!terms && <option>Loading terms…</option>}
+              {targets.map((t) => (
+                <option key={t._id} value={t._id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Copy from">
             <Select
               value={sourceId}
@@ -167,6 +274,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
               ))}
             </Select>
           </Field>
+          </div>
         ))}
       {error && <Notice tone="danger">{error}</Notice>}
       {(result ?? preview) && <Summary result={result ?? preview} />}

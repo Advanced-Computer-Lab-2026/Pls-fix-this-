@@ -274,6 +274,7 @@ export function ResetPassword() {
             label="New password"
             type="password"
             autoComplete="new-password"
+            placeholder="Choose a new password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             testId="reset-password"
@@ -297,6 +298,7 @@ export function ResetPassword() {
             label="Confirm new password"
             type="password"
             autoComplete="new-password"
+            placeholder="Type the new password again"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             error={confirm && !matches ? 'The passwords do not match' : ''}

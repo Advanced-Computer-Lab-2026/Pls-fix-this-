@@ -67,8 +67,9 @@ export const newSlotRow = (overrides = {}) => ({
   type: 'Lecture',
   groupNumber: '1',
   lectureGroup: '1',
-  day: 'Sat',
-  period: '1',
+  // no day or period until one is chosen (a default looked like a real choice)
+  day: '',
+  period: '',
   room: '',
   instructorId: '',
   maxCapacity: '25',
@@ -184,8 +185,9 @@ export function slotBody(row, majors = []) {
     // tutorials and labs name the lecture group they belong to; lectures must not
     ...(row.type === 'Lecture' ? {} : { lectureGroup: Number(row.lectureGroup) }),
     day: row.day,
-    startTime: period.startTime,
-    endTime: period.endTime,
+    // no period chosen yet: left out (the form doesn't save such a row)
+    startTime: period?.startTime,
+    endTime: period?.endTime,
     room: row.room.trim(),
     ...(row.instructorId ? { instructorId: row.instructorId } : {}),
     maxCapacity: Number(row.maxCapacity),
@@ -203,10 +205,96 @@ export function offeringBody({ courseCode, termId, instructorIds, groups, slots 
   };
 }
 
+// A group that meets more than once a week has one row per meeting (Lab 1 with 4 lab hours: two rows).
+// For each row, by key: which meeting of its group it is ({ number, of }) and whether it starts its
+// group in the list (a different group than the row before).
+export function meetingInfo(rows) {
+  const groupOf = (row) => `${row.type}-${row.groupNumber}`;
+  const totals = new Map();
+  for (const row of rows) totals.set(groupOf(row), (totals.get(groupOf(row)) ?? 0) + 1);
+  const seen = new Map();
+  const info = new Map();
+  rows.forEach((row, index) => {
+    const number = (seen.get(groupOf(row)) ?? 0) + 1;
+    seen.set(groupOf(row), number);
+    info.set(row.key, { number, of: totals.get(groupOf(row)), startsGroup: index > 0 && groupOf(rows[index - 1]) !== groupOf(row) });
+  });
+  return info;
+}
+
+// [1, 2, 3, 5, 7, 8] -> "1–3, 5, 7–8"
+export function rangesText(numbers) {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b);
+  const parts = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
+    parts.push(j > i ? `${sorted[i]}–${sorted[j]}` : String(sorted[i]));
+    i = j;
+  }
+  return parts.join(', ');
+}
+
+// Which tutorial/lab groups each lecture group has: [{ lecture: 1, groups: [1, 2, 3] }, …], by lecture.
+// Works on saved slots and on form rows. majors (optional): only those majors' groups (a group with no
+// major is kept).
+export function lectureSplitOf(slots, majors) {
+  const byLecture = new Map();
+  for (const slot of slots) {
+    if (slot.type === 'Lecture') continue;
+    if (majors && slot.major && !majors.includes(slot.major)) continue;
+    const lecture = Number(slot.lectureGroup);
+    const group = Number(slot.groupNumber);
+    if (!(lecture >= 1) || !(group >= 1)) continue;
+    if (!byLecture.has(lecture)) byLecture.set(lecture, new Set());
+    byLecture.get(lecture).add(group);
+  }
+  return [...byLecture]
+    .sort((a, b) => a[0] - b[0])
+    .map(([lecture, groups]) => ({ lecture, groups: [...groups].sort((a, b) => a - b) }));
+}
+
+// ---------- one course for several semesters at once ----------
+// At GUC a course like DMET 502 is given to DMET semester 5 and CSEN semester 7 together, but each
+// semester numbers its own groups (5DMET1, 7MET1). It is saved as one offering per semester.
+
+// Every recommended group of a course, in all its semesters (the form then splits by semester)
+export function suggestedAllGroups(course) {
+  return (course?.recommendedFor ?? [])
+    .filter((entry) => entry.semester)
+    .map((entry) => newGroupRow({ major: entry.major, semester: String(entry.semester) }));
+}
+
+// The semesters of the eligible groups, in order, as strings ('5', '7')
+export const semestersOf = (groups) =>
+  [...new Set(groups.map((group) => String(group.semester)))].sort((a, b) => Number(a) - Number(b));
+
+// "DMET semester 5", "CSEN + DMET semester 7"
+export const semesterGroupsText = (groups, semester) =>
+  `${majorsOf(groups.filter((group) => String(group.semester) === String(semester))).join(' + ')} semester ${semester}`;
+
+// The multi-semester body: one part per semester, with that semester's groups and slot rows.
+// semesterOfRow: which semester a row belongs to.
+export function multiSemesterBody({ courseCode, termId, instructorIds, groups, slots, semesterOfRow }) {
+  return {
+    courseCode,
+    termId,
+    instructorIds,
+    parts: semestersOf(groups).map((semester) => {
+      const mine = groups.filter((group) => String(group.semester) === semester);
+      return {
+        eligibleGroups: mine.map(({ major }) => ({ major, semester: Number(semester) })),
+        slots: slots.filter((row) => semesterOfRow(row) === semester).map((row) => slotBody(row, majorsOf(mine))),
+      };
+    }),
+  };
+}
+
 // The rows being edited as slots the weekly grid can show
 export function previewSlots(rows, course) {
   return rows
-    .filter((row) => row.room.trim() !== '' || rows.length === 1)
+    // only rows with a day and a period can sit on the grid
+    .filter((row) => row.day && row.period && (row.room.trim() !== '' || rows.length === 1))
     .map((row) => {
       const slot = slotBody(row);
       return { ...slot, slotId: row.key, courseCode: course?.code ?? 'Course', courseName: course?.name ?? '' };

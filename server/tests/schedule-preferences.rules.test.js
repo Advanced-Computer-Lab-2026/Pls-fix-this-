@@ -55,18 +55,27 @@ test('treats only the term running on the date as current, start and end days in
   assert.equal(isCurrentTerm(term, new Date('2027-01-24T00:00:00Z')), false);
 });
 
-test('refuses preferred and avoided days together', () => {
-  assert.deepEqual(conflicts({ preferredDays: days('Sunday'), avoidedDays: days('Monday') }), [
-    'Choose either preferred days or avoided days, not both',
+test('lets preferred and avoided days be mixed, but not on the same day', () => {
+  assert.deepEqual(conflicts({ preferredDays: days('Sunday', 'Tuesday'), avoidedDays: days('Monday') }), []);
+  assert.deepEqual(conflicts({ preferredDays: days('Sunday', 'Monday'), avoidedDays: days('Monday') }), [
+    'Monday is both a preferred day and an avoided day',
   ]);
 });
 
-test('refuses preferred and avoided times together', () => {
+test('lets preferred and avoided times be mixed when they do not overlap', () => {
   const input = {
-    preferredTimes: [{ fromSlot: 1, toSlot: 2, priority: 1 }],
-    avoidedTimes: [{ fromSlot: 4, toSlot: 5, priority: 1 }],
+    preferredTimes: [{ day: 'Sunday', fromSlot: 2, toSlot: 4, priority: 1 }],
+    avoidedTimes: [{ fromSlot: 5, toSlot: 5, priority: 1 }], // the 5th period, every day
   };
-  assert.deepEqual(conflicts(input), ['Choose either preferred times or avoided times, not both']);
+  assert.deepEqual(conflicts(input), []);
+});
+
+test('refuses a period that is both preferred and avoided', () => {
+  const input = {
+    preferredTimes: [{ day: 'Sunday', fromSlot: 4, toSlot: 5, priority: 1 }],
+    avoidedTimes: [{ fromSlot: 5, toSlot: 5, priority: 1 }],
+  };
+  assert.deepEqual(conflicts(input), ['Sunday period 5 is both preferred and avoided']);
 });
 
 test('lets an avoided day also be a desired day off', () => {

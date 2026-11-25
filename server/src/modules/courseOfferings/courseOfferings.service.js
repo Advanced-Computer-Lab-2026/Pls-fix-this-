@@ -38,6 +38,8 @@ import { AppError, ConflictError, NotFoundError } from '../../core/errors/AppErr
 // Req 24 (duplicate offerings into another term)
 import { checkDuplicateTerms, planOfferingCopies, copySlotFields, findCopyConflicts } from './courseOfferings.rules.js';
 import { listTerms } from '../academicTerms/academicTerms.service.js';
+// One course for several semesters at once (one offering per semester, created together)
+import { checkSemesterParts, findPartClashes, describePart } from './courseOfferings.rules.js';
 
 // The five GUC periods of a teaching day, for modules that lay out a week (e.g. the schedule PDF, req 49)
 export { GUC_SLOTS } from './courseOfferings.rules.js';
@@ -969,4 +971,84 @@ export async function releaseSeats(slotIds, { session } = {}) {
       throw new ConflictError(`${describeSlot(slot)} has no assigned students to release`);
     }
   }
+}
+
+// --- One course for several semesters at once (DMET 502 for DMET semester 5 and CSEN semester 7) ---
+
+// Creates one offering per part (semester), all with the same course, term and instructors, in one
+// transaction: either every offering is saved or none is. Each part gets the same checks as create
+// offering; the parts' slots also can't clash with each other.
+// Returns { offerings, warnings }.
+export async function createMultiSemesterOfferings(data, createdBy) {
+  // 1. The course and the term must exist (404)
+  const course = await getCourseByCode(data.courseCode);
+  const term = await getTermById(data.termId);
+
+  // 2. University rules, per part and between the parts (400)
+  const problems = [...checkSemesterParts(data.parts)];
+  const parts = data.parts.map((part) => {
+    const label = describePart(part.eligibleGroups);
+    const withMajors = assignSlotMajors(
+      part.slots.map(({ instructorId, ...slot }) => ({ ...slot, instructor: instructorId })),
+      part.eligibleGroups
+    );
+    problems.push(
+      ...[...withMajors.problems, ...checkNewOffering({ course, instructorIds: data.instructorIds, slots: withMajors.slots })].map(
+        (problem) => `${label}: ${problem}`
+      )
+    );
+    return { eligibleGroups: part.eligibleGroups, slots: withMajors.slots, groupKeys: part.eligibleGroups.map(groupKey), label };
+  });
+  problems.push(...findPartClashes(parts));
+  if (problems.length) throw new AppError(400, problems.join(', '));
+
+  // 3. One offering per course, per term, per study group (409)
+  const allKeys = parts.flatMap((part) => part.groupKeys);
+  const duplicate = await CourseOffering.findOne({ course: course._id, term: term._id, groupKeys: { $in: allKeys } });
+  if (duplicate) {
+    const all = parts.flatMap((part) => part.eligibleGroups);
+    const shared = sharedEligibleGroups(all, duplicate.eligibleGroups);
+    throw new ConflictError(`${course.code} already has an offering for ${shared.join(', ')} in ${term.name}`);
+  }
+
+  // 4. Every instructor must exist (400)
+  const instructors = await Instructor.find({ _id: { $in: data.instructorIds } }).select('_id');
+  const missing = findMissingIds(data.instructorIds, instructors.map((i) => i._id));
+  if (missing.length) throw new AppError(400, `Unknown instructor(s): ${missing.join(', ')}`);
+
+  // 5. No room or instructor clash with slots already in this term (409)
+  await assertNoTermClashes(parts.flatMap((part) => part.slots), term._id);
+
+  // 6. Save every offering with its instructor links and slots together
+  const offeringIds = [];
+  await mongoose.connection.transaction(async (session) => {
+    offeringIds.length = 0; // a retried transaction starts over
+    for (const part of parts) {
+      const [offering] = await CourseOffering.create(
+        [{ course: course._id, term: term._id, eligibleGroups: part.eligibleGroups, groupKeys: part.groupKeys, createdBy }],
+        { session }
+      );
+      offeringIds.push(offering._id);
+      await OfferingInstructor.insertMany(
+        data.instructorIds.map((instructor) => ({ offering: offering._id, instructor })),
+        { session }
+      );
+      await Slot.insertMany(
+        part.slots.map((slot) => ({ ...slot, offering: offering._id, term: term._id, course: course._id })),
+        { session }
+      );
+    }
+  });
+
+  // 7. Warnings, as in create offering (season once, meeting counts per part)
+  const warnings = [
+    ...(isOfferedInSeason(course, term.season)
+      ? []
+      : [`${course.code} is normally offered in ${course.offeringSeasons.join(', ')}, not ${term.season}`]),
+    ...parts.flatMap((part) => checkMeetingCounts(course, part.slots).map((warning) => `${part.label}: ${warning}`)),
+  ];
+
+  const offerings = [];
+  for (const id of offeringIds) offerings.push(await getOfferingDetails(id));
+  return { offerings, warnings };
 }

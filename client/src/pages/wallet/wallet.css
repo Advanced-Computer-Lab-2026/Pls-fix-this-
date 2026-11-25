@@ -4,7 +4,7 @@
   display: grid;
   grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
   gap: var(--space-6);
-  align-items: start;
+  align-items: stretch; /* side-by-side boxes are equal height */
 }
 
 .wallet-side {
@@ -187,11 +187,6 @@
   padding: var(--space-3);
   border: 1px solid var(--color-separator-strong);
   border-radius: 1rem;
-}
-
-/* Money in: a white row like the others, marked by a burnt-orange edge instead of a peach fill */
-.wallet-row.is-credit {
-  border-left: 4px solid var(--color-accent);
 }
 
 .wallet-row-mark {

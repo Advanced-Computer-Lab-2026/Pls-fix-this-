@@ -49,8 +49,8 @@ const CURRENT = [
 ];
 const REMAINING = [
   { key: 'courseCode', header: 'Course', render: courseCell },
-  { key: 'recommendedSemester', header: 'Semester', render: (r) => r.recommendedSemester ?? '—' },
-  { key: 'prerequisites', header: 'Needs', render: (r) => r.prerequisites.map((p) => p.courseCode).join(', ') || '—' },
+  { key: 'prerequisites', header: 'Prerequisites', render: (r) => r.prerequisites.map((p) => p.courseCode).join(', ') || '—' },
+  { key: 'offeringSeasons', header: 'Offered', render: (r) => (r.offeringSeasons?.length ? r.offeringSeasons.join(', ') : '—') },
   { key: 'creditHours', header: 'Hours', align: 'end' },
 ];
 
@@ -93,6 +93,22 @@ export function AcademicHistory({ studentId }) {
 
   return (
     <div className="stack">
+      {/* Who the student is: Advisor, major and current semester (GPA and hours are in the cards below) */}
+      <dl className="history-facts">
+        <div>
+          <dt>Advisor</dt>
+          <dd>{student.assignedAdvisor?.fullName ?? 'Not assigned'}</dd>
+        </div>
+        <div>
+          <dt>Major</dt>
+          <dd>{student.major ?? '—'}</dd>
+        </div>
+        <div>
+          <dt>Current semester</dt>
+          <dd className="tabular">{student.currentSemester ?? '—'}</dd>
+        </div>
+      </dl>
+
       {/* Where the student stands */}
       <div className="history-cards">
         <section className="history-card" aria-labelledby="history-gpa">

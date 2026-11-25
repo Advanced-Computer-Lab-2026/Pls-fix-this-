@@ -7,7 +7,6 @@ export const SETTLEMENT_OPTIONS = ['pay_now', 'next_installment'];
 // Statuses match financialRecord.model.js, plus 'failed' (as in payment.model.js) for req 95
 export const SETTLEMENT_STATUSES = [
   'awaiting_payment_choice',
-  'awaiting_payment',
   'paid',
   'deferred',
   'failed',
@@ -46,6 +45,36 @@ export function findCourseProblems({ courses, passedCodes, currentCodes, request
 // A repeated course is one the student has failed and not passed since
 export const isRepeatedCourse = (code, failedCodes) => failedCodes.has(code);
 
+// Req 83: extra hours are for courses the term actually runs. One message per chosen course with no
+// published offering in the term (removed courses already have their own message).
+// courses: [{ code, deletedAt }]; offeredCodes: Set of the codes published in the term
+export function findOfferingProblems({ courses, offeredCodes, termName }) {
+  return courses
+    .filter((course) => !course.deletedAt && !offeredCodes.has(course.code))
+    .map((course) => `${course.code} has no published offering in ${termName}`);
+}
+
+// Req 83: the student's mandatory courses (Team 5's candidates, req 61: failed, absent from the exam,
+// or an earlier semester's core course never taken) that the term publishes, so the Advisor can ask
+// for them with extra hours. A course attempted before is repeated (EGP 1,000/h, the same rule as
+// isRepeatedCourse); one never taken is new (EGP 800/h).
+// candidates: [{ courseCode, courseName, creditHours, reason, lastAttempt? }]; offeredCodes: Set
+export function listMandatoryOptions({ candidates, offeredCodes }) {
+  return candidates
+    .filter((course) => offeredCodes.has(course.courseCode))
+    .map((course) => {
+      const isRepeated = Boolean(course.lastAttempt);
+      return {
+        courseCode: course.courseCode,
+        courseName: course.courseName,
+        creditHours: course.creditHours,
+        reason: course.reason,
+        isRepeated,
+        pricePerHour: pricePerHour(isRepeated),
+      };
+    });
+}
+
 // One line per course plus the total, in EGP
 export function calcItemizedCost(courses) {
   const items = courses.map((course) => {
@@ -64,7 +93,9 @@ export function calcItemizedCost(courses) {
 
 // The eligibility rules of req 83, as a list of named checks the Coordinator can read
 export function evaluateEligibility(snapshot, requestedHours) {
-  const { academicStanding, standardAllowance, graduatingWithinYear } = snapshot;
+  // bachelorSemester (Team 5, req 60): the courses taken with the bachelor project are extra hours,
+  // so the 3-hour cap does not apply; the 34-hour maximum still does
+  const { academicStanding, standardAllowance, graduatingWithinYear, bachelorSemester = false } = snapshot;
   const totalHours = standardAllowance + requestedHours;
 
   const checks = [
@@ -80,10 +111,12 @@ export function evaluateEligibility(snapshot, requestedHours) {
     },
     {
       rule: 'withinExtraCap',
-      description: graduatingWithinYear
-        ? `Graduating within one year: may add hours up to the ${MAX_TOTAL_HOURS}-hour maximum`
-        : `Not graduating within one year: at most ${MAX_EXTRA_NOT_GRADUATING} hours above the allowance`,
-      passed: graduatingWithinYear || requestedHours <= MAX_EXTRA_NOT_GRADUATING,
+      description: bachelorSemester
+        ? `Bachelor semester: the courses taken with the project are extra hours, up to the ${MAX_TOTAL_HOURS}-hour maximum`
+        : graduatingWithinYear
+          ? `Graduating within one year: may add hours up to the ${MAX_TOTAL_HOURS}-hour maximum`
+          : `Not graduating within one year: at most ${MAX_EXTRA_NOT_GRADUATING} hours above the allowance`,
+      passed: bachelorSemester || graduatingWithinYear || requestedHours <= MAX_EXTRA_NOT_GRADUATING,
     },
   ];
 
@@ -141,7 +174,6 @@ export const STATUS_LABELS = {
   Withdrawn: 'Withdrawn',
   Cancelled: 'Cancelled',
   awaiting_payment_choice: 'Awaiting Payment Choice',
-  awaiting_payment: 'Awaiting Payment',
   paid: 'Paid',
   deferred: 'Deferred to Next Installment',
   failed: 'Failed',
@@ -206,3 +238,55 @@ export const activeInTermFilter = (student, term) => ({
 // Total credit hours of several requests ([] gives 0)
 export const sumRequestedHours = (requests) =>
   requests.reduce((sum, request) => sum + totalRequestedHours(request.courses), 0);
+
+// --- Req 83: can extra hours be requested at all, and how many (shown before the Advisor picks) ---
+
+// The most extra hours the student may get above the allowance (0 when none).
+//   snapshot: { academicStanding, standardAllowance, graduatingWithinYear, bachelorSemester }
+export function maxExtraHours({ academicStanding, standardAllowance, graduatingWithinYear, bachelorSemester = false }) {
+  if (academicStanding === 'probation' || standardAllowance == null) return 0;
+  const upToMax = Math.max(0, MAX_TOTAL_HOURS - standardAllowance);
+  return bachelorSemester || graduatingWithinYear ? upToMax : Math.min(MAX_EXTRA_NOT_GRADUATING, upToMax);
+}
+
+// Why no extra hours can be requested for this student in this term: [{ rule, title, message }],
+// [] when a request can be made. Each message says what the Advisor can do about it.
+//   facts: { termName, termPhase, hasPending, academicStanding, standardAllowance, currentSemester }
+export function requestBlockers({ termName, termPhase, hasPending, academicStanding, standardAllowance, currentSemester }) {
+  const blockers = [];
+  if (termPhase === 'ended') {
+    blockers.push({
+      rule: 'termEnded',
+      title: `${termName} has ended`,
+      message: 'Extra hours can only be requested for a current or upcoming term. Choose another term.',
+    });
+  }
+  if (hasPending) {
+    blockers.push({
+      rule: 'pendingRequest',
+      title: 'A request is already waiting for the Coordinator',
+      message: 'A student can have one pending extra-hours request at a time. Wait for the decision, or withdraw that request first.',
+    });
+  }
+  if (academicStanding === 'probation') {
+    blockers.push({
+      rule: 'notOnProbation',
+      title: 'The student is on academic probation',
+      message: 'Students on probation cannot receive extra hours. They can be requested again once the student is back in good standing.',
+    });
+  }
+  if (standardAllowance == null) {
+    blockers.push({
+      rule: 'noAllowance',
+      title: `Semester ${currentSemester} has no credit-hour allowance`,
+      message: 'First-year students (semesters 1 and 2) have no allowance, so there is nothing to add extra hours to.',
+    });
+  } else if (academicStanding !== 'probation' && standardAllowance >= MAX_TOTAL_HOURS) {
+    blockers.push({
+      rule: 'withinMaxTotal',
+      title: `The allowance is already ${standardAllowance} hours`,
+      message: `A student may not take more than ${MAX_TOTAL_HOURS} hours in a term, so no extra hours are left to request.`,
+    });
+  }
+  return blockers;
+}

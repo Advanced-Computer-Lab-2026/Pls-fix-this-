@@ -32,11 +32,14 @@ import { AdvisorsPage } from './pages/staff/AdvisorsPage.jsx';
 import { AccountsPage } from './pages/staff/AccountsPage.jsx';
 import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
+import { RequestExtraHoursPage } from './pages/advising/RequestExtraHoursPage.jsx';
+import { RequestExitExamPage } from './pages/advising/RequestExitExamPage.jsx';
 import { SlotChangeRequestsPage } from './pages/requests/SlotChangeRequestsPage.jsx';
 import { SlotChangeRequestPage } from './pages/requests/SlotChangeRequestPage.jsx';
 import { RemovalRequestPage, RemovalRequestsPage } from './pages/requests/RemovalRequestsPage.jsx';
 import { ExtraHoursRequestPage, ExtraHoursRequestsPage } from './pages/requests/ExtraHoursRequestsPage.jsx';
 import { ActivityHistoryPage } from './pages/requests/ActivityHistoryPage.jsx';
+import { ProbationWarningsPage } from './pages/staff/ProbationWarningsPage.jsx';
 // Team 2 Sprint 2: exit exams (108, 109, 115), a student's own requests (95, 115), pending-work dashboard (122)
 import { ExitExamRequestPage, ExitExamRequestsPage } from './pages/requests/ExitExamRequestsPage.jsx';
 import { MyRequestsPage } from './pages/requests/MyRequestsPage.jsx';
@@ -51,6 +54,7 @@ import { CourseImportPage } from './pages/courses/CourseImportPage.jsx';
 import { OfferingsPage } from './pages/offerings/OfferingsPage.jsx';
 import { OfferingFormPage } from './pages/offerings/OfferingFormPage.jsx';
 import { OfferingDetailsPage } from './pages/offerings/OfferingDetailsPage.jsx';
+import { OfferingEditPage } from './pages/offerings/OfferingEditPage.jsx';
 import { OfferingAdjustPage } from './pages/offerings/OfferingAdjustPage.jsx';
 import { OfferingGroupsPage } from './pages/offerings/OfferingGroupsPage.jsx';
 // Team 4: templates
@@ -62,6 +66,10 @@ import { TemplateWizardPage } from './pages/templates/TemplateWizardPage.jsx';
 import { FinancialRecordsPage } from './pages/financial/FinancialRecordsPage.jsx';
 import { FinancialRecordDetailsPage } from './pages/financial/FinancialRecordDetailsPage.jsx';
 import { PaymentHistoryPage } from './pages/financial/PaymentHistoryPage.jsx';
+// Team 5: graduation plans (reqs 103-114)
+import { GraduationPlansPage } from './pages/graduation-plans/GraduationPlansPage.jsx';
+import { GraduationPlanDetailsPage } from './pages/graduation-plans/GraduationPlanDetailsPage.jsx';
+import { MyGraduationPlanPage } from './pages/graduation-plans/MyGraduationPlanPage.jsx';
 import { PaymentRequestsPage } from './pages/payments/PaymentRequestsPage.jsx';
 import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
 
@@ -95,6 +103,15 @@ export default function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/notifications/:id" element={<NotificationDetailsPage />} />
         </Route>
+        {/* Req 83: an Advisor requests extra hours for their advising student, full screen. No Close
+            button: the page has its own Back to the student */}
+        <Route element={<FocusLayout closable={false} />}>
+          <Route element={<ProtectedRoute roles={['advisor']} />}>
+            <Route path="/advising/:studentId/extra-hours/new" element={<RequestExtraHoursPage />} />
+            {/* Req 108: an exit exam for the student's one remaining failed course */}
+            <Route path="/advising/:studentId/exit-exam/new" element={<RequestExitExamPage />} />
+          </Route>
+        </Route>
 
         <Route element={<AppShell />}>
           {/* Everyone */}
@@ -120,6 +137,8 @@ export default function App() {
             <Route path="/my-requests" element={<MyRequestsPage />} />
             {/* Team 1: Req 97 - Advising student views payment & deferred-charge history */}
             <Route path="/payment-history" element={<PaymentHistoryPage />} />
+            {/* Team 5: the student's accepted graduation plan (req 114) */}
+            <Route path="/my-graduation-plan" element={<MyGraduationPlanPage />} />
             {/* Team 1: Req 88 - approved extra-hours requests to pay now or defer (reqs 90-92) */}
             <Route path="/payment-requests" element={<PaymentRequestsPage />} />
           </Route>
@@ -137,6 +156,8 @@ export default function App() {
             <Route path="/students/:id" element={<StudentDetailsPage />} />
             <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/activity-history" element={<ActivityHistoryPage />} />
+            {/* Team 2: probation warning emails (req 118) */}
+            <Route path="/probation-warnings" element={<ProbationWarningsPage />} />
             {/* Team 1: Financial records (reqs 98-100, 127) */}
             <Route path="/financial-records" element={<FinancialRecordsPage />} />
           </Route>
@@ -171,6 +192,11 @@ export default function App() {
             <Route path="/slot-change-requests" element={<SlotChangeRequestsPage />} />
             <Route path="/slot-change-requests/:id" element={<SlotChangeRequestPage />} />
           </Route>
+          {/* Team 5: submitted graduation plans (req 110) */}
+          <Route element={<ProtectedRoute roles={['advisor', 'coordinator']} />}>
+            <Route path="/graduation-plans" element={<GraduationPlansPage />} />
+            <Route path="/graduation-plans/:id" element={<GraduationPlanDetailsPage />} />
+          </Route>
 
           {/* Administrators: accounts, and Team 3's terms, catalogue and offerings */}
           <Route element={<ProtectedRoute roles={['administrator']} />}>
@@ -186,6 +212,7 @@ export default function App() {
             <Route path="/admin/offerings" element={<OfferingsPage />} />
             <Route path="/admin/offerings/new" element={<OfferingFormPage />} />
             <Route path="/admin/offerings/:id" element={<OfferingDetailsPage />} />
+            <Route path="/admin/offerings/:id/edit" element={<OfferingEditPage />} />
             <Route path="/admin/offerings/:id/adjust" element={<OfferingAdjustPage />} />
             <Route path="/admin/offerings/:id/groups" element={<OfferingGroupsPage />} />
           </Route>

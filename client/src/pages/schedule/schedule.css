@@ -83,3 +83,59 @@
     print-color-adjust: exact;
   }
 }
+
+/* Req 40: asking to change a slot inside the week (the same look as editing an offering's slots) */
+.ask-change-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ask-change-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--accent-500);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.ask-change-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.ask-change-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* The "Prefer here" cells are dotted accent outlines with no fill, so the classes (green tutorials included)
+   stay the strongest thing in the week; a picked time is filled with the accent (solid, so it
+   is not mistaken for a lecture, which uses the light accent tint) */
+.ask-change .week-free {
+  border-color: var(--color-accent);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.ask-change .week-free:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.ask-change .week-free.is-chosen {
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: var(--weight-semibold);
+}

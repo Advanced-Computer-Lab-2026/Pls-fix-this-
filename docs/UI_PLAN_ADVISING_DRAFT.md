@@ -1,7 +1,15 @@
 # UI plan: advising students' draft schedules (Team 4, reqs 62, 71-74, 80)
 
-Decisions made req by req. The screens live in a new **"Draft schedule"** tab on the advising
-details page (`/advising/:studentId`), next to *Eligible courses* and *Schedule*.
+Decisions made req by req.
+
+**Where it lives (after merging `ui/seif2`):** the **"Draft schedule"** tab of the shared student
+workspace (`client/src/pages/advising/StudentWorkspace.jsx`), on the advisor's advising details page
+(`/advising/:studentId?tab=schedule`) and the coordinator's student page (`/students/:id?tab=schedule`).
+The screen is `client/src/pages/advising/DraftSchedule.jsx`, in seif's design (Panel, Dialog, Toolbar,
+Badge): the decisions below are kept, with seif's layout: preferences panel on top (Hide/Show), the
+term toolbar with Save draft / Mark ready, the weekly grid, then Courses beside Credit hours and the
+Ready check. Its pure helpers are in `draftRules.js` next to it. Req 37 is on seif's Swap groups page
+(`client/src/pages/schedule/SwapGroupsPage.jsx`, tab "Requests for my group").
 
 ## Req 62: Create the draft
 
@@ -208,3 +216,20 @@ open request); returns `schedule` (new group + week), `previousGroup`, `ownReque
 ## Backend to-do found while planning the UI
 - `listDraftCourses` should return each course's `courseType` (Elective badge, req 71).
 - A read-only readiness endpoint returning `{ blocking, warnings }` for the issues panel (req 80).
+
+## Reqs 75-78 (Team 3's slots) after req 71
+
+Same screen, same style; the steps follow on from the course list:
+- **71 → 76:** in the Add-course picker, a course just added (no slots yet) shows **Assign slots**, which
+  closes the picker and opens that course's slot dialog.
+- **75:** the slot dialog lists every lecture, tutorial and lab group with its meetings, seats left
+  (full groups disabled) and clashes; tutorials and labs under the chosen lecture come first.
+- **76:** pick one group of each kind → **Assign slots**. Partial assignments are allowed.
+- **Course rows** list each assigned group under the course ("Lecture 1 · Sun 08:15–09:45 · C7.101"),
+  with **Change slots** (77) for the course and a remove button per group (78).
+- **77:** **Change slots** opens the dialog with the current groups picked; picking another group and
+  **Save changes** swaps them (seats move in one step).
+- **78:** removing one group asks first: "The seat is given back. <course> stays in the draft without
+  its tutorial until you assign one again." The toast repeats the server's warning about the missing part.
+- **Adding a missing part** (e.g. the tutorial when only the lecture is assigned): pick it in the same
+  dialog and **Save changes**; Team 3's req 76 now completes a partly assigned course in one step.

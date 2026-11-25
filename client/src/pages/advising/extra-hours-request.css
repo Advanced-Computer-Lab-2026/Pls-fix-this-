@@ -1,0 +1,267 @@
+/* Req 83: the Request extra hours screen */
+.eh-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.eh-term {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: end;
+}
+
+.eh-figures .figure-value {
+  font-size: var(--text-title2-size);
+  line-height: var(--text-title2-leading);
+}
+
+.eh-standing {
+  font-size: var(--text-title3-size) !important;
+}
+
+.eh-split {
+  align-items: start;
+}
+
+/* The summary stays in view while the course lists scroll */
+.eh-summary {
+  position: sticky;
+  top: var(--space-4);
+}
+
+/* A course to tick */
+.eh-courses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.eh-course {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 8.5rem;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: border-color var(--duration-fast), background-color var(--duration-fast);
+}
+
+.eh-course:hover {
+  border-color: var(--color-separator-strong);
+}
+
+.eh-course.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.eh-course input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.eh-course:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.eh-course-check {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: var(--radius-xs);
+  color: var(--color-on-accent);
+}
+
+.eh-course.is-on .eh-course-check {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+.eh-course-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.eh-course-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.eh-course-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-weight: var(--weight-semibold);
+}
+
+/* Hours picked against the limit */
+.eh-meter {
+  height: 0.5rem;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+.eh-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width var(--duration-fast);
+}
+
+.eh-meter.is-ok > span {
+  background: var(--tone-success-fg);
+}
+
+.eh-meter.is-over > span {
+  background: var(--tone-danger-fg);
+}
+
+.eh-good {
+  color: var(--tone-success-fg);
+}
+
+.eh-bad {
+  color: var(--tone-danger-fg);
+}
+
+/* The eligibility rules, checked live */
+.eh-checks,
+.eh-lines,
+.eh-reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.eh-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+
+.eh-check > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.eh-check-title {
+  font-size: var(--text-callout-size);
+  line-height: var(--text-callout-leading);
+}
+
+.eh-check.is-pass > svg {
+  color: var(--tone-success-fg);
+}
+
+.eh-check.is-fail > svg,
+.eh-check.is-fail .eh-check-title {
+  color: var(--tone-danger-fg);
+}
+
+.eh-lines {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-separator);
+  font-size: var(--text-callout-size);
+}
+
+.eh-total {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-separator);
+}
+
+/* Why nothing can be requested */
+.eh-blocked {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.eh-blocked-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.eh-blocked-title {
+  margin: 0;
+  font-size: var(--text-title3-size);
+  line-height: var(--text-title3-leading);
+}
+
+.eh-reasons > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--tone-danger-fg);
+  border-radius: var(--radius-sm);
+  background: var(--tone-danger-bg);
+}
+
+@media (max-width: 700px) {
+  .eh-term {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .eh-course {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .eh-course-tags,
+  .eh-course-price {
+    grid-column: 2;
+    align-items: flex-start;
+  }
+
+  .eh-summary {
+    position: static;
+  }
+}
+
+/* Req 108: the Request an exit exam screen reuses the cards above */
+.ee-course {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  cursor: default;
+}
+
+.ee-reason {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.ee-radio {
+  border-radius: var(--radius-pill);
+}
+
+.eh-course.is-on .ee-radio {
+  background: var(--color-surface);
+}
+
+.ee-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}

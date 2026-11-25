@@ -2,11 +2,9 @@
 //   - extra-hours requests (reqs 83-87, 95): one Pending, one Approved, one Rejected
 //   - a slot-change request from an advising student (reqs 40-48)
 //   - an open swap request from a normal student (reqs 35-39)
-//   - scheduling preferences of two advising students (reqs 57-58)
+// Scheduling preferences are not seeded: students fill them in themselves.
 // The requests go through the modules' own services, as the logged-in person would do it, so they
-// pass the same checks as the app. The preferences are saved through Team 5's model instead: the
-// service only accepts them before the running term's advising deadline, which has passed, and
-// the Advisor's view (req 58) needs some to show. Only ADDS data; a step that is already done, or whose
+// pass the same checks as the app. Only ADDS data; a step that is already done, or whose
 // prerequisites are missing, is skipped with its reason.
 // Run after: seed:evaluation, teams34.seed.js, team4.sprint2.seed.js (npm run seed:all does all).
 // Run from server/:  node seed/requests.seed.js
@@ -18,13 +16,12 @@ import User from '../src/modules/users/user.model.js';
 import Course from '../src/modules/courses/courses.model.js';
 import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
+import CourseOffering from '../src/modules/courseOfferings/courseOfferings.model.js';
 import { Schedule, ScheduleSlot } from '../src/modules/schedules/schedules.model.js';
 import { createRequest, decideRequest } from '../src/modules/extra-hours/extra-hours.service.js';
 import ExtraHoursRequest from '../src/modules/extra-hours/extra-hours.model.js';
 import { requestSlotChange } from '../src/modules/slot-changes/slot-changes.service.js';
 import { submitSwapRequest } from '../src/modules/swaps/swaps.service.js';
-import SchedulePreference from '../src/modules/schedule-preferences/schedule-preferences.model.js';
-import { SECTION_KEYS } from '../src/modules/schedule-preferences/schedule-preferences.rules.js';
 
 const asUser = (u) => ({ id: String(u._id), name: u.fullName, email: u.gucEmail, role: u.role });
 const byEmail = (gucEmail) => User.findOne({ gucEmail });
@@ -37,11 +34,15 @@ async function step(label, action) {
   }
 }
 
-// The first courses of the student's programme they have not passed, up to maxHours in total
-async function coursesToRequest(student, maxHours) {
+// The first courses of the student's programme they have not taken, up to maxHours in total.
+// Only courses the term publishes: an extra-hours request may only name those (req 83).
+async function coursesToRequest(student, term, maxHours) {
   const record = await AcademicRecord.findOne({ student: student._id }).lean();
   const attempted = new Set((record?.entries ?? []).map((e) => e.courseCode));
-  const courses = await Course.find({ deletedAt: null, 'recommendedFor.major': student.major }).sort({ creditHours: 1, code: 1 }).lean();
+  const offered = await CourseOffering.distinct('course', { term: term._id, status: 'published' });
+  const courses = await Course.find({ _id: { $in: offered }, deletedAt: null, 'recommendedFor.major': student.major })
+    .sort({ creditHours: 1, code: 1 })
+    .lean();
   const picked = [];
   let hours = 0;
   for (const course of courses) {
@@ -50,7 +51,7 @@ async function coursesToRequest(student, maxHours) {
     hours += course.creditHours;
     if (picked.length === 2) break;
   }
-  if (!picked.length) throw new Error(`no course of at most ${maxHours} hours left to take`);
+  if (!picked.length) throw new Error(`no course of at most ${maxHours} hours left to take in ${term.season} ${term.academicYear}`);
   return { ids: picked.map((c) => String(c._id)), hours, codes: picked.map((c) => c.code).join(', ') };
 }
 
@@ -59,7 +60,7 @@ async function extraHours(studentId, term, maxHours, decision) {
   const student = await User.findOne({ studentId }).populate('advisorId');
   if (!student?.advisorId) throw new Error(`${studentId} or their advisor not found`);
   if (await ExtraHoursRequest.exists({ student: student._id })) throw new Error(`${studentId} already has an extra-hours request`);
-  const { ids, hours, codes } = await coursesToRequest(student, maxHours);
+  const { ids, hours, codes } = await coursesToRequest(student, term, maxHours);
   const request = await createRequest(asUser(student.advisorId), { studentId, termId: String(term._id), courses: ids, requestedHours: hours });
   if (decision) {
     const coordinator = await User.findOne({ role: 'coordinator', isActive: true });
@@ -68,18 +69,9 @@ async function extraHours(studentId, term, maxHours, decision) {
   return `${studentId} ${hours} h (${codes}) ${decision?.decision ?? 'Pending'}`;
 }
 
-function preferences(days, note) {
-  const sections = Object.fromEntries(SECTION_KEYS.map((key) => [key, []]));
-  sections.preferredDays = days.map((day, i) => ({ day, priority: i + 1 }));
-  sections.daysOff = [{ day: 'Thursday', priority: 1 }];
-  sections.avoidedTimes = [{ fromSlot: 5, toSlot: 5, priority: 1 }];
-  return { sections, note };
-}
-
 async function seed() {
   await connectDB();
   const spring = await AcademicTerm.findOne({ academicYear: '2026/2027', season: 'Spring' });
-  const terms = await AcademicTerm.find().sort({ startDate: 1 });
   if (!spring) throw new Error('Spring 2026/2027 is missing: run npm run seed:evaluation first');
 
   // --- Extra hours (Team 2). Semester 5 may add 3 hours; a student graduating within a year up to 34 in total
@@ -111,22 +103,7 @@ async function seed() {
     return 'team34.normal1 asked to swap into the group of team34.normal2';
   });
 
-  // --- Preferences (Team 5), for the running term (or the first one when none is running)
-  const now = new Date();
-  const running = terms.find((t) => t.startDate <= now && t.endDate >= now) ?? terms[0];
-  for (const [studentId, days, note] of [
-    ['58-1003', ['Sunday', 'Tuesday'], 'I commute from 6th of October, so early slots are hard for me.'],
-    ['58-3012', ['Monday', 'Wednesday'], 'I work on Saturdays.'],
-  ]) {
-    await step(`preferences of ${studentId}`, async () => {
-      const student = await User.findOne({ studentId });
-      if (!student) throw new Error('student not found');
-      if (await SchedulePreference.exists({ student: student._id, term: running._id })) return 'already there';
-      const { sections } = preferences(days, note);
-      await SchedulePreference.create({ student: student._id, studentId, term: running._id, ...sections, note });
-      return `saved for ${running.season} ${running.academicYear}`;
-    });
-  }
+  // Scheduling preferences are not seeded: every student starts with an empty form and fills it in
 }
 
 try {

@@ -29,3 +29,8 @@ export const decideRequest = asyncHandler(async (req, res) => {
   const request = await service.decideRequest(req.user, req.params.id, req.body);
   res.json({ success: true, data: request });
 });
+
+// GET /api/exit-exam-requests/eligibility?studentId=  (req 108: before the Advisor fills the form in)
+export const getRequestEligibility = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.getRequestEligibility(req.user, req.query) });
+});

@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  remainingFailedCourses, exitExamRefusal, buildDecisionNotification, courseMatch, reasonLabel, REASON_CODES,
+  remainingFailedCourses, exitExamRefusal, buildDecisionNotification, courseMatch, reasonLabel, REASON_CODES, exitExamBlockers,
 } from '../src/modules/exit-exams/exit-exams.rules.js';
 
 const failed = (...codes) => codes.map((courseCode) => ({ courseCode, grade: 'F' }));
@@ -52,5 +52,22 @@ describe('reasons', () => {
   it('has a readable label for every reason', () => {
     assert.deepEqual(REASON_CODES, ['not_offered', 'no_valid_placement', 'other']);
     for (const code of REASON_CODES) assert.notEqual(reasonLabel(code), code);
+  });
+});
+
+describe('exitExamBlockers (req 108, before the Advisor fills the form in)', () => {
+  const one = [{ courseCode: 'CSEN 401' }];
+  const rules = (facts) => exitExamBlockers({ hasPending: false, ...facts }).map((b) => b.rule);
+
+  it('has nothing to say with exactly one remaining failed course and nothing pending', () => {
+    assert.deepEqual(exitExamBlockers({ remainingFailed: one, hasPending: false }), []);
+  });
+
+  it('names each reason no exit exam can be requested', () => {
+    assert.deepEqual(rules({ remainingFailed: [] }), ['noFailedCourse']);
+    assert.deepEqual(rules({ remainingFailed: [...one, { courseCode: 'MATH 203' }] }), ['oneFailedCourse']);
+    assert.deepEqual(rules({ remainingFailed: one, approvedCodes: ['CSEN 401'] }), ['alreadyApproved']);
+    assert.deepEqual(rules({ remainingFailed: one, hasPending: true }), ['pendingRequest']);
+    assert.match(exitExamBlockers({ remainingFailed: [...one, { courseCode: 'MATH 203' }], hasPending: false })[0].title, /2 remaining failed courses \(CSEN 401, MATH 203\)/);
   });
 });

@@ -233,8 +233,11 @@ export function checkMeetingCounts(course, slots) {
     const hours = course[HOURS_FIELD[type]];
     const expected = Math.ceil(hours / 2);
     if (hours > 0 && meetings.length !== expected) {
+      // e.g. "AS 102 Tutorial 1 meets 2 times a week, but 2 tutorial hours usually means 1 meeting a week."
+      const times = meetings.length === 1 ? 'time' : 'times';
+      const usual = expected === 1 ? 'meeting' : 'meetings';
       warnings.push(
-        `${course.code} ${group} meets ${meetings.length} time(s) a week; ${hours} ${type.toLowerCase()} hours usually means ${expected}`
+        `${course.code} ${group} meets ${meetings.length} ${times} a week, but ${hours} ${type.toLowerCase()} hours usually means ${expected} ${usual} a week.`
       );
     }
   }
@@ -738,4 +741,51 @@ export function findCopyConflicts(copies, termSlots) {
     const others = [...termSlots, ...copies.filter((_, j) => j !== i).flatMap((c) => c.slots)];
     return [...findSlotClashes(copy.slots, others), ...findSlotClashes(copy.slots)].map(describeClash);
   });
+}
+
+// --- One course for several semesters at once (DMET 502: DMET semester 5 and CSEN semester 7) ---
+// At GUC such a course is one timetable entry, but its groups are numbered per semester (5DMET1,
+// 7MET2), so it is saved as one offering per semester ("part"), created together.
+
+// "DMET semester 5", "CSEN + DMET semester 7"
+export function describePart(eligibleGroups) {
+  const majors = [...new Set(eligibleGroups.map((g) => g.major))];
+  const semesters = [...new Set(eligibleGroups.map((g) => g.semester))];
+  return `${majors.join(' + ')} semester ${semesters.join(', ')}`;
+}
+
+// Each part is one semester, and no two parts are for the same semester
+// parts: [{ eligibleGroups }]. Returns a list of broken rules.
+export function checkSemesterParts(parts) {
+  const problems = [];
+  if (parts.length < 2) problems.push('Give at least two semesters; a course for one semester is a normal offering');
+  const seen = new Map(); // semester -> part number
+  parts.forEach((part, i) => {
+    const semesters = [...new Set(part.eligibleGroups.map((g) => g.semester))];
+    if (semesters.length > 1) {
+      problems.push(`Part ${i + 1} (${describePart(part.eligibleGroups)}) mixes semesters; each part is one semester`);
+      return;
+    }
+    const [semester] = semesters;
+    if (seen.has(semester)) {
+      problems.push(`Parts ${seen.get(semester)} and ${i + 1} are both for semester ${semester}; put all its majors in one part`);
+    } else {
+      seen.set(semester, i + 1);
+    }
+  });
+  return problems;
+}
+
+// Room or instructor clashes between the parts' slots (inside a part, checkNewOffering finds them)
+// parts: [{ eligibleGroups, slots }]. Returns one message per clash.
+export function findPartClashes(parts) {
+  const problems = [];
+  parts.forEach((part, i) => {
+    for (const other of parts.slice(i + 1)) {
+      for (const clash of findSlotClashes(part.slots, other.slots)) {
+        problems.push(`${describePart(part.eligibleGroups)}: ${describeClash(clash)} (${describePart(other.eligibleGroups)})`);
+      }
+    }
+  });
+  return problems;
 }

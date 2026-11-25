@@ -188,12 +188,17 @@ export function FilterDate({ label, value = '', onChange, min, max }) {
 // ClearFilters as children). An unset chip shows its name; a set one shows its value with an × to
 // remove it. Each chip opens the browser's own short list, so nothing is drawn over the table.
 export function FilterChips({ children, label = 'Filters' }) {
+  const items = [children].flat(Infinity).filter(Boolean);
+  const clear = items.find((el) => el.type === ClearFilters);
+  const filters = items.filter((el) => el.type !== ClearFilters);
   return (
-    <ChipContext.Provider value>
-      <div className="filter-chips" role="group" aria-label={label}>
-        {children}
-      </div>
-    </ChipContext.Provider>
+    <FilterRow
+      filters={filters}
+      label={label}
+      onReset={clear?.props.onClear}
+      resetVisible={clear ? Boolean(clear.props.visible) : undefined}
+      collapsible
+    />
   );
 }
 
@@ -408,176 +413,235 @@ export function Pagination({ page, totalPages, total, pageSize, onPage, noun = '
   );
 }
 
-// ---------- Filters for long lists: a few in view, the rest in an "All filters" panel ----------
+// ---------- The filter row: every list's filters look and work the same ----------
+// A row of buttons, one per filter ("Advisor ⌄"). Opening one shows its choices underneath as pills
+// ("All", then each option); the chosen pill is filled. A set button reads "Advisor: Dr. Hana" in the
+// accent. Reset, at the end of the row, clears them all. Only one filter is open at a time; Escape
+// closes it. A date filter shows a date field instead of pills.
+//   filters: FilterSelect / FilterMenu / FilterDate elements (their props are read: label, value,
+//            onChange, options, anyLabel, min, max)
+//   onReset: clears every filter (left out: each filter's onChange('') is called)
+//   count + noun: "12 students" beside Reset
+//   collapsible: the row is hidden behind a "Filters" button that sits beside the search field
+//                (the toolbar's next item); the button shows how many filters are set
+export function FilterRow({ filters, onReset, resetVisible, count, noun = 'results', label = 'Filters', collapsible = false }) {
+  const list = groupDateRanges([filters].flat().filter((el) => el && el.props && el.props.label));
+  const [open, setOpen] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+  const setOf = (el) =>
+    el.type === DATE_RANGE
+      ? el.props.range.some(setOf)
+      : el.props.value !== undefined && el.props.value !== null && el.props.value !== '';
+  const anySet = list.some(setOf);
+  const showReset = resetVisible ?? anySet;
+  const countText = typeof count === 'number' ? `${count} ${count === 1 ? noun.replace(/s$/, '') : noun}` : null;
+  const current = open !== null ? list[open] : null;
 
-// One row of the "All filters" panel: the filter's name on the left, its value on the right, the real
-// control laid invisibly over the row (a click anywhere opens it)
-function PanelRow({ label, text, set, children }) {
+  useEffect(() => {
+    if (open === null) return undefined;
+    const onKey = (event) => event.key === 'Escape' && setOpen(null);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  if (!list.length) {
+    return showReset && onReset ? (
+      <div className="frow">
+        <div className="frow-buttons">
+          <span className="frow-end">
+            <button type="button" className="frow-reset" onClick={onReset}>
+              Reset
+            </button>
+          </span>
+        </div>
+      </div>
+    ) : null;
+  }
+
+  const reset = () => {
+    setOpen(null);
+    if (onReset) onReset();
+    else list.flatMap((el) => (el.type === DATE_RANGE ? el.props.range : [el])).forEach((el) => setOf(el) && el.props.onChange(''));
+  };
+
+  const textOf = (el) => {
+    const { label: name, value, options } = el.props;
+    if (!setOf(el)) return name;
+    if (el.type === DATE_RANGE) {
+      const [from, to] = el.props.range.map((d) => d.props.value);
+      if (from && to) return `${name}: ${formatDate(from)} – ${formatDate(to)}`;
+      return from ? `${name}: from ${formatDate(from)}` : `${name}: until ${formatDate(to)}`;
+    }
+    if (el.type === FilterDate) return `${name}: ${formatDate(value)}`;
+    const chosen = options?.find((option) => String(option.value) === String(value));
+    return `${name}: ${chosen ? chosen.label : value}`;
+  };
+
+  const row = (
+    <div className="frow" id={panelId}>
+      <div className="frow-buttons" role="group" aria-label={label}>
+        {list.map((el, index) => {
+          const isOpen = open === index;
+          return (
+            <button
+              key={el.props.label}
+              type="button"
+              className={`frow-btn${isOpen ? ' is-open' : ''}${setOf(el) ? ' is-set' : ''}`}
+              aria-expanded={isOpen}
+              onClick={() => setOpen(isOpen ? null : index)}
+            >
+              {textOf(el)}
+              <Icon name="chevron-down" size={15} className="frow-chevron" />
+            </button>
+          );
+        })}
+        <span className="frow-end">
+          {countText && <span className="frow-count tabular">{countText}</span>}
+          <button type="button" className="frow-reset" onClick={reset} disabled={!showReset}>
+            Reset
+          </button>
+        </span>
+      </div>
+      {current && <FilterChoices el={current} />}
+    </div>
+  );
+  if (!collapsible) return row;
+
+  // Beside the search: the Filters button (with the number set); the row opens on its own line
+  const setCount = list.filter(setOf).length;
   return (
-    <div className={`filter-panel-row${set ? ' is-set' : ''}`}>
-      <span className="filter-panel-label">{label}</span>
-      <span className="filter-panel-value">{text}</span>
-      <Icon name="chevron-down" size={14} className="filter-panel-chevron" />
-      {children}
+    <>
+      <button
+        type="button"
+        className={`filter-toggle${expanded ? ' is-open' : ''}${setCount ? ' is-set' : ''}`}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() => {
+          setExpanded(!expanded);
+          setOpen(null);
+        }}
+        data-testid="filter-toggle"
+      >
+        <Icon name="filter" size={16} />
+        Filters
+        {setCount > 0 && <span className="filter-toggle-count tabular">{setCount}</span>}
+      </button>
+      {expanded && row}
+    </>
+  );
+}
+
+// The open filter's choices: pills ("All" first; clicking the chosen pill again clears the filter),
+// or a small date field (Reset clears it)
+function FilterChoices({ el }) {
+  const { label, value = '', onChange, options = [], anyLabel, min, max } = el.props;
+  if (el.type === DATE_RANGE) return <DateRangeChoices label={label} range={el.props.range} />;
+  if (el.type === FilterDate) {
+    return (
+      <div className="frow-pills" role="group" aria-label={label}>
+        <input
+          type="date"
+          className="input frow-date"
+          aria-label={label}
+          value={value}
+          min={min}
+          max={max}
+          onChange={(event) => onChange(event.target.value)}
+          onClick={(event) => event.currentTarget.showPicker?.()}
+        />
+      </div>
+    );
+  }
+  const all = !anyLabel || anyLabel === 'Any' || /^Any /.test(anyLabel) ? 'All' : anyLabel;
+  const choices = [{ value: '', label: all }, ...options];
+  return (
+    <div className="frow-pills" role="group" aria-label={label}>
+      {choices.map((choice) => {
+        const on = String(choice.value) === String(value ?? '');
+        return (
+          <button
+            key={choice.value || 'all'}
+            type="button"
+            className={`frow-pill${on ? ' is-on' : ''}`}
+            aria-pressed={on}
+            // Clicking the chosen pill again removes the filter (back to "All")
+            onClick={() => onChange(on ? '' : choice.value)}
+          >
+            {choice.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-// What a set filter reads as in the "Active filters" row: a select shows its value ("Pending"),
-// a date its name and day ("Submitted from: 3 Nov 2026"). [] when the filter is not set.
-function activeOf(element, index) {
-  const { label, value, options, onChange } = element.props;
-  if (value === undefined || value === null || value === '') return [];
-  let text;
-  if (element.type === FilterDate) {
-    text = `${label}: ${formatDate(value)}`;
-  } else {
-    const chosen = options?.find((option) => String(option.value) === String(value));
-    text = chosen ? chosen.label : String(value);
+// ---------- Date ranges: "Submitted from" + "Submitted to" are one "Submitted" filter ----------
+// A FilterDate labelled "<X> from" directly followed by one labelled "<X> to" becomes a single entry
+// (plain "From" + "To" becomes "Date"). Opening it shows two buttons, Start and End, each opening
+// the date picker. The pages keep passing two FilterDates; only the row draws them as one.
+const DATE_RANGE = Symbol('date range');
+const FROM_LABEL = /^(.*?)\s*from$/i;
+const TO_LABEL = /^(.*?)\s*to$/i;
+
+function groupDateRanges(list) {
+  const grouped = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const el = list[i];
+    const next = list[i + 1];
+    const from = el.type === FilterDate && FROM_LABEL.exec(el.props.label);
+    const to = next?.type === FilterDate && TO_LABEL.exec(next.props.label);
+    if (from && to && from[1].toLowerCase() === to[1].toLowerCase()) {
+      // A stand-in element: FilterRow reads its type and props, it is never rendered
+      grouped.push({ type: DATE_RANGE, key: el.props.label, props: { label: from[1] || 'Date', range: [el, next] } });
+      i += 1;
+    } else {
+      grouped.push(el);
+    }
   }
-  return [{ key: index, label, text, remove: () => onChange('') }];
+  return grouped;
 }
 
-// The filters of a list with many of them (FilterSelect / FilterDate elements, in order of use):
-//   - as many as fit on one row as fixed-width boxes; only when some don't fit, the last box is
-//     "All filters" (with how many are set), which holds every filter
-//   - "Active filters": each set one as a pill with an x, "Clear all", and the result count
-//   - "All filters" opens a side panel listing every filter as a name and its value; changes apply at
-//     once, and "Show N results" closes it
+// One date as a button ("Start: 1 Nov 2026"); a date field laid over it opens the picker.
+// Its own × clears just that end.
+function DateEndButton({ name, el }) {
+  const { label, value = '', onChange, min, max } = el.props;
+  return (
+    <span className={`frow-dateend${value ? ' is-set' : ''}`}>
+      <span className="frow-dateend-text">
+        {name}: {value ? formatDate(value) : 'Any'}
+      </span>
+      <Icon name="terms" size={15} className="frow-dateend-icon" />
+      <input
+        type="date"
+        className="frow-dateend-input"
+        aria-label={label}
+        value={value}
+        min={min}
+        max={max}
+        onChange={(event) => onChange(event.target.value)}
+        onClick={(event) => event.currentTarget.showPicker?.()}
+      />
+      {value && (
+        <button type="button" className="frow-dateend-clear" onClick={() => onChange('')} aria-label={`Clear ${label}`}>
+          <Icon name="close" size={12} strokeWidth={2.5} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+function DateRangeChoices({ label, range: [from, to] }) {
+  return (
+    <div className="frow-pills" role="group" aria-label={label}>
+      <DateEndButton name="Start" el={from} />
+      <DateEndButton name="End" el={to} />
+    </div>
+  );
+}
+
+// The filters of a list (kept for the pages that use it): the filter row with a result count
 // <FilterBar filters={[<FilterSelect ... />, <FilterDate ... />]} count={total} noun="students" onClearAll={...} />
 export function FilterBar({ filters, count, noun = 'results', onClearAll, label = 'Filters' }) {
-  // Each filter in a keyed fragment: the pages pass a plain array, without keys
-  const list = [filters].flat().filter(Boolean);
-  const items = list.map((element, index) => <Fragment key={index}>{element}</Fragment>);
-  const [open, setOpen] = useState(false);
-  const triggerRef = useRef(null);
-  const closeRef = useRef(null);
-  const titleId = useId();
-  const active = list.flatMap((element, index) => activeOf(element, index));
-  // noun is the plural ("students"); one result reads "1 student"
-  const countText = typeof count === 'number' ? `${count} ${count === 1 ? noun.replace(/s$/, '') : noun}` : null;
-  const rowRef = useRef(null);
-  const measureRef = useRef(null);
-  // How many filters fit on the row. A hidden copy of the row (every box, then "All filters") gives
-  // each box's real width, so a long name or a set value is counted as it really is.
-  const [fit, setFit] = useState(items.length);
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-    const copy = measureRef.current;
-    if (!row || !copy) return undefined;
-    const measure = () => {
-      const boxes = [...copy.children].map((box) => box.getBoundingClientRect().width);
-      const allWidth = boxes.pop();
-      const gap = parseFloat(getComputedStyle(copy).columnGap) || 0;
-      const room = row.clientWidth - parseFloat(getComputedStyle(row).paddingLeft) - parseFloat(getComputedStyle(row).paddingRight);
-      const widthOf = (n) => boxes.slice(0, n).reduce((sum, w) => sum + w, 0) + gap * Math.max(0, n - 1);
-      // Everything fits: no "All filters". Otherwise as many as fit beside the "All filters" box
-      let next = boxes.length;
-      if (widthOf(next) > room) {
-        next = 0;
-        while (next < boxes.length && widthOf(next + 1) + gap + allWidth <= room) next += 1;
-      }
-      setFit(next);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    observer.observe(copy);
-    return () => observer.disconnect();
-  });
-  const hasPanel = fit < items.length;
-  const allFilters = (props = {}) => (
-    <button
-      type="button"
-      className={`filter-chip filter-bar-all${active.length ? ' has-active' : ''}`}
-      onClick={() => setOpen(true)}
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      {...props}
-    >
-      <Icon name="preferences" size={15} />
-      All filters
-      {active.length > 0 && <span className="filter-bar-count">{active.length}</span>}
-    </button>
-  );
-
-  // Open: focus the close button, Escape closes; closed again: focus back on "All filters"
-  useEffect(() => {
-    if (!open) return undefined;
-    closeRef.current?.focus();
-    const onKey = (event) => event.key === 'Escape' && setOpen(false);
-    document.addEventListener('keydown', onKey);
-    const trigger = triggerRef.current;
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      trigger?.focus();
-    };
-  }, [open]);
-
-  return (
-    <>
-      <ChipContext.Provider value>
-        <div ref={rowRef} className="filter-chips filter-bar" role="group" aria-label={label}>
-          {items.slice(0, fit)}
-          {hasPanel && allFilters({ ref: triggerRef, 'data-testid': 'all-filters' })}
-        </div>
-        {/* Only for measuring: never seen, never focused, never read out */}
-        <div ref={measureRef} className="filter-bar filter-bar-measure" aria-hidden="true" inert>
-          {items}
-          {allFilters({ tabIndex: -1 })}
-        </div>
-      </ChipContext.Provider>
-
-      <div className="filter-active">
-        {active.length > 0 && (
-          <>
-            <span className="filter-active-title">Active filters</span>
-            <ul className="filter-active-list">
-              {active.map((item) => (
-                <li key={item.key}>
-                  <button type="button" className="filter-pill" onClick={item.remove} aria-label={`Remove ${item.label} filter: ${item.text}`}>
-                    {item.text}
-                    <Icon name="close" size={12} strokeWidth={2.5} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button type="button" className="toolbar-clear" onClick={onClearAll}>
-              Clear all
-            </button>
-          </>
-        )}
-        {countText && <span className="filter-active-count tabular">{countText}</span>}
-      </div>
-
-      {open &&
-        createPortal(
-          <div className="filter-panel-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}>
-            <aside className="filter-panel" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-              <header className="filter-panel-head">
-                <h2 id={titleId} className="filter-panel-title">
-                  All filters
-                </h2>
-                <span className="filter-panel-options">{items.length} options</span>
-                <button ref={closeRef} type="button" className="filter-panel-close" onClick={() => setOpen(false)} aria-label="Close filters">
-                  <Icon name="close" size={18} />
-                </button>
-              </header>
-              <PanelContext.Provider value>
-                <div className="filter-panel-grid">{items}</div>
-              </PanelContext.Provider>
-              <footer className="filter-panel-foot">
-                <button type="button" className="toolbar-clear" onClick={onClearAll} disabled={!active.length}>
-                  Clear all
-                </button>
-                <button type="button" className="btn btn-primary btn-md" onClick={() => setOpen(false)} data-testid="show-results">
-                  {countText ? `Show ${countText}` : 'Show results'}
-                </button>
-              </footer>
-            </aside>
-          </div>,
-          document.body
-        )}
-    </>
-  );
+  return <FilterRow filters={filters} count={count} noun={noun} onReset={onClearAll} label={label} collapsible />;
 }

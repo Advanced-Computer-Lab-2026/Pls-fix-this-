@@ -16,7 +16,10 @@ export function AdvisingDetailsPage() {
     () => api.get(`/advising/students/${studentId}`).then((d) => ({ ...d.student, studentType: 'advising' })),
     [studentId]
   );
-  const back = { to: `/advising${location.state?.fromList ?? ''}`, label: 'Advising students' };
+  // Opened from the Graduation plans list (a draft or rejected plan to edit): back goes there
+  const back = location.state?.fromGraduationPlans != null
+    ? { to: `/graduation-plans${location.state.fromGraduationPlans}`, label: 'Graduation plans' }
+    : { to: `/advising${location.state?.fromList ?? ''}`, label: 'Advising students' };
   const mine = student?.assignedAdvisor && student.assignedAdvisor.gucEmail === user.email;
 
   if (error) {

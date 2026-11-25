@@ -114,13 +114,25 @@ async function buildFilter({ search, status, settlementOption, startDate, endDat
     }).select('financialRecord');
     const chargeRecordIds = matchedCharges.map((c) => c.financialRecord);
 
-    // 4. Find matching financial records from ExtraHoursRequest (by reference or _id)
+    // 4. Find matching financial records from ExtraHoursRequest (by _id or reference)
     const ExtraHoursModel = mongoose.models[EXTRA_HOURS_REQUEST_MODEL];
     let matchedExtraHoursReqIds = [];
     if (ExtraHoursModel) {
       const extraConditions = [{ reference: regex }];
       if (mongoose.Types.ObjectId.isValid(term)) {
         extraConditions.push({ _id: new mongoose.Types.ObjectId(term) });
+      }
+      // If the term is a hex string (e.g. partial request ID like last 6 hex characters), match using $where or string conversion
+      if (/^[0-9a-fA-F]{3,24}$/.test(term)) {
+        extraConditions.push({
+          $expr: {
+            $regexMatch: {
+              input: { $toString: '$_id' },
+              regex: term,
+              options: 'i',
+            },
+          },
+        });
       }
       const matchedExtraReqs = await ExtraHoursModel.find({
         $or: extraConditions,
@@ -537,48 +549,30 @@ async function syncRequest(requestId, step, session) {
   return request;
 }
 
-// Req 90: pay now is confirmed the first time the student pays (wallet) or opens a card checkout.
-// From then on the bill is Awaiting Payment and can no longer be moved to the installment.
-async function confirmPayNow(record, actor, session) {
-  if (record.status !== 'awaiting_payment_choice') return record;
-  const updated = await moveBill(record, 'awaiting_payment', {
-    settlementOption: 'pay_now',
-    actor,
-    note: SETTLEMENT_NOTES.pay_now,
-    session,
-  });
-  await syncRequest(
-    record.extraHoursRequest,
-    { settlementOption: 'pay_now', settlementStatus: 'awaiting_payment', actor, note: 'Settlement choice: Pay now' },
-    session
+// A bill that is paid or deferred closes its open card checkouts, so none of them can pay it later
+function cancelOpenCheckouts(record, reason, session) {
+  return Payment.updateMany(
+    { financialRecord: record._id, method: 'gateway', status: 'pending' },
+    { $set: { status: 'cancelled', failureReason: reason } },
+    { session }
   );
-  return updated;
 }
-
-const choiceRefusal = (status) =>
-  status === 'awaiting_payment_choice'
-    ? null
-    : `Settlement option cannot be changed once out of Awaiting Payment Choice (current status: ${status})`;
 
 /**
  * Req 90: Advising student chooses how to settle an approved request.
- * - pay_now: the bill becomes Awaiting Payment (paying is req 91)
+ * - pay_now: nothing changes yet. The bill stays Awaiting Payment Choice until it is paid (req 91),
+ *   and the student may still choose the next installment until then.
  * - next_installment: the amount is added to the next installment (req 92, deferToNextInstallment)
- * The request stays Awaiting Payment Choice until one option is confirmed.
  */
 export async function chooseSettlementOption(idOrRef, settlementOption, user) {
   if (settlementOption === 'next_installment') return deferToNextInstallment(idOrRef, user);
 
   const billId = await resolveOwnBillId(idOrRef, user);
-  let extraHoursRequest = null;
-  await transaction(async (session) => {
-    const { record } = await loadForSettlement(billId, session, choiceRefusal);
-    await confirmPayNow(record, actorOf(user), session);
-    extraHoursRequest = await getSettlementContext(record.extraHoursRequest, { session });
-  });
+  const { record } = await loadForSettlement(billId, null, (status) => settleRefusal(status, 'pay_now'));
+  const extraHoursRequest = await getSettlementContext(record.extraHoursRequest);
 
   return {
-    message: 'Pay now confirmed. Pay with your wallet or by card to activate the extra hours.',
+    message: 'Pay with your wallet or by card to activate the extra hours. Until it is paid, you can still add it to your next installment.',
     financialRecord: await getFinancialRecordDetails(billId, user),
     extraHoursRequest,
   };
@@ -614,6 +608,7 @@ export async function deferToNextInstallment(idOrRef, user) {
       { session }
     );
     const note = `${SETTLEMENT_NOTES.next_installment} (${reference})`;
+    await cancelOpenCheckouts(record, `Added to the next installment (${reference})`, session);
     await moveBill(record, 'deferred', { settlementOption: 'next_installment', actor, note, session });
     extraHoursRequest = await syncRequest(
       record.extraHoursRequest,
@@ -632,7 +627,7 @@ export async function deferToNextInstallment(idOrRef, user) {
 /**
  * Req 91 (wallet): pays the whole bill from the wallet. The wallet must be active and hold at least the
  * amount (no split payments). Debit, payment, bill and request move in one transaction, so a failed
- * debit leaves everything as it was (including the choice: the student can still defer).
+ * debit leaves the bill Awaiting Payment Choice (the student can still defer).
  */
 export async function payWithWallet(idOrRef, user) {
   const billId = await resolveOwnBillId(idOrRef, user);
@@ -641,8 +636,7 @@ export async function payWithWallet(idOrRef, user) {
   let payment;
 
   await transaction(async (session) => {
-    const loaded = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
-    const record = await confirmPayNow(loaded.record, actor, session);
+    const { record } = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
 
     const reference = await getNextReference('PAY', { session });
     [payment] = await Payment.create(
@@ -673,6 +667,7 @@ export async function payWithWallet(idOrRef, user) {
       { session }
     );
     const note = `Paid from wallet (${reference})`;
+    await cancelOpenCheckouts(record, `Paid from wallet (${reference})`, session);
     await moveBill(record, 'paid', { settlementOption: 'pay_now', actor, note, session });
     await syncRequest(
       record.extraHoursRequest,
@@ -690,24 +685,20 @@ export async function payWithWallet(idOrRef, user) {
 
 // ---------- Card payments of a bill (called by the gateway module) ----------
 
-// Opening a card checkout for a bill confirms pay now (req 90). The amount is the bill's total,
-// never one sent by the browser. → { financialRecord, amount }
+// A card checkout can be opened while the bill is Awaiting Payment Choice. Opening it confirms
+// nothing (req 90): only a successful payment does. The amount is the bill's total, never one sent by
+// the browser. → { financialRecord, amount }
 export async function prepareBillCheckout(user, idOrRef) {
   const billId = await resolveOwnBillId(idOrRef, user);
-  let amount;
-  await transaction(async (session) => {
-    const { record } = await loadForSettlement(billId, session, (status) => settleRefusal(status, 'pay_now'));
-    amount = record.totalAmount;
-    await confirmPayNow(record, actorOf(user), session);
-  });
-  return { financialRecord: billId, amount };
+  const { record } = await loadForSettlement(billId, null, (status) => settleRefusal(status, 'pay_now'));
+  return { financialRecord: billId, amount: record.totalAmount };
 }
 
 // An approved card payment pays its bill, inside the gateway's transaction (which marks it paid)
 export async function settleBillByGateway(payment, user, { session }) {
   const record = await FinancialRecord.findById(payment.financialRecord).session(session);
   if (!record) throw new NotFoundError('Financial record not found');
-  if (record.status !== 'awaiting_payment') {
+  if (!canPayNow(record.status)) {
     throw new ConflictError(`This bill is already ${statusLabel(record.status).toLowerCase()}`);
   }
   const actor = actorOf(user);
@@ -721,7 +712,7 @@ export async function settleBillByGateway(payment, user, { session }) {
 }
 
 // A declined card payment shows as Failed in the request's history (req 95). The bill stays Awaiting
-// Payment, so the student can try again (req 93).
+// Payment Choice, so the student can try again (req 93) or choose the next installment.
 export async function recordBillPaymentFailure(payment, user) {
   const record = await FinancialRecord.findById(payment.financialRecord).select('extraHoursRequest').lean();
   if (!record) return;
@@ -1268,7 +1259,7 @@ export async function exportFinancialRecords(queryParams, stream) {
     const settlement = settlementLabel(r.settlementOption);
     const relatedRef = r.transactionReference || r.deferredChargeReference || '—';
     const status = statusLabel(r.status);
-    const amount = `${toEGP(r.totalAmount).toFixed(2)}`;
+    const amount = `${toEGP(r.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EGP`;
     const date = r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '—';
 
     return {
@@ -1284,14 +1275,14 @@ export async function exportFinancialRecords(queryParams, stream) {
   });
 
   const columns = [
-    { header: 'Reference', key: 'reference', width: 65 },
-    { header: 'Student ID', key: 'studentId', width: 55 },
-    { header: 'Student name', key: 'studentName', width: 80 },
-    { header: 'Settlement', key: 'settlement', width: 70 },
-    { header: 'Ref (Tx/Def)', key: 'relatedRef', width: 65 },
-    { header: 'Status', key: 'status', width: 80 },
-    { header: 'Amount', key: 'amount', width: 45 },
-    { header: 'Date', key: 'date', width: 35 },
+    { header: 'Reference', key: 'reference', width: 85 },
+    { header: 'Student ID', key: 'studentId', width: 75 },
+    { header: 'Student name', key: 'studentName', width: 140 },
+    { header: 'Settlement', key: 'settlement', width: 110 },
+    { header: 'Transaction / Def ref', key: 'relatedRef', width: 120 },
+    { header: 'Status', key: 'status', width: 110 },
+    { header: 'Amount', key: 'amount', width: 95, align: 'right' },
+    { header: 'Date', key: 'date', width: 75 },
   ];
 
   const summaryPairs = [
@@ -1300,9 +1291,10 @@ export async function exportFinancialRecords(queryParams, stream) {
   ];
 
   renderTablesPdf(stream, {
-    title: 'Extra-Hours Financial Records',
-    subtitle: `Generated on ${new Date().toISOString().slice(0, 10)}`,
+    title: 'Extra-Hours Financial Records Report',
+    subtitle: 'Official summary of extra-hours charges, settlements, and payment transactions',
     details: filterDetails,
+    landscape: true,
     tables: [
       {
         heading: `Matching Financial Records (${records.length})`,

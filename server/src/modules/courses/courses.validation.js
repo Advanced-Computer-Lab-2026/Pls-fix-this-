@@ -11,7 +11,11 @@ export const code = Joi.string()
   .trim()
   .pattern(/^[A-Za-z]{2,5}\s*\d{3,4}$/)
   .custom((value) => {
-    const [, letters, number] = value.replace(/\s+/g, '').match(/^([A-Za-z]+)(\d+)$/);
+    const parts = value.replace(/\s+/g, '').match(/^([A-Za-z]+)(\d+)$/);
+    // A code in the wrong format is already reported by the pattern (Joi still runs this with
+    // abortEarly: false); without this it crashed with a second, confusing error
+    if (!parts) return value;
+    const [, letters, number] = parts;
     // A 5th letter is the variant (CHEMp, PHYSt) and stays lowercase
     const dept =
       letters.length === 5
@@ -19,7 +23,9 @@ export const code = Joi.string()
         : letters.toUpperCase();
     return `${dept} ${number}`;
   })
-  .messages({ 'string.pattern.base': '{{#label}} must look like "CSEN 102"' });
+  .messages({
+    'string.pattern.base': '{{#label}} must look like "CSEN 102": 2 to 5 letters, then a 3 or 4 digit number',
+  });
 
 // Weekly contact hours
 const hours = Joi.number().integer().min(0).max(12);

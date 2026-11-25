@@ -12,6 +12,7 @@ import { buildTeam5World, entry } from './helpers/team5Fixtures.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
 import Course from '../src/modules/courses/courses.model.js';
 import MandatoryRemovalRequest from '../src/modules/mandatory-removals/mandatory-removals.model.js';
+import { Notification } from '../src/modules/notifications/notifications.model.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -143,6 +144,11 @@ describe('Req 64: the assigned Advisor requests the removal of a mandatory cours
     });
     assert.deepEqual(requestedBy, { id: String(world.users.advisor._id), ...HODA });
     assert.ok(id && submittedAt && updatedAt);
+
+    // Req 120: the Coordinator is told the request waits for their decision
+    const note = await Notification.findOne({ user: world.users.coordinator._id }).lean();
+    assert.equal(note?.title, 'Mandatory-course removal awaiting decision');
+    assert.equal(note.message, 'The removal of NETW 501 was requested for Omar Hassan (58-1001). It is waiting for your decision.');
   });
 
   it('refuses a second pending request for the same course', SLOW, async () => {

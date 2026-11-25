@@ -14,6 +14,12 @@ export const getRequest = asyncHandler(async (req, res) => {
   res.json({ success: true, data: request });
 });
 
+// GET /api/extra-hours-requests/mandatory-courses?studentId=&termId=  (req 83: mandatory courses to ask for)
+export const listMandatoryCourses = asyncHandler(async (req, res) => {
+  const courses = await service.listMandatoryCourses(req.user, req.query);
+  res.json({ success: true, data: courses });
+});
+
 // POST /api/extra-hours-requests  (req 83: an Advisor submits a request)
 export const createRequest = asyncHandler(async (req, res) => {
   const request = await service.createRequest(req.user, req.body);
@@ -44,4 +50,9 @@ export const getHistory = asyncHandler(async (req, res) => {
 // PATCH /api/extra-hours-requests/:id/withdraw  (req 96: Advisor withdraws a pending request)
 export const withdrawRequest = asyncHandler(async (req, res) => {
   res.json({ success: true, data: await service.withdrawRequest(req.user, req.params.id) });
+});
+
+// GET /api/extra-hours-requests/eligibility?studentId=&termId=  (req 83: before the Advisor picks courses)
+export const getRequestEligibility = asyncHandler(async (req, res) => {
+  res.json({ success: true, data: await service.getRequestEligibility(req.user, req.query) });
 });

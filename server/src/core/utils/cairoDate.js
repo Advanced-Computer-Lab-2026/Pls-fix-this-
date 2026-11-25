@@ -45,3 +45,10 @@ export function cairoYearMonth(instant = new Date()) {
   const parts = Object.fromEntries(yearMonthFormat.formatToParts(instant).map((part) => [part.type, part.value]));
   return { year: Number(parts.year), month: Number(parts.month) };
 }
+
+// The Cairo calendar date of an instant as YYYY-MM-DD (toISOString would give the UTC day, which
+// is still yesterday between midnight and 2-3 am in Cairo)
+const calendarFormat = new Intl.DateTimeFormat('en-CA', { timeZone: CAIRO, year: 'numeric', month: '2-digit', day: '2-digit' });
+export function cairoCalendarDate(instant = new Date()) {
+  return calendarFormat.format(instant);
+}

@@ -9,7 +9,7 @@ export function slotText(slot) {
 
 import { departmentOfCode } from './departments.js';
 
-// The department a course belongs to, from its code: "CSIS 402" -> "CSEN", "DE 202" -> "Humanities"
+// The department a course belongs to, from its code: "CSIS 402" -> "CSEN", "DE 202" -> "German"
 export function departmentOf(code = '') {
   return departmentOfCode(code).name;
 }

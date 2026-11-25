@@ -1,7 +1,7 @@
 // The departments courses belong to, worked out from the letters their code starts with, and each
 // department's picture (shown on the course cards). Pure.
 //   CSEN (with CSIS), DMET, Chemistry, Physics, Math, Electronics, Communication,
-//   Humanities (German, Seminar, Introduction to Management, Project Management), English, Drawing
+//   German, Humanities (Seminar, Introduction to Management, Project Management), English, Drawing
 import csen from '../../assets/departments/csen.jpeg';
 import dmet from '../../assets/departments/dmet.png';
 import chemistry from '../../assets/departments/chemistry.jpeg';
@@ -10,6 +10,7 @@ import math from '../../assets/departments/math.jpeg';
 import electronics from '../../assets/departments/electronics.jpeg';
 import communication from '../../assets/departments/communication.jpeg';
 import humanities from '../../assets/departments/humanities.jpeg';
+import german from '../../assets/departments/german.webp';
 import english from '../../assets/departments/english.jpg';
 import drawing from '../../assets/departments/drawing.jpeg';
 
@@ -23,8 +24,10 @@ export const DEPARTMENTS = [
   { name: 'Math', image: math, prefixes: ['MATH'] },
   { name: 'Electronics', image: electronics, prefixes: ['ELCT'] },
   { name: 'Communication', image: communication, prefixes: ['COMM'] },
-  // German (DE), Seminar and Project Management (HUMA), Introduction to Management (MNGT)
-  { name: 'Humanities', image: humanities, prefixes: ['DE', 'HUMA', 'MNGT'] },
+  // German 1-4 (DE): their own department, apart from the other humanities
+  { name: 'German', image: german, prefixes: ['DE'] },
+  // Seminar and Project Management (HUMA), Introduction to Management (MNGT)
+  { name: 'Humanities', image: humanities, prefixes: ['HUMA', 'MNGT'] },
   // English for Academic Purposes, Scientific Methods, Communication and Presentation Skills,
   // Research Paper Writing: the English courses (the same list as the bachelor-eligibility rule)
   { name: 'English', image: english, prefixes: ['AS', 'SM', 'CPS', 'RPW'] },

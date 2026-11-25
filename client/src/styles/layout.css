@@ -19,14 +19,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
   gap: var(--space-6);
-  align-items: start;
+  align-items: stretch; /* side-by-side boxes are equal height */
 }
 
 .columns-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-6);
-  align-items: start;
+  align-items: stretch; /* side-by-side boxes are equal height */
 }
 
 @media (max-width: 1000px) {
@@ -232,6 +232,12 @@
 .cell-two > :last-child {
   color: var(--color-text-secondary);
   font-size: var(--text-footnote-size);
+}
+
+/* A badge on the first line keeps its own width instead of stretching across the cell */
+.cell-two > .badge {
+  align-self: flex-start;
+  margin-bottom: 0.125rem;
 }
 
 /* A plain list of short items inside a panel, separated by hairlines */

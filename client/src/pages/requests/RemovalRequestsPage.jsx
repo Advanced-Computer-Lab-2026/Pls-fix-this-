@@ -10,7 +10,8 @@ import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   Button, DataTable, DescriptionList, FilterBar, FilterDate, FilterSelect, Notice, Pagination, Panel, PersonCell, SearchField, Skeleton, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
-import { DecisionDialog } from './DecisionDialog.jsx';
+import { DecisionForm } from './DecisionForm.jsx';
+import './requests.css';
 
 export const REMOVAL_REASONS = {
   first_makeup: 'First makeup exam',
@@ -48,6 +49,7 @@ export function RemovalRequestsPage() {
         </span>
       ),
     },
+    { key: 'reason', header: 'Reason', render: (r) => REMOVAL_REASONS[r.reason] ?? r.reason },
     { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
     { key: 'submittedAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
@@ -92,7 +94,6 @@ export function RemovalRequestPage() {
   const location = useLocation();
   const toast = useToast();
   const { data: r, error, setData } = useLoad(() => api.get(`/mandatory-removals/${id}`).then((d) => d.removalRequest), [id]);
-  const [deciding, setDeciding] = useState(null);
   const back = { to: `/mandatory-removals${location.state?.fromList ?? ''}`, label: 'Mandatory-course removals' };
 
   if (error) {
@@ -111,19 +112,7 @@ export function RemovalRequestPage() {
         subtitle={r && `Requested by ${r.requestedBy?.fullName ?? '—'} · ${formatDateTime(r.submittedAt)}`}
         back={back}
         actions={
-          r &&
-          (r.status === 'Pending' ? (
-            <>
-              <Button variant="destructive" onClick={() => setDeciding('Rejected')}>
-                Reject
-              </Button>
-              <Button variant="success" onClick={() => setDeciding('Approved')}>
-                Approve
-              </Button>
-            </>
-          ) : (
-            <StatusBadge status={r.status} />
-          ))
+          r && r.status !== 'Pending' && <StatusBadge status={r.status} />
         }
       />
       <div className="split">
@@ -149,7 +138,17 @@ export function RemovalRequestPage() {
           {!r ? (
             <Skeleton width="60%" />
           ) : r.status === 'Pending' ? (
-            <p className="text-callout text-secondary">Waiting for your decision. Approving takes the course off the mandatory list and the student’s draft.</p>
+            <DecisionForm
+              hints={{
+                Approved: 'The course leaves the mandatory list and any unprocessed draft.',
+                Rejected: 'The course stays mandatory.',
+              }}
+              send={async ({ decision, note }) => {
+                const { removalRequest } = await api.patch(`/mandatory-removals/${id}/decision`, { decision, responseNote: note });
+                setData(removalRequest);
+                toast.success(decision === 'Approved' ? 'Removal approved' : 'Removal rejected');
+              }}
+            />
           ) : (
             <div className="stack-sm">
               <p className="text-callout">
@@ -160,19 +159,6 @@ export function RemovalRequestPage() {
           )}
         </Panel>
       </div>
-      {deciding && (
-        <DecisionDialog
-          decision={deciding}
-          hint={deciding === 'Approved' ? 'The course leaves the mandatory list and any unprocessed draft.' : 'The course stays mandatory.'}
-          onClose={() => setDeciding(null)}
-          send={async ({ decision, note }) => {
-            const { removalRequest } = await api.patch(`/mandatory-removals/${id}/decision`, { decision, responseNote: note });
-            setData(removalRequest);
-            setDeciding(null);
-            toast.success(decision === 'Approved' ? 'Removal approved' : 'Removal rejected');
-          }}
-        />
-      )}
     </>
   );
 }

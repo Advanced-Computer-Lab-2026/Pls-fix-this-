@@ -10,11 +10,14 @@ import { notifyUser } from '../notifications/notifications.service.js';
 import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
-import { calcAllowance, isGraduatingWithinYear } from '../advising/advising.rules.js';
+import { calcAllowance, isGraduatingWithinYear, bachelorCourseProblems } from '../advising/advising.rules.js';
+import { getBachelorSemester, getMandatoryCandidates } from '../advising/advising.service.js';
+import { findOfferings } from '../courseOfferings/courseOfferings.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { getTermPhase } from '../academicTerms/academicTerms.rules.js';
 import {
   calcItemizedCost, evaluateEligibility, totalRequestedHours, findCourseProblems, isRepeatedCourse,
+  findOfferingProblems, listMandatoryOptions, maxExtraHours, requestBlockers, MAX_TOTAL_HOURS,
   buildDecisionNotification, buildRequestFilter, DECISIONS, SETTLEMENT_OPTIONS, SETTLEMENT_STATUSES, NOT_SET,
   statusLabel, currentStatus, canViewRequest, canWithdrawRequest, withdrawRefusal,
   approvedInTermFilter, activeInTermFilter, sumRequestedHours,
@@ -112,8 +115,10 @@ export async function getRequest(id) {
 // --- Req 83: an Advisor requests extra credit hours for an advising student ---------------------
 
 // The student's situation today, the inputs the eligibility checks use (Team 5's rules)
-function buildEligibilitySnapshot(student, curriculum) {
-  const standardAllowance = calcAllowance(student.currentSemester, student.academicStanding);
+// bachelor: Team 5's getBachelorSemester(...) for the term, or null (req 60)
+function buildEligibilitySnapshot(student, curriculum, bachelor = null) {
+  // Team 5, req 60: in the bachelor semester the allowance is the project's hours
+  const standardAllowance = bachelor ? bachelor.allowedHours : calcAllowance(student.currentSemester, student.academicStanding);
   // Team 5 gives no allowance in the first year (semesters 1 and 2)
   if (standardAllowance == null) {
     throw new AppError(400, `Semester ${student.currentSemester} students have no credit-hour allowance, so extra hours cannot be requested`);
@@ -122,6 +127,7 @@ function buildEligibilitySnapshot(student, curriculum) {
     academicStanding: student.academicStanding,
     standardAllowance,
     graduatingWithinYear: isGraduatingWithinYear(student.currentSemester, curriculum),
+    bachelorSemester: Boolean(bachelor),
   };
 }
 
@@ -145,6 +151,66 @@ async function findOwnAdvisingStudent(studentId, advisorId) {
   return student;
 }
 
+// The codes of the courses with a published offering in the term (Team 3's offerings)
+async function publishedCodesInTerm(termId) {
+  const offerings = await findOfferings({ termId, status: 'published' });
+  return new Set(offerings.map((offering) => offering.course?.code).filter(Boolean));
+}
+
+// Req 83: the student's mandatory courses (failed, absent, or never taken from an earlier semester)
+// the Advisor can ask for with extra hours in a term. The other courses come from Team 3's
+// eligible-courses list (req 70), which leaves these out.
+// advisor = the logged-in user; query = { studentId, termId }
+export async function listMandatoryCourses(advisor, { studentId, termId }) {
+  const student = await findOwnAdvisingStudent(studentId, advisor.id);
+  const term = await getTermById(termId);
+  const [candidates, offeredCodes] = await Promise.all([
+    getMandatoryCandidates(student.studentId),
+    publishedCodesInTerm(term._id),
+  ]);
+  return listMandatoryOptions({ candidates, offeredCodes });
+}
+
+// Req 83, before the Advisor picks courses: can extra hours be requested for this student in this
+// term, how many, and if not, why (each reason says what to do). Same checks as createRequest.
+// advisor = the logged-in user; query = { studentId, termId }
+export async function getRequestEligibility(advisor, { studentId, termId }) {
+  const student = await findOwnAdvisingStudent(studentId, advisor.id);
+  const term = await getTermById(termId);
+  const [curriculum, hasPending, bachelor] = await Promise.all([
+    findCurriculum(student.major),
+    ExtraHoursRequest.exists({ student: student._id, decision: 'Pending' }),
+    getBachelorSemester(student, term._id, advisor),
+  ]);
+
+  const snapshot = {
+    academicStanding: student.academicStanding,
+    standardAllowance: bachelor ? bachelor.allowedHours : calcAllowance(student.currentSemester, student.academicStanding),
+    graduatingWithinYear: isGraduatingWithinYear(student.currentSemester, curriculum),
+    bachelorSemester: Boolean(bachelor),
+  };
+  const termPhase = getTermPhase(term);
+  const blockers = requestBlockers({
+    termName: term.name, termPhase, hasPending: Boolean(hasPending), currentSemester: student.currentSemester, ...snapshot,
+  });
+
+  return {
+    student: {
+      studentId: student.studentId,
+      fullName: student.fullName,
+      major: student.major,
+      currentSemester: student.currentSemester,
+      academicStanding: student.academicStanding,
+    },
+    term: { id: term._id, name: term.name, phase: termPhase },
+    ...snapshot,
+    maxExtraHours: maxExtraHours(snapshot),
+    maxTotalHours: MAX_TOTAL_HOURS,
+    canRequest: blockers.length === 0,
+    blockers,
+  };
+}
+
 // advisor = the logged-in user { id, name, email, role }
 // body = { studentId: '58-1001', termId, courses: [courseId, ...], requestedHours }
 export async function createRequest(advisor, { studentId, termId, courses: courseIds, requestedHours }) {
@@ -163,19 +229,25 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
   const courses = await getCoursesByIds(courseIds);
   if (courses.length !== courseIds.length) throw new NotFoundError('One or more courses were not found');
 
-  const [outcomes, curriculum] = await Promise.all([
+  const [outcomes, curriculum, offeredCodes] = await Promise.all([
     getCourseOutcomes(student._id),
     findCurriculum(student.major),
+    publishedCodesInTerm(term._id),
   ]);
   const failedCodes = new Set(outcomes.failed.map((attempt) => attempt.courseCode));
   const passedCodes = new Set(outcomes.attemptedCodes.filter((code) => !failedCodes.has(code)));
 
-  const problems = findCourseProblems({
-    courses, passedCodes, currentCodes: new Set(outcomes.currentCodes), requestedHours,
-  });
+  // Team 5, req 60: in the student's bachelor semester the courses taken with the project are
+  // extra hours: at most 2 core courses and 2 humanities
+  const bachelor = await getBachelorSemester(student, term._id, advisor);
+  const problems = [
+    ...findCourseProblems({ courses, passedCodes, currentCodes: new Set(outcomes.currentCodes), requestedHours }),
+    ...findOfferingProblems({ courses, offeredCodes, termName: term.name }),
+    ...(bachelor ? bachelorCourseProblems(courses.map((c) => ({ courseCode: c.code, courseType: c.courseType }))) : []),
+  ];
   if (problems.length) throw new AppError(400, problems.join('; '));
 
-  const eligibilitySnapshot = buildEligibilitySnapshot(student, curriculum);
+  const eligibilitySnapshot = buildEligibilitySnapshot(student, curriculum, bachelor);
   assertEligible(eligibilitySnapshot, requestedHours, 400);
 
   const staff = { userId: advisor.id, name: advisor.name, email: advisor.email, role: advisor.role };
@@ -226,7 +298,12 @@ export async function decideRequest(coordinator, id, { decision, note }) {
     // (standing or semester may have changed since the Advisor submitted)
     const student = await findUserById(request.student);
     if (!student) throw new NotFoundError('Student not found');
-    const snapshot = buildEligibilitySnapshot(student, await findCurriculum(student.major));
+    // Team 5, req 60: still the student's bachelor semester? Then the same rule as when it was sent
+    const [curriculum, bachelor] = await Promise.all([
+      findCurriculum(student.major),
+      getBachelorSemester(student, request.term, coordinator),
+    ]);
+    const snapshot = buildEligibilitySnapshot(student, curriculum, bachelor);
     assertEligible(snapshot, requestedHours, 409);
 
     // The student now chooses how to pay (Team 1). The hours and courses are NOT activated here.

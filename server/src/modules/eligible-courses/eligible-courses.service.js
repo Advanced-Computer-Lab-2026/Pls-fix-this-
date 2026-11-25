@@ -2,7 +2,7 @@
 // This module stores nothing (eligibility is always computed, never stored), so it has no model:
 // it reads other modules only through their services (guide convention 2).
 import { findStudentByStudentId } from '../users/users.service.js';
-import { getTermById } from '../academicTerms/academicTerms.service.js';
+import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { findCurriculum, getCourseOutcomes } from '../academic-records/academic-records.service.js';
 import { getMandatoryCandidates } from '../advising/advising.service.js';
 import { findOfferings } from '../courseOfferings/courseOfferings.service.js';
@@ -34,7 +34,7 @@ import { checkRemoval } from './eligible-courses.rules.js';
 import { calcAllowance } from '../advising/advising.rules.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getActiveExtraHours } from '../extra-hours/extra-hours.service.js';
-import { validateSchedule } from './eligible-courses.rules.js';
+import { validateSchedule, mandatoryDueInTerm } from './eligible-courses.rules.js';
 // The advising draft (Team 4, reqs 71-80): its course list, read through their exported getDraft,
 // and "who changed it and when" (req 74), through schedules.service. advisingSchedules.service also
 // imports this file; that's fine because both only call each other inside functions.
@@ -179,6 +179,8 @@ export async function assignCourseSlots(user, studentId, { termId, courseCode, s
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const course = await getCourseByCode(courseCode);
 
   // 2. The student's schedule for the term (Team 4): it must exist (req 62 opens it) and still be
@@ -261,6 +263,8 @@ export async function changeCourseSlots(
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const course = await getCourseByCode(courseCode);
 
   // 2. The student's schedule for the term (Team 4): it must exist and be open for changes (404 / 409)
@@ -337,6 +341,8 @@ export async function removeCourseSlots(
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
+  // the advising deadline of the term applies to staff too (403 once it has passed, reqs 16-17)
+  await assertBeforeDeadline(term._id, 'advising');
   const course = await getCourseByCode(courseCode);
 
   // 2. The student's schedule for the term (Team 4): it must exist and be open for changes (404 / 409)
@@ -421,13 +427,19 @@ export async function getScheduleValidation(user, studentId, termId) {
   //    term (Team 2: approved and paid or deferred; approved but unpaid hours can't be used yet) — all at once
   //    The draft's course list too (Team 4's req 71 / Team 5's req 63), so a listed course with no
   //    slots yet is checked as well
-  const [slots, outcomes, mandatoryCandidates, activeExtraHours, listed] = await Promise.all([
+  const [slots, outcomes, allMandatory, activeExtraHours, listed, termOfferings] = await Promise.all([
     findSlotsByIds(schedule.slots.map((s) => s.slotId)),
     getCourseOutcomes(student._id),
     getMandatoryCandidates(student.studentId),
     getActiveExtraHours(student._id, term._id),
     loadDraftCourses(student, term, user),
+    findOfferings({ termId: term._id, status: 'published' }),
   ]);
+  // Only the mandatory courses given in this term can be missing from its schedule
+  const mandatoryCandidates = mandatoryDueInTerm(
+    allMandatory,
+    termOfferings.filter((o) => o.course).map((o) => o.course.code)
+  );
   // The listed courses as catalogue courses (their lecture, tutorial and lab hours decide what's needed)
   const draftCourses = listed.length ? await getCoursesByIds(listed.map((c) => c.courseId)) : [];
   const courseIds = [

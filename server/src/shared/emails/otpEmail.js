@@ -12,7 +12,7 @@ export function otpEmail({ code, ttlMinutes }) {
 
   return {
     subject: `Your ${BRAND} password reset code`,
-    text: `${intro}\n\n${code}\n\n${expiry}\n\n${warning}\n`,
+    text: `${intro}\n\n${code}\n\n${expiry}\n\n${warning}\n\nSincerely,\nPls-fix-this- team\n`,
     html: `<!doctype html>
 <html lang="en">
   <body style="margin:0;padding:24px;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
@@ -26,7 +26,8 @@ export function otpEmail({ code, ttlMinutes }) {
                 <p style="margin:0 0 16px;font-size:16px;line-height:24px;">${intro}</p>
                 <p style="margin:0 0 16px;padding:16px;background-color:#f4f5f7;border-radius:6px;font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;">${code}</p>
                 <p style="margin:0 0 16px;font-size:16px;line-height:24px;">${expiry}</p>
-                <p style="margin:0;font-size:14px;line-height:20px;color:#52606d;">${warning}</p>
+                <p style="margin:0 0 24px;font-size:14px;line-height:20px;color:#52606d;">${warning}</p>
+                <p style="margin:0;font-size:14px;line-height:22px;color:#52606d;">Sincerely,<br/><strong>Pls-fix-this- team</strong></p>
               </td>
             </tr>
           </table>

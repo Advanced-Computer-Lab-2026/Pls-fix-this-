@@ -26,39 +26,176 @@
 }
 
 /* ---------- The new-offering form's slot editor ---------- */
-.slot-rows {
+.slots-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* How it works: three short numbered steps on one line */
+.slots-howto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: howto;
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.slots-howto li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  counter-increment: howto;
+}
+
+.slots-howto li::before {
+  content: counter(howto);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-weight: var(--weight-semibold);
+  font-size: 0.75rem;
+}
+
+.slots-howto strong {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* Quick setup: one sentence with the two numbers */
+.slots-quick {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--accent-500);
+  border-radius: var(--radius-md);
+  background: var(--accent-50);
 }
 
-.slot-row {
-  display: grid;
-  grid-template-columns: 7rem 4.5rem 5rem 6.5rem 9rem minmax(6rem, 1fr) minmax(8rem, 1.2fr) 5rem auto;
+.slots-quick-head {
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
-  align-items: end;
-  padding: var(--space-3) var(--space-4);
-  /* Each weekly meeting is its own card with a clear edge, so rows read apart from each other */
-  border: 1px solid var(--color-separator-strong);
-  border-radius: var(--radius-md);
+  color: var(--accent-700);
+}
+
+.slots-quick-title {
+  font-weight: var(--weight-semibold);
+}
+
+.slots-quick-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-callout-size);
+}
+
+.slots-quick-sentence > .input {
+  width: 4.5rem;
+  min-height: 2.25rem;
+  text-align: center;
+}
+
+.slots-quick-sentence > .select {
+  width: 7rem;
+}
+
+.slots-quick-sentence .button {
+  margin-left: var(--space-2);
+}
+
+/* The meetings table: the column names once, one line per weekly meeting. Scrolls sideways inside
+   the step on a narrow screen instead of squeezing the fields. */
+.slots-table {
+  --slots-columns: 7.5rem 4.5rem 5.5rem 6.5rem 9rem minmax(7rem, 1fr) minmax(9rem, 1.3fr) 4.75rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
+}
+
+.slots-table.has-majors {
+  --slots-columns: 7.5rem 4.5rem 5.5rem 6.5rem 9rem minmax(7rem, 1fr) minmax(9rem, 1.3fr) 5.5rem 4.75rem 2.5rem;
+}
+
+.slots-head,
+.slots-line {
+  display: grid;
+  grid-template-columns: var(--slots-columns);
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 52rem;
+}
+
+.slots-head {
+  padding: 0 var(--space-3) var(--space-1);
+  border-bottom: 1px solid var(--color-separator-strong);
+  font-size: var(--text-caption-size, 0.75rem);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+}
+
+.slots-line {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-left: 4px solid var(--color-separator-strong);
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
-  box-shadow: var(--shadow-1);
   animation: rise-in var(--duration-base) var(--ease-out);
 }
 
-.slot-row .field-label {
-  font-size: var(--text-caption-size);
-}
-
-.slot-row .input {
+.slots-line .input {
   min-height: 2.25rem;
   font-size: var(--text-callout-size);
 }
 
-@media (max-width: 1100px) {
-  .slot-row {
-    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
-  }
+/* the type colours the line's left edge: lecture, tutorial, lab */
+.slots-line.is-lecture {
+  border-left-color: var(--accent-500);
+}
+
+.slots-line.is-tutorial {
+  border-left-color: var(--green-600);
+}
+
+.slots-line.is-lab {
+  border-left-color: var(--violet-600);
+}
+
+/* a meeting still missing its room or instructor */
+.slots-line.is-incomplete {
+  background: var(--accent-50);
+}
+
+.slots-line .input[aria-invalid='true'] {
+  border-color: var(--accent-500);
+}
+
+.slots-none {
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.slots-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /* ---------- Adjust ---------- */
@@ -68,4 +205,664 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+/* New offering: the offering as it will be created, beside the save button */
+.offering-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 auto 0 0;
+  color: var(--color-text-secondary);
+}
+
+.offering-summary span + span::before {
+  content: '·';
+  margin-right: var(--space-2);
+  color: var(--color-separator-strong);
+}
+
+.offering-summary-code {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* the "Choose a course…" note sits after the summary, not pushed to the left */
+.offering-summary ~ .form-actions-note {
+  margin-right: 0;
+}
+
+@media (max-width: 640px) {
+  .offering-summary {
+    flex-basis: 100%;
+  }
+}
+
+/* New offering: the instructor picker (search, filter, and the chosen ones on top) */
+.instructor-chosen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--color-separator-strong);
+}
+
+.instructor-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start; /* the Show filter stays beside the search box, above the list */
+}
+
+/* the search box and the list of matching names that drops down under it */
+.instructor-search {
+  position: relative;
+}
+
+.instructor-options {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  z-index: var(--z-dropdown, 20);
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+}
+
+.instructor-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.instructor-option.is-active {
+  background: var(--accent-50);
+}
+
+.instructor-option-name {
+  font-weight: var(--weight-medium);
+}
+
+.instructor-option-email {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.instructor-option-empty {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 640px) {
+  .instructor-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Slot tabs (offerings for several majors): the shared lectures, then each major's sections */
+.slots-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-separator-strong);
+}
+
+.slots-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  margin-bottom: -1px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.slots-tab:hover {
+  color: var(--color-text);
+}
+
+.slots-tab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.slots-tab.is-active {
+  border-bottom-color: var(--accent-500);
+  background: var(--accent-50);
+  color: var(--accent-700);
+}
+
+.slots-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.slots-tab.is-done .slots-tab-label {
+  color: var(--accent-700);
+}
+
+.slots-tab-count {
+  min-width: 1.4rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-caption-size);
+  text-align: center;
+}
+
+.slots-tab-note {
+  font-size: var(--text-caption-size);
+}
+
+.slots-empty {
+  padding: var(--space-3);
+  border: 1px dashed var(--color-separator-strong);
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+
+/* ---------- One course for several semesters (one offering per semester) ---------- */
+/* The semester tabs sit above the major tabs: pills, so the two levels read apart */
+.slots-semester-tabs {
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 0;
+}
+
+.slots-semester-tabs .slots-tab {
+  margin-bottom: 0;
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+}
+
+.slots-semester-tabs .slots-tab.is-active {
+  border-color: var(--accent-500);
+  box-shadow: inset 0 0 0 1px var(--accent-500);
+}
+
+/* The offerings list: the other semesters of a course sit under its first row */
+.offering-semesters-tag {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 0.15rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+}
+
+.offering-sibling {
+  padding-left: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+/* The details page: links to the course's offerings for its other semesters */
+.offering-siblings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* ---------- Slot lines: which meeting of its group, and empty day/period ---------- */
+/* the type cell holds the type and, for a group meeting more than once a week, "meeting 1 of 2" */
+/* side by side, so every line keeps the same height */
+.slots-type-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.slots-type-cell .select {
+  flex: 1;
+  min-width: 0;
+}
+
+.slots-meeting {
+  flex: none;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* the type column is a little wider to fit the badge */
+.slots-table {
+  --slots-columns: 9.5rem 4.5rem 5.5rem 6.5rem 9rem minmax(7rem, 1fr) minmax(9rem, 1.3fr) 4.75rem 2.5rem;
+}
+
+/* a small extra gap where the next group starts, so a group's meetings read as one block */
+.slots-line.is-group-start {
+  margin-top: var(--space-2);
+}
+
+/* a day or period not chosen yet: marked like a missing room */
+.slots-line select[aria-invalid='true'] {
+  border-color: var(--accent-500);
+}
+
+/* ---------- Edit offering, step 3: the week and the slot box under it ---------- */
+.offering-edit-slots {
+  margin-top: var(--space-5);
+}
+
+.offering-edit-slots-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* a new slot not saved yet: dashed, in the selection's orange */
+.week-slot-new {
+  border: 1px dashed var(--accent-500);
+  background: var(--accent-50);
+}
+
+.slot-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--accent-500);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
+.slot-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.slot-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-3);
+}
+
+.slot-editor-time {
+  max-width: 28rem;
+}
+
+.slot-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Delete slot sits on the left, away from Save */
+.slot-editor-delete {
+  margin-right: auto;
+}
+
+/* The bin next to Add a slot: grey and dashed at rest, red while a slot is dragged, solid red
+   when the slot is over it */
+.offering-edit-slots-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.slot-bin {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
+  border: 1px dashed var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease, transform var(--duration-fast) ease;
+}
+
+.slot-bin.is-armed {
+  border-color: var(--color-danger, #c0362c);
+  background: color-mix(in srgb, var(--color-danger, #c0362c) 8%, var(--color-surface));
+  color: var(--color-danger, #c0362c);
+}
+
+.slot-bin.is-over {
+  border-style: solid;
+  background: color-mix(in srgb, var(--color-danger, #c0362c) 16%, var(--color-surface));
+  transform: scale(1.04);
+}
+
+/* "Why N tutorial groups?": the other course's lecture groups, one per line */
+.reference-split {
+  margin: var(--space-1) 0 var(--space-2);
+  padding-left: var(--space-5);
+}
+
+/* ---------- New offering, step 2: the instructor picker ----------
+   Search and an All / Lecturers / TAs switch on top, the chosen ones as chips, then every instructor
+   as a card: click to choose (orange edge and a check), click again to remove. */
+.instructor-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.instructor-picker-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.instructor-picker-search {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.instructor-picker-search .input {
+  width: 100%;
+  padding-left: 2.25rem;
+}
+
+.instructor-picker-search-icon {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+}
+
+/* A segmented switch: the three groups with their counts */
+.instructor-picker-filter {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.instructor-picker-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.instructor-picker-filter button span {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-footnote-size);
+}
+
+.instructor-picker-filter button.is-on {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-1);
+}
+
+.instructor-picker-filter button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* The chosen ones */
+.instructor-picker-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+}
+
+.instructor-picker-chosen-label {
+  margin-right: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.instructor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.875rem;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg, var(--accent-700));
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.instructor-chip:hover {
+  background: color-mix(in srgb, var(--accent-500) 22%, var(--color-surface));
+}
+
+/* The cards, in a scrolling grid */
+.instructor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-2);
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: 2px; /* room for the focus ring */
+}
+
+.instructor-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  padding-right: 2.25rem;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+}
+
+.instructor-card:hover {
+  border-color: var(--color-separator-strong);
+  background: var(--color-surface-sunken);
+}
+
+.instructor-card:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.instructor-card.is-on {
+  border-color: var(--accent-500);
+  background: color-mix(in srgb, var(--accent-500) 7%, var(--color-surface));
+}
+
+.instructor-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.instructor-card-name {
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instructor-card-email {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* second line: the role, then the email */
+.instructor-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: 0.125rem;
+}
+
+.instructor-card-role {
+  flex: none;
+  padding: 0.1rem var(--space-2);
+  border-radius: 999px;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+}
+
+.instructor-card-role.is-lecturer {
+  background: color-mix(in srgb, var(--blue-600) 12%, var(--color-surface));
+  color: var(--blue-600);
+}
+
+.instructor-card-role.is-ta {
+  background: color-mix(in srgb, var(--teal-600) 12%, var(--color-surface));
+  color: var(--teal-600);
+}
+
+/* The tick in the corner: an empty ring until chosen */
+.instructor-card-check {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: 50%;
+  transform: translateY(-50%);
+  color: #fff;
+}
+
+.instructor-card.is-on .instructor-card-check {
+  border-color: var(--accent-500);
+  background: var(--accent-500);
+}
+
+.instructor-picker-empty {
+  margin: 0;
+  padding: var(--space-4) 0;
+}
+
+/* Copy from a previous term: the preview grouped by semester, each a row that opens in place (the
+   same look as Pending work's groups) */
+.copy-groups {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.copy-group + .copy-group {
+  border-top: 1px solid var(--color-separator);
+}
+
+.copy-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+
+.copy-group-head:hover {
+  background: var(--color-surface-sunken);
+}
+
+.copy-group-head:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.copy-group.is-open > .copy-group-head {
+  background: var(--color-accent-soft);
+}
+
+.copy-group-chevron {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.copy-group-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.copy-group-count {
+  min-width: 2rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  text-align: end;
+}
+
+.copy-group-body {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-separator);
 }

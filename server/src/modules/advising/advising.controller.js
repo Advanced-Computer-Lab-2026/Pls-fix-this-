@@ -22,7 +22,27 @@ export const getSummary = asyncHandler(async (req, res) => {
   res.json({ advisingSummary });
 });
 
+export const getMandatorySelection = asyncHandler(async (req, res) => {
+  const mandatorySelection = await advisingService.getMandatorySelection(req.user, req.params.studentId, req.query.termId);
+  res.json({ mandatorySelection });
+});
+
+export const selectMandatoryCourses = asyncHandler(async (req, res) => {
+  const mandatorySelection = await advisingService.selectMandatoryCourses(req.user, req.params.studentId, req.body);
+  res.json({ mandatorySelection });
+});
+
 export const getMandatoryCandidates = asyncHandler(async (req, res) => {
   const mandatoryCandidates = await advisingService.getMandatoryCandidates(req.params.studentId);
   res.json({ mandatoryCandidates });
+});
+
+export const getBachelorProject = asyncHandler(async (req, res) => {
+  const bachelorProject = await advisingService.getBachelorProject(req.user, req.params.studentId);
+  res.json({ bachelorProject });
+});
+
+export const addBachelorProject = asyncHandler(async (req, res) => {
+  const bachelorProject = await advisingService.addBachelorProject(req.user, req.params.studentId, req.body);
+  res.status(201).json({ bachelorProject });
 });

@@ -40,6 +40,15 @@ export async function sendEmail({
   return data.id;
 }
 
+// A notification email (not a login code): sent from EMAIL_FROM_NOTIFY. Same input and result as sendEmail.
+export function sendNotificationEmail(email) {
+  if (!emailConfig.notifyFrom) {
+    console.error('Notification email not sent: EMAIL_FROM_NOTIFY must be set');
+    throw new AppError(503, SEND_FAILED);
+  }
+  return sendEmail({ ...email, from: emailConfig.notifyFrom });
+}
+
 // The code is passed straight to the template and is never logged
 export function sendOtpEmail(to, code) {
   return sendEmail({

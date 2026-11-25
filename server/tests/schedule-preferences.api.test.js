@@ -152,14 +152,14 @@ describe('Req 57: an advising student submits or updates their scheduling prefer
   it('rejects conflicting or malformed preferences', SLOW, async () => {
     const bothDays = {
       preferredDays: [{ day: 'Sunday', priority: 1 }],
-      avoidedDays: [{ day: 'Monday', priority: 1 }],
+      avoidedDays: [{ day: 'Sunday', priority: 1 }],
     };
-    assertError(await submit(String(world.term._id), bothDays, 'omar'), 400, /either preferred days or avoided days/);
-    const bothTimes = {
+    assertError(await submit(String(world.term._id), bothDays, 'omar'), 400, /Sunday is both a preferred day and an avoided day/);
+    const sameTime = {
       preferredTimes: [{ fromSlot: 1, toSlot: 2, priority: 1 }],
-      avoidedTimes: [{ fromSlot: 4, toSlot: 5, priority: 1 }],
+      avoidedTimes: [{ fromSlot: 2, toSlot: 5, priority: 1 }],
     };
-    assertError(await submit(String(world.term._id), bothTimes, 'omar'), 400, /either preferred times or avoided times/);
+    assertError(await submit(String(world.term._id), sameTime, 'omar'), 400, /period 2 is both preferred and avoided/);
     assertError(await submit(String(world.term._id), { preferredDays: [{ day: 'Friday', priority: 1 }] }, 'omar'), 400);
     assertError(
       await submit(String(world.term._id), { preferredTimes: [{ fromSlot: 4, toSlot: 2, priority: 1 }] }, 'omar'),
