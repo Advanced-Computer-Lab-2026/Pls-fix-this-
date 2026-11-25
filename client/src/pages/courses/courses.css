@@ -422,6 +422,12 @@ label.course-option.course-option-toggle:active {
   padding-left: var(--space-4);
 }
 
+/* The check's result (valid, rows with problems, finished): its header sits on the same faint warm
+   band as the search and filters above a list (Toolbar.css), so the box reads as part of the app */
+.import-result > .panel-header {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-50) 55%, var(--color-surface)), var(--color-surface));
+}
+
 @media (max-width: 640px) {
   .import-help dl {
     grid-template-columns: 1fr;

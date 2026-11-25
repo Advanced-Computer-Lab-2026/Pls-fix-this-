@@ -182,7 +182,7 @@ export function CourseImportPage() {
         )}
 
         {check?.valid === false && (
-          <Panel title="Rows with problems" description="Fix the file and choose it again. Nothing was saved." padded={false}>
+          <Panel className="import-result" title="Rows with problems" description="Fix the file and choose it again. Nothing was saved." padded={false}>
             <div className="form-errors">
               <Notice tone="danger">{check.message}</Notice>
             </div>
@@ -192,6 +192,7 @@ export function CourseImportPage() {
 
         {check?.valid && (
           <Panel
+            className="import-result"
             title="The file is valid"
             description="This is what importing it will do. Nothing is saved yet."
             padded={false}
@@ -216,6 +217,7 @@ export function CourseImportPage() {
 
         {imported && (
           <Panel
+            className="import-result"
             title="Import finished"
             actions={
               <>

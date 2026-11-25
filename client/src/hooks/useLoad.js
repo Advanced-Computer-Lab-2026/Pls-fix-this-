@@ -12,9 +12,16 @@ export function useLoad(load, deps) {
   const latest = useRef(0);
   const loadRef = useRef(load);
   loadRef.current = load;
+  // The deps the last load started with. When they've just changed (e.g. a term was put in the URL),
+  // this render comes before the effect that starts the new load: it must already say "loading",
+  // or the page shows the old answer (often "nothing here") for one frame before the load begins.
+  const ranWith = useRef(null);
+  const stale =
+    !ranWith.current || ranWith.current.length !== deps.length || deps.some((dep, i) => !Object.is(dep, ranWith.current[i]));
 
   const run = useCallback(() => {
     const id = ++latest.current;
+    ranWith.current = deps;
     const promise = loadRef.current();
     if (!promise) {
       setState({ data: null, loading: false, error: null });
@@ -38,7 +45,7 @@ export function useLoad(load, deps) {
     setState((s) => ({ ...s, data: typeof update === 'function' ? update(s.data) : update }));
   }, []);
 
-  return { ...state, reload: run, setData };
+  return { ...state, loading: state.loading || stale, reload: run, setData };
 }
 
 // The rows of one page of a list that is fully loaded, and what Pagination needs.

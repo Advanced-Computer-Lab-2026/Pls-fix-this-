@@ -15,6 +15,24 @@ import './DataTable.css';
 //   header text with a funnel; set, it shows the value and an × to clear it)
 // expandedKey + renderExpanded(row): the row whose key is expandedKey opens in place, with what
 //   renderExpanded returns in a full-width row right under it (e.g. a request's history)
+// A loading cell shaped like the real one (column.skeleton), so a row is as tall loading as loaded:
+//   'two'    a value with a second line under it (a code over a name)
+//   'button' a small button
+//   none     one line of text
+function SkeletonCell({ kind, width }) {
+  if (kind === 'two') {
+    return (
+      <span className="cell-two table-skeleton-two">
+        <Skeleton width="4.5rem" />
+        <Skeleton width={width} height="0.75rem" />
+      </span>
+    );
+  }
+  if (kind === 'button') return <Skeleton width="5.5rem" height="2rem" radius="var(--radius-sm)" />;
+  return <Skeleton width={width} />;
+}
+
+//   column.skeleton: how its loading cell looks ('two' | 'button'), see SkeletonCell
 export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRowClick, loading = false, empty, label, footer, columnFilters, expandedKey, renderExpanded }) {
   const clickable = Boolean(onRowClick);
 
@@ -75,8 +93,8 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
                 ? Array.from({ length: 5 }, (_, i) => (
                     <tr key={i} className="table-skeleton-row">
                       {columns.map((col) => (
-                        <td key={col.key}>
-                          <Skeleton width={`${50 + ((i * 17 + col.key.length * 7) % 40)}%`} />
+                        <td key={col.key} className={col.align === 'end' ? 'align-end' : undefined}>
+                          <SkeletonCell kind={col.skeleton} width={`${50 + ((i * 17 + col.key.length * 7) % 40)}%`} />
                         </td>
                       ))}
                     </tr>

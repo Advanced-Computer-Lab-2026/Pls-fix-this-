@@ -1,4 +1,4 @@
-import { cloneElement, useId } from 'react';
+import { cloneElement, useId, useRef } from 'react';
 import { Icon } from './Icon.jsx';
 import './Field.css';
 
@@ -39,7 +39,60 @@ export function Field({ label, hint, error, optional = false, children }) {
 }
 
 export function Input(props) {
+  if (props.type === 'number') return <NumberInput {...props} />;
   return <input className="input" {...props} />;
+}
+
+// A number field with its own − and + inside it, in place of the browser's small spin arrows.
+// The buttons step the real input (stepUp / stepDown keep its min, max and step) and then send it an
+// input event, so the page's onChange runs exactly as if the value had been typed. Typing and the
+// arrow keys work as before.
+function NumberInput({ ref, className = '', ...props }) {
+  const inner = useRef(null);
+  const setRef = (node) => {
+    inner.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
+  const value = props.value === '' || props.value === undefined || props.value === null ? null : Number(props.value);
+  const atMin = value !== null && props.min !== undefined && value <= Number(props.min);
+  const atMax = value !== null && props.max !== undefined && value >= Number(props.max);
+
+  function step(direction) {
+    const input = inner.current;
+    if (!input) return;
+    if (direction > 0) input.stepUp();
+    else input.stepDown();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  return (
+    <span className={`number-input${props.disabled ? ' is-disabled' : ''}`}>
+      <input ref={setRef} className={`input ${className}`.trim()} {...props} />
+      <span className="number-input-steps">
+        <button
+          type="button"
+          tabIndex={-1}
+          className="number-input-step"
+          onClick={() => step(-1)}
+          disabled={props.disabled || props.readOnly || atMin}
+          aria-label="Decrease"
+        >
+          <Icon name="minus" size={14} strokeWidth={2.25} />
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          className="number-input-step"
+          onClick={() => step(1)}
+          disabled={props.disabled || props.readOnly || atMax}
+          aria-label="Increase"
+        >
+          <Icon name="plus" size={14} strokeWidth={2.25} />
+        </button>
+      </span>
+    </span>
+  );
 }
 
 export function Select({ children, ...props }) {

@@ -10,7 +10,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
+import { TermSelect, defaultTerm, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import { Badge, Button, Dialog, EmptyState, FilterSelect, Notice, Panel, Skeleton, StatusBadge, Toolbar, useToast } from '../../components/ui';
 import './templates.css';
@@ -50,6 +50,10 @@ export function TemplatesPage() {
   }
 
   const groups = data?.lectureGroups ?? [];
+  // On first open no term is chosen yet (the terms are loading, then TermSelect puts the default one
+  // in the URL). That's still loading, not "no templates": otherwise the empty state flashes first.
+  const waitingForTerm = !termId && (!terms || Boolean(defaultTerm(terms)));
+  const showLoading = waitingForTerm || (loading && !data);
 
   return (
     <>
@@ -73,15 +77,11 @@ export function TemplatesPage() {
         {(error || actionError) && <Notice tone="danger">{actionError || error.message}</Notice>}
         <Panel padded={false}>
           <Toolbar>
-            <TermSelect terms={terms} />
+            <TermSelect terms={terms} loading={showLoading} />
             <FilterSelect label="Major" value={major} onChange={(v) => setQuery({ major: v })} options={MAJORS.map((m) => ({ value: m, label: m }))} />
             <FilterSelect label="Semester" value={semester} onChange={(v) => setQuery({ semester: v })} options={SEMESTERS.map((n) => ({ value: n, label: `Semester ${n}` }))} />
           </Toolbar>
-          {loading && !data ? (
-            <div className="panel-body">
-              <Skeleton width="60%" />
-            </div>
-          ) : groups.length === 0 ? (
+          {!showLoading && groups.length === 0 ? (
             <EmptyState
               icon="templates"
               title="No templates here yet"
@@ -99,7 +99,27 @@ export function TemplatesPage() {
           ) : null}
         </Panel>
 
-        {groups.map((lg) => (
+        {/* Loading: a placeholder box shaped like a lecture group, in the spot where the first one
+            appears, so the filter box above stays exactly as it is and nothing jumps */}
+        {showLoading && (
+          <Panel padded={false} className="template-skeleton">
+            <div className="panel-header" aria-busy="true">
+              <div className="panel-heading stack-xs">
+                <Skeleton width="16rem" height="1.25rem" />
+                <Skeleton width="9rem" />
+              </div>
+            </div>
+            <div className="template-lectures">
+              <Skeleton width="12rem" />
+            </div>
+            <div className="template-groups stack-sm">
+              <Skeleton width="100%" height="3.25rem" radius="var(--radius-md)" />
+              <Skeleton width="100%" height="3.25rem" radius="var(--radius-md)" />
+            </div>
+          </Panel>
+        )}
+
+        {!showLoading && groups.map((lg) => (
           <Panel
             key={lg.lectureGroupId}
             padded={false}

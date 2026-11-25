@@ -9,7 +9,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { defaultTerm, useTerms } from '../../components/schedule/TermSelect.jsx';
 import {
-  Button, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, SearchField, StatusBadge, Toolbar, useToast,
+  Button, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
 import { STATUSES } from './offeringFields.js';
 import { DuplicateOfferingsDialog } from './DuplicateOfferingsDialog.jsx';
@@ -98,6 +98,7 @@ export function OfferingsPage() {
     {
       key: 'course',
       header: 'Course',
+      skeleton: 'two',
       render: (o) => (
         <span className="cell-two">
           <strong className="tabular">{o.course.code}</strong>
@@ -111,6 +112,7 @@ export function OfferingsPage() {
       key: 'publish',
       header: <span className="visually-hidden">Publishing</span>,
       align: 'end',
+      skeleton: 'button',
       render: (o) => (
         // The row opens the offering: keep this button's click and keys to itself
         <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
@@ -130,12 +132,28 @@ export function OfferingsPage() {
   ];
 
   const total = offerings?.length ?? 0;
+  // On first open no term is chosen yet (the terms are loading, then the default one is put in the
+  // URL). That's still loading, not "no offerings": otherwise the empty state flashes first.
+  const waitingForTerm = !termId && (!terms || Boolean(currentTerm));
 
   return (
     <>
       <PageHeader
         title="Course offerings"
-        subtitle={offerings ? `${total} ${total === 1 ? 'offering' : 'offerings'} in ${termName}` : 'A course given in one term, with its lecture, tutorial and lab groups.'}
+        // The description never changes; the count has its own slot after it, a placeholder bar
+        // while loading, so nothing is swapped out when the offerings arrive
+        subtitle={
+          <>
+            A course given in one term, with its lecture, tutorial and lab groups ·{' '}
+            {offerings && !waitingForTerm ? (
+              <span className="tabular">
+                {total} {total === 1 ? 'offering' : 'offerings'} in {termName}
+              </span>
+            ) : (
+              <Skeleton width="9rem" height="0.8em" />
+            )}
+          </>
+        }
         actions={
           <>
             <Button onClick={() => setDuplicating(true)} disabled={Boolean(busyId)}>
@@ -210,7 +228,7 @@ export function OfferingsPage() {
             label="Course offerings"
             columns={columns}
             rows={paged.pageRows}
-            loading={loading && !offerings}
+            loading={waitingForTerm || (loading && !offerings)}
             onRowClick={(o) => navigate(`/admin/offerings/${o._id}`, { state: { fromList: location.search } })}
             empty={
               search || status

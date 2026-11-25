@@ -65,6 +65,12 @@
   animation: fade-in var(--duration-fast) ease;
 }
 
+/* A loading cell with two lines (a code over a name): spaced like the real text lines */
+.table-skeleton-two {
+  gap: 0.45rem;
+  padding: 0.2rem 0;
+}
+
 /* ---------- Clickable rows ---------- */
 .table-clickable tbody tr {
   cursor: pointer;
