@@ -8,6 +8,12 @@
   border-top: 1px solid var(--color-separator);
 }
 
+/* fixed column widths (set per column), so the lecture, tutorial and lab tables line up */
+.offering-type .table {
+  table-layout: fixed;
+  min-width: 56rem;
+}
+
 .offering-type-title {
   padding: var(--space-4) var(--space-5) var(--space-1);
   font-weight: var(--weight-semibold);
@@ -102,10 +108,18 @@
   font-size: var(--text-callout-size);
 }
 
-.slots-quick-sentence > .input {
+.slots-quick-sentence > .input,
+.slots-quick-sentence > .number-input .input {
   width: 4.5rem;
   min-height: 2.25rem;
   text-align: center;
+}
+
+/* a number field now sits in its own wrapper (full width by default): keep it a small box inside the
+   sentence (too narrow for the − and +, so it shows as a plain number box) */
+.slots-quick-sentence > .number-input {
+  flex: none;
+  width: 4.5rem;
 }
 
 .slots-quick-sentence > .select {
@@ -129,6 +143,8 @@
 
 .slots-table.has-majors {
   --slots-columns: 7.5rem 4.5rem 5.5rem 6.5rem 9rem minmax(7rem, 1fr) minmax(9rem, 1.3fr) 5.5rem 4.75rem 2.5rem;
+  /* the columns' smallest widths (61.75rem) + 9 gaps + the line's padding and borders */
+  --slots-min: calc(61.75rem + 9 * var(--space-2) + 2 * var(--space-3) + 5px);
 }
 
 .slots-head,
@@ -137,11 +153,17 @@
   grid-template-columns: var(--slots-columns);
   gap: var(--space-2);
   align-items: center;
-  min-width: 52rem;
+  /* The header and every line get the same width (at least the columns' smallest widths), so the
+     stretchy columns come out the same in each, and a line's background covers every cell when the
+     table scrolls sideways */
+  min-width: var(--slots-min);
 }
 
 .slots-head {
   padding: 0 var(--space-3) var(--space-1);
+  /* the same side borders as a line (invisible), so the headings sit over their cells */
+  border-left: 4px solid transparent;
+  border-right: 1px solid transparent;
   border-bottom: 1px solid var(--color-separator-strong);
   font-size: var(--text-caption-size, 0.75rem);
   font-weight: var(--weight-semibold);
@@ -459,6 +481,8 @@
 /* the type column is a little wider to fit the badge */
 .slots-table {
   --slots-columns: 9.5rem 4.5rem 5.5rem 6.5rem 9rem minmax(7rem, 1fr) minmax(9rem, 1.3fr) 4.75rem 2.5rem;
+  /* the columns' smallest widths (58.25rem) + 8 gaps + the line's padding and borders */
+  --slots-min: calc(58.25rem + 8 * var(--space-2) + 2 * var(--space-3) + 5px);
 }
 
 /* a small extra gap where the next group starts, so a group's meetings read as one block */
@@ -806,6 +830,39 @@
 
 /* Copy from a previous term: the preview grouped by semester, each a row that opens in place (the
    same look as Pending work's groups) */
+/* Copy dialog: a copied offering's room or instructor conflicts, red like a badge but wrapping */
+.copy-conflicts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.copy-conflicts li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.copy-conflicts li::before {
+  content: '';
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  transform: translateY(-0.1em);
+}
+
 .copy-groups {
   margin: 0;
   padding: 0;

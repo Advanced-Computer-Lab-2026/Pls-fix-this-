@@ -18,7 +18,7 @@ import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import { Badge, Button, Field, Input, Notice, Panel, Select, useToast } from '../../components/ui';
 import { MAJORS, SEMESTERS } from './TemplatesPage.jsx';
 import { SlotPicker } from './SlotPicker.jsx';
-import { StepBar } from './StepBar.jsx';
+import { FormStepper } from '../../components/ui/FormStepper.jsx';
 import './templates.css';
 
 const STEPS = ['Lecture group', 'Lecture slots', 'Tutorial group', 'Tutorial & lab slots', 'Done'];
@@ -152,7 +152,18 @@ export function TemplateWizardPage() {
         back={back}
       />
       <div className="stack">
-        <StepBar steps={STEPS} current={step} label="Template steps" />
+        {/* the same stepper as the New offering form. A passed step can be reopened only while nothing
+            was created after it: before the lecture group exists (steps 1-2), or within the tutorial
+            group's steps (3-4). Once a group is created, going back would edit a saved group. */}
+        <FormStepper
+          steps={STEPS.map((title, i) => ({ id: String(i), title, done: i < step }))}
+          current={step}
+          onSelect={(i) => {
+            const samePhase = step <= 1 ? i <= 1 : step <= 3 ? i >= 2 : false;
+            if (i < step && samePhase && !saving) setStep(i);
+          }}
+          label="Template steps"
+        />
         {error && (
           <Notice tone="danger" title="Not saved">
             {error}

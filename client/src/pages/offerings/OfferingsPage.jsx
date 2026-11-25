@@ -9,7 +9,7 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { defaultTerm, useTerms } from '../../components/schedule/TermSelect.jsx';
 import {
-  Button, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge, Toolbar, useToast,
+  Button, DataTable, ErrorNotice, FilterBar, FilterSelect, Notice, Pagination, Panel, SearchField, Skeleton, StatusBadge, Toolbar, useToast,
 } from '../../components/ui';
 import { STATUSES } from './offeringFields.js';
 import { DuplicateOfferingsDialog } from './DuplicateOfferingsDialog.jsx';
@@ -88,7 +88,7 @@ export function OfferingsPage() {
       setOutcome({ published, failed });
       reload();
     } catch (e) {
-      setActionError(e.message);
+      setActionError(e);
     } finally {
       setBusyId('');
     }
@@ -170,7 +170,7 @@ export function OfferingsPage() {
       />
 
       <div className="stack">
-        {(error || actionError) && <Notice tone="danger">{actionError || error.message}</Notice>}
+        <ErrorNotice error={actionError || error} />
         {outcome && (
           <Notice
             tone={outcome.failed.length ? 'warning' : 'success'}

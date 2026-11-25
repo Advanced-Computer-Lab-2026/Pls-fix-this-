@@ -65,7 +65,7 @@ export async function createOffering(data, createdBy) {
     ...checkNewOffering({ course, instructorIds: data.instructorIds, slots }),
     ...withMajors.problems,
   ];
-  if (problems.length) throw new AppError(400, problems.join(', '));
+  if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
   // 3. One offering per course, per term, per study group (409): a study group gets each course
   //    from one offering only, but a course can have separate offerings for different study groups
@@ -130,7 +130,7 @@ async function assertNoTermClashes(slots, termId, excludeIds = []) {
   const termSlots = await Slot.find({ term: termId, day: { $in: days }, _id: { $nin: excludeIds } })
     .populate('course', 'code');
   const clashes = findSlotClashes(slots, termSlots);
-  if (clashes.length) throw new ConflictError(clashes.map(describeClash).join(', '));
+  if (clashes.length) throw new ConflictError(clashes.map(describeClash).join(', '), clashes.map(describeClash));
 }
 
 // Reqs 22 and 25: every instructor, A-Z, in the same { _id, name, email } shape an offering's
@@ -204,8 +204,13 @@ async function assertSlotsNotInUse(slots) {
   // 1. Students counted in the slot's seats
   const withStudents = slots.filter((slot) => slot.assignedCount > 0);
   if (withStudents.length) {
-    const list = withStudents.map((slot) => `${describeSlot(slot)} (${slot.assignedCount} student(s))`).join(', ');
-    throw new ConflictError(`Cannot delete: ${list} still have assigned students. Reassign or remove them first`);
+    // a short summary, and every slot with its students as details (the screen lists them on request)
+    const seats = withStudents.reduce((n, slot) => n + slot.assignedCount, 0);
+    const what = withStudents.length === 1 ? `${describeSlot(withStudents[0])}: its seats` : `${withStudents.length} slots`;
+    throw new ConflictError(
+      `Cannot delete: ${what} still have assigned students (${seats} seat${seats === 1 ? '' : 's'} taken). Reassign or remove them first`,
+      withStudents.map((slot) => `${describeSlot(slot)}: ${slot.assignedCount} student${slot.assignedCount === 1 ? '' : 's'}`)
+    );
   }
 
   // 2. Student schedules that contain the slot (Team 4). Only active or processed ones block
@@ -277,7 +282,7 @@ export async function deleteSlot(offeringId, slotId) {
   // 3. The offering must still make sense without it (409)
   const problems = checkSlotRemoval(offering.course, slot, remaining);
   const warnings = [];
-  if (problems.length) throw new ConflictError(problems.join(', '));
+  if (problems.length) throw new ConflictError(problems.join(', '), problems);
 
   // 4. Delete the slot and remove it from every schedule and group timetable (Team 4), together.
   //    A normal delete only goes through if nobody was assigned meanwhile; an extra meeting goes anyway.
@@ -515,7 +520,7 @@ export async function addSlot(offeringId, data, hours) {
     ...newSlotProblems({ course, instructorIds, slots, newSlot: { ...newSlot, course: { code: course.code } } }),
     ...majors.problems,
   ];
-  if (problems.length) throw new AppError(400, problems.join(', '));
+  if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
   // 2. Room / instructor free in the term (409)
   await assertNoTermClashes([newSlot], offering.term._id, slots.map((s) => s._id));
@@ -579,7 +584,7 @@ export async function updateSlot(offeringId, slotId, changes) {
 
   // 2. The offering with the changed slot still passes the create rules (400)
   const problems = newSlotProblems({ course, instructorIds, slots: others, newSlot: named(updated) });
-  if (problems.length) throw new AppError(400, problems.join(', '));
+  if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
   // 3. Room / instructor free in the term (409)
   await assertNoTermClashes([updated], offering.term._id, slots.map((s) => s._id));
@@ -675,7 +680,7 @@ export async function updateOffering(offeringId, changes) {
   let groupKeys;
   if (changes.eligibleGroups) {
     const problems = checkEligibleGroups(changes.eligibleGroups);
-    if (problems.length) throw new AppError(400, problems.join(', '));
+    if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
     groupKeys = changes.eligibleGroups.map(groupKey);
     const duplicate = await CourseOffering.findOne({
@@ -1000,7 +1005,7 @@ export async function createMultiSemesterOfferings(data, createdBy) {
     return { eligibleGroups: part.eligibleGroups, slots: withMajors.slots, groupKeys: part.eligibleGroups.map(groupKey), label };
   });
   problems.push(...findPartClashes(parts));
-  if (problems.length) throw new AppError(400, problems.join(', '));
+  if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
   // 3. One offering per course, per term, per study group (409)
   const allKeys = parts.flatMap((part) => part.groupKeys);

@@ -5,7 +5,7 @@
 //   hours: proposed course hours while an update of them waits for its offerings
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Dialog, Field, Input, Notice, Select } from '../../components/ui';
+import { Dialog, ErrorNotice, Field, Input, Notice, Select } from '../../components/ui';
 import { SLOT_TYPES, dayLabel, timeText } from './offeringFields.js';
 
 const timeKey = (t) => `${t.day}|${t.startTime}|${t.endTime}`;
@@ -67,7 +67,13 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
         .then((d) => {
           if (id !== latest.current) return;
           setOptions(d.options);
-          setValues((v) => (v.time || !d.options.length ? v : { ...v, time: timeKey(d.options[0]) }));
+          // Keep the chosen time only while it is still safe (or is the slot's current time); otherwise
+          // a select showing one time would send another
+          setValues((v) => {
+            const stillSafe = d.options.some((t) => timeKey(t) === v.time) || (editing && v.time === timeKey(slot));
+            if (stillSafe) return v;
+            return { ...v, time: d.options.length ? timeKey(d.options[0]) : '' };
+          });
         })
         .catch((e) => {
           if (id !== latest.current) return;
@@ -114,7 +120,7 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
         onDone(await api.post(`/course-offerings/${offering._id}/slots${proposed}`, body), 'added');
       }
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setSaving(false);
     }
@@ -148,7 +154,7 @@ export function SlotDialog({ offering, slot = null, preset = {}, hours, onDone, 
       submitting={saving}
       submitDisabled={unchanged || incomplete}
     >
-      {error && <Notice tone="danger">{error}</Notice>}
+      <ErrorNotice error={error} />
       {!editing && (
         <div className="form-fields">
           <Field label="Type">

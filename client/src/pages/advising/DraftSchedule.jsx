@@ -97,6 +97,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
   const [droppingGroup, setDroppingGroup] = useState(null); // req 78: { course, group } asked about
   const [reopenOpen, setReopenOpen] = useState(false);
   const [error, setError] = useState('');
+  const [moving, setMoving] = useState(null); // the class clicked in the week, to move to another group (req 77)
 
   const schedule = draft?.schedule;
   const hours = draft?.hours;
@@ -105,6 +106,66 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
   const mandatoryCodes = (mandatory ?? []).map((m) => m.courseCode);
   const todo = leftToDo(courses, hours, mandatoryCodes);
   const termName = (terms ?? []).find((t) => t._id === termId)?.name ?? 'this term';
+
+  // Req 77 in the week, like editing an offering's slots: click a class, and the course's other groups
+  // of that kind show at their times; click one to move there. Every meeting of the group moves
+  // together (a tutorial meeting twice a week moves both). The groups and their seats are Team 3's.
+  const { data: movingOptions } = useLoad(
+    () => (moving ? api.get(`/eligible-courses/${sid}/slots`, { termId, courseCode: moving.courseCode }) : null),
+    [sid, termId, moving?.courseCode, moving?.slotId]
+  );
+  const move = useMemo(() => {
+    if (!moving || !movingOptions) return null;
+    const groups = [];
+    for (const o of movingOptions.offerings ?? []) {
+      for (const lecture of o.lectureGroups) {
+        groups.push(lecture);
+        groups.push(...lecture.sections.map((sec) => ({ ...sec, under: lecture.groupNumber })));
+      }
+      groups.push(...o.sections);
+    }
+    const mine = (schedule?.slots ?? []).filter((x) => x.courseCode === moving.courseCode).map((x) => String(x.slotId));
+    const ofType = groups.filter((g) => g.type === moving.type);
+    const from = ofType.find((g) => g.meetings.some((m) => String(m.slotId) === String(moving.slotId)));
+    const fromIds = (from?.meetings ?? []).map((m) => String(m.slotId)).filter((id) => mine.includes(id));
+    const freeTimes = [];
+    for (const g of ofType) {
+      if (g === from || g.meetings.some((m) => m.full && !m.inSchedule)) continue; // full groups aren't offered
+      const seats = Math.min(...g.meetings.map((m) => m.remainingCapacity));
+      // a clash with this same course is the class being moved, not a real clash
+      const clashes = g.meetings.flatMap((m) => m.clashes ?? []).filter((c) => !c.includes(moving.courseCode));
+      for (const m of g.meetings) {
+        freeTimes.push({
+          day: m.day,
+          startTime: m.startTime,
+          endTime: m.endTime,
+          label: `${g.type} ${g.groupNumber} · ${seats} seat${seats === 1 ? '' : 's'}`,
+          warnings: clashes,
+          group: g,
+        });
+      }
+    }
+    return { fromIds, freeTimes };
+  }, [moving, movingOptions, schedule]);
+
+  const chooseClass = (slot) => {
+    if (acting === 'move') return;
+    setError('');
+    setMoving((current) => (current && String(current.slotId) === String(slot.slotId) ? null : slot));
+  };
+  const moveTo = (free) =>
+    run('move', async () => {
+      const toSlotIds = free.group.meetings.map((m) => String(m.slotId));
+      await api.patch(`/eligible-courses/${sid}/assignments`, {
+        termId,
+        courseCode: moving.courseCode,
+        fromSlotIds: move.fromIds,
+        toSlotIds,
+      });
+      toast.success(`${moving.courseCode} ${moving.type} ${moving.groupNumber} moved to ${free.group.type} ${free.group.groupNumber}`);
+      setMoving(null);
+      reloadDraft();
+    });
 
   // Runs an action; errors show in the notice at the top
   async function run(kind, action) {
@@ -372,7 +433,36 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
               </li>
             </ul>
           )}
-          <WeeklySchedule slots={schedule.slots} emptyText="No slots yet. Add courses, then assign their slots." />
+          {editable && schedule.slots.length > 0 && (
+            <div className="draft-move-bar" aria-live="polite">
+              {moving ? (
+                <>
+                  <span className="text-callout">
+                    Moving <strong>{moving.courseCode} {moving.type} {moving.groupNumber}</strong>:{' '}
+                    {!move
+                      ? 'finding its other groups…'
+                      : move.freeTimes.length
+                        ? 'pick one of the green times (⚠ = a clash, hover to see it).'
+                        : `no other ${moving.type.toLowerCase()} group with free seats.`}
+                  </span>
+                  <Button size="sm" onClick={() => setMoving(null)} disabled={acting === 'move'}>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <span className="text-footnote text-secondary">Click a class to move it to another group of that course.</span>
+              )}
+            </div>
+          )}
+          <WeeklySchedule
+            slots={schedule.slots}
+            emptyText="No slots yet. Add courses, then assign their slots."
+            onSlotClick={editable ? chooseClass : undefined}
+            selected={(slot) => Boolean(moving) && String(slot.slotId) === String(moving.slotId)}
+            freeTimes={move?.freeTimes ?? []}
+            onFreeClick={acting === 'move' ? undefined : moveTo}
+            freeMark="→"
+          />
         </div>
       </Panel>
 

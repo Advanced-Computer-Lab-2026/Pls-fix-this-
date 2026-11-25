@@ -698,3 +698,144 @@
 .removed-list > .rows {
   margin-top: var(--space-3);
 }
+
+/* Req 77 in the week: what clicking a class does, and the class being moved */
+.draft-move-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-height: 2rem;
+}
+
+/* A course name that opens the course's details (the mandatory list): reads as text, acts as a link */
+.course-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.course-link:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.course-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------- A course's details (eligible and mandatory courses) ---------- */
+.course-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* the hours as one strip: credit hours first and in the accent colour, then the weekly hours */
+.course-details-hours {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+}
+
+.course-details-hour {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: var(--space-3) var(--space-4);
+}
+
+.course-details-hour + .course-details-hour {
+  border-left: 1px solid var(--color-separator);
+}
+
+.course-details-hour.is-main {
+  background: var(--color-accent-soft);
+}
+
+.course-details-hour-value {
+  font-family: var(--font-display);
+  font-size: var(--text-title2-size, 1.375rem);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+
+.course-details-hour.is-main .course-details-hour-value {
+  color: var(--color-accent);
+}
+
+.course-details-hour-label {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+/* label on the left, value on the right, a hairline between rows */
+.course-details-list {
+  margin: 0;
+}
+
+.course-details-list > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-separator);
+}
+
+.course-details-list > div:last-child {
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.course-details-list dt {
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+}
+
+.course-details-list dd {
+  margin: 0;
+}
+
+.course-details-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.course-details-chip {
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-footnote-size);
+}
+
+@media (max-width: 30rem) {
+  .course-details-hours {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .course-details-hour:nth-child(3) {
+    border-left: 0;
+  }
+
+  .course-details-hour:nth-child(n + 3) {
+    border-top: 1px solid var(--color-separator);
+  }
+
+  .course-details-list > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

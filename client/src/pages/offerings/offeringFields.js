@@ -128,6 +128,33 @@ export function generateSlotRows(rows, course, lectureGroup, count, major = '', 
     .map((entry) => entry.row);
 }
 
+// An offering for several majors numbers its tutorial and lab groups one major after the other, in the
+// offering's major order: CSEN 1, 2, then DMET 3, 4. Adding a CSEN group later makes it CSEN 3 and moves
+// the DMET groups up to 4, 5 (instead of CSEN 5 after DMET). Used on the new-offering form only, where
+// nothing is saved yet; a saved offering's numbers never change, since students and templates use them.
+// A group keeps its lecture group, and its tutorial and lab (same number, same major) stay one group.
+export function renumberSections(rows, majors) {
+  if (majors.length < 2) return rows;
+  const sectionKey = (row) => `${majorOf(row, majors)}|${Number(row.groupNumber)}`;
+  const order = new Map();
+  for (const row of rows) {
+    if (row.type === 'Lecture' || order.has(sectionKey(row))) continue;
+    order.set(sectionKey(row), [majors.indexOf(majorOf(row, majors)), Number(row.lectureGroup) || 0, Number(row.groupNumber) || 0]);
+  }
+  const newNumber = new Map(
+    [...order]
+      .sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
+      .map(([key], index) => [key, String(index + 1)])
+  );
+  const renumbered = rows.map((row) => (row.type === 'Lecture' ? row : { ...row, groupNumber: newNumber.get(sectionKey(row)) }));
+  // lectures first, then the groups in their new order (rows that tie keep their order)
+  const rank = (row) => (row.type === 'Lecture' ? [0, Number(row.groupNumber) || 0] : [1, Number(row.groupNumber)]);
+  return renumbered
+    .map((row, index) => ({ row, index, rank: rank(row) }))
+    .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.index - b.index)
+    .map((entry) => entry.row);
+}
+
 // How many tutorial/lab groups a lecture group has in the rows so far
 export const groupsUnder = (rows, lectureGroup, major = '', majors = []) =>
   new Set(

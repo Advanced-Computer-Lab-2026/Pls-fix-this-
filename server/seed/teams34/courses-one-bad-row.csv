@@ -1,0 +1,3 @@
+code,name,courseType,faculty,recommendedFor,offeringSeasons,lectureHours,tutorialHours,labHours,prerequisites
+SCN 611,Scenario Robotics,elective,MET,DMET:7,Winter,2,2,0,
+SCN612X,Scenario Bad Row,mandatory,MET,DMET:7,Autumn,two,2,0,SCN 999

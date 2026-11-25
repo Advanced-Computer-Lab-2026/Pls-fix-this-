@@ -1,4 +1,4 @@
-// Formats every error response the same way: { message }
+// Formats every error response the same way: { message }, plus { details } when an error lists them
 import { AppError } from '../errors/AppError.js';
 
 export function notFound(req, res) {
@@ -8,7 +8,7 @@ export function notFound(req, res) {
 // eslint-disable-next-line no-unused-vars
 export function errorHandler(err, req, res, next) {
   if (err instanceof AppError) {
-    return res.status(err.status).json({ message: err.message });
+    return res.status(err.status).json({ message: err.message, ...(err.details ? { details: err.details } : {}) });
   }
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Invalid JSON body' });

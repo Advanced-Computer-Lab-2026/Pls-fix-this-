@@ -23,6 +23,8 @@ export class ApiError extends Error {
     // Seconds to wait, from the Retry-After header on a 429
     this.retryAfter = retryAfter;
     this.body = body;
+    // the full list behind a short message (e.g. every slot that still has students), when the server sends one
+    this.details = Array.isArray(body?.details) ? body.details : [];
   }
 }
 

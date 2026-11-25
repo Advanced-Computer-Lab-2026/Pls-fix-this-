@@ -9,24 +9,35 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Button, ConfirmDialog, DataTable, DescriptionList, Notice, Panel, Skeleton, StatusBadge, Tabs, useToast,
+  Button, ConfirmDialog, DataTable, DescriptionList, ErrorNotice, Notice, Panel, Skeleton, StatusBadge, Tabs, useToast,
 } from '../../components/ui';
 import { SLOT_TYPES, STATUSES, bySchedule, dayLabel, groupsText, missingText, slotName, termName, timeText } from './offeringFields.js';
 import './offerings.css';
 
+// Every type's table has the same columns at the same widths, so the lecture, tutorial and lab tables
+// line up under each other. A lecture has no lecture group or major: those cells stay empty.
 function slotColumns(type, onEdit, onDelete, severalMajors) {
+  const lecture = type === 'Lecture';
   return [
-    { key: 'group', header: 'Group', render: (s) => <strong>{`${type} ${s.groupNumber}`}</strong> },
-    ...(type === 'Lecture' ? [] : [{ key: 'lectureGroup', header: 'Lecture', render: (s) => (s.lectureGroup ? `Lecture ${s.lectureGroup}` : '—') }]),
-    ...(type === 'Lecture' || !severalMajors ? [] : [{ key: 'major', header: 'For', render: (s) => s.major ?? 'Either' }]),
-    { key: 'day', header: 'Day', render: (s) => dayLabel(s.day) },
-    { key: 'time', header: 'Time', render: (s) => <span className="tabular">{timeText(s)}</span> },
-    { key: 'room', header: 'Room' },
+    { key: 'group', header: 'Group', width: '11rem', render: (s) => <strong>{`${type} ${s.groupNumber}`}</strong> },
+    {
+      key: 'lectureGroup',
+      header: lecture ? <span className="visually-hidden">Lecture</span> : 'Lecture',
+      width: '8rem',
+      render: (s) => (lecture ? '' : s.lectureGroup ? `Lecture ${s.lectureGroup}` : '—'),
+    },
+    ...(severalMajors
+      ? [{ key: 'major', header: lecture ? <span className="visually-hidden">For</span> : 'For', width: '5.5rem', render: (s) => (lecture ? '' : s.major ?? 'Either') }]
+      : []),
+    { key: 'day', header: 'Day', width: '8rem', render: (s) => dayLabel(s.day) },
+    { key: 'time', header: 'Time', width: '9rem', render: (s) => <span className="tabular">{timeText(s)}</span> },
+    { key: 'room', header: 'Room', width: '7rem' },
     { key: 'instructor', header: 'Instructor', render: (s) => s.instructor?.name ?? '—' },
     {
       key: 'seats',
       header: 'Seats',
       align: 'end',
+      width: '9rem',
       render: (s) => (
         <span className="tabular nowrap">
           {s.assignedCount}/{s.maxCapacity}
@@ -38,6 +49,7 @@ function slotColumns(type, onEdit, onDelete, severalMajors) {
       key: 'actions',
       header: <span className="visually-hidden">Actions</span>,
       align: 'end',
+      width: '8rem',
       render: (s) => (
         <span className="inline nowrap inline-end">
           <Button size="sm" variant="plain" icon="edit" iconOnly label={`Change ${slotName(s)}`} onClick={() => onEdit(s)} />
@@ -98,7 +110,7 @@ export function OfferingDetailsPage() {
       toast.success(next === 'published' ? 'Offering published' : 'Offering is a draft again');
       reload();
     } catch (e) {
-      setStatusError(e.message);
+      setStatusError(e);
     } finally {
       setPublishing(false);
     }
@@ -114,7 +126,7 @@ export function OfferingDetailsPage() {
       close();
       reload();
     } catch (e) {
-      setDialogError(e.message);
+      setDialogError(e);
     } finally {
       setWorking(false);
     }
@@ -128,7 +140,7 @@ export function OfferingDetailsPage() {
       toast.success(result.message);
       navigate(`/admin/offerings?termId=${offering.term._id}`, { replace: true });
     } catch (e) {
-      setDialogError(e.message);
+      setDialogError(e);
       setWorking(false);
     }
   }
@@ -181,7 +193,7 @@ export function OfferingDetailsPage() {
       />
 
       <div className="stack">
-        {statusError && <Notice tone="danger" title="The status couldn’t change">{statusError}</Notice>}
+        <ErrorNotice error={statusError} title="The status couldn’t change" />
         {warnings.length > 0 && (
           <Notice tone="warning" title="Saved. Worth checking:">
             <ul>
@@ -262,7 +274,13 @@ export function OfferingDetailsPage() {
               </div>
               {tab === 'week' ? (
                 <div className="panel-body">
-                  <WeeklySchedule slots={offering.slots.map((s) => ({ ...s, slotId: s._id, courseCode: course.code }))} emptyText="No slots yet." />
+                  {/* the same week as the edit page: each card names its lecturer or TA, empty days say "No class" */}
+                  <WeeklySchedule
+                    slots={offering.slots.map((s) => ({ ...s, slotId: s._id, courseCode: course.code, instructor: s.instructor?.name }))}
+                    emptyText="No slots yet."
+                    emptyDayText="No class"
+                    showInstructor
+                  />
                 </div>
               ) : offering.slots.length === 0 ? (
                 <div className="panel-body">
@@ -303,7 +321,7 @@ export function OfferingDetailsPage() {
                 {dayLabel(dialog.slot.day)} {timeText(dialog.slot)}, room {dialog.slot.room}. This weekly meeting is removed from the offering.
               </p>
             )}
-            {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+            <ErrorNotice error={dialogError} />
           </div>
         }
       />
@@ -322,7 +340,7 @@ export function OfferingDetailsPage() {
                 The offering in {termName(offering.term)} is removed with its {offering.slots.length} slot{offering.slots.length === 1 ? '' : 's'}.
                 The course stays in the catalogue.
               </p>
-              {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+              <ErrorNotice error={dialogError} />
             </div>
           }
         />

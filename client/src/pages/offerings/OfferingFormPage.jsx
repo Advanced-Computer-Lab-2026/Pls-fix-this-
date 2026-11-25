@@ -9,7 +9,9 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Button, Field, Icon, Input, Notice, Panel, PersonAvatar, Select, Skeleton, useToast } from '../../components/ui';
+import {
+  Button, ErrorNotice, Field, Icon, Input, Notice, Panel, PersonAvatar, Select, Skeleton, useToast,
+} from '../../components/ui';
 import {
   DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow,
   newSlotRow, offeringBody, previewSlots, rowsLike,
@@ -24,7 +26,7 @@ import { multiSemesterBody, semesterGroupsText, semestersOf, suggestedAllGroups 
 // Which weekly meeting of its group each slot line is
 import { meetingInfo } from './offeringFields.js';
 // Explaining where the tutorial groups come from (another course of the same students)
-import { lectureSplitOf, rangesText } from './offeringFields.js';
+import { lectureSplitOf, rangesText, renumberSections } from './offeringFields.js';
 
 export function OfferingFormPage() {
   // One step on screen at a time, like the template wizard (the stepper and Back / Next move between them)
@@ -235,7 +237,7 @@ export function OfferingFormPage() {
       toast.success(`${offering.course.code} offering created as a draft`);
       navigate(`/admin/offerings/${offering._id}`, { state: { warnings }, replace: true });
     } catch (e) {
-      setError(e.message);
+      setError(e);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
@@ -294,7 +296,8 @@ export function OfferingFormPage() {
         : slotTab === 'lectures'
           ? { type: 'Lecture', maxCapacity: '200' }
           : { type: 'Tutorial', lectureGroup: '1' };
-      return [...rows, newSlotRow({ ...base, ...(slotTab === 'lectures' ? {} : { major: slotTab }) })];
+      // a new group of one major goes after that major's groups; the next majors' groups move up
+      return renumberSections([...rows, newSlotRow({ ...base, ...(slotTab === 'lectures' ? {} : { major: slotTab }) })], majors);
     });
   };
   // at least one meeting, and with several semesters, meetings in each of them
@@ -389,9 +392,7 @@ export function OfferingFormPage() {
         <Panel padded={false}>
           {error && (
             <div className="form-errors">
-              <Notice tone="danger" title="The offering couldn’t be created">
-                {error}
-              </Notice>
+              <ErrorNotice error={error} title="The offering couldn’t be created" />
             </div>
           )}
 
@@ -727,7 +728,7 @@ export function OfferingFormPage() {
                   )}
                   <Button
                     size="sm"
-                    onClick={() => setSemRows((rows) => generateSlotRows(rows, course, Number(generate.lectureGroup), Number(generate.count), generateMajor, majors))}
+                    onClick={() => setSemRows((rows) => renumberSections(generateSlotRows(rows, course, Number(generate.lectureGroup), Number(generate.count), generateMajor, majors), majors))}
                     disabled={quick.disabled}
                   >
                     {/* says what it will do: create, add, remove, or nothing to change */}
@@ -884,7 +885,7 @@ export function OfferingFormPage() {
                         iconOnly
                         icon="trash"
                         label={`Remove ${label}`}
-                        onClick={() => setSlots((rows) => rows.filter((r) => r.key !== row.key))}
+                        onClick={() => setSemRows((rows) => renumberSections(rows.filter((r) => r.key !== row.key), majors))}
                       />
                     </div>
                   );

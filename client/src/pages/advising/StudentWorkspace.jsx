@@ -6,20 +6,21 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDate, formatDateTime } from '../../lib/format.js';
-import { useLoad } from '../../hooks/useLoad.js';
+import { useLoad, usePaged } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { defaultTerm, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Badge, Button, DataTable, DescriptionList, Dialog, EmptyState, Field, FilterSelect, Icon, Notice, Panel, Select, Skeleton,
-  StatusBadge, Tabs, TextArea, Toolbar, useToast,
+  Badge, Button, DataTable, DescriptionList, Dialog, EmptyState, Field, FilterBar, FilterSelect, Icon, Notice, Pagination, Panel,
+  SearchField, Select, Skeleton, StatusBadge, Tabs, TextArea, Toolbar, useToast,
 } from '../../components/ui';
 import { AcademicHistory } from '../academic/AcademicHistory.jsx';
 import { Transcript } from '../academic/Transcript.jsx';
 import { PreferencesView } from '../academic/PreferencesView.jsx';
 import { reasonLabel, standingLabel, studentTypeLabel } from '../students/studentFormat.js';
 import { DraftSchedule, PROGRESSION } from './DraftSchedule.jsx';
+import { CourseDetailsDialog } from './CourseDetailsDialog.jsx';
 import { BachelorProjectPanel } from './BachelorProject.jsx';
 import { GraduationPlanTab } from '../graduation-plans/GraduationPlanTab.jsx';
 import { ExitExamHistory, ExpandChevron, ExtraHoursHistory } from '../requests/RequestHistory.jsx';
@@ -271,6 +272,7 @@ function MandatoryTab({ student, terms, termId, onTermChange }) {
   );
   const { data: removals, reload } = useLoad(() => api.get(`/mandatory-removals/students/${student.studentId}`), [student.studentId]);
   const [requesting, setRequesting] = useState(null);
+  const [viewing, setViewing] = useState(null); // a mandatory course whose details are open
   const requestOf = (code) => removals?.removalRequests.find((r) => r.courseCode === code && r.status !== 'Rejected');
   const approvedRemovals = (removals?.removalRequests ?? []).filter((r) => r.status === 'Approved');
   const mandatoryCodes = (candidates ?? []).map((c) => c.courseCode);
@@ -295,9 +297,10 @@ function MandatoryTab({ student, terms, termId, onTermChange }) {
               return (
                 <li key={c.courseCode} className="inline-between">
                   <span className="cell-two">
-                    <span>
+                    {/* the course opens its details, like a row of the eligible courses */}
+                    <button type="button" className="course-link" onClick={() => setViewing(c)}>
                       <strong className="tabular">{c.courseCode}</strong> {c.courseName}
-                    </span>
+                    </button>
                     <span className="inline">
                       <Badge tone={c.reason === 'failed' ? 'danger' : 'warning'}>{c.reason}</Badge>
                       {c.lastAttempt
@@ -352,6 +355,19 @@ function MandatoryTab({ student, terms, termId, onTermChange }) {
       </Panel>
 
       <EligibleCourses student={student} terms={terms} termId={termId} onTermChange={onTermChange} mandatoryCodes={mandatoryCodes} />
+
+      {viewing && (
+        <CourseDetailsDialog
+          courseCode={viewing.courseCode}
+          badges={
+            <span className="inline">
+              <Badge tone="danger">Mandatory</Badge>
+              <Badge tone={viewing.reason === 'failed' ? 'danger' : 'warning'}>{viewing.reason}</Badge>
+            </span>
+          }
+          onClose={() => setViewing(null)}
+        />
+      )}
 
       {requesting && (
         <RemovalDialog
@@ -529,62 +545,142 @@ function RemovalDialog({ student, course, onClose, onDone }) {
 
 // Req 70 (Team 3's list): the courses the student may take in a term, in Team 3's order. Only the
 // student's own Advisor and Coordinators may see it; anyone else gets the server's message.
+// Shown like the other lists: search and filters on top, a table, pages under it; a row opens the
+// course's details (mandatory or not).
+const ELIGIBLE_TYPES = [
+  { value: 'core', label: 'Core' },
+  { value: 'elective', label: 'Elective' },
+  { value: 'huma', label: 'Humanities' },
+];
+const PROGRESSION_OPTIONS = Object.entries(PROGRESSION).map(([value, p]) => ({ value, label: p.label }));
+
 function EligibleCourses({ student, terms, termId, onTermChange, mandatoryCodes }) {
   const { data: eligible, error } = useLoad(
     () => (termId ? api.get(`/eligible-courses/${student.studentId}`, { termId }) : null),
     [student.studentId, termId]
   );
+  const [search, setSearch] = useState('');
+  const [type, setType] = useState('');
+  const [progression, setProgression] = useState('');
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState(null); // the course whose details are shown
+
   const courses = eligible?.courses ?? [];
+  const words = search.trim().toLowerCase();
+  const shown = courses.filter(
+    (c) =>
+      (!words || `${c.courseCode} ${c.courseName}`.toLowerCase().includes(words)) &&
+      (!type || c.courseType === type) &&
+      (!progression || c.progression === progression)
+  );
+  const narrowed = Boolean(words || type || progression);
+  const paged = usePaged(shown, page, 10);
+  // a new search or filter starts again on page 1
+  const filter = (set) => (value) => {
+    set(value);
+    setPage(1);
+  };
+  const badgesOf = (c) => {
+    const p = PROGRESSION[c.progression];
+    return (
+      <span className="inline">
+        {/* the course's type is shown by the dialog itself */}
+        {mandatoryCodes.includes(c.courseCode) && <Badge tone="danger">Mandatory</Badge>}
+        {p && <Badge tone={p.tone}>{p.label}</Badge>}
+      </span>
+    );
+  };
+
   return (
     <Panel
+      padded={false}
       title="Eligible courses"
       description="Courses the student may take in the term: prerequisites met, not yet completed, offered for their major."
       actions={eligible && <Badge tone="accent">{courses.length}</Badge>}
     >
-      <div className="stack">
-        <Toolbar>
-          <FilterSelect
-            label="Term"
-            anyLabel={terms ? 'Choose a term' : 'Loading…'}
-            value={termId ?? ''}
-            onChange={onTermChange}
-            options={(terms ?? []).filter((t) => t.phase !== 'ended').map((t) => ({ value: t._id, label: t.name }))}
-          />
-        </Toolbar>
-        {error ? (
+      <Toolbar>
+        {/* the term stays in view, like the other tabs; type and semester sit under Filters */}
+        <FilterSelect
+          label="Term"
+          anyLabel={terms ? 'Choose a term' : 'Loading…'}
+          value={termId ?? ''}
+          onChange={(v) => {
+            onTermChange(v);
+            setPage(1);
+          }}
+          options={(terms ?? []).filter((t) => t.phase !== 'ended').map((t) => ({ value: t._id, label: t.name }))}
+        />
+        <SearchField value={search} onChange={filter(setSearch)} placeholder="Search by code or name" />
+        <FilterBar
+          count={eligible ? shown.length : undefined}
+          noun="courses"
+          onClearAll={() => {
+            setSearch('');
+            setType('');
+            setProgression('');
+            setPage(1);
+          }}
+          filters={[
+            <FilterSelect key="type" label="Type" value={type} onChange={filter(setType)} options={ELIGIBLE_TYPES} />,
+            <FilterSelect key="semester" label="Semester" value={progression} onChange={filter(setProgression)} options={PROGRESSION_OPTIONS} />,
+          ]}
+        />
+      </Toolbar>
+      {error ? (
+        <div className="panel-body">
           <Notice tone={error.status === 403 ? 'info' : 'danger'}>{error.message}</Notice>
-        ) : !termId ? (
-          <EmptyState icon="terms" title="Choose a term" />
-        ) : !eligible ? (
-          <Skeleton width="60%" />
-        ) : courses.length === 0 ? (
-          <EmptyState icon="courses" title="No eligible courses in this term" />
-        ) : (
-          <ul className="rows" data-testid="eligible-list">
-            {courses.map((c) => {
-              const progression = PROGRESSION[c.progression];
-              return (
-                <li key={c.courseCode} className="inline-between">
+        </div>
+      ) : !termId ? (
+        <EmptyState icon="terms" title="Choose a term" />
+      ) : (
+        <>
+          <DataTable
+            label="Eligible courses"
+            rows={paged.pageRows}
+            rowKey={(c) => c.courseCode}
+            loading={!eligible}
+            onRowClick={(c) => setOpen(c)}
+            empty={
+              narrowed
+                ? { icon: 'search', title: 'No courses match', text: 'Try another search or clear the filters.' }
+                : { icon: 'courses', title: 'No eligible courses in this term' }
+            }
+            columns={[
+              {
+                key: 'course',
+                header: 'Course',
+                render: (c) => (
                   <span className="cell-two">
-                    <span>
-                      <strong className="tabular">{c.courseCode}</strong> {c.courseName}
-                    </span>
-                    <span className="inline">
-                      {c.creditHours} credit hours
-                      {c.courseType === 'elective' && <Badge tone="accent">Elective</Badge>}
-                      {c.courseType === 'huma' && <Badge>Humanities</Badge>}
-                    </span>
+                    <strong className="tabular nowrap">{c.courseCode}</strong>
+                    <span>{c.courseName}</span>
                   </span>
-                  <span className="inline nowrap">
+                ),
+              },
+              {
+                key: 'type',
+                header: 'Type',
+                render: (c) => (
+                  <span className="inline">
+                    {ELIGIBLE_TYPES.find((t) => t.value === c.courseType)?.label ?? c.courseType}
                     {mandatoryCodes.includes(c.courseCode) && <Badge tone="danger">Mandatory</Badge>}
-                    {progression && <Badge tone={progression.tone}>{progression.label}</Badge>}
                   </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+                ),
+              },
+              {
+                key: 'progression',
+                header: 'Semester',
+                render: (c) => {
+                  const p = PROGRESSION[c.progression];
+                  return p ? <Badge tone={p.tone}>{p.label}</Badge> : '—';
+                },
+              },
+              { key: 'creditHours', header: 'Credit hours', align: 'end' },
+            ]}
+          />
+          <Pagination {...paged} onPage={setPage} noun="courses" />
+        </>
+      )}
+      {open && <CourseDetailsDialog courseCode={open.courseCode} badges={badgesOf(open)} onClose={() => setOpen(null)} />}
     </Panel>
   );
 }

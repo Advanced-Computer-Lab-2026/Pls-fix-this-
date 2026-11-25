@@ -129,18 +129,6 @@
   container-type: inline-size;
 }
 
-/* Too narrow for the buttons (a group or capacity column in a dense row): a plain number box, still
-   stepped with the arrow keys */
-@container (max-width: 8rem) {
-  .number-input-steps {
-    display: none;
-  }
-
-  .number-input .input {
-    padding-right: var(--space-3);
-  }
-}
-
 /* Room on the right for the two buttons */
 .number-input .input {
   padding-right: 4.75rem;
@@ -195,6 +183,19 @@
   color: var(--color-text-tertiary);
   opacity: 0.5;
   cursor: default;
+}
+
+/* Too narrow for the buttons (a group or capacity column in a dense row): a plain number box, still
+   stepped with the arrow keys. It must come after the rules above: a container query adds no
+   specificity, so placed before them it lost to them and the buttons covered the number */
+@container (max-width: 8rem) {
+  .number-input-steps {
+    display: none;
+  }
+
+  .number-input .input {
+    padding-right: var(--space-3);
+  }
 }
 
 /* A larger target than it looks (§10), without overlapping its neighbour */

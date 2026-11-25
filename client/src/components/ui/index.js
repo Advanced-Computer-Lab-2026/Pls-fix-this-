@@ -4,6 +4,7 @@ export { ConfirmDialog } from './ConfirmDialog.jsx';
 export { DataTable } from './DataTable.jsx';
 export { DescriptionList, Notice, StatusBadge, statusTone } from './Details.jsx';
 export { Dialog } from './Dialog.jsx';
+export { ErrorNotice } from './ErrorNotice.jsx';
 export { Field, Input, Select, TextArea } from './Field.jsx';
 export { Icon } from './Icon.jsx';
 export { Badge, EmptyState, Panel } from './Panel.jsx';

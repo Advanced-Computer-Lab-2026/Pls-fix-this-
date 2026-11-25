@@ -11,7 +11,7 @@
 //   hours: proposed course hours while an update of them waits for its offerings (from Adjust)
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Button, Field, Input, Notice, Select } from '../../components/ui';
+import { Button, ErrorNotice, Field, Input, Notice, Select } from '../../components/ui';
 import { SLOT_TYPES, dayLabel, timeText } from './offeringFields.js';
 
 export const timeKey = (t) => `${t.day}|${t.startTime}|${t.endTime}`;
@@ -125,7 +125,7 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
         onSaved(await api.post(`/course-offerings/${offering._id}/slots${proposed}`, body), 'added');
       }
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setSaving(false);
     }
@@ -159,7 +159,7 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
           </span>
         )}
       </div>
-      {error && <Notice tone="danger">{error}</Notice>}
+      <ErrorNotice error={error} />
       <div className="slot-editor-fields">
         {!editing && (
           <>

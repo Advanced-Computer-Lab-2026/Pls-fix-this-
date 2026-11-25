@@ -13,7 +13,9 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Button, ConfirmDialog, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
+import {
+  Button, ConfirmDialog, ErrorNotice, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast,
+} from '../../components/ui';
 import { FormStep, FormStepper, scrollToStep } from '../../components/ui/FormStepper.jsx';
 import { MAJORS, SEMESTERS, dayLabel, newGroupRow, slotName, termName, timeText } from './offeringFields.js';
 import { SlotEditor, timeKey } from './SlotEditor.jsx';
@@ -129,7 +131,7 @@ export function OfferingEditPage() {
       if (toDelete._id === slotParam) chooseSlot('');
       setToDelete(null);
     } catch (e) {
-      setDeleteError(e.message);
+      setDeleteError(e);
     } finally {
       setDeleting(false);
     }
@@ -198,7 +200,7 @@ export function OfferingEditPage() {
       toast.success('Offering saved');
       navigate(back.to, { state: { ...backState, warnings: result.warnings ?? [] } });
     } catch (e) {
-      setError(e.message);
+      setError(e);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
@@ -260,13 +262,7 @@ export function OfferingEditPage() {
         <Panel padded={false}>
           {error && (
             <div className="form-errors">
-              <Notice tone="danger" title="The offering couldn’t be saved">
-                <ul>
-                  {error.split(', ').map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
-              </Notice>
+              <ErrorNotice error={error} title="The offering couldn’t be saved" />
             </div>
           )}
 
@@ -552,7 +548,7 @@ export function OfferingEditPage() {
                 {dayLabel(toDelete.day)} {timeText(toDelete)}, room {toDelete.room}. This weekly meeting is removed from the offering.
               </p>
             )}
-            {deleteError && <Notice tone="danger">{deleteError}</Notice>}
+            <ErrorNotice error={deleteError} />
           </div>
         }
       />

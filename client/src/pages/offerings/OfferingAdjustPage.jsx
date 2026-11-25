@@ -7,7 +7,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Badge, Button, EmptyState, Notice, Panel, Skeleton, useToast } from '../../components/ui';
+import { Badge, Button, EmptyState, ErrorNotice, Notice, Panel, Skeleton, useToast } from '../../components/ui';
 import { changeText, termName } from './offeringFields.js';
 import './offerings.css';
 
@@ -41,7 +41,7 @@ export function OfferingAdjustPage() {
       toast.success(result.message);
       reload();
     } catch (e) {
-      setActionError(e.message);
+      setActionError(e);
     } finally {
       setBusy('');
     }
@@ -61,7 +61,7 @@ export function OfferingAdjustPage() {
         toast.success(`${course.code} saved with its new hours`);
         navigate(`/admin/courses/${course._id}`, { replace: true });
       } catch (e) {
-        setActionError(e.message);
+        setActionError(e);
         setBusy('');
       }
       return;
@@ -105,7 +105,7 @@ export function OfferingAdjustPage() {
             They are saved once every offering of the course matches them. Leaving now keeps the old hours.
           </Notice>
         )}
-        {actionError && <Notice tone="danger">{actionError}</Notice>}
+        <ErrorNotice error={actionError} />
         {data?.needed.notes.map((n) => (
           <Notice key={n} tone="warning">
             {n}

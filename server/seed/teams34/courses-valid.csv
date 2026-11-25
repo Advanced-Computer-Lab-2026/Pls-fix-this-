@@ -1,0 +1,4 @@
+code,name,courseType,faculty,recommendedFor,offeringSeasons,lectureHours,tutorialHours,labHours,prerequisites
+SCN 6011 ,Scenario Cloud Computing,elective,MET,DMET:7,Winter,2,2,0,SCN 101
+SCN 602,Scenario Distributed Systems,core,MET,DMET:7,Winter,2,2,2,SCN 101;SCN 102
+SCN 101,Scenario Programming Basics (updated),core,MET,DMET:7,Winter,2,2,2,

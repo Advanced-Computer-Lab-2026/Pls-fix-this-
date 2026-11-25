@@ -2,7 +2,7 @@
 // are changed elsewhere (slots have their own actions).
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Button, Dialog, Icon, Notice, Select, Spinner } from '../../components/ui';
+import { Button, Dialog, ErrorNotice, Icon, Select, Spinner } from '../../components/ui';
 import { MAJORS, SEMESTERS, newGroupRow } from './offeringFields.js';
 
 const groupsKey = (groups) => groups.map(({ major, semester }) => `${major}-${semester}`).sort().join(',');
@@ -19,7 +19,7 @@ export function OfferingEditDialog({ offering, onDone, onCancel }) {
     api
       .get('/course-offerings/instructors')
       .then((d) => !cancelled && setInstructors(d.instructors))
-      .catch((e) => !cancelled && setError(e.message));
+      .catch((e) => !cancelled && setError(e));
     return () => {
       cancelled = true;
     };
@@ -40,7 +40,7 @@ export function OfferingEditDialog({ offering, onDone, onCancel }) {
     try {
       onDone(await api.patch(`/course-offerings/${offering._id}`, changes), 'saved');
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setSaving(false);
     }
@@ -55,7 +55,7 @@ export function OfferingEditDialog({ offering, onDone, onCancel }) {
       submitting={saving}
       submitDisabled={Object.keys(changes).length === 0 || instructorIds.length === 0}
     >
-      {error && <Notice tone="danger">{error}</Notice>}
+      <ErrorNotice error={error} />
       <fieldset className="stack-sm fieldset-plain">
         <legend className="field-label">Instructors</legend>
         {instructors === null ? (

@@ -4,9 +4,10 @@
 }
 
 /* ---------- Swap groups: groups as cards to pick from ---------- */
+/* one group per row, full width: the whole week shows at a glance without scrolling sideways */
 .group-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -76,12 +77,62 @@
 
   .schedule-page .week-scroll {
     overflow: visible;
+    border: 0;
+    border-radius: 0;
   }
 
-  .schedule-page .week-slot {
+  /* Laid out like the downloaded PDF: on a landscape page the grid fits the width (no cut-off 5th
+     period), centred period headings on grey, coloured cards, and each day off a grey row with its
+     text in italics, separated by a darker line so the days off don't merge into one block */
+  /* the whole printout (title and grid) on landscape pages: set on the page body, since a named page
+     on the schedule alone put the title on a portrait page of its own */
+  body:has(.schedule-page) {
+    page: schedule-landscape;
+  }
+
+  .schedule-page .week-table {
+    min-width: 0;
+    border-top: 1px solid #dcdce1;
+  }
+
+  .schedule-page .week-table thead th {
+    background: #ececf0;
+    text-align: center;
+  }
+
+  .schedule-page .week-table td {
+    height: auto;
+  }
+
+  .schedule-page .week-slot,
+  .schedule-page .week-table thead th,
+  .schedule-page .week-day-off {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  .schedule-page .week-slot-name {
+    color: var(--color-text);
+  }
+
+  .schedule-page .week-day-off {
+    padding: var(--space-2);
+    background: #f5f5f7;
+    font-style: italic;
+  }
+
+  .schedule-page .week-table tbody tr:has(.week-day-off) > * {
+    border-bottom: 1px solid #b9b9c0;
+  }
+
+  .schedule-page .week-table tbody tr:last-child > * {
+    border-bottom: 1px solid #dcdce1;
+  }
+}
+
+@page schedule-landscape {
+  size: A4 landscape;
+  margin: 12mm;
 }
 
 /* Req 40: asking to change a slot inside the week (the same look as editing an offering's slots) */

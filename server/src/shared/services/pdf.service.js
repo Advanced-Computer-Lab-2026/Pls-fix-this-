@@ -369,6 +369,7 @@ const THEME = {
   ink: '#1c1c1e', // --neutral-900
   muted: '#6c6c72', // --neutral-500
   line: '#dcdce1', // --neutral-200
+  lineStrong: '#b9b9c0', // between days off: a lighter line vanished on their grey
   sunken: '#f5f5f7', // --neutral-50
   head: '#ececf0', // --neutral-100
 };
@@ -501,9 +502,12 @@ export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [
         });
       });
     }
-    // Row and column lines
-    pdf.lineWidth(0.5).strokeColor(THEME.line);
+    // Row and column lines. A day off gets a darker line above and below it, so several days off in a
+    // row read as separate rows instead of one big grey block
+    pdf.lineWidth(0.5).strokeColor(empty ? THEME.lineStrong : THEME.line);
+    if (empty) pdf.moveTo(left, y).lineTo(left + width, y).stroke();
     pdf.moveTo(left, y + rowHeight).lineTo(left + width, y + rowHeight).stroke();
+    pdf.strokeColor(THEME.line);
     if (!empty) {
       for (let i = 0; i <= columns.length; i++) {
         const x = left + labelWidth + i * colWidth;

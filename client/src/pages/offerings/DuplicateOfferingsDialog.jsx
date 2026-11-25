@@ -2,7 +2,7 @@
 // Three steps in one dialog: choose the source -> Preview (a dry run, nothing saved) -> Copy -> done.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Badge, Dialog, Field, Icon, Notice, Select } from '../../components/ui';
+import { Badge, Dialog, ErrorNotice, Field, Icon, Notice, Select } from '../../components/ui';
 import { groupsText } from './offeringFields.js';
 
 // The terms that can take a copy: every term that has an earlier one, newest first
@@ -114,14 +114,13 @@ function CopiedList({ items }) {
                     {groupsText(c.eligibleGroups)} · {c.slots.length} slots
                   </span>
                 </div>
+                {/* each conflict on its own line, wrapping (a badge doesn't wrap, so a long one was cut off) */}
                 {c.conflicts.length > 0 && (
-                  <div className="inline mt-2">
+                  <ul className="copy-conflicts mt-2">
                     {c.conflicts.map((x) => (
-                      <Badge key={x} tone="danger">
-                        {x}
-                      </Badge>
+                      <li key={x}>{x}</li>
                     ))}
-                  </div>
+                  </ul>
                 )}
                 {c.warnings.length > 0 && (
                   <p className="text-footnote text-secondary">{c.warnings.join(' · ')}</p>
@@ -174,7 +173,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
         setIntoId(target?._id ?? '');
         setSourceId(target ? sourcesFor(all, target)[0]?._id ?? '' : '');
       })
-      .catch((e) => !cancelled && setError(e.message));
+      .catch((e) => !cancelled && setError(e));
     return () => {
       cancelled = true;
     };
@@ -201,7 +200,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
         onCopied(intoId);
       }
     } catch (e) {
-      setError(e.message);
+      setError(e);
     } finally {
       setLoading(false);
     }
@@ -276,7 +275,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
           </Field>
           </div>
         ))}
-      {error && <Notice tone="danger">{error}</Notice>}
+      <ErrorNotice error={error} />
       {(result ?? preview) && <Summary result={result ?? preview} />}
     </Dialog>
   );
