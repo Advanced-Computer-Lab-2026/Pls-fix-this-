@@ -12,12 +12,19 @@ export const createCheckout = asyncHandler(async (req, res) => {
   res.status(201).json(result);
 });
 
-export const completeCheckout = asyncHandler(async (req, res) => {
-  const result = await gatewayService.completeCheckout(req.user, req.params.reference, req.body.card);
+export const getCheckout = asyncHandler(async (req, res) => {
+  const result = await gatewayService.getCheckout(req.user, req.params.reference);
   res.json(result);
 });
 
 export const cancelCheckout = asyncHandler(async (req, res) => {
   const result = await gatewayService.cancelCheckout(req.user, req.params.reference);
   res.json(result);
+});
+
+// Stripe's webhook: req.body is the raw Buffer, which the signature is checked against
+export const handleWebhook = asyncHandler(async (req, res) => {
+  const event = gatewayService.verifyEvent(req.body, req.get('stripe-signature'));
+  await gatewayService.handleEvent(event);
+  res.json({ received: true });
 });

@@ -23,10 +23,13 @@ import { ScheduleCourse } from '../src/modules/advisingSchedules/advisingSchedul
 import { getActiveExtraHours, getApprovedExtraHours } from '../src/modules/extra-hours/extra-hours.service.js';
 import { buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
-import { starterCard } from './helpers/gatewayCards.js';
+import { installFakeStripe, payCheckout, uninstallFakeStripe } from './helpers/stripeFake.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
+
+// The fake Stripe client the card gateway talks to (helpers/stripeFake.js)
+let stripe;
 
 // CSEN 801: 3 new hours at 800 EGP; CSEN 802: 2 repeated hours at 1000 EGP → 4,400 EGP (piasters)
 const TOTAL = 440_000;
@@ -83,9 +86,10 @@ async function settledStudent(how) {
     assert.equal(res.status, 200, res.text);
   } else if (how === 'card') {
     const opened = await student.http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
-    const paid = await student.http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
-      card: await starterCard((path) => student.http.get(path)),
-    });
+    assert.equal(opened.status, 201, opened.text);
+    // Stripe confirms the card payment through its webhook
+    await payCheckout(stripe, opened.body.checkout);
+    const paid = await student.http.get(`/api/gateway/checkouts/${opened.body.checkout.reference}`);
     assert.equal(paid.body.checkout.status, 'paid', paid.text);
   } else {
     const res = await student.http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
@@ -100,6 +104,7 @@ const requestOf = (request) => ExtraHoursRequest.findById(request._id).lean();
 
 describe('Req 102: refunding a paid extra-hours charge or cancelling an unpaid deferred charge', () => {
   before(async () => {
+    stripe = installFakeStripe();
     await connectTestDb();
     await clearTestDb();
     await buildIndexes();
@@ -132,6 +137,7 @@ describe('Req 102: refunding a paid extra-hours charge or cancelling an unpaid d
   }, VERY_SLOW);
 
   after(async () => {
+    uninstallFakeStripe();
     await dropTestDb();
   }, VERY_SLOW);
 

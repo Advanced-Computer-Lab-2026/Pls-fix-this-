@@ -1,5 +1,5 @@
-// The card payment page of the sandbox gateway: a sheet that slides in from the right over whatever
-// page asked for a payment, leaving a strip of that page visible on the left.
+// The card payment page (Stripe sandbox): a sheet that slides in from the right over whatever page
+// asked for a payment, leaving a strip of that page visible on the left.
 //
 //   <PaymentGateway open purpose="wallet_top_up" amount={25000} onClose={...} onPaid={...} />
 //   <PaymentGateway open purpose="extra_hours" financialRecordId={bill.id} amount={bill.totalAmount} ... />
@@ -10,17 +10,20 @@
 //              the server charges the bill's own total
 //   financialRecordId  the bill an extra_hours payment settles (req 91)
 //   onClose    the student left: closed it, or pressed Done after paying
-//   onPaid({ checkout, wallet })  the payment was approved (called before the student presses Done)
+//   onPaid({ checkout, wallet })  the server confirmed the payment (called before the student presses Done)
 //
-// How a payment runs: opening the sheet opens a checkout (a pending PAY- payment) and loads the cards
-// saved to the student's account. Pay sends the card to the API, where the sandbox bank checks it
-// against the cards it issued (expiry against today's date, security code, balance). A declined card
-// is saved as a failed attempt and a new attempt is opened; closing cancels it.
+// How a payment runs: opening the sheet opens a checkout on the API (a pending PAY- payment and a
+// Stripe PaymentIntent). The card is typed into the card form, whose number, expiry and security code
+// are Stripe's own hosted fields (StripeCardForm), so card data never passes through this app. Stripe
+// then tells the API through its webhook, and only that pays the checkout, so after Stripe takes the
+// card this page asks the API until it says paid.
 import { useEffect, useRef, useState } from 'react';
+import { Elements } from '@stripe/react-stripe-js';
 import { api } from '../../lib/api.js';
 import { formatDateTime, formatMoney } from '../../lib/format.js';
+import { stripePromise } from '../../lib/stripe.js';
 import { Badge, Button, DescriptionList, Icon, Notice } from '../ui';
-import { PaymentCardForm } from '../PaymentCard/PaymentCardForm.jsx';
+import { StripeCardForm } from '../PaymentCard/StripeCardForm.jsx';
 import './gateway.css';
 
 const PURPOSES = {
@@ -35,15 +38,15 @@ const PURPOSES = {
 };
 
 // What the API is asked to open: a bill's amount is its total on the server, so only its id is sent
-const checkoutBody = (purpose, amount, financialRecordId, retryOf) =>
-  purpose === 'extra_hours'
-    ? { purpose, financialRecordId, ...(retryOf && { retryOf }) }
-    : { purpose, amount, ...(retryOf && { retryOf }) };
+const checkoutBody = (purpose, amount, financialRecordId) =>
+  purpose === 'extra_hours' ? { purpose, financialRecordId } : { purpose, amount };
 
 // How long the sheet takes to slide away (gateway.css), after which its content is unmounted
 const EXIT_MS = 320;
-// The payment shows as processing for at least this long, like a real provider would
-const PROCESSING_MS = 1200;
+// After Stripe takes the card, the API is asked this often, this many times, whether its webhook
+// has arrived
+const POLL_MS = 1000;
+const POLL_TRIES = 15;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -108,41 +111,62 @@ export function PaymentGateway({ open, purpose, amount, financialRecordId, curre
 }
 
 function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onClose, onPaid }) {
-  // opening → ready ⇄ processing → paid; unavailable when no checkout could be opened
-  const [phase, setPhase] = useState('opening');
+  // opening → ready ⇄ processing → confirming → paid (or received, if the webhook is slow);
+  // unavailable when no checkout could be opened
+  const [phase, setPhase] = useState(stripePromise ? 'opening' : 'unavailable');
   const [checkout, setCheckout] = useState(null);
-  const [problem, setProblem] = useState(null);
+  const [clientSecret, setClientSecret] = useState(null);
+  const [problem, setProblem] = useState(
+    stripePromise ? null : 'Card payments are not configured yet (the Stripe publishable key is missing).'
+  );
+  // Stripe took the card but the API refunded it instead of applying it (shown instead of the form)
+  const [refunded, setRefunded] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [saved, setSaved] = useState({ status: 'loading', cards: [] });
   const opening = useRef(null);
+  // Polling stops once the sheet is gone
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const kind = PURPOSES[purpose] ?? { label: 'Payment', paid: (text) => `${text} was paid.` };
   const price = formatMoney(amount, currency);
 
+  const open = () => {
+    opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
+    return opening.current;
+  };
+  const opened = (result) => {
+    setCheckout(result.checkout);
+    setClientSecret(result.clientSecret);
+    setPhase('ready');
+  };
+  const notOpened = (error) => {
+    setProblem(error.message);
+    setPhase('unavailable');
+  };
+
   // One checkout per opening of the sheet. The request is kept in a ref so React's development
   // double-run of effects reuses it instead of opening a second checkout.
   useEffect(() => {
+    if (!stripePromise) return undefined;
     let ignore = false;
-    if (!opening.current) opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
-    opening.current.then(
-      (result) => {
-        if (ignore) return;
-        setCheckout(result.checkout);
-        setPhase('ready');
-      },
-      (error) => {
-        if (ignore) return;
-        setProblem(error.message);
-        setPhase('unavailable');
-      }
+    (opening.current ?? open()).then(
+      (result) => !ignore && opened(result),
+      (error) => !ignore && notOpened(error)
     );
     return () => {
       ignore = true;
     };
   }, [purpose, amount, financialRecordId]);
 
-  // The cards saved to the student's account, offered above the card fields
+  // The cards saved to the student's account on Stripe, offered above the card fields
   useEffect(() => {
+    if (!stripePromise) return undefined;
     let ignore = false;
     api.get('/gateway/cards').then(
       (result) => !ignore && setSaved({ status: 'ready', cards: result.cards }),
@@ -154,25 +178,15 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
   }, []);
 
   const retryOpening = () => {
-    opening.current = api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId));
     setProblem(null);
     setPhase('opening');
-    opening.current.then(
-      (result) => {
-        setCheckout(result.checkout);
-        setPhase('ready');
-      },
-      (error) => {
-        setProblem(error.message);
-        setPhase('unavailable');
-      }
-    );
+    open().then(opened, notOpened);
   };
 
-  // Closing is refused while the payment is being processed; an open checkout is cancelled
+  // Closing is refused while Stripe is taking the card; an unpaid checkout is cancelled
   const close = () => {
-    if (phase === 'processing') return;
-    if (checkout && phase !== 'paid') {
+    if (phase === 'processing' || phase === 'confirming') return;
+    if (checkout && phase !== 'paid' && phase !== 'received') {
       api.post(`/gateway/checkouts/${checkout.reference}/cancel`).catch(() => {});
     }
     onClose();
@@ -184,33 +198,54 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
     };
   });
 
-  // Returns false when the card was not charged, so the form keeps what was typed
-  const pay = async ({ number, name, month, year, cvv }) => {
-    setPhase('processing');
-    setProblem(null);
-    try {
-      // The bank checks the card on the server; the page only shows its answer
-      const [result] = await Promise.all([
-        api.post(`/gateway/checkouts/${checkout.reference}/complete`, { card: { number, name, month, year, cvv } }),
-        wait(PROCESSING_MS),
-      ]);
+  // Stripe took the card. The API decides when its webhook arrives; until then the page waits.
+  const confirmed = async () => {
+    setPhase('confirming');
+    for (let i = 0; i < POLL_TRIES; i += 1) {
+      await wait(POLL_MS);
+      if (!alive.current) return;
+      let result;
+      try {
+        result = await api.get(`/gateway/checkouts/${checkout.reference}`);
+      } catch {
+        continue;
+      }
+      if (!alive.current) return;
       if (result.checkout.status === 'paid') {
         setReceipt(result);
         setPhase('paid');
         onPaid?.(result);
-        return true;
+        return;
       }
-      // Declined: that attempt is on record as failed; the next try is a new attempt
-      setProblem(`${result.checkout.failureReason}. Nothing was charged. Check with your bank or try another card.`);
-      const retry = await api.post('/gateway/checkouts', checkoutBody(purpose, amount, financialRecordId, checkout.reference));
-      setCheckout(retry.checkout);
-      setPhase('ready');
-      return false;
-    } catch (error) {
-      setProblem(error.message);
-      setPhase('ready');
-      return false;
+      if (result.checkout.status === 'failed') {
+        // Taken by Stripe but refused here (e.g. the bill was settled another way): it was refunded
+        setProblem(`${result.checkout.failureReason}. The money goes back to your card.`);
+        setRefunded(true);
+        setPhase('unavailable');
+        return;
+      }
     }
+    setPhase('received');
+  };
+
+  // The form hands over Stripe's card field, or a saved card and the security code typed for it;
+  // Stripe charges the card (3D Secure opens in its own window over the page when the bank asks for
+  // it). A decline keeps the form as it was.
+  const pay = async ({ stripe, card, name, savedCardId, cvc }) => {
+    setPhase('processing');
+    setProblem(null);
+    const { error } = await stripe.confirmCardPayment(
+      clientSecret,
+      savedCardId
+        ? { payment_method: savedCardId, payment_method_options: { card: { cvc } } }
+        : { payment_method: { card, billing_details: { name } } }
+    );
+    if (error) {
+      setProblem(`${error.message ?? 'The payment could not be completed.'} Nothing was charged. Try again or use another card.`);
+      setPhase('ready');
+      return;
+    }
+    await confirmed();
   };
 
   return (
@@ -222,7 +257,7 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
           iconOnly
           label="Close and cancel payment"
           onClick={close}
-          disabled={phase === 'processing'}
+          disabled={phase === 'processing' || phase === 'confirming'}
           data-testid="gateway-close"
         />
         <div className="gateway-heading">
@@ -242,57 +277,72 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
       <div className="gateway-body">
         {phase === 'paid' ? (
           <Receipt receipt={receipt} message={kind.paid(price)} currency={currency} onDone={onClose} />
+        ) : phase === 'received' ? (
+          <div className="gateway-message" data-testid="gateway-received">
+            <Notice tone="info" title="Payment received">
+              Stripe accepted your card. It can take a moment to show here; your{' '}
+              {purpose === 'wallet_top_up' ? 'balance' : 'bill'} will update shortly.
+            </Notice>
+            <Button variant="primary" onClick={onClose} data-testid="gateway-done">
+              Done
+            </Button>
+          </div>
         ) : phase === 'unavailable' ? (
           <div className="gateway-message">
             <Notice
               tone="danger"
-              title="The payment page could not be opened"
+              title={refunded ? 'Payment not applied' : 'The payment page could not be opened'}
               action={
-                <Button size="sm" onClick={retryOpening}>
-                  Try again
-                </Button>
+                stripePromise &&
+                !refunded && (
+                  <Button size="sm" onClick={retryOpening}>
+                    Try again
+                  </Button>
+                )
               }
             >
               {problem}
             </Notice>
           </div>
         ) : (
-          <PaymentCardForm
-            onSubmit={pay}
-            submitLabel={`Pay ${price}`}
-            submitDisabled={phase === 'opening'}
-            savedCards={saved.cards}
-            savedCardsStatus={saved.status}
-            notice={
-              problem && (
-                <div data-testid="gateway-problem">
-                  <Notice tone="danger" title="Payment not completed">
-                    {problem}
-                  </Notice>
+          <Elements stripe={stripePromise}>
+            <StripeCardForm
+              onSubmit={pay}
+              submitLabel={phase === 'confirming' ? 'Confirming payment…' : `Pay ${price}`}
+              submitDisabled={!clientSecret || phase === 'confirming'}
+              savedCards={saved.cards}
+              savedCardsStatus={saved.status}
+              notice={
+                problem && (
+                  <div data-testid="gateway-problem">
+                    <Notice tone="danger" title="Payment not completed">
+                      {problem}
+                    </Notice>
+                  </div>
+                )
+              }
+              summary={
+                <div className="gateway-summary">
+                  <dl>
+                    <div>
+                      <dt>Paying for</dt>
+                      <dd>{kind.label}</dd>
+                    </div>
+                    <div>
+                      <dt>Amount</dt>
+                      <dd className="tabular">{price}</dd>
+                    </div>
+                    <div>
+                      <dt>Checkout</dt>
+                      <dd className="tabular" data-testid="gateway-reference">
+                        {checkout ? checkout.reference : 'Opening…'}
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
-              )
-            }
-            summary={
-              <div className="gateway-summary">
-                <dl>
-                  <div>
-                    <dt>Paying for</dt>
-                    <dd>{kind.label}</dd>
-                  </div>
-                  <div>
-                    <dt>Amount</dt>
-                    <dd className="tabular">{price}</dd>
-                  </div>
-                  <div>
-                    <dt>Checkout</dt>
-                    <dd className="tabular" data-testid="gateway-reference">
-                      {checkout ? `${checkout.reference}${checkout.attemptNo > 1 ? ` · attempt ${checkout.attemptNo}` : ''}` : 'Opening…'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            }
-          />
+              }
+            />
+          </Elements>
         )}
       </div>
     </div>
@@ -314,8 +364,8 @@ function Receipt({ receipt, message, currency, onDone }) {
           { label: 'Amount', value: <span className="tabular">{formatMoney(checkout.amount, currency)}</span> },
           { label: 'Paid on', value: formatDateTime(checkout.paidAt) },
           { label: 'Payment reference', value: <span className="tabular">{checkout.reference}</span> },
-          wallet && { label: 'Wallet entry', value: <span className="tabular">{wallet.ledgerReference}</span> },
-          { label: 'Gateway transaction', value: <span className="mono">{checkout.transactionRef}</span>, wide: true },
+          wallet?.ledgerReference && { label: 'Wallet entry', value: <span className="tabular">{wallet.ledgerReference}</span> },
+          { label: 'Stripe payment', value: <span className="mono">{checkout.transactionRef}</span>, wide: true },
           wallet && {
             label: 'New wallet balance',
             value: (

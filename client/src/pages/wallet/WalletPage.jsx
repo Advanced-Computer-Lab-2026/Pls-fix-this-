@@ -109,7 +109,18 @@ export function WalletPage() {
   const toast = useToast();
 
   // After a top-up the balance and the history are read again, so both show the new credit
-  const reloadWallet = useCallback(() => api.get('/wallets/me').then(setWallet).catch(() => {}), []);
+  // (A first top-up creates the wallet, so a "No wallet yet" error clears once it arrives.)
+  const reloadWallet = useCallback(
+    () =>
+      api
+        .get('/wallets/me')
+        .then((data) => {
+          setWallet(data);
+          setError(null);
+        })
+        .catch(() => {}),
+    []
+  );
 
   const closeGateway = () => {
     if (topUp.paid) toast.success(`${formatMoney(topUp.amount, wallet?.currency)} added to your wallet`);

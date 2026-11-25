@@ -26,7 +26,15 @@ function rectWithin(element, ancestor) {
 //   brand: defaults to the brand detected from the number
 //   background: 0..CARD_BACKGROUNDS-1, which of the card designs to show
 //   onFieldClick(field): a part of the card was clicked ('number' | 'name' | 'expiry')
-export function CardPreview({ data, focused = null, brand = detectBrand(data.number), background = 0, onFieldClick }) {
+//   numberChars: what the number shows when its digits are not known (see CardNumberDisplay)
+export function CardPreview({
+  data,
+  focused = null,
+  brand = detectBrand(data.number),
+  background = 0,
+  onFieldClick,
+  numberChars,
+}) {
   const frontRef = useRef(null);
   const regions = { number: useRef(null), name: useRef(null), expiry: useRef(null) };
   const [focusRect, setFocusRect] = useState(null);
@@ -68,7 +76,7 @@ export function CardPreview({ data, focused = null, brand = detectBrand(data.num
             </span>
           </div>
           <div className="pc-number" ref={regions.number} onClick={pick('number')}>
-            <CardNumberDisplay number={data.number} brand={brand} />
+            <CardNumberDisplay number={data.number} brand={brand} chars={numberChars} />
           </div>
           <div className="pc-bottom">
             <div className="pc-holder" ref={regions.name} onClick={pick('name')}>

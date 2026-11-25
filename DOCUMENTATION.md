@@ -16,7 +16,7 @@ The rules for folder structure and layers (routes, controller, service, rules, m
    - [Password reset by email code](#22-password-reset-by-email-code)
    - [My profile](#23-my-profile)
    - [Financial records](#24-financial-records)
-   - [Sandbox card gateway and wallet top-up](#25-sandbox-card-gateway-and-wallet-top-up)
+   - [Card gateway (Stripe sandbox): wallet top-ups and extra-hours bills](#25-card-gateway-stripe-sandbox-wallet-top-ups-and-extra-hours-bills)
 3. [Adding your feature to this file](#3-adding-your-feature-to-this-file)
 
 ---
@@ -779,98 +779,119 @@ Accessible only by `coordinator` and `administrator` (`auth, requireRole('coordi
 
 ---
 
-### 2.5 Sandbox card gateway and wallet top-up
+### 2.5 Card gateway (Stripe sandbox): wallet top-ups and extra-hours bills
 
-**Owner:** Team 1 · **Code:** [server/src/modules/gateway/](server/src/modules/gateway/), [client/src/components/gateway/](client/src/components/gateway/) and [client/src/components/PaymentCard/](client/src/components/PaymentCard/) · **Base URL:** `/api/gateway`
+**Owner:** Team 1 · **Code:** [server/src/modules/gateway/](server/src/modules/gateway/), [server/src/config/stripe.js](server/src/config/stripe.js), [client/src/components/gateway/](client/src/components/gateway/) and [client/src/lib/stripe.js](client/src/lib/stripe.js) · **Base URL:** `/api/gateway`
 
 #### What it does
 
-A pretend card payment provider and the bank behind it. An advising student presses **Top up** on the wallet page, chooses an amount, and pays on a card page that slides in over the wallet. Every attempt is saved the way a real gateway would save it (pending, paid, failed or cancelled, with a `PAY-` reference and a provider transaction id), and an approved payment credits the wallet. No real money moves.
+Card payments through **Stripe in test mode** (the "Advisely sandbox"; no real money moves). An advising student tops up their wallet (wallet page → **Top up** → amount), or pays an approved extra-hours bill by card (req 91). The card page slides in over the page with the interactive card form (`components/PaymentCard/`): the virtual card shows the brand, the holder's name and stars as the student types, and flips for the CVV. The card number, expiry and CVV boxes are **Stripe's own hosted fields** (`StripeCardForm`), so card data never reaches our code or server. Above the fields the student's **saved cards** are listed (saved on Stripe, see below): picking one shows it on the virtual card, and only the CVV is typed. Every attempt is a `Payment` with a `PAY-` reference (pending, paid, failed or cancelled) and a Stripe PaymentIntent behind it.
 
-**The server checks the card.** The card page lists the student's **saved cards**; picking one fills in the number, holder name and expiry, and the student types the CVV. Pay sends the card to `complete`, where it is checked against the cards the sandbox bank has issued (`gatewaycards` collection): the number must exist, the name and expiry must match it, the expiry is compared with **today's date (Cairo) at payment time**, the CVV must match its bcrypt hash, the card must be active, and its balance must cover the amount. An approved payment is charged to the card's balance. Nothing about the card is stored on the payment.
+**Only Stripe's signed webhook pays a checkout.** The browser never says "paid": after Stripe takes the card, the page asks the API until the webhook has arrived, and only then shows the receipt.
 
-> **Sandbox only.** The sandbox bank's cards live in this app's database, and the page collects raw card numbers and sends them to this server. A real provider keeps the card in its own hosted fields and tells the server the result (see `client/src/components/PaymentCard/README.md`).
+#### Setup
+
+| Where | Variable | Value |
+|---|---|---|
+| `server/.env` | `STRIPE_SECRET_KEY` | `sk_test_...` (Dashboard → Advisely sandbox → Developers → API keys). Live keys are refused. Without it, opening a checkout answers `503`. |
+| `server/.env` | `STRIPE_WEBHOOK_SECRET` | `whsec_...`: printed by `stripe listen` locally, or the signing secret of the Dashboard webhook endpoint in a deployment |
+| `client/.env` | `VITE_STRIPE_PUBLISHABLE_KEY` | `pk_test_...`. Without it the card page says card payments are not configured. |
+
+Locally, forward Stripe's events to the API (install the [Stripe CLI](https://docs.stripe.com/stripe-cli) first), then restart the API with the printed secret:
+
+```
+stripe login
+stripe listen --forward-to localhost:5000/api/gateway/webhook
+```
+
+In a deployment, add a webhook endpoint `https://<api>/api/gateway/webhook` in the Dashboard for `payment_intent.succeeded` and `payment_intent.payment_failed`.
+
+**Test cards** (any future expiry, any CVC): `4242 4242 4242 4242` succeeds; `4000 0000 0000 0002` is declined; `4000 0025 0000 3155` asks for 3D Secure, then succeeds.
+
+**Saved cards.** The first time a student opens the card page they get a Stripe customer with five Stripe test cards saved to it, in their name (any CVV works):
+
+| Card | What happens |
+|---|---|
+| Visa •••• 4242 | Approved |
+| Mastercard •••• 4444 | Approved |
+| American Express •••• 8431 | Approved |
+| Visa •••• 3184 | Asks for 3D Secure, then approved |
+| Visa •••• 0341 | Declined |
+
+Stripe only saves cards that pass its check, so unlike the earlier sandbox bank there is no expired or empty saved card (use the typed test cards for those cases).
 
 #### Using it from another screen
-
-The card page is one component that takes a fixed amount:
 
 ```jsx
 import { PaymentGateway } from '../../components/gateway/PaymentGateway.jsx';
 
 <PaymentGateway
   open={open}
-  purpose="wallet_top_up"   // what is being paid; new purposes are added on both sides (see below)
-  amount={25000}            // whole piasters
+  purpose="wallet_top_up"   // or "extra_hours" with financialRecordId={bill.id}
+  amount={25000}            // whole piasters (for a bill it is only shown: the server charges its total)
   onClose={() => setOpen(false)}
   onPaid={({ checkout, wallet }) => reload()}
 />
 ```
 
-To pay something else by card (e.g. an extra-hours bill): add the purpose to `CHECKOUT_PURPOSES` and `AMOUNT_LIMITS` in `gateway.rules.js`, handle it in `gateway.service.js` (`createCheckout` checks who may pay, `completeCheckout` does what a paid payment means), and add its label to `PURPOSES` in `PaymentGateway.jsx`.
+To pay something else by card: add the purpose to `CHECKOUT_PURPOSES` (and `AMOUNT_LIMITS` if the browser chooses the amount) in `gateway.rules.js`, handle it in `createCheckout` and `applySucceeded` in `gateway.service.js`, and add it to `PURPOSES` in `PaymentGateway.jsx`.
 
 #### Endpoints
 
-All need `auth` and the `student` role. The checkout endpoints only let advising students through (`403 Only advising students have a wallet` otherwise), and a student only ever reaches their own checkouts (`404 Checkout not found` for anyone else's).
+The checkout endpoints need `auth` and the `student` role. Top-ups only let advising students through (`403 Only advising students have a wallet`), and a student only ever reaches their own checkouts (`404 Checkout not found`).
 
 | Method and path | Purpose | Body | Success |
 |---|---|---|---|
-| `GET /api/gateway/cards` | The cards saved to the student's account. The first call issues the sandbox starter cards (below). | none | `200 { cards: [{ id, brand, number, last4, holderName, expMonth, expYear, expired }] }`. Never the CVV. `expired` is worked out against today. |
-| `POST /api/gateway/checkouts` | Open a checkout: a pending payment | `{ purpose: "wallet_top_up", amount, retryOf? }`. `amount` is in piasters, 1000 to 2000000. `retryOf` is the `PAY-` reference of a failed or cancelled attempt. | `201 { checkout }` |
-| `POST /api/gateway/checkouts/:reference/complete` | Pay with a card; the bank checks it | `{ card: { number, name, month, year, cvv } }`: digits only, `month` `"01"`..`"12"`, `year` four digits | `200 { checkout, wallet }`. `wallet` is `{ balance, currency, status, ledgerReference }` when this call credited it, else `null`. |
-| `POST /api/gateway/checkouts/:reference/cancel` | The student left without paying | none | `200 { checkout }` |
+| `GET /api/gateway/cards` | The cards saved to the student's Stripe customer. The first call creates the customer and saves the starter cards. | none | `200 { cards: [{ id, brand, last4, holderName, expMonth, expYear, expired }] }`. `id` is the Stripe payment method; never the number. |
+| `POST /api/gateway/checkouts` | Open a checkout: a pending payment and its PaymentIntent | `{ purpose: "wallet_top_up", amount }` (piasters, 5000 to 2000000) or `{ purpose: "extra_hours", financialRecordId }` | `201 { checkout, clientSecret }` |
+| `GET /api/gateway/checkouts/:reference` | Where it stands (the card page polls this) | none | `200 { checkout, wallet }`. `wallet` is `{ balance, currency, status, ledgerReference }` for a paid top-up, else `null`. |
+| `POST /api/gateway/checkouts/:reference/cancel` | The student left without paying; the intent is cancelled on Stripe too | none | `200 { checkout }` |
+| `POST /api/gateway/webhook` | **Stripe only.** No login; the `Stripe-Signature` header is checked against the raw body | Stripe event | `200 { received: true }`, or `400 Invalid Stripe signature` |
 
-`checkout` is `{ reference, purpose, amount, currency, status, attemptNo, provider, sessionId, transactionRef, failureReason, paidAt, createdAt }`.
+`checkout` is `{ reference, purpose, amount, currency, status, attemptNo, provider, sessionId, transactionRef, failureReason, paidAt, createdAt }`; `sessionId` and `transactionRef` are the PaymentIntent id.
 
-Errors: `400` for an amount outside the limits or a malformed body (card field errors never repeat the value), `409 A frozen wallet cannot be topped up`, `409 This checkout is already paid|failed|cancelled`, `409 Only a failed or cancelled checkout can be retried`.
+Errors: `400` for an amount outside the limits or a malformed body, `400 This amount is too small for a card payment`, `409 A frozen wallet cannot be topped up`, `502` when Stripe refuses or cannot be reached (Stripe's own message stays in the server log), `503` when Stripe is not configured.
 
 #### How it works
 
-1. **Open.** `POST /checkouts` saves a `Payment` with `purpose: wallet_top_up`, `method: gateway`, `gateway.provider: sandbox`, a `gateway.sessionId` and status `pending`. A checkout the student left open earlier is closed as `cancelled` ("Checkout abandoned").
-2. **Pay.** The card form checks the shape of the card (Luhn, length, a date chosen, CVV length) and calls `complete` with it. Whether the card has expired is left to the server. The bank's answer (`cardDecision` in `gateway.rules.js`), in this order: unknown number → *The card was not recognised*; name or expiry differ from the card → *The name or expiry date does not match this card*; expiry month before this month → *The card has expired*; wrong CVV → *The security code is incorrect*; blocked → *The card was declined*; balance below the amount → *The card has insufficient funds*; otherwise approved.
-3. **Approved.** In one MongoDB transaction the payment becomes `paid` (with `paidAt` and `gateway.transactionRef`), the amount is taken off the card's balance, the wallet balance goes up, and a credit `LedgerEntry` with `source: wallet_top_up` and idempotency key `pay:<paymentId>` is added. A student with no wallet gets one. Sending the same answer twice changes nothing.
-4. **Declined.** The payment becomes `failed` with a `failureReason` and nothing is credited. The page opens a new checkout with `retryOf`, so the retry is `attemptNo` 2 with its own reference and both attempts stay on record.
-5. **Closed.** Closing the page calls `cancel`.
+1. **Open.** `createCheckout` checks the amount (top-up) or loads the bill's total from the database (bill), saves a pending `Payment` (`method: gateway`, `gateway.provider: stripe`), creates a PaymentIntent in `egp` for the same piasters (Stripe idempotency key `checkout:<paymentId>`; metadata `paymentId`, `paymentReference`, `studentId`, `purpose`, `financialRecordId`) and stores its id in `gateway.sessionId`. A checkout the student left open is closed as cancelled, here and on Stripe.
+2. **Pay.** The card form sits inside `<Elements>`; on Pay the page calls `stripe.confirmCardPayment(clientSecret, { payment_method: { card, billing_details: { name } } })` for a typed card, or `stripe.confirmCardPayment(clientSecret, { payment_method: <saved card id>, payment_method_options: { card: { cvc } } })` for a saved one (Stripe checks the CVV typed in its field). Every PaymentIntent is created for the student's Stripe customer, so only their own saved cards can pay it. 3D Secure opens in Stripe's own window over the page, so the student never leaves it. A decline shows Stripe's message, and the student can try another card on the same intent.
+3. **Webhook `payment_intent.succeeded`.** The payment is found by the intent id (metadata is never trusted), and the intent's amount and currency must match it. In one transaction the payment becomes `paid` (`transactionRef` = intent id) and either the wallet is credited (`creditTopUp`: balance and a `wallet_top_up` ledger entry, idempotency key `pay:<paymentId>`) or the bill is settled (`settleBillByGateway`). If it can no longer be applied (the bill was paid from the wallet or deferred meanwhile, or the wallet is frozen), the money is **refunded on Stripe** and the attempt is closed as failed with "Refunded: …".
+4. **Webhook `payment_intent.payment_failed`.** A pending payment becomes `failed` with Stripe's reason (for a bill, also in the request's history, req 95). The wallet is untouched. A later success on the same intent still pays it.
+5. **Exactly once.** Stripe may send an event twice or out of order. A payment is only marked paid from a non-paid status, so a second delivery finds it paid and stops; the ledger's unique `idempotencyKey` and the unique `gateway.transactionRef` back that up.
 
-**Saved (starter) cards.** The first time a student opens the card page they are issued five cards with random, Luhn-valid numbers, in their own name (upper case). **Every sandbox card's CVV is `123`.** Expiry is set relative to the month they were issued and stored as a month and year; whether a card has expired is decided on each payment.
-
-| Slot | Card | Expiry when issued | Balance | What happens |
-|---|---|---|---|---|
-| 1 | Visa | 3 years ahead | 50,000 EGP | Approved |
-| 2 | Mastercard | the end of the current month | 25,000 EGP | Approved until the month ends, then *expired* on its own |
-| 3 | Visa | 2 years ahead | 150 EGP | *Insufficient funds* for more than 150 EGP |
-| 4 | Mastercard | 8 months ago | 30,000 EGP | *Expired* |
-| 5 | Visa | 30 months ahead | 40,000 EGP | *Declined* (blocked) |
-
-A card number the bank never issued (e.g. `4111 1111 1111 1111`) is *not recognised*.
+Transactions need a replica set (Atlas is one); on a standalone local `mongod` the webhook's credit step fails.
 
 #### What is stored
 
-A new collection, **gatewaycards** (`gatewayCard.model.js`): `holder`, `slot`, `brand`, `number` (unique), `holderName`, `expMonth`, `expYear`, `cvvHash` (bcrypt), `balance` (piasters), `status` (`active` | `blocked`), with a unique index on `{ holder, slot }` so a student's starter set is issued once even when two requests race.
+A Stripe checkout is a `Payment` with `gateway: { provider: 'stripe', sessionId: <PaymentIntent id>, transactionRef: <PaymentIntent id once paid> }`.
 
-And two changes to the wallet and payments collections:
+**gatewaycustomers** (`gatewayCustomer.model.js`): `student` (unique), `stripeCustomerId` (unique), `starterCardsIssued`. It links a student to the Stripe customer that holds their saved cards; the cards themselves live only on Stripe. The customer is created with an idempotency key (`customer:<studentId>`) and each starter card with `starter:<customerId>:<slot>`, so two requests racing never create a second customer or duplicate cards.
 
-- **payments:** new field `purpose` (`extra_hours` by default, or `wallet_top_up`). `financialRecord` is required only for `extra_hours`. The two "one paid / one pending payment per bill" unique indexes now cover only payments that have a bill, under new names (`one_paid_per_bill`, `one_pending_per_bill`).
-- **ledgerentries:** new `source` value `wallet_top_up`, always a credit with a payment.
-
-> **One-off migration.** A database created before this change still has the old indexes (`one_paid_per_financialRecord`, `one_pending_per_financialRecord`), which treat every top-up as the same bill and refuse the second one with a duplicate-key error. Run `npm run migrate:payment-indexes` in `server/` once per database. It only drops those two indexes and creates the new pair.
-
-Transactions need a replica set (Atlas is one). On a standalone local `mongod` the approve step fails; start it with `--replSet` for local work.
+The earlier sandbox's `gatewaycards` collection is no longer used and can be dropped.
 
 #### Where the code is
 
 | File | Job |
 |---|---|
-| `server/src/modules/gateway/gateway.rules.js` | Purposes, amount limits, the starter cards, card expiry (`isCardExpired`), the bank's answer (`cardDecision`), outcome to status, what a checkout and a saved card show |
-| `server/src/modules/gateway/gatewayCard.model.js` | The sandbox bank's issued cards |
-| `server/src/modules/gateway/gateway.service.js` | List (and first issue) saved cards; open, complete and cancel a checkout. Calls the payments and wallet services for everything else. |
-| `server/src/modules/payments/payments.service.js` | `createGatewayPayment`, `findGatewayPayment`, `markGatewayPaymentPaid`, `closeGatewayPayment` |
-| `server/src/modules/wallet/wallet.service.js` | `assertCanTopUp`, `creditTopUp` (balance and ledger entry together) |
-| `client/src/components/gateway/PaymentGateway.jsx` | The sliding card page and the checkout flow |
-| `client/src/components/PaymentCard/` | The interactive card, its form and the saved-cards list (see its `README.md`) |
+| `server/src/config/stripe.js` | The one Stripe client (sandbox keys only) and the webhook signature check |
+| `server/src/modules/gateway/gateway.rules.js` | Purposes, amount limits, the starter cards, `intentMatches`, failure and refund reasons, what a checkout and a saved card show |
+| `server/src/modules/gateway/gatewayCustomer.model.js` | Student → Stripe customer (holds the saved cards) |
+| `server/src/modules/gateway/gateway.service.js` | Open, read and cancel a checkout; verify and apply webhook events |
+| `server/src/modules/gateway/gateway.routes.js` | Checkout routes, and `webhookRouter` (mounted in `app.js` with `express.raw` before `express.json`) |
+| `server/src/modules/payments/payments.service.js` | `createGatewayPayment`, `attachGatewaySession`, `findGatewayPayment(BySession)`, `markGatewayPaymentPaid`, `closeGatewayPayment`, `prepareBillCheckout`, `settleBillByGateway` |
+| `server/src/modules/wallet/wallet.service.js` | `assertCanTopUp`, `creditTopUp` |
+| `client/src/lib/stripe.js` | `loadStripe` once, and the text style of Stripe's fields from our design tokens |
+| `client/src/components/gateway/PaymentGateway.jsx` | The sliding card page: checkout, card form, `confirmCardPayment`, polling, receipt |
+| `client/src/components/PaymentCard/StripeCardForm.jsx` | The card form with Stripe's hosted number, expiry and CVV fields driving the virtual card |
 | `client/src/pages/wallet/TopUpDialog.jsx` | The amount step before the card page |
 
-Tests: `server/tests/gateway.api.test.js`, `server/tests/gateway.rules.test.js`, and `npm test` in `client/` (card rules and the card form).
+Tests: `server/tests/gateway.api.test.js` and `gateway.rules.test.js` use a fake Stripe client (`tests/helpers/stripeFake.js`), with webhooks signed by the real SDK. The card-payment cases in `payment-requests.api.test.js` and `payment-reversals.api.test.js` use it too.
+
+#### Known limitations
+
+- Stripe refuses charges worth less than about USD 0.50, so the smallest top-up is EGP 50.
+- A Stripe-hosted payment link also exists in the sandbox. It is not used.
 
 ---
 

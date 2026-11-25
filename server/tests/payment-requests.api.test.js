@@ -20,7 +20,7 @@ import Course from '../src/modules/courses/courses.model.js';
 import { getActiveExtraHours } from '../src/modules/extra-hours/extra-hours.service.js';
 import { buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
-import { SLOT, starterCard } from './helpers/gatewayCards.js';
+import { declined, installFakeStripe, payCheckout, sendWebhook, stripeEvent, uninstallFakeStripe } from './helpers/stripeFake.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -34,6 +34,8 @@ let course2;
 let advisor;
 let coordinator;
 let coordinatorToken;
+// The fake Stripe client the card gateway talks to (helpers/stripeFake.js)
+let stripe;
 
 const as = (token) => ({
   get: (path) => api().get(path).set('Authorization', `Bearer ${token}`),
@@ -81,6 +83,7 @@ const requestOf = (request) => ExtraHoursRequest.findById(request._id).lean();
 
 describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', () => {
   before(async () => {
+    stripe = installFakeStripe();
     await connectTestDb();
     await clearTestDb();
     await buildIndexes();
@@ -107,6 +110,7 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
   }, VERY_SLOW);
 
   after(async () => {
+    uninstallFakeStripe();
     await dropTestDb();
   }, VERY_SLOW);
 
@@ -302,7 +306,7 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
     });
   });
 
-  describe('Req 91: paying now by card (sandbox gateway)', () => {
+  describe('Req 91: paying now by card (Stripe sandbox)', () => {
     it('charges the bill total; a declined card is kept as Failed and the paid retry settles the bill', SLOW, async () => {
       const { user, http, bill, request } = await studentWithBill();
 
@@ -311,35 +315,33 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
 
       const opened = await http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
       assert.equal(opened.status, 201, opened.text);
-      assert.equal(opened.body.checkout.amount, TOTAL);
+      const { checkout } = opened.body;
+      assert.equal(checkout.amount, TOTAL);
+      // Stripe is asked for the bill's own total
+      const intent = stripe.intents.get(checkout.sessionId);
+      assert.equal(intent.amount, TOTAL);
+      assert.equal(intent.metadata.purpose, 'extra_hours');
+      assert.equal(intent.metadata.financialRecordId, bill.id);
       // Opening the card page confirms nothing (req 90): only a successful payment does
       assert.equal((await billOf(bill)).status, 'awaiting_payment_choice');
 
-      const declined = await http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
-        card: await starterCard((path) => http.get(path), SLOT.blocked),
-      });
-      assert.equal(declined.body.checkout.status, 'failed');
+      const failed = await sendWebhook(stripeEvent('payment_intent.payment_failed', declined(stripe, checkout.sessionId)));
+      assert.equal(failed.status, 200, failed.text);
+      assert.equal((await Payment.findOne({ reference: checkout.reference }).lean()).status, 'failed');
       assert.equal((await requestOf(request)).settlementStatus, 'failed');
       assert.equal((await billOf(bill)).status, 'awaiting_payment_choice');
 
       const listed = (await http.get('/api/payments/my-requests')).body.data.bills[0];
-      assert.equal(listed.lastFailure.reason, 'The card was declined');
+      assert.equal(listed.lastFailure.reason, 'Your card was declined.');
       assert.equal(listed.canPayNow, true);
       assert.equal(listed.canDefer, true);
 
-      const retry = await http.post('/api/gateway/checkouts', {
-        purpose: 'extra_hours',
-        financialRecordId: bill.id,
-        retryOf: opened.body.checkout.reference,
-      });
-      assert.equal(retry.status, 201, retry.text);
-      assert.equal(retry.body.checkout.attemptNo, 2);
-
-      const paid = await http.post(`/api/gateway/checkouts/${retry.body.checkout.reference}/complete`, {
-        card: await starterCard((path) => http.get(path)),
-      });
+      // The student tries another card on the same Stripe form, which pays the same attempt
+      await payCheckout(stripe, checkout);
+      const paid = await http.get(`/api/gateway/checkouts/${checkout.reference}`);
       assert.equal(paid.status, 200, paid.text);
       assert.equal(paid.body.checkout.status, 'paid');
+      assert.equal(paid.body.checkout.transactionRef, checkout.sessionId);
       assert.equal(paid.body.wallet, null);
 
       assert.equal((await billOf(bill)).status, 'paid');
@@ -349,7 +351,7 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
       assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 0);
     });
 
-    it('deferring while a card checkout is open cancels it, so it can no longer pay the bill', SLOW, async () => {
+    it('deferring while a card checkout is open: a late Stripe success is refunded, not applied', SLOW, async () => {
       const { http, bill } = await studentWithBill();
 
       const opened = await http.post('/api/gateway/checkouts', { purpose: 'extra_hours', financialRecordId: bill.id });
@@ -357,13 +359,14 @@ describe('Settling an approved extra-hours request (reqs 88, 90, 91, 92, 97)', (
 
       const deferred = await http.post(`/api/payments/${bill.id}/settlement-choice`, { settlementOption: 'next_installment' });
       assert.equal(deferred.status, 200, deferred.text);
-      const checkout = await Payment.findOne({ reference: opened.body.checkout.reference }).lean();
-      assert.equal(checkout.status, 'cancelled');
+      assert.equal((await Payment.findOne({ reference: opened.body.checkout.reference }).lean()).status, 'cancelled');
 
-      const late = await http.post(`/api/gateway/checkouts/${opened.body.checkout.reference}/complete`, {
-        card: await starterCard((path) => http.get(path)),
-      });
-      assert.equal(late.status, 409);
+      // The student still finished paying in another tab: the money goes back to the card
+      await payCheckout(stripe, opened.body.checkout);
+      assert.ok(stripe.refunded.some((r) => r.params.payment_intent === opened.body.checkout.sessionId));
+      const checkout = await Payment.findOne({ reference: opened.body.checkout.reference }).lean();
+      assert.equal(checkout.status, 'failed');
+      assert.match(checkout.failureReason, /^Refunded/);
       assert.equal((await billOf(bill)).status, 'deferred');
       assert.equal(await Payment.countDocuments({ financialRecord: bill.id, status: 'paid' }), 0);
     });

@@ -24,3 +24,6 @@ server/tests/postman/.postman/
 client/dist/
 *.xlsx
 *.xlsx
+
+# Handoff notes that contain real secrets (Stripe, Atlas, JWT, Resend, Google)
+STRIPE_SEIF2_HANDOFF.md

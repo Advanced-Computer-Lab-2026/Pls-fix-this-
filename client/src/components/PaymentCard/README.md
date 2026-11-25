@@ -2,7 +2,7 @@
 
 An interactive card-entry form in React: a virtual card fills in digit by digit, highlights the part that matches the focused input, and flips to its back for the CVV. The look and behaviour follow Muhammed Erdem's "Interactive Paycard" (Vue), rebuilt with function components and hooks and styled with this project's design tokens.
 
-It is used by the sandbox gateway page ([../gateway/PaymentGateway.jsx](../gateway/PaymentGateway.jsx)), which also passes the student's saved cards.
+The card payment page ([../gateway/PaymentGateway.jsx](../gateway/PaymentGateway.jsx)) uses it through `StripeCardForm`, where Stripe's hosted fields replace the number, expiry and CVV inputs (see "Two ways to drive it").
 
 ## Usage
 
@@ -52,9 +52,9 @@ The card is purely presentational, so it can be driven by anything:
 
 ## Two ways to drive it
 
-**Sandbox mode (what is built).** The form's own inputs drive the card and hold the card data. On Pay the card goes to the API, which checks it against the sandbox bank's issued cards (number, name, expiry against today, CVV, status, balance) and answers approved or why not.
+**Own inputs (`PaymentCardForm`).** The form's own inputs drive the card and hold the card data, and `onSubmit` receives it. This was used with the earlier sandbox bank; it is no longer used by the payment page, because Stripe never accepts raw card numbers from a page's own inputs.
 
-**A real gateway (not built).** Hosted-field gateways (Stripe Elements, Paymob, Adyen, Checkout.com Frames) keep the number inside their own iframe, so the page cannot read it. Render the provider's fields in place of this form's inputs and drive `<CardPreview>` from the provider's events: `brand` from its change event, `focused` from its focus and blur events, and `data.number` left empty or set to bullets plus the last four digits when the provider gives them. Nothing in `CardPreview` needs to change for that.
+**Stripe's hosted fields (`StripeCardForm`, what the payment page uses).** The card number, expiry and CVV are Stripe Elements (`CardNumberElement`, `CardExpiryElement`, `CardCvcElement`), each in Stripe's iframe, so the page never sees the digits. The holder name is our own input. `<CardPreview>` is driven by Stripe's events: `brand` from the number's change event, `focused` from each field's focus and blur, and the number shown as stars (`numberChars`) as Stripe reports it empty, partial or complete. Must be rendered inside `<Elements>`; `onSubmit({ stripe, card, name })` hands the number element to `stripe.confirmCardPayment`. It takes the same `savedCards` / `savedCardsStatus` props as `PaymentCardForm` (cards saved on Stripe: `{ id, brand, last4, holderName, expMonth, expYear, expired }`). Picking one shows it on the card with its last four digits, fills the fields and moves to Stripe's CVV field; then `onSubmit({ stripe, savedCardId, cvc, name })`. It behaves like `PaymentCardForm` otherwise: the holder starts empty, clicking a part of the card focuses its field, and with a saved card picked the name can be changed (the card stays picked). A saved card's number and expiry cannot be put into Stripe's fields, so they are shown in our own fields; typing in either switches to a new card in Stripe's field there, keeping the name.
 
 ## Security and PCI scope
 
@@ -66,7 +66,8 @@ The card is purely presentational, so it can be driven by anything:
 
 | File | Job |
 |---|---|
-| `PaymentCardForm.jsx` | Owns the card data, focus and errors; renders the card and the inputs |
+| `StripeCardForm.jsx` | The form the payment page uses: Stripe's hosted fields drive the card |
+| `PaymentCardForm.jsx` | Owns the card data, focus and errors; renders the card and its own inputs |
 | `CardPreview.jsx` | The card, front and back |
 | `CardNumberDisplay.jsx`, `CardHolderDisplay.jsx`, `SlideText.jsx` | The per-character animations |
 | `FocusBox.jsx` | The moving highlight |

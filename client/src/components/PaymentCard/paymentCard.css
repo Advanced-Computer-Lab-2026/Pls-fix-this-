@@ -743,3 +743,27 @@
     display: none;
   }
 }
+
+/* ---------- Stripe's hosted fields (StripeCardForm.jsx), dressed as .input ---------- */
+/* Stripe draws the text inside its own frame; this box is ours. Stripe adds the --focus, --invalid
+   and --complete classes to it. */
+.pc-stripe-input {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 0.625rem;
+  cursor: text;
+}
+
+.pc-stripe-input.StripeElement--focus {
+  border-color: var(--color-focus);
+}
+
+.pc-stripe-input.StripeElement--invalid {
+  border-color: var(--color-danger);
+}
+
+.pc-stripe-input.is-disabled {
+  background: var(--color-surface-sunken);
+  cursor: not-allowed;
+}

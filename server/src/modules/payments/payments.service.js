@@ -1319,10 +1319,16 @@ export async function findGatewayPayment(reference, studentId) {
 // One new pending attempt. A checkout the student left open for the same purpose can no longer be
 // finished from the page that started it, so it is closed as cancelled first.
 // financialRecord: the bill an extra-hours checkout pays (none for a top-up)
-export async function createGatewayPayment({ studentId, purpose, amount, financialRecord, provider, sessionId, attemptNo = 1 }) {
+// → { payment, abandonedSessions }: the provider sessions of the closed checkouts, so the gateway can
+//   close them at the provider too
+export async function createGatewayPayment({ studentId, purpose, amount, financialRecord, provider, attemptNo = 1 }) {
   const abandoned = { student: studentId, purpose, method: 'gateway', status: 'pending' };
   if (financialRecord) abandoned.financialRecord = financialRecord;
-  await Payment.updateMany(abandoned, { $set: { status: 'cancelled', failureReason: 'Checkout abandoned' } });
+  const open = await Payment.find(abandoned).select('gateway.sessionId').lean();
+  await Payment.updateMany(
+    { _id: { $in: open.map((p) => p._id) }, status: 'pending' },
+    { $set: { status: 'cancelled', failureReason: 'Checkout abandoned' } }
+  );
 
   const reference = await getNextReference('PAY');
   const payment = await Payment.create({
@@ -1333,25 +1339,48 @@ export async function createGatewayPayment({ studentId, purpose, amount, financi
     method: 'gateway',
     amount,
     attemptNo,
-    gateway: { provider, sessionId },
+    gateway: { provider },
   });
-  return payment.toObject();
+  return {
+    payment: payment.toObject(),
+    abandonedSessions: open.map((p) => p.gateway?.sessionId).filter(Boolean),
+  };
 }
 
-// pending -> paid, with the provider's transaction reference. Null when the payment was no longer
-// pending, so two answers for one checkout can never both win.
+// Saves the provider's id for a checkout (the Stripe PaymentIntent), which its webhooks refer to
+export function attachGatewaySession(paymentId, sessionId) {
+  return Payment.findByIdAndUpdate(
+    paymentId,
+    { $set: { 'gateway.sessionId': sessionId } },
+    { returnDocument: 'after' }
+  ).lean();
+}
+
+// The gateway payment a provider session belongs to, or null when it is not one of ours
+export function findGatewayPaymentBySession(sessionId) {
+  return Payment.findOne({ method: 'gateway', 'gateway.sessionId': sessionId }).lean();
+}
+
+// → paid, with the provider's transaction reference. The provider is the authority: money that it
+// confirms was taken pays the attempt even if this side had already closed it (the student retried
+// the same card form after a decline, or finished paying in another tab). Null when it was already
+// paid, so the same confirmation delivered twice can never pay twice.
 export function markGatewayPaymentPaid(paymentId, transactionRef, { session } = {}) {
   return Payment.findOneAndUpdate(
-    { _id: paymentId, status: 'pending' },
-    { $set: { status: 'paid', paidAt: new Date(), 'gateway.transactionRef': transactionRef } },
+    { _id: paymentId, status: { $in: ['pending', 'failed', 'cancelled'] } },
+    {
+      $set: { status: 'paid', paidAt: new Date(), 'gateway.transactionRef': transactionRef },
+      $unset: { failureReason: 1 },
+    },
     { returnDocument: 'after', session }
   ).lean();
 }
 
-// pending -> failed or cancelled, with the reason. Null when the payment was no longer pending.
-export function closeGatewayPayment(paymentId, status, failureReason) {
+// pending -> failed or cancelled, with the reason. Null when the payment was no longer in one of
+// fromStatuses (by default: no longer pending).
+export function closeGatewayPayment(paymentId, status, failureReason, fromStatuses = ['pending']) {
   return Payment.findOneAndUpdate(
-    { _id: paymentId, status: 'pending' },
+    { _id: paymentId, status: { $in: fromStatuses } },
     { $set: { status, failureReason } },
     { returnDocument: 'after' }
   ).lean();
