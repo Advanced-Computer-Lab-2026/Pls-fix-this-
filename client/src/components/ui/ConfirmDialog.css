@@ -149,6 +149,11 @@
     display var(--duration-exit) allow-discrete;
 }
 
+/* a wide sheet (e.g. Copy offerings' preview list): more room for the rows */
+.dialog.dialog-sheet.dialog-wide {
+  width: min(40rem, calc(100vw - var(--space-6)));
+}
+
 .dialog.dialog-sheet[open] {
   transform: translateX(0);
   opacity: 1;

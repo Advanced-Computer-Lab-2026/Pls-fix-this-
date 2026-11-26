@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bachelorEligibilityProblems,
+  shortList,
   bachelorTermOf,
   canViewPlan,
   checkBachelorTerm,
@@ -157,7 +158,7 @@ test('valid placements in order give no errors, and an empty plan is a valid dra
 
 test('a course outside its offering season is rejected', () => {
   const [error] = check([at('CSEN 701', 'Summer Round 1')]);
-  assert.match(error, /CSEN 701 is not offered in Summer Round 1 2026\/2027/);
+  assert.match(error, /CSEN 701 isn't offered in Summer Round 1 2026\/2027/);
 });
 
 test('a placement in a term that is not in the plan is rejected', () => {
@@ -173,10 +174,10 @@ test('a Summer course may go in either round', () => {
 });
 
 test('a prerequisite must be passed, current, or in an earlier term', () => {
-  assert.match(check([at('CSEN 702', 'Spring')])[0], /requires CSEN 701/);
+  assert.match(check([at('CSEN 702', 'Spring')])[0], /needs CSEN 701 first/);
   assert.match(
     check([at('CSEN 701', 'Spring'), at('CSEN 702', 'Spring')])[0],
-    /must come after its prerequisite CSEN 701/
+    /needs CSEN 701 in an earlier term/
   );
   assert.deepEqual(check([at('CSEN 702', 'Spring')], { passedCodes: ['CSEN 701'] }), []);
   assert.deepEqual(check([at('CSEN 702', 'Spring')], { currentCodes: ['CSEN 701'] }), []);
@@ -204,7 +205,7 @@ test('a term above its credit-hour limit is rejected; both Summer rounds count t
     [at('S 1', 'Summer Round 1'), at('S 2', 'Summer Round 2'), at('S 3', 'Summer Round 2')],
     { remainingCourses, hourLimits }
   );
-  assert.deepEqual(errors, ['Summer 2026/2027 has 12 credit hours, above its limit of 8']);
+  assert.deepEqual(errors, ['Summer 2026/2027 is over its limit: 12 of 8 credit hours']);
 });
 
 test('4 electives is a minimum: placing more than needed is allowed', () => {
@@ -250,8 +251,8 @@ test('a plan with every course and 4 electives can be submitted', () => {
 
 test('an unassigned course or too few electives blocks submission', () => {
   assert.deepEqual(complete(ALL.filter((a) => a.courseCode !== 'C 2' && a.courseCode !== 'E 4')), [
-    'Every remaining course must be assigned to a term (not assigned: C 2)',
-    'At least 4 electives are required; the student has passed 0 and the plan assigns 3',
+    '1 course still to place: C 2',
+    '1 more elective needed: 4 are required (0 passed, 3 in the plan)',
   ]);
   // Electives already passed count toward the 4
   assert.deepEqual(complete(ALL.filter((a) => a.courseCode !== 'E 4'), { passedElectives: 1 }), []);
@@ -344,9 +345,9 @@ test('the bachelor semester takes at most 2 core courses and 2 humanities, nothi
   const tooMany = [...ok, at('CSEN 3', 'Spring'), at('MNGT 1', 'Spring'), at('E 1', 'Spring')];
   const errors = checkBachelorTerm({ bachelorTerm, assignments: tooMany, places: PLACES, remainingCourses });
   assert.equal(errors.length, 3);
-  assert.match(errors[0], /only takes core courses and humanities.*E 1/);
-  assert.match(errors[1], /at most 2 humanities; it has 3/);
-  assert.match(errors[2], /at most 2 core courses; it has 3/);
+  assert.match(errors[0], /Only core courses and humanities can go in the bachelor semester.*E 1/);
+  assert.match(errors[1], /Too many humanities in the bachelor semester.*: 3, at most 2/);
+  assert.match(errors[2], /Too many core courses in the bachelor semester.*: 3, at most 2/);
 });
 
 test('the bachelor semester must be a Winter or Spring term of the plan', () => {
@@ -359,7 +360,7 @@ test('the bachelor semester has no credit-hour limit', () => {
   const remainingCourses = ['A', 'B'].map((c) => course(c, { creditHours: 20 }));
   const assignments = [at('A', 'Spring'), at('B', 'Spring')];
   const hourLimits = LIMITS;
-  assert.match(check(assignments, { remainingCourses, hourLimits })[0], /above its limit/);
+  assert.match(check(assignments, { remainingCourses, hourLimits })[0], /is over its limit/);
   assert.deepEqual(check(assignments, { remainingCourses, hourLimits, bachelorTerm }), []);
 });
 
@@ -389,11 +390,11 @@ test('the bachelor project itself does not count toward the 2 + 2', () => {
 test('submitting needs eligibility by the bachelor semester', () => {
   const notEligible = { eligible: false, missingEnglish: [{ courseCode: 'RPW 401' }], incompleteCourses: [], failedCourses: [] };
   const [problem] = bachelorEligibilityProblems(notEligible, { academicYear: '2027/2028', season: 'Spring' });
-  assert.match(problem, /not bachelor-eligible by Spring 2027\/2028: it needs every English course \(missing RPW 401 \(not placed yet\)\)/);
+  assert.equal(problem, 'Place RPW 401 in a term before the bachelor semester (Spring 2027/2028)');
   assert.deepEqual(bachelorEligibilityProblems({ eligible: true }, null), []);
 });
 
-test('the eligibility message says where each missing course is placed now', () => {
+test('the eligibility messages split courses to move earlier from courses still to place', () => {
   const bachelorTerm = { academicYear: '2027/2028', season: 'Winter' };
   const notEligible = {
     eligible: false,
@@ -405,10 +406,10 @@ test('the eligibility message says where each missing course is placed now', () 
     { courseCode: 'CS 789', academicYear: '2027/2028', season: 'Winter' },
     { courseCode: 'CSEN 601', academicYear: '2027/2028', season: 'Spring' },
   ];
-  const [problem] = bachelorEligibilityProblems(notEligible, bachelorTerm, assignments);
-  assert.match(problem, /CS 789 \(placed in Winter 2027\/2028, the bachelor semester itself\)/);
-  assert.match(problem, /CSEN 601 \(placed in Spring 2027\/2028, after the bachelor semester\)/);
-  assert.match(problem, /MATH 501 \(not placed yet\)/);
+  assert.deepEqual(bachelorEligibilityProblems(notEligible, bachelorTerm, assignments), [
+    'Move CS 789 and CSEN 601 to a term before the bachelor semester (Winter 2027/2028)',
+    'Place MATH 501 in a term before the bachelor semester (Winter 2027/2028)',
+  ]);
 });
 
 test('scheduledBachelorProblems: the plan must place BACH 800 where the draft schedule has it', () => {
@@ -422,4 +423,10 @@ test('scheduledBachelorProblems: the plan must place BACH 800 where the draft sc
   // A scheduled term outside the plan (e.g. the running term) has nothing to match
   const running = { academicYear: '2026/2027', season: 'Winter' };
   assert.deepEqual(scheduledBachelorProblems({ scheduledTerm: running, bachelorTerm: null, places }), []);
+});
+
+test('shortList: a long course list is cut to the first 4 and a count', () => {
+  assert.equal(shortList(['A']), 'A');
+  assert.equal(shortList(['A', 'B', 'C']), 'A, B and C');
+  assert.equal(shortList(['A', 'B', 'C', 'D', 'E', 'F']), 'A, B, C, D and 2 more');
 });
