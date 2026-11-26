@@ -62,9 +62,20 @@ export function toFormValues(course) {
   };
 }
 
+// A course code as the server stores it (the same rule as its validation): any case and spacing in,
+// "CSEN 102" out; a 5th letter is the variant and stays lowercase ("chemp102" -> "CHEMp 102", and
+// "David 900" -> "DAVId 900"). A code in the wrong format is left as typed (the server reports it).
+export function normalizeCode(code) {
+  const parts = String(code ?? '').trim().replace(/\s+/g, '').match(/^([A-Za-z]{2,5})(\d{3,4})$/);
+  if (!parts) return String(code ?? '').trim();
+  const [, letters, number] = parts;
+  const dept = letters.length === 5 ? letters.slice(0, 4).toUpperCase() + letters[4].toLowerCase() : letters.toUpperCase();
+  return `${dept} ${number}`;
+}
+
 export function toBody(values) {
   return {
-    code: values.code.trim(),
+    code: normalizeCode(values.code),
     name: values.name.trim(),
     lectureHours: Number(values.lectureHours),
     tutorialHours: Number(values.tutorialHours),

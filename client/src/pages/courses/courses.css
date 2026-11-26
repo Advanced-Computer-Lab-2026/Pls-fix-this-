@@ -458,3 +458,19 @@ label.course-option.course-option-toggle:active {
   gap: var(--space-1);
   color: var(--accent-700);
 }
+
+/* The edit dialog: wide enough for the five-step bar and the fields side by side */
+.dialog-wide:has(.course-form-dialog) {
+  width: min(60rem, calc(100vw - 2 * var(--space-4)));
+}
+
+.course-form-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.course-form-dialog .form-section {
+  padding-left: 0;
+  padding-right: 0;
+}

@@ -9,10 +9,10 @@ import { api } from '../../lib/api.js';
 import { splitServerErrors } from '../../lib/forms.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Button, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
+import { Button, Dialog, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
 import { FormStep, FormStepper } from '../../components/ui/FormStepper.jsx';
 import {
-  COURSE_TYPES, EMPTY_COURSE, FIELD_KEYS, HOURS, MAJORS, SEASONS, SEMESTERS, changedBody, creditHoursOf, toBody, toFormValues,
+  COURSE_TYPES, EMPTY_COURSE, FIELD_KEYS, HOURS, MAJORS, SEASONS, SEMESTERS, changedBody, creditHoursOf, normalizeCode, toBody, toFormValues,
 } from './courseFields.js';
 import './courses.css';
 // A new course's unfinished form is kept as a draft in this browser (leaving the page doesn't lose it)
@@ -45,6 +45,15 @@ function stepDone(id, values) {
   }
 }
 
+// What a typed code will be saved as, when that differs from what was typed: a 5th letter is the
+// variant and stays lowercase (CHEMp 102), so "David 900" is saved as "DAVId 900"
+function codeHint(typed) {
+  const saved = normalizeCode(typed);
+  if (!typed.trim() || saved === typed.trim()) return undefined;
+  const variant = /^[A-Za-z]{5}\s*\d/.test(typed.trim());
+  return `Saved as ${saved}${variant ? ': with 5 letters, the 5th is a variant letter and stays lowercase (like CHEMp 102)' : ''}`;
+}
+
 const SEASON_HINTS = { Winter: 'Odd semesters (1, 3, 5…)', Spring: 'Even semesters (2, 4, 6…)', Summer: 'Retakes' };
 const meetingsText = (hours) => {
   const n = Math.ceil((Number(hours) || 0) / 2);
@@ -53,6 +62,17 @@ const meetingsText = (hours) => {
 
 export function CourseFormPage() {
   const { id } = useParams();
+  return <CourseForm id={id} />;
+}
+
+// Editing a course from its page: the same steps in a dialog (each step a tab of the step bar), saved
+// from the dialog's footer. onSaved(course) runs after a save; hours changes still go on to Adjust.
+export function CourseEditDialog({ id, onClose, onSaved }) {
+  return <CourseForm id={id} inDialog onClose={onClose} onSaved={onSaved} />;
+}
+
+// The form itself: a page (new course, or /edit) or the body of the edit dialog
+function CourseForm({ id, inDialog = false, onClose, onSaved }) {
   const editing = Boolean(id);
   const navigate = useNavigate();
   const toast = useToast();
@@ -112,7 +132,7 @@ export function CourseFormPage() {
   const nameOf = (code) => catalogue.find((c) => c.code === code)?.name ?? '';
 
   async function submit(event) {
-    event.preventDefault();
+    event?.preventDefault?.(); // the dialog's footer calls it without an event
     // Enter before the last step goes to the next one (when this one is filled in); an edit saves
     if (!editing && stepIndex < STEPS.length - 1) {
       if (stateOf(STEPS[stepIndex].id).done || STEPS[stepIndex].optional) goTo(stepIndex + 1);
@@ -145,7 +165,8 @@ export function CourseFormPage() {
         }
         const { course } = await api.patch(`/courses/${id}`, changes);
         toast.success(`${course.code} saved`);
-        navigate(`/admin/courses/${course._id}`, { replace: true });
+        if (inDialog) onSaved?.(course);
+        else navigate(`/admin/courses/${course._id}`, { replace: true });
       } else {
         const { course } = await api.post('/courses', toBody(values));
         draft.clear(); // created: the draft isn't needed any more
@@ -158,7 +179,7 @@ export function CourseFormPage() {
       // open the first step the server found a problem in (a general error stays on this step)
       const failedStep = STEPS.findIndex((step) => step.fields.some((f) => split.byField[f]));
       if (failedStep >= 0) setStepIndex(failedStep);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (!inDialog) window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
     }
@@ -168,6 +189,15 @@ export function CourseFormPage() {
     ? { to: `/admin/courses/${id}`, label: original?.code ?? 'Course' }
     : { to: '/admin/courses', label: 'Course catalogue' };
 
+  if (loadError && inDialog) {
+    return (
+      <Dialog open title="Edit course" onClose={onClose} cancelLabel="Close">
+        <Notice tone="danger" title="Couldn’t load this course">
+          {loadError.message}
+        </Notice>
+      </Dialog>
+    );
+  }
   if (loadError) {
     return (
       <>
@@ -192,7 +222,7 @@ export function CourseFormPage() {
   const canGoOn = stateOf(shown).done || STEPS[stepIndex].optional;
   const goTo = (index) => {
     setStepIndex(index);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!inDialog) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // The course as it will be saved, for the summary next to the save button
@@ -205,29 +235,9 @@ export function CourseFormPage() {
     body.offeringSeasons.join(' + ') || 'no season yet',
   ];
 
-  return (
+  // The server's general errors and the step on screen (the same in the page and in the dialog)
+  const errorsAndStep = (
     <>
-      <PageHeader
-        title={editing ? `Edit ${original?.code ?? 'course'}` : 'New course'}
-        subtitle={editing ? 'Only the fields you change are saved.' : 'Add a course to the catalogue. Offerings are created from it later.'}
-        back={back}
-      />
-      {/* The unfinished form from last time was restored */}
-      {showRestored && (
-        <div className="draft-restored" role="status">
-          <span>
-            <strong>Draft restored</strong> from {draftTimeText(draft.restoredAt)}. Carry on where you left off.
-          </span>
-          <Button size="sm" variant="secondary" onClick={discardDraft}>
-            Discard draft
-          </Button>
-        </div>
-      )}
-      {/* The same step bar as the New offering form; a click opens that step */}
-      <FormStepper steps={stepState} idPrefix="course-step" label="Course form steps" current={stepIndex} onSelect={goTo} />
-
-      <form onSubmit={submit} noValidate>
-        <Panel padded={false}>
           {errors.general.length > 0 && (
             <div className="form-errors">
               <Notice tone="danger" title="The course couldn’t be saved">
@@ -255,7 +265,11 @@ export function CourseFormPage() {
                 <Skeleton width="100%" height="2.5rem" />
               ) : (
                 <>
-                  <Field label="Code" error={err('code')}>
+                  <Field
+                    label="Code"
+                    error={err('code')}
+                    hint={codeHint(values.code)}
+                  >
                     <Input value={values.code} onChange={set('code')} autoCapitalize="characters" placeholder="e.g. CSEN 102" required />
                   </Field>
                   <Field label="Name" error={err('name')}>
@@ -417,15 +431,68 @@ export function CourseFormPage() {
           </FormStep>
           )}
 
+    </>
+  );
+  const summaryLine = (
+    <p className="course-summary text-footnote" aria-live="polite">
+      {summary.map((part, i) => (
+        <span key={i} className={i === 0 ? 'course-summary-code tabular' : undefined}>
+          {part}
+        </span>
+      ))}
+    </p>
+  );
+
+  if (inDialog) {
+    return (
+      <Dialog
+        open
+        wide
+        title={`Edit ${original?.code ?? 'course'}`}
+        description="Only the fields you change are saved. Click a step to open it."
+        onClose={onClose}
+        submitLabel={nothingChanged ? 'No changes yet' : 'Save changes'}
+        onSubmit={submit}
+        submitting={saving}
+        submitDisabled={nothingChanged || !ready}
+      >
+        <div className="course-form-dialog">
+          <FormStepper steps={stepState} idPrefix="course-step" label="Course form steps" current={stepIndex} onSelect={goTo} />
+          {errorsAndStep}
+          {summaryLine}
+        </div>
+      </Dialog>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        title={editing ? `Edit ${original?.code ?? 'course'}` : 'New course'}
+        subtitle={editing ? 'Only the fields you change are saved.' : 'Add a course to the catalogue. Offerings are created from it later.'}
+        back={back}
+      />
+      {/* The unfinished form from last time was restored */}
+      {showRestored && (
+        <div className="draft-restored" role="status">
+          <span>
+            <strong>Draft restored</strong> from {draftTimeText(draft.restoredAt)}. Carry on where you left off.
+          </span>
+          <Button size="sm" variant="secondary" onClick={discardDraft}>
+            Discard draft
+          </Button>
+        </div>
+      )}
+      {/* The same step bar as the New offering form; a click opens that step */}
+      <FormStepper steps={stepState} idPrefix="course-step" label="Course form steps" current={stepIndex} onSelect={goTo} />
+
+      <form onSubmit={submit} noValidate>
+        <Panel padded={false}>
+          {errorsAndStep}
+
           <div className="form-actions course-actions">
             {/* The course as it will be saved */}
-            <p className="course-summary text-footnote" aria-live="polite">
-              {summary.map((part, i) => (
-                <span key={i} className={i === 0 ? 'course-summary-code tabular' : undefined}>
-                  {part}
-                </span>
-              ))}
-            </p>
+            {summaryLine}
             {nothingChanged && <span className="form-actions-note text-footnote text-secondary">No changes yet</span>}
             {!editing && draft.savedAt && !pristine && (
               <span className="draft-saved text-footnote" aria-live="polite">

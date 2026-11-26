@@ -804,6 +804,20 @@
 }
 
 /* The tick in the corner: an empty ring until chosen */
+/* Fewer colours: the avatar takes its role's colour (lecturers blue, TAs teal, like their badge)
+   instead of one of many colours per name; anyone else stays grey */
+.instructor-card .person-avatar[class] {
+  --tone: var(--neutral-500);
+}
+
+.instructor-card.is-lecturer .person-avatar[class] {
+  --tone: var(--blue-600);
+}
+
+.instructor-card.is-ta .person-avatar[class] {
+  --tone: var(--teal-600);
+}
+
 .instructor-card-check {
   position: absolute;
   top: 50%;

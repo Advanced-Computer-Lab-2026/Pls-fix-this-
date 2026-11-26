@@ -496,7 +496,7 @@ export function OfferingFormPage() {
                           <button
                             key={i._id}
                             type="button"
-                            className={`instructor-card${on ? ' is-on' : ''}`}
+                            className={`instructor-card${on ? ' is-on' : ''}${role ? ` is-${role.id}` : ''}`}
                             aria-pressed={on}
                             onClick={() => toggleInstructor(i._id)}
                           >

@@ -37,7 +37,7 @@ it resets the whole scenario.
 | `t34.advising2` (99-34002) | Advising, schedule already **Ready for Student Review** (parts G and H) |
 | `t34.advising3` (99-34003) | Advising, Ready for Student Review, **already asked for one slot change**; advisor is advisor2 |
 
-Instructors: **Dr. T34 Lecturer** (lectures) and **T34 Teaching Assistant** (tutorials and labs).
+Instructors: **Dr. T34 Lecturer** (lectures) and **Eng. T34 Teaching Assistant** (tutorials and labs).
 
 The term everything happens in is **Winter 2094/2095**. **Winter 2093/2094** is "last year" (part B copies from it).
 
@@ -77,7 +77,7 @@ The term everything happens in is **Winter 2094/2095**. **Winter 2093/2094** is 
 
 | # | Log in as | Do | Expect |
 |---|---|---|---|
-| 22.1 | t34.admin | **Offerings** → term *Winter 2094/2095* → **New offering**: course **SCN 201**; groups **CSEN 3** and **DMET 3**; instructors **Dr. T34 Lecturer** and **T34 Teaching Assistant**. Meetings: tab **Lectures**: Lecture 1, **Sat 08:15–09:45**, room **S34.SAT1**, Lecturer, 60 seats. Tab **CSEN**: Tutorial 1 Tue 15:45–17:15 C7.302 and Lab 1 Wed 15:45–17:15 C7.L1. Tab **DMET**: Tutorial 2 Thu 13:45–15:15 C7.302 and Lab 2 Thu 15:45–17:15 C7.L1 (tutorials and labs: TA, 30 seats) → **Create** | Refused (clash): **"Lecture 1 (Sat 08:15-09:45, S34.SAT1) clashes with SCN 501 Lecture 1 … same room S34.SAT1"** (it may say *same instructor* too: the Lecturer teaches SCN 501 then) |
+| 22.1 | t34.admin | **Offerings** → term *Winter 2094/2095* → **New offering**: course **SCN 201**; groups **CSEN 3** and **DMET 3**; instructors **Dr. T34 Lecturer** and **Eng. T34 Teaching Assistant**. Meetings: tab **Lectures**: Lecture 1, **Sat 08:15–09:45**, room **S34.SAT1**, Lecturer, 60 seats. Tab **CSEN**: Tutorial 1 Tue 15:45–17:15 C7.302 and Lab 1 Wed 15:45–17:15 C7.L1. Tab **DMET**: Tutorial 2 Thu 13:45–15:15 C7.302 and Lab 2 Thu 15:45–17:15 C7.L1 (tutorials and labs: TA, 30 seats) → **Create** | Refused (clash): **"Lecture 1 (Sat 08:15-09:45, S34.SAT1) clashes with SCN 501 Lecture 1 … same room S34.SAT1"** (it may say *same instructor* too: the Lecturer teaches SCN 501 then) |
 | 22.2 | t34.admin | Change only the lecture to **Tue 13:45–15:15**, room **C7.301** → **Create** | Created, listed as **draft**: Lecture 1, CSEN group 1 (Tutorial 1 + Lab 1), DMET group 2 (Tutorial 2 + Lab 2) |
 | 23.1 | t34.admin | Open the SCN 201 offering | Course, term, groups, instructors, every slot with capacity and **0 assigned** |
 | 25.1 | t34.admin | CSEN **Tutorial 1** → change it → pick **Sunday 15:45–17:15** from the safe times → Save | Saved; details show the new time (a busy time isn't offered; e.g. Thu 11:45 would clash with the TA's SCN 501 Lab 2) |

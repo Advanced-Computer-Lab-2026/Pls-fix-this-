@@ -9,6 +9,7 @@ import {
   Badge, Button, ConfirmDialog, DescriptionList, EmptyState, Notice, Panel, Skeleton, useToast,
 } from '../../components/ui';
 import { HOURS, recommendedText, typeLabel } from './courseFields.js';
+import { CourseEditDialog } from './CourseFormPage.jsx';
 
 export function CourseDetailsPage() {
   const { id } = useParams();
@@ -23,7 +24,7 @@ export function CourseDetailsPage() {
     ? { to: `/admin/courses/${previous.id}`, label: previous.code }
     : { to: `/admin/courses${fromList}`, label: 'Course catalogue' };
 
-  const { data, error } = useLoad(
+  const { data, error, reload } = useLoad(
     () => Promise.all([api.get(`/courses/${id}`), api.get('/courses')]).then(([one, all]) => ({
       course: one.course,
       dependents: all.courses.filter((c) => c.prerequisites.some((p) => p._id === id)),
@@ -31,6 +32,7 @@ export function CourseDetailsPage() {
     [id]
   );
   const [confirming, setConfirming] = useState(false);
+  const [editingCourse, setEditingCourse] = useState(false); // the edit dialog (reqs 18 and 20)
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [deleted, setDeleted] = useState(null);
@@ -94,7 +96,7 @@ export function CourseDetailsPage() {
         actions={
           course && (
             <>
-              <Button to={`/admin/courses/${id}/edit`} icon="edit">
+              <Button icon="edit" onClick={() => setEditingCourse(true)}>
                 Edit
               </Button>
               <Button variant="destructive" icon="trash" onClick={() => setConfirming(true)}>
@@ -212,6 +214,16 @@ export function CourseDetailsPage() {
               {deleteError && <Notice tone="danger">{deleteError}</Notice>}
             </div>
           }
+        />
+      )}
+      {editingCourse && (
+        <CourseEditDialog
+          id={id}
+          onClose={() => setEditingCourse(false)}
+          onSaved={() => {
+            setEditingCourse(false);
+            reload();
+          }}
         />
       )}
     </>

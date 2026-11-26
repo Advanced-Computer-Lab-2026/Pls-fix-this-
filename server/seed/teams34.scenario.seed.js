@@ -77,7 +77,7 @@ const ADVISOR_OF = { advising1: 'advisor', advising2: 'advisor', advising3: 'adv
 
 const INSTRUCTORS = [
   { name: 'Dr. T34 Lecturer', email: 't34.lecturer@guc.edu.eg' },
-  { name: 'T34 Teaching Assistant', email: 't34.ta@guc.edu.eg' },
+  { name: 'Eng. T34 Teaching Assistant', email: 't34.ta@guc.edu.eg' },
 ];
 
 // GUC periods: 1 = 08:15-09:45, 2 = 10:00-11:30, 3 = 11:45-13:15, 4 = 13:45-15:15, 5 = 15:45-17:15
