@@ -39,7 +39,6 @@ import { SlotChangeRequestPage } from './pages/requests/SlotChangeRequestPage.js
 import { RemovalRequestPage, RemovalRequestsPage } from './pages/requests/RemovalRequestsPage.jsx';
 import { ExtraHoursRequestPage, ExtraHoursRequestsPage } from './pages/requests/ExtraHoursRequestsPage.jsx';
 import { ActivityHistoryPage } from './pages/requests/ActivityHistoryPage.jsx';
-import { ProbationWarningsPage } from './pages/staff/ProbationWarningsPage.jsx';
 // Team 2 Sprint 2: exit exams (108, 109, 115), a student's own requests (95, 115), pending-work dashboard (122)
 import { ExitExamRequestPage, ExitExamRequestsPage } from './pages/requests/ExitExamRequestsPage.jsx';
 import { MyRequestsPage } from './pages/requests/MyRequestsPage.jsx';
@@ -156,8 +155,6 @@ export default function App() {
             <Route path="/students/:id" element={<StudentDetailsPage />} />
             <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/activity-history" element={<ActivityHistoryPage />} />
-            {/* Team 2: probation warning emails (req 118) */}
-            <Route path="/probation-warnings" element={<ProbationWarningsPage />} />
             {/* Team 1: Financial records (reqs 98-100, 127) */}
             <Route path="/financial-records" element={<FinancialRecordsPage />} />
           </Route>

@@ -265,3 +265,100 @@
   border-radius: var(--radius-pill);
   background: var(--color-accent);
 }
+
+/* Exit exam: a compact summary beside the form, taking more of the width */
+.ee-split {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-5);
+  align-items: stretch; /* both columns end at the same line */
+}
+
+.ee-split > .stack {
+  gap: var(--space-4);
+  display: flex;
+  flex-direction: column;
+}
+
+/* The Explanation panel takes the height left, and its text box grows with it, so the form's bottom
+   meets the summary's */
+.ee-explanation {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.ee-explanation > .panel-body,
+.ee-explanation .field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.ee-explanation textarea {
+  flex: 1;
+  min-height: 6rem;
+  resize: none;
+}
+
+/* The summary panel fills its column too */
+.ee-summary-panel {
+  flex: 1;
+}
+
+.ee-summary,
+.ee-summary-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.ee-summary-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The course the request is for, at the top of the summary */
+.ee-summary-course {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+}
+
+.ee-summary-code {
+  font-family: var(--font-display);
+  font-size: var(--text-title3-size);
+  line-height: var(--text-title3-leading);
+}
+
+.ee-summary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The three reasons side by side, each short */
+.ee-reasons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.ee-reasons .ee-reason {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: var(--space-3);
+}
+
+@media (max-width: 1000px) {
+  .ee-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .ee-reasons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

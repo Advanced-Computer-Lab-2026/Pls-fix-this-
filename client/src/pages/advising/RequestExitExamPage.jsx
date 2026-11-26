@@ -7,16 +7,17 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Badge, Button, Field, Icon, Notice, Panel, Skeleton, TextArea, useToast } from '../../components/ui';
+import { Badge, Button, Field, Notice, Panel, Skeleton, TextArea, useToast } from '../../components/ui';
 import { RequestBlockers, RuleCheck } from './RequestBlockers.jsx';
 import './extra-hours-request.css';
 
 const MAX_EXPLANATION = 1000;
 // Req 108: why the course cannot be placed in the next Winter, Spring or Summer term
+// (the server keeps the full wording; the cards stay short)
 const REASONS = [
-  { value: 'not_offered', label: 'Not offered', text: 'The course is not offered in the next Winter, Spring or Summer term.' },
-  { value: 'no_valid_placement', label: 'No valid placement', text: 'No valid placement remains in the next Winter, Spring or Summer term.' },
-  { value: 'other', label: 'Another reason', text: 'Explain the reason below.' },
+  { value: 'not_offered', label: 'Not offered', text: 'Not in the next terms' },
+  { value: 'no_valid_placement', label: 'No valid placement', text: 'No term left that fits' },
+  { value: 'other', label: 'Other reason', text: 'Explain it below' },
 ];
 
 export function RequestExitExamPage() {
@@ -90,27 +91,11 @@ export function RequestExitExamPage() {
       )}
 
       {eligibility?.canRequest && (
-        <div className="split eh-split">
+        <div className="split eh-split ee-split">
           <div className="stack">
-            <Panel title="The course" description="The student’s one remaining failed course. An approved exit exam covers it in the graduation plan.">
-              <div className="eh-course is-on ee-course">
-                <span className="eh-course-check" aria-hidden="true">
-                  <Icon name="check" size={14} />
-                </span>
-                <span className="eh-course-main">
-                  <strong>{course.courseCode}</strong>
-                  <span className="text-footnote text-secondary">{course.courseName}</span>
-                </span>
-                <span className="eh-course-tags">
-                  <Badge tone="danger">Failed · {course.grade}</Badge>
-                  {course.creditHours != null && <span className="tabular">{course.creditHours} hours</span>}
-                </span>
-                <span className="eh-course-price text-footnote text-secondary">Last attempt {course.lastAttempt}</span>
-              </div>
-            </Panel>
-
-            <Panel title="Why it can’t be placed" description="In the next Winter, Spring or Summer term.">
-              <div className="eh-courses" role="radiogroup" aria-label="Why it cannot be placed">
+            {/* The course itself is shown at the top of the summary */}
+            <Panel title="Reason" description="Why it can’t be placed in the next Winter, Spring or Summer term.">
+              <div className="ee-reasons" role="radiogroup" aria-label="Reason">
                 {REASONS.map((r) => (
                   <label key={r.value} className={`eh-course ee-reason${reason === r.value ? ' is-on' : ''}`}>
                     <input type="radio" name="reason" value={r.value} checked={reason === r.value} onChange={() => setReason(r.value)} />
@@ -124,12 +109,12 @@ export function RequestExitExamPage() {
               </div>
             </Panel>
 
-            <Panel title="Explanation" description="What the Coordinator should know to decide. The student sees it too.">
+            <Panel title="Explanation" description="For the Coordinator; the student sees it too." className="ee-explanation">
               <Field label="Explanation" hint={`${explanation.length}/${MAX_EXPLANATION}`}>
                 <TextArea
                   value={explanation}
                   maxLength={MAX_EXPLANATION}
-                  rows={5}
+                  rows={4}
                   placeholder={`e.g. ${course.courseCode} is only offered in Winter, and the student graduates in Spring.`}
                   onChange={(e) => setExplanation(e.target.value)}
                 />
@@ -137,9 +122,19 @@ export function RequestExitExamPage() {
             </Panel>
           </div>
 
-          <aside className="eh-summary">
-            <Panel title="Request summary">
-              <div className="stack">
+          <aside className="ee-summary">
+            <Panel title="Request summary" className="ee-summary-panel">
+              <div className="ee-summary-body">
+                <div className="ee-summary-course">
+                  <span className="text-footnote text-secondary">Exit exam in</span>
+                  <strong className="ee-summary-code">{course.courseCode}</strong>
+                  <span className="text-callout">{course.courseName}</span>
+                  <span className="inline text-footnote text-secondary">
+                    <Badge tone="danger">Failed · {course.grade}</Badge>
+                    {course.creditHours != null && <span>{course.creditHours} hours</span>}
+                    <span>Last attempt {course.lastAttempt}</span>
+                  </span>
+                </div>
                 <ul className="eh-checks">
                   <RuleCheck passed title="Exactly one remaining failed course" detail={`${course.courseCode} (${course.grade})`} />
                   <RuleCheck passed title="No other exit-exam request waiting" />
@@ -147,18 +142,18 @@ export function RequestExitExamPage() {
                   <RuleCheck passed={written} title="Explanation written" detail={written ? `${explanation.trim().length} characters` : 'Still empty'} />
                 </ul>
 
-                {error && (
-                  <Notice tone="danger" title="The request wasn’t sent">
-                    {error}
-                  </Notice>
-                )}
-                <Button variant="primary" onClick={send} loading={saving} disabled={Boolean(blockedBy)} data-testid="exit-exam-submit">
-                  Request exit exam in {course.courseCode}
-                </Button>
-                {blockedBy && <p className="text-footnote text-secondary">{blockedBy}</p>}
-                <p className="text-footnote text-secondary">
-                  The Coordinator approves or rejects it with a note. You and the student are notified. Once approved, the graduation plan can show {course.courseCode} as an exit exam.
-                </p>
+                <div className="ee-summary-actions">
+                  {error && (
+                    <Notice tone="danger" title="The request wasn’t sent">
+                      {error}
+                    </Notice>
+                  )}
+                  <Button variant="primary" onClick={send} loading={saving} disabled={Boolean(blockedBy)} data-testid="exit-exam-submit">
+                    Request exit exam in {course.courseCode}
+                  </Button>
+                  {blockedBy && <p className="text-footnote text-secondary">{blockedBy}</p>}
+                  <p className="text-footnote text-secondary">The Coordinator approves or rejects it; you and the student are notified.</p>
+                </div>
               </div>
             </Panel>
           </aside>

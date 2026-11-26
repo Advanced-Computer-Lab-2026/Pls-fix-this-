@@ -5,6 +5,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
 import { Icon, Notice, Skeleton, StatusBadge } from '../../components/ui';
+import { HistoryTimeline } from './HistoryTimeline.jsx';
 
 const ROLES = { advisor: 'Advisor', coordinator: 'Coordinator', administrator: 'Administrator', student: 'Student' };
 
@@ -27,27 +28,13 @@ export function RequestHistory({ entries }) {
 }
 
 // Req 95: one extra-hours request's history, opened in place under its row (the student and their
-// Advisor). Loaded when it opens.
+// Advisor). Loaded when it opens. A timeline of what happened; the row above already shows the
+// courses and the current status, and the Coordinator's note is on the decision step.
 export function ExtraHoursHistory({ requestId }) {
   const { data, error } = useLoad(() => api.get(`/extra-hours-requests/${requestId}/history`).then((d) => d.data), [requestId]);
   if (error) return <Notice tone="danger">{error.message}</Notice>;
   if (!data) return <Skeleton width="100%" height="4rem" />;
-  return (
-    <div className="stack-sm">
-      <p className="text-callout">
-        <span className="text-secondary">Now: </span>
-        <StatusBadge status={data.currentStatus} />
-        <span className="text-secondary"> · {data.courses.map((c) => `${c.courseCode} (${c.creditHours}h)`).join(', ')}</span>
-      </p>
-      {data.decisionNote && (
-        <p className="text-callout">
-          <span className="text-secondary">Coordinator’s note: </span>
-          {data.decisionNote}
-        </p>
-      )}
-      <RequestHistory entries={data.history} />
-    </div>
-  );
+  return <HistoryTimeline entries={data.history} />;
 }
 
 // Req 115 (and the Advisor's view): one exit-exam request's history, opened in place under its row,
