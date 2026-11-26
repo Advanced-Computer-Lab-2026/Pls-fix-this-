@@ -5,7 +5,8 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "dev": "nodemon server.js",
+    "dev": "node scripts/dev.js",
+    "dev:api": "nodemon server.js",
     "start": "node server.js",
     "seed:advising": "node seed/advising.seed.js",
     "seed:teams12": "node seed/teams12.seed.js",
