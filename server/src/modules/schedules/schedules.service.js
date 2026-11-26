@@ -9,7 +9,7 @@ import {
   LECTURE_GROUP_TYPES, TUTORIAL_GROUP_TYPES, allOfType, findClashes, slotLabel, templateBlocker,
   missingMeetings, duplicateGroups, missingLectures, wrongLectureGroup,
   freePeriods, commonPeriods, clashesWith, missingComponents, diffIds, assignBlocker, weekGrid, dayName,
-  processBlockers, reopenBlockers,
+  processBlockers, reopenBlockers, takenByTemplate,
 } from './schedules.rules.js';
 import { renderWeekPdf } from '../../shared/services/pdf.service.js';
 import {
@@ -382,10 +382,15 @@ export async function listAvailableSlots({ termId, major, semester, type }) {
   const forThisMajor = (slot) => slot.type === 'Lecture' || !slot.major || slot.major === major;
   const usable = toTemplateSlots(slots.filter((slot) => offeringIds.has(String(slot.offering?._id)) && forThisMajor(slot)));
 
-  // usedBy: the template that already contains the slot (null when it is free), so a builder can
-  // offer only the free ones. Informational: the server itself does not refuse a slot that is in use
-  const usedBy = new Map((await findTemplateUsage(usable.map((slot) => slot.slotId))).map((use) => [String(use.slotId), use.label]));
-  return usable.map((slot) => ({ ...slot, usedBy: usedBy.get(String(slot.slotId)) ?? null }));
+  // usedBy: the template that already contains the slot (null when it is free).
+  // taken: another group of this major + semester already has it, so a new group is not offered it
+  const usage = await findTemplateUsage(usable.map((slot) => slot.slotId));
+  const usesOf = (slot) => usage.filter((use) => String(use.slotId) === String(slot.slotId));
+  return usable.map((slot) => ({
+    ...slot,
+    usedBy: usesOf(slot)[0]?.label ?? null,
+    taken: takenByTemplate(usesOf(slot), { major, semester }),
+  }));
 }
 
 // Helper (reqs 28, 29): which lecture group or tutorial group each of these slots is already in,
@@ -406,7 +411,7 @@ async function findTemplateUsage(slotIds) {
   return [
     ...lectureLinks.map((link) => {
       const lectureGroup = lectureGroupById.get(String(link.lectureGroupId));
-      return { slotId: link.slotId, groupId: link.lectureGroupId, kind: 'lecture', major: lectureGroup.major, label: `L${lectureGroup.lectureGroupNum} ${scope(lectureGroup)}` };
+      return { slotId: link.slotId, groupId: link.lectureGroupId, kind: 'lecture', major: lectureGroup.major, semester: lectureGroup.semester, label: `L${lectureGroup.lectureGroupNum} ${scope(lectureGroup)}` };
     }),
     ...tutorialLinks.map((link) => {
       const tutorialGroup = tutorialGroupById.get(String(link.tutorialGroupId));
@@ -416,6 +421,7 @@ async function findTemplateUsage(slotIds) {
         groupId: link.tutorialGroupId,
         kind: 'tutorial',
         major: lectureGroup.major,
+        semester: lectureGroup.semester,
         label: `${groupLabel(lectureGroup.lectureGroupNum, tutorialGroup.tutorialNum)} ${scope(lectureGroup)}`,
       };
     }),
@@ -958,7 +964,8 @@ async function propagateSlotChange(scheduleIds, removedIds, addedIds, session) {
   }
 }
 
-// req 29 — update a lecture group: its number and/or its lecture slots (slotIds replaces the list).
+// req 29 — update a lecture group: its number and/or its lecture slots (slotIds replaces the list),
+// and it can move to another term, major or semester (with its tutorial groups).
 // A slot change reaches every student in the tutorial groups under it.
 export async function updateLectureGroup(id, changes, userId) {
   const { lectureGroupNum, slotIds } = changes;
@@ -966,12 +973,29 @@ export async function updateLectureGroup(id, changes, userId) {
   // 1. the group must exist (404)
   const lectureGroup = await LectureGroup.findById(id);
   if (!lectureGroup) throw new NotFoundError('Lecture group not found');
-  const { termId, major, semester } = lectureGroup;
+  // where it will be: the new term, major and semester, or the ones it has
+  const termId = changes.termId ?? String(lectureGroup.termId);
+  const major = changes.major ?? lectureGroup.major;
+  const semester = changes.semester ?? lectureGroup.semester;
+  const moving = termId !== String(lectureGroup.termId) || major !== lectureGroup.major || semester !== lectureGroup.semester;
+  const number = lectureGroupNum ?? lectureGroup.lectureGroupNum;
 
-  // 2. a new number must be free for this term, major and semester (409)
-  if (lectureGroupNum !== undefined && lectureGroupNum !== lectureGroup.lectureGroupNum
-    && await LectureGroup.exists({ termId, major, semester, lectureGroupNum })) {
-    throw new ConflictError(`${major} semester ${semester} already has lecture group ${lectureGroupNum} in this term`);
+  const tutorialGroups = await TutorialGroup.find({ lectureGroupId: id }).lean();
+  if (moving) {
+    // 2. the new term must exist (404)
+    await getTermById(termId);
+    // 3. a group with students can't move: their schedules are for its term, and they are of its
+    //    major and semester (409)
+    const students = await Schedule.countDocuments({ tutorialGroupId: { $in: tutorialGroups.map((group) => group._id) } });
+    if (students) {
+      throw new ConflictError(`${students} student(s) are assigned to its tutorial groups, so it can't move to another term, major or semester; move them to another group first`);
+    }
+  }
+
+  // 4. the number must be free where the group will be (409)
+  if ((moving || number !== lectureGroup.lectureGroupNum)
+    && await LectureGroup.exists({ _id: { $ne: id }, termId, major, semester, lectureGroupNum: number })) {
+    throw new ConflictError(`${major} semester ${semester} already has lecture group ${number} in this term`);
   }
 
   const currentIds = await LectureGroupSlot.distinct('slotId', { lectureGroupId: id });
@@ -979,15 +1003,24 @@ export async function updateLectureGroup(id, changes, userId) {
   let change = { added: [], removed: [] };
   let scheduleIds = [];
 
-  if (slotIds) {
-    // 3. the new slots must be usable lectures (400) that do not overlap (409)
-    slots = await loadTemplateSlots(slotIds, { termId, major, semester }, LECTURE_GROUP_TYPES);
+  if (slotIds || moving) {
+    // 5. the lectures (the new ones, or the ones it has when it only moves) must be usable for where
+    //    it will be (400) and must not overlap (409)
+    slots = await loadTemplateSlots(slotIds ?? currentIds.map(String), { termId, major, semester }, LECTURE_GROUP_TYPES);
     assertNoClashes(slots);
 
-    // 4. every tutorial group under it must still fit the new lectures (409)
-    const tutorialGroups = await TutorialGroup.find({ lectureGroupId: id }).lean();
+    // 6. every tutorial group under it must still fit: the lectures, and when it moves, its own
+    //    tutorials and labs must be usable for the new term, major and semester (400/409)
     const timetables = await loadTimetables([lectureGroup.toObject()], tutorialGroups);
     for (const timetable of timetables.filter((entry) => entry.tutorialGroup)) {
+      if (moving) {
+        try {
+          const own = await loadTemplateSlots(timetable.ownSlots.map((slot) => String(slot._id)), { termId, major, semester }, TUTORIAL_GROUP_TYPES);
+          await assertSectionsOfMajor(own, major);
+        } catch (err) {
+          throw new ConflictError(`Tutorial group ${timetable.label} would no longer fit: ${err.message}`);
+        }
+      }
       const problems = [
         ...lectureProblems(timetable.ownSlots, slots),
         ...findClashes([...slots, ...timetable.ownSlots]).map(([a, b]) => `${slotLabel(a)} clashes with ${slotLabel(b)}`),
@@ -997,17 +1030,22 @@ export async function updateLectureGroup(id, changes, userId) {
       }
     }
 
-    // 5. the students in those tutorial groups need a seat in every added lecture (409)
-    change = diffIds(currentIds, slotIds);
-    scheduleIds = await Schedule.distinct('_id', { tutorialGroupId: { $in: tutorialGroups.map((group) => group._id) } });
-    assertSeatsFor(slots.filter((slot) => change.added.includes(String(slot._id))), scheduleIds.length);
+    // 7. the students in those tutorial groups need a seat in every added lecture (409)
+    if (slotIds) {
+      change = diffIds(currentIds, slotIds);
+      scheduleIds = await Schedule.distinct('_id', { tutorialGroupId: { $in: tutorialGroups.map((group) => group._id) } });
+      assertSeatsFor(slots.filter((slot) => change.added.includes(String(slot._id))), scheduleIds.length);
+    }
   } else {
     slots = await findSlotsByIds(currentIds);
   }
 
-  // 6. save the group, its slot links and the students' schedules together
+  // 8. save the group, its slot links and the students' schedules together
   await mongoose.connection.transaction(async (session) => {
     if (lectureGroupNum !== undefined) lectureGroup.lectureGroupNum = lectureGroupNum;
+    lectureGroup.termId = termId;
+    lectureGroup.major = major;
+    lectureGroup.semester = semester;
     lectureGroup.updatedBy = userId;
     await lectureGroup.save({ session });
     if (slotIds) {

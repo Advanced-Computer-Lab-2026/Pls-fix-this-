@@ -27,6 +27,13 @@ export const findClashes = (slots) => {
 
 export const allOfType = (slots, types) => slots.every((slot) => types.includes(slot.type));
 
+// req 28 — is a slot already taken by another template of this major + semester, so a new group
+// must not offer it? Lectures are shared between majors, so only a lecture group of the same major
+// and semester takes a lecture; a tutorial or lab section belongs to whichever group took it.
+// uses: [{ kind: 'lecture' | 'tutorial', major, semester }] (where the slot is used)
+export const takenByTemplate = (uses, { major, semester }) =>
+  uses.some((use) => use.kind === 'tutorial' || (use.major === major && use.semester === semester));
+
 // The teaching periods of a GUC day. Free time is reported in these periods.
 export const PERIODS = [
   { startTime: '08:15', endTime: '09:45' },
