@@ -79,6 +79,47 @@ export const listOfferingsQuerySchema = Joi.object({
 // GET /term-slots?termId=...: the term's slots, for the slot planner of the New offering form
 export const termSlotsQuerySchema = Joi.object({ termId: objectId.required() });
 
+// GET /group-structure?termId=&semester=&majors=CSEN,DMET&courseCode=: the groups each major must have
+export const groupStructureQuerySchema = Joi.object({
+  termId: objectId.required(),
+  semester: Joi.number().integer().min(1).max(10).required(),
+  majors: Joi.string().trim().pattern(new RegExp(`^(${MAJORS.join('|')})(,(${MAJORS.join('|')}))*$`)).required()
+    .messages({ 'string.pattern.base': '{{#label}} must be majors separated by commas, e.g. "CSEN,DMET"' }),
+  courseCode: code,
+});
+
+// GET /semester-groups?termId=&major=&semester=: the courses a new tutorial group goes into
+const semesterGroupFields = {
+  termId: objectId.required(),
+  major: Joi.string().valid(...MAJORS).required(),
+  semester: Joi.number().integer().min(1).max(10).required(),
+};
+export const semesterGroupsQuerySchema = Joi.object(semesterGroupFields);
+
+// POST /add-group: one new tutorial group for every core course of a major's semester, saved together
+const groupMeeting = Joi.object({
+  type: Joi.string().valid('Tutorial', 'Lab').required(),
+  day: Joi.string().valid(...DAYS).required(),
+  startTime: time.required(),
+  endTime: time.required(),
+  room: Joi.string().trim().min(1).max(30).required(),
+  instructorId: objectId.required(),
+  maxCapacity: Joi.number().integer().min(0).required(),
+});
+export const addGroupSchema = Joi.object({
+  ...semesterGroupFields,
+  withGroup: Joi.number().integer().min(1).required(),
+  groupNumber: Joi.number().integer().min(1).required(),
+  offerings: Joi.array()
+    .items(Joi.object({ offeringId: objectId.required(), slots: Joi.array().items(groupMeeting).min(1).required() }))
+    .min(1)
+    .unique((a, b) => a.offeringId === b.offeringId)
+    .required(),
+});
+
+// POST /remove-group: one tutorial group taken out of every course of a major's semester
+export const removeGroupSchema = Joi.object({ ...semesterGroupFields, groupNumber: Joi.number().integer().min(1).required() });
+
 // GET /:id
 export const offeringIdSchema = Joi.object({ id: objectId.required() });
 

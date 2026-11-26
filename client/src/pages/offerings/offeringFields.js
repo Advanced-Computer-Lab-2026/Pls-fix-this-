@@ -327,3 +327,52 @@ export function previewSlots(rows, course) {
       return { ...slot, slotId: row.key, courseCode: course?.code ?? 'Course', courseName: course?.name ?? '' };
     });
 }
+
+// ---------- a semester's groups, per major (every core course of a major has the same ones) ----------
+
+// The major whose lecture groups are the course's lectures when several majors share it: CSEN when
+// it's one of them (the other major's lecture groups each attend one of CSEN's lectures)
+export const hostMajor = (majors) => (majors.includes('CSEN') ? 'CSEN' : majors[0] ?? '');
+
+// One major's tutorial groups in the rows, grouped by the lecture they attend (as the server compares
+// them): [[1, 2], [3, 4]]
+export function majorPartitionOf(rows, major, majors) {
+  const byLecture = new Map();
+  for (const row of rows) {
+    if (row.type === 'Lecture' || majorOf(row, majors) !== major) continue;
+    const lecture = Number(row.lectureGroup) || 0;
+    if (!byLecture.has(lecture)) byLecture.set(lecture, new Set());
+    byLecture.get(lecture).add(Number(row.groupNumber));
+  }
+  return [...byLecture.values()].map((set) => [...set].sort((a, b) => a - b)).sort((a, b) => a[0] - b[0]);
+}
+
+// The rows a new offering starts with, from each major's groups (GET /group-structure):
+// the host major's lecture groups become the lectures, each with its tutorial groups; another major's
+// lecture group attends the lecture chosen in shares ({ DMET: { 0: 2 } }: DMET's 1st lecture group
+// attends Lecture 2), by default its own number (or the last lecture). Each group gets as many
+// tutorials and labs a week as the course's hours call for (2 hours = one meeting).
+export function rowsForStructure(structure, course, shares = {}) {
+  const meetings = (key) => Math.ceil((course?.[key] ?? 0) / 2);
+  const repeat = (n, make) => Array.from({ length: n }, make);
+  const list = structure?.majors ?? [];
+  if (!list.some((m) => m.partition.length)) return [];
+  const host = hostMajor(list.map((m) => m.major));
+  const hostPartition = list.find((m) => m.major === host)?.partition ?? [];
+  const lectures = Math.max(hostPartition.length, 1);
+  const rows = [];
+  for (let n = 1; n <= lectures; n += 1) {
+    rows.push(...repeat(Math.max(meetings('lectureHours'), 1), () => newSlotRow({ type: 'Lecture', groupNumber: String(n), maxCapacity: '200' })));
+  }
+  for (const { major, partition } of list) {
+    partition.forEach((groups, i) => {
+      const lecture = major === host ? i + 1 : Number(shares[major]?.[i]) || Math.min(i + 1, lectures);
+      for (const g of groups) {
+        for (const [type, key] of [['Tutorial', 'tutorialHours'], ['Lab', 'labHours']]) {
+          rows.push(...repeat(meetings(key), () => newSlotRow({ type, groupNumber: String(g), lectureGroup: String(lecture), major })));
+        }
+      }
+    });
+  }
+  return rows;
+}

@@ -789,3 +789,68 @@ export function findPartClashes(parts) {
   });
   return problems;
 }
+
+// --- A semester's groups, per major (req 22) ---
+// Across a semester every core course of a major has the same lecture groups and tutorial groups
+// (a tutorial group is the same students in every course). Each major has its own: CSEN 5 may have
+// 2 lecture groups with 20 tutorial groups while DMET 5 has 1 with 2. In a course for both, DMET's
+// lecture group attends one of CSEN's lectures (which one is free); tutorial groups are never shared.
+// Electives and humanities are flexible: not every student takes them, so they may differ.
+
+export const isFlexibleCourse = (course) => course?.courseType === 'elective' || course?.courseType === 'huma';
+
+// The major a tutorial or lab section is for: its own, or the offering's only major
+export function sectionMajor(slot, offeringMajors) {
+  return slot.major || (offeringMajors.length === 1 ? offeringMajors[0] : null);
+}
+
+// One major's tutorial groups in an offering, grouped by the lecture they attend (the lecture numbers
+// themselves don't matter, only which groups share one): [[1, 2, 3], [4, 5, 6]], ordered by first group
+export function majorPartition(slots, major, offeringMajors) {
+  const byLecture = new Map();
+  for (const slot of slots) {
+    if (slot.type === 'Lecture' || sectionMajor(slot, offeringMajors) !== major) continue;
+    const lecture = Number(slot.lectureGroup) || 0;
+    if (!byLecture.has(lecture)) byLecture.set(lecture, new Set());
+    byLecture.get(lecture).add(Number(slot.groupNumber));
+  }
+  return [...byLecture.values()]
+    .map((set) => [...set].sort((a, b) => a - b))
+    .sort((a, b) => a[0] - b[0]);
+}
+
+// "2 lecture groups (groups 1-10 and 11-20)" / "1 lecture group (groups 1-2)" / "no tutorial groups"
+export function partitionText(partition) {
+  if (!partition.length) return 'no tutorial groups';
+  const groups = partition.reduce((n, g) => n + g.length, 0);
+  const parts = partition.map((g) => formatGroups(g));
+  return `${partition.length} lecture group${partition.length === 1 ? '' : 's'} with ${groups} tutorial group${groups === 1 ? '' : 's'} (${
+    parts.length === 1 ? `groups ${parts[0]}` : parts.map((p, i) => `lecture group ${i + 1}: groups ${p}`).join('; ')
+  })`;
+}
+
+const samePartition = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// A new offering against the groups its majors already have this semester.
+//   code: the new course's code; semester; mine: { [major]: partition } of the new offering;
+//   references: { [major]: { code, partition } } (the first core course of that major with groups)
+// Returns problems (errors for a core course; the service makes them warnings for a flexible one)
+export function checkMajorGroups({ code, semester, mine, references }) {
+  const problems = [];
+  for (const [major, reference] of Object.entries(references)) {
+    if (!reference) continue;
+    const have = mine[major] ?? [];
+    if (samePartition(have, reference.partition)) continue;
+    const theirs = reference.partition.flat();
+    const ours = have.flat();
+    const missing = theirs.filter((n) => !ours.includes(n));
+    const extra = ours.filter((n) => !theirs.includes(n));
+    problems.push(
+      `${code} must have the same groups for ${major} semester ${semester} as ${reference.code} (the first core course of ` +
+        `${major} ${semester} this term): ${partitionText(reference.partition)}. ${code} has ${partitionText(have)}.` +
+        `${missing.length ? ` Missing: ${formatGroups(missing)}.` : ''}${extra.length ? ` Not in ${major} ${semester}: ${formatGroups(extra)}.` : ''}` +
+        `${!missing.length && !extra.length ? ' The groups are split between the lectures differently.' : ''}`
+    );
+  }
+  return problems;
+}

@@ -156,6 +156,10 @@ export function OfferingsPage() {
         }
         actions={
           <>
+            {/* A new tutorial group goes into every core course of a semester at once */}
+            <Button to={`/admin/offerings/add-group${termId ? `?termId=${termId}` : ''}`} disabled={!termId}>
+              Add a tutorial group
+            </Button>
             <Button onClick={() => setDuplicating(true)} disabled={Boolean(busyId)}>
               Copy from a previous term
             </Button>

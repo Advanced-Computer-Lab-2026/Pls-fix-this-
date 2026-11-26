@@ -45,3 +45,45 @@ describe('findMissingGroups: groups another course of the study group lacks', ()
     assert.deepEqual(missing, [{ type: 'Tutorial', groupNumber: 2, lectureGroup: 1, major: 'DMET' }]);
   });
 });
+
+// --- A semester's groups, per major ---
+import { majorPartition, checkMajorGroups, isFlexibleCourse } from '../src/modules/courseOfferings/courseOfferings.rules.js';
+
+const sec = (n, lectureGroup, major, type = 'Tutorial') => ({ type, groupNumber: n, lectureGroup, major });
+const lec = (n) => ({ type: 'Lecture', groupNumber: n });
+
+describe('majorPartition: one major\'s tutorial groups, by the lecture they attend', () => {
+  it('splits CSEN into its lecture groups and ignores DMET\'s sections', () => {
+    const slots = [lec(1), lec(2), sec(1, 1, 'CSEN'), sec(2, 1, 'CSEN'), sec(1, 1, 'CSEN', 'Lab'), sec(3, 2, 'CSEN'), sec(21, 2, 'DMET')];
+    assert.deepEqual(majorPartition(slots, 'CSEN', ['CSEN', 'DMET']), [[1, 2], [3]]);
+    assert.deepEqual(majorPartition(slots, 'DMET', ['CSEN', 'DMET']), [[21]]);
+  });
+  it('a single-major offering\'s sections without a major are that major\'s', () => {
+    assert.deepEqual(majorPartition([lec(1), { type: 'Tutorial', groupNumber: 4, lectureGroup: 1 }], 'CSEN', ['CSEN']), [[4]]);
+  });
+});
+
+describe('checkMajorGroups: a new offering has each major\'s groups', () => {
+  const references = { CSEN: { code: 'MATH 501', partition: [[1, 2], [3, 4]] }, DMET: { code: 'DMET 501', partition: [[21, 22]] } };
+  it('passes with the same groups, whichever CSEN lecture DMET\'s lecture group attends', () => {
+    const mine = { CSEN: [[1, 2], [3, 4]], DMET: [[21, 22]] };
+    assert.deepEqual(checkMajorGroups({ code: 'DB 501', semester: 5, mine, references }), []);
+  });
+  it('names the missing group and the course that set them', () => {
+    const [problem] = checkMajorGroups({ code: 'DB 501', semester: 5, mine: { CSEN: [[1, 2], [3]] }, references: { CSEN: references.CSEN } });
+    assert.match(problem, /DB 501 must have the same groups for CSEN semester 5 as MATH 501/);
+    assert.match(problem, /Missing: 4\./);
+  });
+  it('catches the same groups split between the lectures differently', () => {
+    const [problem] = checkMajorGroups({ code: 'DB 501', semester: 5, mine: { CSEN: [[1], [2, 3, 4]] }, references: { CSEN: references.CSEN } });
+    assert.match(problem, /split between the lectures differently/);
+  });
+  it('a major nothing has set yet is free (this course sets it)', () => {
+    assert.deepEqual(checkMajorGroups({ code: 'DB 501', semester: 5, mine: { DMET: [[30]] }, references: { DMET: null } }), []);
+  });
+  it('electives and humanities are flexible, core courses are not', () => {
+    assert.equal(isFlexibleCourse({ courseType: 'elective' }), true);
+    assert.equal(isFlexibleCourse({ courseType: 'huma' }), true);
+    assert.equal(isFlexibleCourse({ courseType: 'core' }), false);
+  });
+});

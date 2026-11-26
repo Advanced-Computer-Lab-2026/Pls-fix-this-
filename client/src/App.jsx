@@ -51,6 +51,7 @@ import { CourseFormPage } from './pages/courses/CourseFormPage.jsx';
 import { CourseImportPage } from './pages/courses/CourseImportPage.jsx';
 import { OfferingsPage } from './pages/offerings/OfferingsPage.jsx';
 import { OfferingFormPage } from './pages/offerings/OfferingFormPage.jsx';
+import { AddGroupPage } from './pages/offerings/AddGroupPage.jsx';
 import { OfferingDetailsPage } from './pages/offerings/OfferingDetailsPage.jsx';
 import { OfferingEditPage } from './pages/offerings/OfferingEditPage.jsx';
 import { OfferingAdjustPage } from './pages/offerings/OfferingAdjustPage.jsx';
@@ -206,6 +207,7 @@ export default function App() {
             <Route path="/admin/courses/:id/edit" element={<CourseFormPage key="edit" />} />
             <Route path="/admin/offerings" element={<OfferingsPage />} />
             <Route path="/admin/offerings/new" element={<OfferingFormPage />} />
+            <Route path="/admin/offerings/add-group" element={<AddGroupPage />} />
             <Route path="/admin/offerings/:id" element={<OfferingDetailsPage />} />
             <Route path="/admin/offerings/:id/edit" element={<OfferingEditPage />} />
             <Route path="/admin/offerings/:id/adjust" element={<OfferingAdjustPage />} />

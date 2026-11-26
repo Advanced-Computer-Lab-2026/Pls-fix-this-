@@ -1233,3 +1233,191 @@
 .planner-cell .week-slot.planner-clash {
   box-shadow: 0 0 0 2px var(--color-danger);
 }
+
+/* The slots step's orange boxes fold: the title is the switch, with a chevron like the planner's groups */
+.slots-fold-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.slots-fold-summary::-webkit-details-marker {
+  display: none;
+}
+
+.slots-fold-summary::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 1.1em;
+  transition: transform var(--duration-fast) ease;
+}
+
+.slots-fold[open] > .slots-fold-summary::after {
+  transform: rotate(90deg);
+}
+
+/* the notice's body keeps its spacing under the folded title */
+.slots-fold > .slots-fold-summary + * {
+  margin-top: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slots-fold-summary::after {
+    transition: none;
+  }
+}
+
+/* Beside the slots step's title, on the right: "How this step works" */
+.slots-info {
+  display: flex;
+  align-self: start;
+  justify-self: end;
+}
+
+/* The "How the slots step works" dialog */
+.slots-help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.slots-help-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: help-step;
+}
+
+.slots-help-steps li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: 0.125rem;
+  counter-increment: help-step;
+}
+
+.slots-help-steps li::before {
+  content: counter(help-step);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--tone-accent-fg);
+  font-weight: var(--weight-semibold);
+}
+
+.slots-help-steps li span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.slots-help-why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-separator);
+}
+
+/* The slots step: the semester's groups for each major, and which lecture another major attends */
+.slots-structure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-callout-size);
+}
+
+.slots-structure-line {
+  margin: 0;
+}
+
+.slots-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.slots-share .select {
+  width: auto;
+  min-width: 9rem;
+}
+
+/* Add a tutorial group */
+.add-group-courses,
+.add-group-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.add-group-courses li,
+.add-group-review li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-sm);
+}
+
+.add-group-courses label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.add-group-remove summary {
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.add-group-remove .inline {
+  margin-top: var(--space-2);
+}
+
+.add-group-unplace {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-caption-size);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.form-actions-inline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* A disabled button's reason on hover: the wrapper takes the pointer, the button keeps its look */
+.why-disabled {
+  display: inline-flex;
+  cursor: not-allowed;
+}
+
+.why-disabled > .btn:disabled {
+  pointer-events: none;
+}

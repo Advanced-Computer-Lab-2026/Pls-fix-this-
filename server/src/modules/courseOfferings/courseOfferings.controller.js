@@ -16,6 +16,26 @@ export async function listOfferings(req, res) {
 }
 
 // GET /api/course-offerings/instructors
+// GET /api/course-offerings/group-structure?termId=&semester=&majors=&courseCode=
+export async function getGroupStructure(req, res) {
+  res.json(await service.getGroupStructure(req.query));
+}
+
+// GET /api/course-offerings/semester-groups?termId=&major=&semester=
+export async function getSemesterGroups(req, res) {
+  res.json(await service.getSemesterGroups(req.query));
+}
+
+// POST /api/course-offerings/add-group
+export async function addGroupToSemester(req, res) {
+  res.status(201).json(await service.addGroupToSemester(req.body));
+}
+
+// POST /api/course-offerings/remove-group
+export async function removeGroupFromSemester(req, res) {
+  res.json(await service.removeGroupFromSemester(req.body));
+}
+
 // GET /api/course-offerings/term-slots?termId=...
 export async function listTermSlots(req, res) {
   res.json({ slots: await service.listTermSlots(req.query.termId) });

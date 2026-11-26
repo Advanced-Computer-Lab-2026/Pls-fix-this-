@@ -2,6 +2,7 @@
 // rules (rooms, instructors, the course's hours). An offering only says which sections exist; which
 // students attend which is decided in the schedule templates. A new offering is always a draft.
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
@@ -9,11 +10,11 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import {
-  Button, ErrorNotice, Field, Icon, Input, Notice, Panel, PersonAvatar, Select, Skeleton, useToast,
+  Button, Dialog, ErrorNotice, Field, Icon, Input, Notice, Panel, PersonAvatar, Select, Skeleton, useToast,
 } from '../../components/ui';
 import {
   MAJORS, SEMESTERS, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow,
-  newSlotRow, offeringBody, rowsLike,
+  newSlotRow, offeringBody, hostMajor, majorPartitionOf, rowsForStructure,
 } from './offeringFields.js';
 // Step 4: the slots planned on a week
 import { SlotPlanner } from './SlotPlanner.jsx';
@@ -25,7 +26,7 @@ import { draftTimeText, useDraftAutosave, useFormDraft } from '../../hooks/useFo
 // One course for several semesters at once (DMET 502 for DMET 5 and CSEN 7): one offering per semester
 import { multiSemesterBody, semesterGroupsText, semestersOf, suggestedAllGroups } from './offeringFields.js';
 // Explaining where the tutorial groups come from (another course of the same students)
-import { lectureSplitOf, rangesText, renumberSections } from './offeringFields.js';
+import { rangesText, renumberSections } from './offeringFields.js';
 
 export function OfferingFormPage() {
   // One step on screen at a time, like the template wizard (the stepper and Back / Next move between them)
@@ -88,10 +89,14 @@ export function OfferingFormPage() {
   const [slotTabChoice, setSlotTab] = useState(restored?.slotTab ?? '');
   const slotTab = slotTabChoice === 'lectures' || majors.includes(slotTabChoice) ? slotTabChoice : majors[0] ?? 'lectures';
   const generateMajor = severalMajors ? (majors.includes(slotTab) ? slotTab : majors.includes(generate.major) ? generate.major : majors[0]) : '';
-  const [matched, setMatched] = useState(null);
-  // Another course the same students already have this term, and how its groups are split between
-  // lectures ({ code, name, split, copied }): explains where the number of tutorial groups comes from
-  const [reference, setReference] = useState(null);
+  // Quick setup folds: open while there are no meetings
+  const [infoOpen, setInfoOpen] = useState(false); // "How this step works"
+  const [quickOpenChoice, setQuickOpen] = useState(null);
+  // The groups each major must have this semester and the course that set them (GET /group-structure:
+  // { flexible, majors: [{ major, reference, partition, text }] }), and which lecture another major's
+  // lecture group attends in a course for several majors ({ DMET: { 0: 2 } })
+  const [structure, setStructure] = useState(null);
+  const [shares, setShares] = useState({});
 
   // The draft: kept while the form is being filled in (not while it's still untouched), with the
   // term too; coming back without a term in the address takes the draft's term again
@@ -116,8 +121,8 @@ export function OfferingFormPage() {
     setGenerate({ lectureGroup: '1', count: '2', major: '' });
     setSlotTab('');
     setSemesterTab('');
-    setMatched(null);
-    setReference(null);
+    setStructure(null);
+    setShares({});
     setShowRestored(false);
   };
   // The open semester's rows and how to change them, for the study-group match (it finishes later)
@@ -142,44 +147,45 @@ export function OfferingFormPage() {
     if (suggested.length) setGroups(suggested);
   }
 
-  // A study group that already has an offering this term: the next course for it starts with the
-  // same lecture and tutorial groups. Only while the slots are untouched, so nothing typed is lost.
+  // Every core course of a major has the same groups in a semester (CSEN 5's lecture groups and tutorial
+  // groups; DMET 5's own). The server says what each major has and which course set it; a new offering
+  // starts with exactly those groups. Only while the slots are untouched, so nothing typed is lost.
   async function matchStudyGroup(chosen, forGroups) {
     const run = ++matchRun.current;
-    setMatched(null);
-    setReference(null);
+    setStructure(null);
+    setShares({});
     const untouched = slotsRef.current.every((r) => r.room.trim() === '');
     if (untouched && slotsRef.current.length > 0) {
       const fresh = [];
       slotsRef.current = fresh;
       setSemRowsRef.current(() => fresh);
     }
-    if (!chosen || !termId) return;
+    if (!chosen || !termId || !forGroups.length) return;
     try {
-      const { offerings } = await api.get('/course-offerings', { termId });
-      const groupCount = (o) => o.groupCounts?.Tutorial ?? o.groupCounts?.Lab ?? 0;
-      // a core course first (every student of the study group takes it; an elective may have fewer groups)
-      const isCore = (o) => (courses?.find((c) => c.code === o.course.code)?.courseType === 'elective' ? 0 : 1);
-      const reference = offerings
-        .filter((o) => o.course.code !== chosen.code)
-        .filter((o) => o.eligibleGroups.some((g) => forGroups.some((r) => r.major === g.major && Number(r.semester) === g.semester)))
-        .sort((a, b) => isCore(b) - isCore(a) || groupCount(b) - groupCount(a))[0];
-      if (!reference || run !== matchRun.current) return;
-      const { offering } = await api.get(`/course-offerings/${reference._id}`);
-      // Shown whether or not its groups are copied, so it's clear where the number comes from
-      const split = lectureSplitOf(offering.slots, majorsOf(forGroups));
+      const found = await api.get('/course-offerings/group-structure', {
+        termId,
+        semester: forGroups[0].semester,
+        majors: majorsOf(forGroups).join(','),
+        courseCode: chosen.code,
+      });
       if (run !== matchRun.current) return;
-      if (split.length) setReference({ code: offering.course.code, name: offering.course.name, split, copied: false });
-      const like = rowsLike(offering.slots, chosen);
-      if (!like.rows.length || run !== matchRun.current) return;
-      if (!slotsRef.current.every((r) => r.room.trim() === '')) return;
-      setSemRowsRef.current(() => like.rows);
-      setGenerate((g) => ({ ...g, count: String(groupsUnder(like.rows, g.lectureGroup, g.major, majorsOf(forGroups))) }));
-      setMatched({ code: offering.course.code, lectureGroups: like.lectureGroups, groups: like.groups });
-      setReference((r) => (r ? { ...r, copied: true } : r));
+      setStructure(found);
+      const rows = rowsForStructure(found, chosen);
+      if (!rows.length || !slotsRef.current.every((r) => r.room.trim() === '')) return;
+      // the semester's group numbers are kept as they are (the server compares them)
+      setSemRowsRef.current(() => rows);
     } catch {
-      // Only a convenience: without it the rows are made by hand
+      // Only a convenience: without it the groups are made with Quick setup
     }
+  }
+
+  // Which of the host major's lectures another major's lecture group attends (a course for both majors)
+  function chooseShare(major, index, lecture) {
+    setShares((sh) => ({ ...sh, [major]: { ...(sh[major] ?? {}), [index]: lecture } }));
+    const groupsThere = (structure?.majors.find((m) => m.major === major)?.partition[index] ?? []).map(String);
+    setSemRows((rows) =>
+      rows.map((r) => (r.type !== 'Lecture' && r.major === major && groupsThere.includes(String(r.groupNumber)) ? { ...r, lectureGroup: String(lecture) } : r))
+    );
   }
 
   const groupsKey = groups.map((r) => `${r.major}-${r.semester}`).join(',');
@@ -262,9 +268,29 @@ export function OfferingFormPage() {
 
   // The explanation of the tutorial groups: the other course's split, and whether the lines still match it
   const studyGroupText = semGroups.length ? `${majorsOf(semGroups).join(' + ')} semester ${semGroups[0].semester}` : 'these students';
-  const referenceTotal = reference ? reference.split.reduce((n, part) => n + part.groups.length, 0) : 0;
-  const currentSplit = lectureSplitOf(semRows.map((r) => ({ ...r, major: r.type === 'Lecture' ? '' : majorOf(r, majors) })));
-  const referenceDiffers = Boolean(reference) && JSON.stringify(currentSplit) !== JSON.stringify(reference.split);
+  // The semester's groups: electives and humanities may differ; a core course has, for each major that
+  // already has groups this semester, exactly those (locked); a major with none yet is set by this course
+  const flexibleCourse = ['elective', 'huma'].includes(course?.courseType);
+  const host = hostMajor(majors);
+  const majorStructures = (structure?.majors ?? []).filter((m) => majors.includes(m.major));
+  const lockedMajors = flexibleCourse ? [] : majorStructures.filter((m) => m.reference).map((m) => m.major);
+  const hostLocked = lockedMajors.includes(host);
+  const isLockedRow = (row) => (row.type === 'Lecture' ? hostLocked : lockedMajors.includes(majorOf(row, majors)));
+  const addMajors = majors.filter((m) => !lockedMajors.includes(m));
+  // Quick setup is for groups this course may set: an elective, or a major nothing has set yet
+  const quickMajor = severalMajors ? generateMajor : majors[0];
+  const quickAllowed = !lockedMajors.includes(quickMajor);
+  // How this course's groups compare with what each major must have
+  const differs = majorStructures.filter((m) => m.reference && JSON.stringify(majorPartitionOf(semRows, m.major, majors)) !== JSON.stringify(m.partition));
+  // The host major's lectures, for "DMET's lecture group attends CSEN's Lecture …"
+  const lectureNumbers = [...new Set(semRows.filter((r) => r.type === 'Lecture').map((r) => Number(r.groupNumber)))].sort((a, b) => a - b);
+  // Groups are numbered CSEN first only while this course sets every major's groups; once a major's
+  // groups come from the semester their numbers are kept as they are (new ones go after the highest)
+  const renumber = (rows) => (lockedMajors.length ? rows : renumberSections(rows, majors));
+  const groupsLine = (m) => `${m.partition.length} lecture group${m.partition.length === 1 ? '' : 's'} with ${m.partition.flat().length} tutorial group${m.partition.flat().length === 1 ? '' : 's'}`;
+  // Quick setup's open state: the person's choice, else the default. The browser also sends a toggle
+  // event when a box first appears, so only a change from what is shown counts as a choice
+  const quickOpen = quickOpenChoice ?? semRows.length === 0;
   // Semester tabs (groups in several semesters only): each with its rows
   const semesterTabs = severalSemesters
     ? semesterList.map((semester) => ({ semester, label: semesterGroupsText(groups, semester), rows: slots.filter((r) => semesterOfRow(r) === semester) }))
@@ -280,7 +306,7 @@ export function OfferingFormPage() {
       maxCapacity: lecture ? '200' : '25',
       ...(lecture ? {} : { major }),
     });
-    setSemRows((rows) => renumberSections([...rows, row], majors));
+    setSemRows((rows) => renumber([...rows, row]));
     return row.key;
   };
   // at least one meeting, and with several semesters, meetings in each of them
@@ -561,6 +587,87 @@ export function OfferingFormPage() {
           </FormStep>
           )}
 
+          {infoOpen &&
+            createPortal(
+              // outside the offering's form (a form can't hold a form); its Enter doesn't submit the offering
+              <div onSubmit={(e) => e.stopPropagation()}>
+                <Dialog open wide title="How the slots step works" onClose={() => setInfoOpen(false)} cancelLabel="Close">
+                  <div className="slots-help">
+                    <ol className="slots-help-steps">
+                      <li>
+                        <strong>Create the groups</strong>
+                        <span>
+                          Open <em>Quick setup</em> and say how many tutorial groups each lecture group has, e.g. &ldquo;Lecture group 1
+                          has 3 tutorial groups&rdquo;. You get the lecture and each group&apos;s tutorial and lab, as many a week as the
+                          course&apos;s hours call for (2 hours = one meeting).{severalMajors ? ' Do it in each major’s tab.' : ''}
+                        </span>
+                      </li>
+                      <li>
+                        <strong>Place each meeting on the week</strong>
+                        <span>
+                          Click an empty time in the week and choose the meeting, the instructor, the room and the seats. Busy rooms and
+                          instructors are checked before you place it. <em>Add a meeting</em>, under the lecture groups, tells you what is
+                          still missing in which group.
+                        </span>
+                      </li>
+                      <li>
+                        <strong>Fix any clash</strong>
+                        <span>A class with a red ring clashes. Click it and change its day, time, room or instructor under the week.</span>
+                      </li>
+                      <li>
+                        <strong>Create the offering</strong>
+                        <span>Once every meeting has a day, a time, a room and an instructor. It is saved as a draft to publish later.</span>
+                      </li>
+                    </ol>
+                    {/* Why these groups: each major's, and which course set them */}
+                    {majorStructures.length > 0 && (
+                      <section className="slots-help-why">
+                        <h3 className="text-title3">Why these lecture groups and tutorial groups?</h3>
+                        <p>
+                          At GUC a tutorial group is the same students in every course, so within a semester every core course of a major has
+                          the same lecture groups and tutorial groups. The first core course of the major this term sets them.
+                        </p>
+                        <ul className="reference-split">
+                          {majorStructures.map((m) => (
+                            <li key={m.major}>
+                              <strong>
+                                {m.major} semester {structure.semester}
+                              </strong>
+                              {m.reference ? (
+                                <>
+                                  : {groupsLine(m)}, set by {m.reference.code} {m.reference.name}.{' '}
+                                  {m.partition.map((g, i) => `Lecture group ${i + 1}: groups ${rangesText(g)}`).join('; ')}.
+                                </>
+                              ) : (
+                                <>: none yet, so {courseCode} sets them (with Quick setup); the next core courses of {m.major} {structure.semester} follow.</>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        {severalMajors && (
+                          <p className="text-secondary">
+                            {majors.join(' and ')} share {host}&apos;s lectures: each {majors.filter((m) => m !== host).join(' / ')} lecture group attends one of
+                            them (you choose which). Tutorial groups are never shared.
+                          </p>
+                        )}
+                        <p className="text-secondary">
+                          {flexibleCourse
+                            ? `${courseCode} is ${course?.courseType === 'huma' ? 'a humanities course' : 'an elective'}: not every student takes it, so it may have fewer or different groups (only a warning).`
+                            : `${courseCode} is a core course: these groups are fixed here. A new tutorial group is added to every core course of the semester at once (Offerings → Add a tutorial group).`}
+                        </p>
+                        {differs.length > 0 && (
+                          <Notice tone="warning" title="Your groups differ from the semester's">
+                            {differs.map((m) => `${m.major}: ${m.partition.map((g) => rangesText(g)).join(' | ')} expected`).join('; ')}.
+                          </Notice>
+                        )}
+                      </section>
+                    )}
+                  </div>
+                </Dialog>
+              </div>,
+              document.body
+            )}
+
           {shown === 'slots' && (
           <FormStep
             id="offering-step-slots"
@@ -568,54 +675,62 @@ export function OfferingFormPage() {
             title="Slots"
             hint="Every weekly meeting of each group, placed on the week."
           >
-              {reference && (
-                // Why this many tutorial groups: the same students already have another course this term, and
-                // its groups are the starting point here (not a rule: the server doesn't enforce it)
-                <Notice
-                  tone={referenceDiffers ? 'warning' : 'info'}
-                  title={`Why ${referenceTotal} tutorial group${referenceTotal === 1 ? '' : 's'}? ${studyGroupText} already has them in ${reference.code}`}
-                >
-                  <p>
-                    {reference.code} {reference.name} is already given to {studyGroupText} this term, with these groups:
-                  </p>
-                  <ul className="reference-split">
-                    {reference.split.map(({ lecture, groups: numbers }) => (
-                      <li key={lecture}>
-                        <strong>Lecture {lecture}</strong>: tutorial/lab group{numbers.length === 1 ? '' : 's'} {rangesText(numbers)}
-                      </li>
-                    ))}
-                  </ul>
-                  <p>
-                    At GUC a tutorial group is the same students in every course, so {courseCode || 'this course'} should use the same groups
-                    {reference.copied ? ', and they were copied here for you' : ''}. It&apos;s a starting point, not a rule: you can still
-                    change the numbers.
-                  </p>
-                  {referenceDiffers && (
-                    <p>
-                      <strong>Your lines now differ from {reference.code}:</strong>{' '}
-                      {currentSplit.length
-                        ? currentSplit.map(({ lecture, groups: numbers }) => `lecture ${lecture} has groups ${rangesText(numbers)}`).join('; ')
-                        : 'no tutorial or lab groups yet'}
-                      .
-                    </p>
-                  )}
-                </Notice>
-              )}
+            {/* Beside the step's title, on the right: how this step works (and why N groups), in a dialog */}
+            <div className="slots-info">
+              <Button size="sm" icon="info" onClick={() => setInfoOpen(true)}>
+                How this step works
+              </Button>
+            </div>
 
-            {/* Everything below the notice uses the step's full width (under "4 Slots") */}
+            {/* Everything below uses the step's full width (under "4 Slots") */}
             <div className="slots-editor slots-wide">
-              {/* How it works, in three short steps */}
-              <ol className="slots-howto">
-                <li>
-                  <strong>Create the groups</strong> with Quick setup (or add meetings one by one).
-                </li>
-                <li>
-                  <strong>Place each meeting on the week:</strong> click an empty time and choose the meeting, instructor and room.
-                </li>
-                <li>
-                  <strong>Fix any clash</strong> shown in red: click the class and change it under the week.
-                </li>
-              </ol>
+              {/* The semester's groups for each major, and where they come from */}
+              {majorStructures.length > 0 && (
+                <div className="slots-structure" aria-label="The semester's groups">
+                  {majorStructures.map((m) => (
+                    <p key={m.major} className="slots-structure-line">
+                      <strong>
+                        {m.major} {structure.semester}:
+                      </strong>{' '}
+                      {m.reference ? (
+                        <>
+                          {groupsLine(m)}, set by {m.reference.code}
+                          {flexibleCourse ? ' (an elective may differ)' : ': the same in every core course of the semester'}
+                        </>
+                      ) : (
+                        <>no groups yet: {courseCode || 'this course'} sets them with Quick setup</>
+                      )}
+                    </p>
+                  ))}
+                  {/* In a course for several majors, each other major's lecture group attends one of the host's lectures */}
+                  {severalMajors &&
+                    majorStructures
+                      .filter((m) => m.major !== host && m.partition.length)
+                      .flatMap((m) =>
+                        m.partition.map((groups, i) => {
+                          const current = Number(semRows.find((r) => r.type !== 'Lecture' && r.major === m.major && groups.includes(Number(r.groupNumber)))?.lectureGroup);
+                          return (
+                            <label key={`${m.major}-${i}`} className="slots-share">
+                              <span>
+                                {m.major} lecture group {i + 1} (groups {rangesText(groups)}) attends {host}&apos;s
+                              </span>
+                              <Select
+                                value={current || ''}
+                                onChange={(e) => chooseShare(m.major, i, Number(e.target.value))}
+                                aria-label={`${m.major} lecture group ${i + 1} attends`}
+                              >
+                                {lectureNumbers.map((n) => (
+                                  <option key={n} value={n}>
+                                    Lecture {n}
+                                  </option>
+                                ))}
+                              </Select>
+                            </label>
+                          );
+                        })
+                      )}
+                </div>
+              )}
 
               {/* Several semesters: one tab per semester (each its own offering, numbering its own groups);
                   everything below works on the open semester. A check once a semester is filled in. */}
@@ -673,16 +788,21 @@ export function OfferingFormPage() {
 
               {severalMajors && slotTab === 'lectures' ? (
                 <p className="text-footnote text-secondary">
-                  Lectures are shared by {majors.join(' and ')}. Quick setup in a major&apos;s tab creates them too; here you give each lecture its
-                  day, period, room and instructor.
+                  {hostLocked
+                    ? `The lectures are ${host} ${structure?.semester}'s lecture groups; here you give each lecture its day, period, room and instructor.`
+                    : `Lectures are shared by ${majors.join(' and ')}. Quick setup in a major's tab creates them too; here you give each lecture its day, period, room and instructor.`}
                 </p>
-              ) : (
+              ) : !quickAllowed ? null : (
               /* Quick setup: "Lecture group 1 has 10 tutorial groups" makes the rows for that lecture group */
-              <div className="slots-quick">
-                <div className="slots-quick-head">
+              <details
+                className="slots-quick slots-fold"
+                open={quickOpen}
+                onToggle={(e) => e.currentTarget.open !== quickOpen && setQuickOpen(e.currentTarget.open)}
+              >
+                <summary className="slots-quick-head slots-fold-summary">
                   <Icon name="plus" size={16} />
                   <span className="slots-quick-title">Quick setup</span>
-                </div>
+                </summary>
                 <div className="slots-quick-sentence">
                   <span>Lecture group</span>
                   <Input
@@ -712,7 +832,7 @@ export function OfferingFormPage() {
                   )}
                   <Button
                     size="sm"
-                    onClick={() => setSemRows((rows) => renumberSections(generateSlotRows(rows, course, Number(generate.lectureGroup), Number(generate.count), generateMajor, majors), majors))}
+                    onClick={() => setSemRows((rows) => renumber(generateSlotRows(rows, course, Number(generate.lectureGroup), Number(generate.count), generateMajor, majors)))}
                     disabled={quick.disabled}
                   >
                     {/* says what it will do: create, add, remove, or nothing to change */}
@@ -723,7 +843,7 @@ export function OfferingFormPage() {
                   Fill in the sentence and click the button to get a line for every class of that lecture group. Have more lecture
                   groups? Change the first number and click again. To add or remove tutorial groups later, change the second number.
                 </p>
-              </div>
+              </details>
               )}
 
               {/* The meetings on a week (the GUC timetable): by lecture group and tutorial group on the left,
@@ -737,9 +857,13 @@ export function OfferingFormPage() {
                 instructorOf={instructorOf}
                 termId={termId}
                 onChange={setSlot}
-                onRemove={(key) => setSemRows((rows) => renumberSections(rows.filter((r) => r.key !== key), majors))}
+                onRemove={(key) => setSemRows((rows) => renumber(rows.filter((r) => r.key !== key)))}
                 course={course}
                 onAdd={addMeeting}
+                canAdd={flexibleCourse || addMajors.length > 0}
+                isLocked={isLockedRow}
+                addMajors={flexibleCourse ? majors : addMajors}
+                lecturesAddable={flexibleCourse || !hostLocked}
               />
 
               <div className="slots-footer">

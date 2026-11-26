@@ -11,6 +11,9 @@
 //   major tab ('lectures', a major, or null); instructors: the offering's instructors (step 2);
 //   instructorOf(row); termId; onChange(key, change); onRemove(key); course: its weekly hours (what each
 //   group needs); onAdd({ type, groupNumber, lectureGroup, major }) -> the new row's key
+//   canAdd: Add a meeting is offered (electives, humanities, or a major whose groups this course sets);
+//   isLocked(row): its group is the semester's (a core course): only its time, room, instructor and seats
+//   change here; addMajors / lecturesAddable: what Add a meeting may add
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../lib/api.js';
@@ -36,7 +39,7 @@ export function slotClashes(row, rows, termSlots, { instructorOf, nameOf, labelO
   const out = [];
   for (const t of termSlots ?? []) {
     if (t.day !== row.day || t.startTime !== period.startTime) continue;
-    if (sameRoom(row.room, t.room)) out.push(`Room ${t.room} has ${t.courseCode} ${t.type} ${t.groupNumber}`);
+    if (sameRoom(row.room, t.room)) out.push(`Room "${t.room}" already occupied by "${t.courseCode} ${t.type} ${t.groupNumber}"`);
     if (instructor && String(t.instructorId) === String(instructor)) out.push(`${t.instructorName} teaches ${t.courseCode} ${t.type} ${t.groupNumber}`);
   }
   const lg = lectureGroupOf(row);
@@ -45,7 +48,7 @@ export function slotClashes(row, rows, termSlots, { instructorOf, nameOf, labelO
     const sameStudents =
       lectureGroupOf(o) === lg && (row.type === 'Lecture' || o.type === 'Lecture' || String(o.groupNumber) === String(row.groupNumber));
     if (sameStudents) out.push(`${labelOf(o)} is then (same students)`);
-    if (sameRoom(row.room, o.room)) out.push(`Room ${o.room.trim().toUpperCase()} has ${labelOf(o)}`);
+    if (sameRoom(row.room, o.room)) out.push(`Room "${o.room.trim().toUpperCase()}" already occupied by "${labelOf(o)}"`);
     if (instructor && instructorOf(o) === instructor) out.push(`${nameOf(instructor)} teaches ${labelOf(o)}`);
   }
   return [...new Set(out)];
@@ -74,7 +77,10 @@ export function missingMeetings(rows, course, majors) {
   return out;
 }
 
-export function SlotPlanner({ rows, majors, severalMajors, filter, instructors, instructorOf, termId, onChange, onRemove, course, onAdd }) {
+export function SlotPlanner({
+  rows, majors, severalMajors, filter, instructors, instructorOf, termId, onChange, onRemove, course, onAdd,
+  canAdd = true, isLocked = () => false, addMajors = majors, lecturesAddable = true,
+}) {
   const { data: termSlots } = useLoad(
     () => (termId ? api.get('/course-offerings/term-slots', { termId }).then((d) => d.slots).catch(() => []) : []),
     [termId]
@@ -204,9 +210,11 @@ export function SlotPlanner({ rows, majors, severalMajors, filter, instructors, 
               </details>
             );
           })}
-          <Button size="sm" icon="plus" onClick={() => setAdding(true)} className="planner-add-meeting">
-            Add a meeting
-          </Button>
+          {canAdd && (
+            <Button size="sm" icon="plus" onClick={() => setAdding(true)} className="planner-add-meeting">
+              Add a meeting
+            </Button>
+          )}
         </div>
 
         <div className="planner-week">
@@ -299,6 +307,7 @@ export function SlotPlanner({ rows, majors, severalMajors, filter, instructors, 
             instructors={instructors}
             instructorOf={instructorOf}
             clashes={selected ? clashesOf(selected) : []}
+            locked={selected ? isLocked(selected) : false}
             onChange={(change) => onChange(selected.key, change)}
             onRemove={() => {
               onRemove(selected.key);
@@ -339,9 +348,10 @@ export function SlotPlanner({ rows, majors, severalMajors, filter, instructors, 
           <div onSubmit={(e) => e.stopPropagation()}>
             <AddMeetingDialog
               rows={rows}
-              majors={majors}
+              majors={addMajors}
               severalMajors={severalMajors}
-              defaultMajor={severalMajors && filter && filter !== 'lectures' ? filter : majors[0] ?? ''}
+              lecturesAddable={lecturesAddable}
+              defaultMajor={severalMajors && filter && addMajors.includes(filter) ? filter : addMajors[0] ?? ''}
               defaultLectureGroup={lg ?? 1}
               missing={missingMeetings(rows, course, majors)}
               onClose={() => setAdding(false)}
@@ -362,7 +372,8 @@ export function SlotPlanner({ rows, majors, severalMajors, filter, instructors, 
 
 // Add a meeting: first what is missing in which group (from the course's hours), each a one-click
 // choice; or any lecture group, type and group (a new group too). The meeting is then placed on the week.
-function AddMeetingDialog({ rows, majors, severalMajors, defaultMajor, defaultLectureGroup, missing, onClose, onAdd }) {
+function AddMeetingDialog({ rows, majors, severalMajors, lecturesAddable, defaultMajor, defaultLectureGroup, missing: allMissing, onClose, onAdd }) {
+  const missing = allMissing.filter((m) => (m.type === 'Lecture' ? lecturesAddable : majors.includes(m.major)));
   const lectureGroups = [...new Set(rows.map(lectureGroupOf))].filter(Boolean).sort((a, b) => a - b);
   const nextLectureGroup = (lectureGroups[lectureGroups.length - 1] ?? 0) + 1;
   const nextGroup = Math.max(0, ...rows.filter((r) => r.type !== 'Lecture').map((r) => Number(r.groupNumber) || 0)) + 1;
@@ -374,7 +385,8 @@ function AddMeetingDialog({ rows, majors, severalMajors, defaultMajor, defaultLe
   const lg = Number(lectureGroup);
   const groupsHere = [...new Set(rows.filter((r) => r.type !== 'Lecture' && lectureGroupOf(r) === lg).map((r) => String(r.groupNumber)))]
     .sort((a, b) => Number(a) - Number(b))
-    .map((g) => ({ g, major: majorOf(rows.find((r) => r.type !== 'Lecture' && String(r.groupNumber) === g), majors) }));
+    .map((g) => ({ g, major: rows.find((r) => r.type !== 'Lecture' && String(r.groupNumber) === g)?.major || majors[0] }))
+    .filter((x) => majors.includes(x.major));
   const chosenGroup = groupsHere.find((x) => x.g === group);
   const fields = {
     type,
@@ -442,7 +454,7 @@ function AddMeetingDialog({ rows, majors, severalMajors, defaultMajor, defaultLe
           </Field>
           <Field label="Type">
             <Select value={type} onChange={(e) => setType(e.target.value)}>
-              {SLOT_TYPES.map((t) => (
+              {SLOT_TYPES.filter((t) => t !== 'Lecture' || lecturesAddable).map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </Select>
@@ -477,7 +489,7 @@ function AddMeetingDialog({ rows, majors, severalMajors, defaultMajor, defaultLe
 }
 
 // The picked class under the week: every field editable, applied to the form at once, checked live
-function SlotEditor({ row, label, majors, severalMajors, instructors, instructorOf, clashes, onChange, onRemove, onDone }) {
+function SlotEditor({ row, label, majors, severalMajors, instructors, instructorOf, clashes, locked, onChange, onRemove, onDone }) {
   if (!row) {
     return <p className="planner-editor-empty text-footnote text-secondary">Pick a class in the week or in the list to edit it here.</p>;
   }
@@ -489,9 +501,12 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
         <h3 className="text-title3">{label}</h3>
         <span className="text-footnote text-secondary">
           {lecture ? 'Every group of this lecture group attends it' : `Under lecture group ${row.lectureGroup}`}
+          {locked ? ' · its group is the semester’s, the same in every core course' : ''}
         </span>
       </div>
       <div className="planner-editor-fields">
+        {!locked && (
+          <>
         <Field label="Type">
           <Select value={row.type} onChange={(e) => onChange({ type: e.target.value })}>
             {SLOT_TYPES.map((t) => (
@@ -515,6 +530,8 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
               ))}
             </Select>
           </Field>
+        )}
+          </>
         )}
         <Field label="Day">
           <Select value={row.day} onChange={(e) => onChange({ day: e.target.value })}>
@@ -555,9 +572,11 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
       </div>
       <ClashCheck placed={Boolean(placedNow)} clashes={clashes} />
       <div className="planner-editor-actions">
-        <Button variant="plain" icon="trash" onClick={onRemove}>
-          Remove meeting
-        </Button>
+        {!locked && (
+          <Button variant="plain" icon="trash" onClick={onRemove}>
+            Remove meeting
+          </Button>
+        )}
         <Button onClick={onDone}>Done</Button>
       </div>
     </section>

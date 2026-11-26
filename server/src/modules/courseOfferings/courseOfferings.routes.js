@@ -14,7 +14,8 @@ import {
   proposedHoursQuerySchema,
   reduceMeetingsSchema,
   updateSlotSchema,
-  updateOfferingSchema, termSlotsQuerySchema } from './courseOfferings.validation.js';
+  updateOfferingSchema, termSlotsQuerySchema, groupStructureQuerySchema,
+  semesterGroupsQuerySchema, addGroupSchema, removeGroupSchema } from './courseOfferings.validation.js';
 // Req 24
 import { duplicateOfferingsSchema } from './courseOfferings.validation.js';
 // One course for several semesters at once
@@ -45,6 +46,16 @@ router.post('/multi-semester', auth, requireRole('administrator'), validate(crea
 // room and instructor clashes while the slots are planned (the server still checks on create).
 // Must stay above '/:id'.
 router.get('/term-slots', auth, requireRole('administrator'), validate(termSlotsQuerySchema, 'query'), controller.listTermSlots);
+
+// Req 22: a semester's groups, per major (every core course of a major has the same ones). All above '/:id'.
+// What each major must have for a new offering, and the course that set it
+router.get('/group-structure', auth, requireRole('administrator'), validate(groupStructureQuerySchema, 'query'), controller.getGroupStructure);
+// The courses a new tutorial group goes into
+router.get('/semester-groups', auth, requireRole('administrator'), validate(semesterGroupsQuerySchema, 'query'), controller.getSemesterGroups);
+// Add one tutorial group to every core course of the semester at once (all or nothing)
+router.post('/add-group', auth, requireRole('administrator'), validate(addGroupSchema), controller.addGroupToSemester);
+// Remove one tutorial group from every course of the semester at once (all or nothing)
+router.post('/remove-group', auth, requireRole('administrator'), validate(removeGroupSchema), controller.removeGroupFromSemester);
 
 // Req 23: Administrator views one offering with all of its details and slots
 router.get('/:id', auth, requireRole('administrator'), validate(offeringIdSchema, 'params'), controller.getOffering);
