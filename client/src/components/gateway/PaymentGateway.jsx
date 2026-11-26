@@ -382,34 +382,109 @@ function Checkout({ purpose, amount, financialRecordId, currency, closeRef, onCl
 function Receipt({ receipt, message, currency, onDone }) {
   const { checkout, wallet } = receipt;
   return (
-    <div className="gateway-message gateway-receipt" data-testid="gateway-receipt">
-      <span className="gateway-receipt-mark">
-        <Icon name="check" size={28} />
-      </span>
-      <h3 className="text-title2">Payment approved</h3>
-      <p className="text-secondary">{message}</p>
-      <DescriptionList
-        columns={2}
-        items={[
-          { label: 'Amount', value: <span className="tabular">{formatMoney(checkout.amount, currency)}</span> },
-          { label: 'Paid on', value: formatDateTime(checkout.paidAt) },
-          { label: 'Payment reference', value: <span className="tabular">{checkout.reference}</span> },
-          wallet && { label: 'Wallet entry', value: <span className="tabular">{wallet.ledgerReference}</span> },
-          { label: 'Gateway transaction', value: <span className="mono">{checkout.transactionRef}</span>, wide: true },
-          wallet && {
-            label: 'New wallet balance',
-            value: (
-              <strong className="tabular" data-testid="gateway-new-balance">
-                {formatMoney(wallet.balance, wallet.currency)}
-              </strong>
-            ),
-            wide: true,
-          },
-        ]}
-      />
-      <Button variant="primary" onClick={onDone} data-testid="gateway-done">
-        Done
-      </Button>
+    <div className="gateway-receipt-wrap" data-testid="gateway-receipt">
+      {/* Accent stripe at the top */}
+      <div className="gateway-receipt-stripe" aria-hidden="true" />
+
+      <div className="gateway-receipt-body">
+        {/* Success mark + headline */}
+        <div className="gateway-receipt-hero">
+          <span className="gateway-receipt-mark">
+            <Icon name="check" size={26} />
+          </span>
+          <div>
+            <h3 className="gateway-receipt-title">Payment approved</h3>
+            <p className="gateway-receipt-subtitle">{message}</p>
+          </div>
+        </div>
+
+        {/* POS Printer Slot Simulation */}
+        <div className="pos-printer-container">
+          <div className="pos-printer-slot">
+            <div className="pos-printer-slot-lip" />
+          </div>
+
+          <div className="pos-paper-viewport">
+            {/* Authentic POS receipt slip */}
+            <div className="gateway-receipt-card pos-printed-paper">
+              {/* Slip Header */}
+              <div className="receipt-slip-header">
+                <div className="receipt-slip-title-row">
+                  <span className="receipt-slip-brand">Advisely</span>
+                  <span className="receipt-slip-meta mono">SLIP #{checkout.reference}</span>
+                </div>
+                <div className="receipt-slip-dotted-line" />
+                <div className="receipt-badge-row">
+                  <span className="receipt-pill-badge active">Extra Hours</span>
+                  <span className="receipt-pill-badge">Approved</span>
+                </div>
+              </div>
+
+              {/* Dotted Receipt Field Rows */}
+              <div className="receipt-slip-fields">
+                <div className="receipt-slip-row">
+                  <span className="receipt-slip-key">AMOUNT</span>
+                  <span className="receipt-slip-leader" />
+                  <strong className="receipt-slip-val tabular">{formatMoney(checkout.amount, currency)}</strong>
+                </div>
+
+                <div className="receipt-slip-row">
+                  <span className="receipt-slip-key">PAID ON</span>
+                  <span className="receipt-slip-leader" />
+                  <span className="receipt-slip-val tabular">{formatDateTime(checkout.paidAt)}</span>
+                </div>
+
+                <div className="receipt-slip-row">
+                  <span className="receipt-slip-key">GATEWAY TX</span>
+                  <span className="receipt-slip-leader" />
+                  <span className="receipt-slip-val mono">{checkout.transactionRef}</span>
+                </div>
+
+                {wallet && (
+                  <div className="receipt-slip-row">
+                    <span className="receipt-slip-key">WALLET</span>
+                    <span className="receipt-slip-leader" />
+                    <span className="receipt-slip-val tabular">{wallet.ledgerReference}</span>
+                  </div>
+                )}
+
+                {wallet && (
+                  <div className="receipt-slip-row">
+                    <span className="receipt-slip-key">NEW BALANCE</span>
+                    <span className="receipt-slip-leader" />
+                    <strong className="receipt-slip-val tabular" data-testid="gateway-new-balance">
+                      {formatMoney(wallet.balance, wallet.currency)}
+                    </strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="receipt-slip-divider-dashed" />
+
+              {/* Footnote matching image style */}
+              <div className="receipt-slip-footer-text">
+                <span>1 × extra credit hours payment</span>
+                <span className="receipt-status-ok">Verified ✓</span>
+              </div>
+
+              {/* Action Button styled as the solid pill button from the reference image */}
+              <div className="receipt-slip-btn-wrap">
+                <button
+                  type="button"
+                  className="receipt-slip-button"
+                  onClick={onDone}
+                  data-testid="gateway-done"
+                >
+                  Done
+                </button>
+              </div>
+
+              {/* Jagged / serrated zigzag cut bottom edge */}
+              <div className="pos-receipt-tear" aria-hidden="true" />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
