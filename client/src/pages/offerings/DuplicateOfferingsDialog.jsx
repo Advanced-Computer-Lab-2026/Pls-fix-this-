@@ -1,5 +1,5 @@
 // Req 24: copy a previous term's course offerings into the term on screen, as unpublished drafts.
-// Three steps in one dialog: choose the source -> Preview (a dry run, nothing saved) -> Copy -> done.
+// Three steps in one side sheet (like the removal request): choose the source -> Preview (a dry run, nothing saved) -> Copy -> done.
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Badge, Dialog, ErrorNotice, Field, Icon, Notice, Select } from '../../components/ui';
@@ -217,6 +217,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
     <Dialog
       open={open}
       wide
+      side="right"
       title={step === 'done' && target ? `Copied into ${target.name}` : 'Copy offerings from a previous term'}
       description={
         step !== 'done' &&
