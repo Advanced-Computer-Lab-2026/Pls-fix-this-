@@ -140,8 +140,10 @@ const COURSES = [
   },
   // The advising students' courses (in the CSEN curriculum)
   {
-    code: 'SCN 501', name: 'Scenario Computer Networks', type: 'core', hours: [2, 2, 2], recommended: [{ major: 'CSEN', semester: 6 }],
-    offering: { term: 'main', status: 'published', groups: [{ major: 'CSEN', semester: 6 }] },
+    // semester 7 (a Winter semester): a Winter-only course recommended for an even (Spring) semester
+    // breaks Team 3's course rules, and then every edit of it is refused (even a new code)
+    code: 'SCN 501', name: 'Scenario Computer Networks', type: 'core', hours: [2, 2, 2], recommended: [{ major: 'CSEN', semester: 7 }],
+    offering: { term: 'main', status: 'published', groups: [{ major: 'CSEN', semester: 7 }] },
     sections: [
       ['Lecture', 1, 'Sat', 1],
       ['Tutorial', 1, 'Sun', 2],
@@ -170,8 +172,8 @@ const COURSES = [
   {
     // in the CSEN curriculum, but this term offered to DMET only: "No offering for CSEN this term" (req 71)
     code: 'SCN 504', name: 'Scenario Computer Graphics', type: 'core', hours: [2, 2, 0],
-    recommended: [{ major: 'CSEN', semester: 6 }, { major: 'DMET', semester: 6 }],
-    offering: { term: 'main', status: 'published', groups: [{ major: 'DMET', semester: 6 }] },
+    recommended: [{ major: 'CSEN', semester: 7 }, { major: 'DMET', semester: 7 }],
+    offering: { term: 'main', status: 'published', groups: [{ major: 'DMET', semester: 7 }] },
     sections: [['Lecture', 1, 'Mon', 1], ['Tutorial', 1, 'Mon', 2, { major: 'DMET' }]],
   },
 ];

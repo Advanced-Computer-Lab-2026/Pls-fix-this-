@@ -1,7 +1,8 @@
 // Reqs 18 and 20: create a course, or edit one (the same form, prefilled). Credit hours are never
 // typed: they are the sum of the hours, shown live. The server owns the rules.
-// Laid out as five numbered steps with a step bar on top (each step turns into a check when filled
-// in, red when the server rejected it) and a summary of the course next to the save button.
+// Laid out like the New offering form: the step bar on top and one step on screen at a time (Back /
+// Next move between them, a click on the bar opens a step); a step turns into a check when filled in,
+// red when the server rejected it, and a summary of the course sits next to the buttons.
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
@@ -9,6 +10,7 @@ import { splitServerErrors } from '../../lib/forms.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Button, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast } from '../../components/ui';
+import { FormStep, FormStepper } from '../../components/ui/FormStepper.jsx';
 import {
   COURSE_TYPES, EMPTY_COURSE, FIELD_KEYS, HOURS, MAJORS, SEASONS, SEMESTERS, changedBody, creditHoursOf, toBody, toFormValues,
 } from './courseFields.js';
@@ -49,27 +51,6 @@ const meetingsText = (hours) => {
   return n ? `${n} meeting${n === 1 ? '' : 's'} a week` : 'None';
 };
 
-// One numbered step: its badge (number, or a check once filled in), title, hint and fields
-function Step({ number, step, done, failed, children }) {
-  return (
-    <fieldset id={`course-step-${step.id}`} className={`form-section course-step${failed ? ' has-error' : ''}`}>
-      <div className="form-section-head course-step-head">
-        <span className={`course-step-badge${done ? ' is-done' : ''}${failed ? ' is-failed' : ''}`} aria-hidden="true">
-          {done && !failed ? <Icon name="check" size={16} /> : number}
-        </span>
-        <div>
-          <legend className="text-title3">
-            {step.title}
-            {step.optional && <span className="course-step-optional">Optional</span>}
-          </legend>
-          <p className="text-footnote text-secondary">{step.hint}</p>
-        </div>
-      </div>
-      {children}
-    </fieldset>
-  );
-}
-
 export function CourseFormPage() {
   const { id } = useParams();
   const editing = Boolean(id);
@@ -92,6 +73,8 @@ export function CourseFormPage() {
   const [values, setValues] = useState(() => (restored ? { ...EMPTY_COURSE, ...restored } : EMPTY_COURSE));
   const [errors, setErrors] = useState({ byField: {}, general: [] });
   const [saving, setSaving] = useState(false);
+  // One step on screen at a time, like the New offering form (the step bar and Back / Next move between them)
+  const [stepIndex, setStepIndex] = useState(0);
   const [showRestored, setShowRestored] = useState(Boolean(restored));
   // Keep the new course's form as a draft while it's being filled in (not while it's still empty)
   const pristine = JSON.stringify(values) === JSON.stringify(EMPTY_COURSE);
@@ -130,12 +113,17 @@ export function CourseFormPage() {
 
   async function submit(event) {
     event.preventDefault();
+    // Enter before the last step goes to the next one (when this one is filled in); an edit saves
+    if (!editing && stepIndex < STEPS.length - 1) {
+      if (stateOf(STEPS[stepIndex].id).done || STEPS[stepIndex].optional) goTo(stepIndex + 1);
+      return;
+    }
     // Every ticked major needs its recommended semester (checked here before sending; on an edit only
     // when the majors are changed, so an older course without one can still be edited otherwise)
     const noSemester = MAJORS.filter((m) => values.recommended[m].listed && !values.recommended[m].semester);
     if (noSemester.length && (!editing || 'recommendedFor' in changes)) {
       setErrors({ byField: { recommendedFor: `Choose the recommended semester for ${noSemester.join(' and ')}` }, general: [] });
-      goTo('majors');
+      goTo(STEPS.findIndex((s) => s.id === 'majors'));
       return;
     }
     setSaving(true);
@@ -165,7 +153,11 @@ export function CourseFormPage() {
         navigate(`/admin/courses/${course._id}`, { replace: true });
       }
     } catch (e) {
-      setErrors(splitServerErrors(e.message, FIELD_KEYS));
+      const split = splitServerErrors(e.message, FIELD_KEYS);
+      setErrors(split);
+      // open the first step the server found a problem in (a general error stays on this step)
+      const failedStep = STEPS.findIndex((step) => step.fields.some((f) => split.byField[f]));
+      if (failedStep >= 0) setStepIndex(failedStep);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
@@ -195,20 +187,12 @@ export function CourseFormPage() {
     failed: step.fields.some((f) => errors.byField[f]),
   }));
   const stateOf = (id) => stepState.find((s) => s.id === id);
-  // The step to do next: the first one with a problem, else the first required one not done yet
-  // (prerequisites are optional); the stepper's line is orange up to it
-  const firstOpen = stepState.findIndex((s) => s.failed) >= 0
-    ? stepState.findIndex((s) => s.failed)
-    : stepState.findIndex((s) => !s.optional && !s.done);
-  const nextStep = firstOpen >= 0 ? firstOpen : STEPS.length - 1;
-  // Scroll a step to just below the app's sticky top bar and menu bar (both stay over the page, so
-  // their heights are measured at the moment of the click)
-  const goTo = (id) => {
-    const step = document.getElementById(`course-step-${id}`);
-    if (!step) return;
-    const top = document.querySelector('.shell-top')?.offsetHeight ?? 0;
-    const menu = document.querySelector('.shell-menubar')?.offsetHeight ?? 0;
-    window.scrollTo({ top: step.getBoundingClientRect().top + window.scrollY - top - menu - 16, behavior: 'smooth' });
+  const shown = STEPS[stepIndex].id;
+  const lastStep = stepIndex === STEPS.length - 1;
+  const canGoOn = stateOf(shown).done || STEPS[stepIndex].optional;
+  const goTo = (index) => {
+    setStepIndex(index);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // The course as it will be saved, for the summary next to the save button
@@ -239,30 +223,8 @@ export function CourseFormPage() {
           </Button>
         </div>
       )}
-      {/* The stepper: the five steps as circles on one line, labelled. The line turns orange up to the
-          step to do next; a done step is an orange circle with a check, the next one has an orange
-          ring, a step the server rejected is red. Clicking a step scrolls to it. */}
-      <nav className="course-stepper" aria-label="Course form steps">
-        <ol>
-          {stepState.map((step, i) => (
-            <li
-              key={step.id}
-              className={`course-stepper-step${step.done && !step.failed ? ' is-done' : ''}${step.failed ? ' is-failed' : ''}${i === nextStep ? ' is-current' : ''}${i < nextStep ? ' is-passed' : ''}`}
-            >
-              <button type="button" onClick={() => goTo(step.id)}>
-                <span className="course-stepper-dot" aria-hidden="true">
-                  {step.done && !step.failed ? <Icon name="check" size={14} /> : i + 1}
-                </span>
-                <span className="course-stepper-label">
-                  {step.title}
-                  {step.optional && <span className="course-stepper-optional">Optional</span>}
-                </span>
-                <span className="visually-hidden">{step.failed ? ' — has a problem' : step.done ? ' — done' : ''}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      {/* The same step bar as the New offering form; a click opens that step */}
+      <FormStepper steps={stepState} idPrefix="course-step" label="Course form steps" current={stepIndex} onSelect={goTo} />
 
       <form onSubmit={submit} noValidate>
         <Panel padded={false}>
@@ -278,7 +240,16 @@ export function CourseFormPage() {
             </div>
           )}
 
-          <Step number={1} step={STEPS[0]} done={stateOf('course').done} failed={stateOf('course').failed}>
+          {shown === 'course' && (
+          <FormStep
+            id="course-step-course"
+            number={1}
+            title={STEPS[0].title}
+            hint={STEPS[0].hint}
+            optional={STEPS[0].optional}
+            done={stateOf('course').done}
+            failed={stateOf('course').failed}
+          >
             <div className="form-fields">
               {!ready ? (
                 <Skeleton width="100%" height="2.5rem" />
@@ -305,9 +276,19 @@ export function CourseFormPage() {
                 </>
               )}
             </div>
-          </Step>
+          </FormStep>
+          )}
 
-          <Step number={2} step={STEPS[1]} done={stateOf('hours').done} failed={stateOf('hours').failed}>
+          {shown === 'hours' && (
+          <FormStep
+            id="course-step-hours"
+            number={2}
+            title={STEPS[1].title}
+            hint={STEPS[1].hint}
+            optional={STEPS[1].optional}
+            done={stateOf('hours').done}
+            failed={stateOf('hours').failed}
+          >
             <div className="course-hours-grid">
               {HOURS.map(([key, label]) => (
                 <div key={key} className="course-hours-box">
@@ -323,9 +304,19 @@ export function CourseFormPage() {
                 <span className="text-footnote text-secondary">Lecture + tutorial + lab</span>
               </div>
             </div>
-          </Step>
+          </FormStep>
+          )}
 
-          <Step number={3} step={STEPS[2]} done={stateOf('majors').done} failed={stateOf('majors').failed}>
+          {shown === 'majors' && (
+          <FormStep
+            id="course-step-majors"
+            number={3}
+            title={STEPS[2].title}
+            hint={STEPS[2].hint}
+            optional={STEPS[2].optional}
+            done={stateOf('majors').done}
+            failed={stateOf('majors').failed}
+          >
             <div className="course-option-grid">
               {MAJORS.map((major) => {
                 const entry = values.recommended[major];
@@ -360,9 +351,19 @@ export function CourseFormPage() {
               })}
               {err('recommendedFor') && <p className="field-error course-option-error">{err('recommendedFor')}</p>}
             </div>
-          </Step>
+          </FormStep>
+          )}
 
-          <Step number={4} step={STEPS[3]} done={stateOf('seasons').done} failed={stateOf('seasons').failed}>
+          {shown === 'seasons' && (
+          <FormStep
+            id="course-step-seasons"
+            number={4}
+            title={STEPS[3].title}
+            hint={STEPS[3].hint}
+            optional={STEPS[3].optional}
+            done={stateOf('seasons').done}
+            failed={stateOf('seasons').failed}
+          >
             <div className="course-option-grid">
               {SEASONS.map((s) => (
                 <label key={s} className={`course-option course-option-toggle${values.seasons[s] ? ' is-on' : ''}`}>
@@ -378,9 +379,19 @@ export function CourseFormPage() {
               ))}
               {err('offeringSeasons') && <p className="field-error course-option-error">{err('offeringSeasons')}</p>}
             </div>
-          </Step>
+          </FormStep>
+          )}
 
-          <Step number={5} step={STEPS[4]} done={stateOf('prereqs').done} failed={stateOf('prereqs').failed}>
+          {shown === 'prereqs' && (
+          <FormStep
+            id="course-step-prereqs"
+            number={5}
+            title={STEPS[4].title}
+            hint={STEPS[4].hint}
+            optional={STEPS[4].optional}
+            done={stateOf('prereqs').done}
+            failed={stateOf('prereqs').failed}
+          >
             <div className="form-fields">
               {values.prerequisites.length > 0 && (
                 <div className="chip-group is-wide">
@@ -403,7 +414,8 @@ export function CourseFormPage() {
                 </Select>
               </Field>
             </div>
-          </Step>
+          </FormStep>
+          )}
 
           <div className="form-actions course-actions">
             {/* The course as it will be saved */}
@@ -423,9 +435,22 @@ export function CourseFormPage() {
             <Button variant="secondary" onClick={() => navigate(back.to)}>
               Cancel
             </Button>
-            <Button type="submit" variant="success" loading={saving} disabled={nothingChanged || !ready}>
-              {editing ? 'Save changes' : 'Create course'}
-            </Button>
+            {stepIndex > 0 && (
+              <Button variant="secondary" icon="chevron-left" onClick={() => goTo(stepIndex - 1)}>
+                Back
+              </Button>
+            )}
+            {!lastStep && (
+              <Button variant={editing ? 'secondary' : 'primary'} onClick={() => goTo(stepIndex + 1)} disabled={!canGoOn}>
+                Next: {STEPS[stepIndex + 1].title}
+              </Button>
+            )}
+            {/* a new course is created from the last step; an edit can be saved from any step */}
+            {(editing || lastStep) && (
+              <Button type="submit" variant="success" loading={saving} disabled={nothingChanged || !ready}>
+                {editing ? 'Save changes' : 'Create course'}
+              </Button>
+            )}
           </div>
         </Panel>
       </form>
