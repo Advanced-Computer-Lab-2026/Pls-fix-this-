@@ -189,7 +189,7 @@ describe('Req 103: planning options (before a plan exists)', () => {
 describe('Req 103: placement rules', () => {
   it('rejects a course outside its offering season', SLOW, async () => {
     const res = await post(omar([a('GERM 101', 'Spring', '2026/2027')]), 'advisor');
-    assertError(res, 400, /GERM 101 is not offered in Spring 2026\/2027/);
+    assertError(res, 400, /GERM 101 isn't offered in Spring 2026\/2027/);
   });
 
   it('rejects a course placed before its prerequisite', SLOW, async () => {
@@ -197,7 +197,7 @@ describe('Req 103: placement rules', () => {
       omar([a('CSEN 102', 'Winter', '2027/2028'), a('CSEN 201', 'Spring', '2026/2027')]),
       'advisor'
     );
-    assertError(res, 400, /CSEN 201 in Spring 2026\/2027 must come after its prerequisite CSEN 102/);
+    assertError(res, 400, /CSEN 201 \(Spring 2026\/2027\) needs CSEN 102 in an earlier term/);
   });
 
   it('rejects a term above its credit-hour limit (23 in Spring 26/27 on probation)', SLOW, async () => {
@@ -208,7 +208,7 @@ describe('Req 103: placement rules', () => {
         omar([a('CSEN 102', 'Spring', '2026/2027'), a('DMET 501', 'Spring', '2026/2027')]),
         'advisor'
       );
-      assertError(res, 400, 'Spring 2026/2027 has 24 credit hours, above its limit of 23');
+      assertError(res, 400, 'Spring 2026/2027 is over its limit: 24 of 23 credit hours');
     } finally {
       await Course.updateOne({ code: 'DMET 501' }, { creditHours: 4 });
     }
@@ -418,8 +418,8 @@ describe('Req 104: the assigned Advisor updates a draft plan', () => {
       'advisor'
     );
     assertError(res, 400);
-    assert.match(res.body.message, /CSEN 201 requires CSEN 102/);
-    assert.match(res.body.message, /GERM 101 is not offered in Winter 2027\/2028/);
+    assert.match(res.body.message, /CSEN 201 needs CSEN 102 first/);
+    assert.match(res.body.message, /GERM 101 isn't offered in Winter 2027\/2028/);
     const stored = await GraduationPlan.findById(planId).lean();
     assert.deepEqual(stored.terms.flatMap((t) => t.courses.map((c) => c.courseCode)), ['CSEN 102']);
   });
@@ -508,14 +508,14 @@ describe('Req 107: the assigned Advisor submits a finished plan', () => {
   it('refuses an unfinished plan and lists what is missing', SLOW, async () => {
     const res = await submit(omarPlan, 'advisor');
     assertError(res, 400, /^The plan cannot be submitted: /);
-    assert.match(res.body.message, /not assigned: CSEN 102, CSEN 201, DMET 501, GERM 101, NETW 501/);
-    assert.match(res.body.message, /At least 4 electives are required; the student has passed 0 and the plan assigns 0/);
+    assert.match(res.body.message, /5 courses still to place: CSEN 102, CSEN 201, DMET 501, GERM 101 and NETW 501/);
+    assert.match(res.body.message, /4 more electives needed: 4 are required \(0 passed, 0 in the plan\)/);
   });
 
   it('refuses a plan missing one failed course without an approved exit exam', SLOW, async () => {
     const res = await patch(omarPlan, { assignments: OMAR_COMPLETE.filter((x) => x.courseCode !== 'NETW 501') }, 'advisor');
     assert.equal(res.status, 200, res.text);
-    assertError(await submit(omarPlan, 'advisor'), 400, /not assigned: NETW 501\)$/);
+    assertError(await submit(omarPlan, 'advisor'), 400, /1 course still to place: NETW 501$/);
     assert.equal((await GraduationPlan.findById(omarPlan)).status, 'Draft');
   });
 
@@ -806,9 +806,9 @@ describe('Graduation plans: the bachelor semester', () => {
   });
 
   it('allows at most 2 core courses and 2 humanities beside it, and nothing else', SLOW, async () => {
-    assertError(await nourPatch([W8('BACH 800'), W8('ELEC 901')]), 400, /only takes core courses and humanities.*ELEC 901/);
-    assertError(await nourPatch(['BACH 800', 'MATH 101', 'PHYS 101', 'CSEN 102'].map(W8)), 400, /at most 2 core courses; it has 3/);
-    assertError(await nourPatch([a('BACH 800', 'Summer Round 1', '2026/2027')]), 400, /BACH 800 is not offered in Summer/);
+    assertError(await nourPatch([W8('BACH 800'), W8('ELEC 901')]), 400, /Only core courses and humanities can go in the bachelor semester.*ELEC 901/);
+    assertError(await nourPatch(['BACH 800', 'MATH 101', 'PHYS 101', 'CSEN 102'].map(W8)), 400, /Too many core courses in the bachelor semester.*: 3, at most 2/);
+    assertError(await nourPatch([a('BACH 800', 'Summer Round 1', '2026/2027')]), 400, /BACH 800 isn't offered in Summer/);
   });
 
   it('has no hour limit, and the plan says whether the student is eligible by then', SLOW, async () => {
@@ -828,6 +828,6 @@ describe('Graduation plans: the bachelor semester', () => {
     const saved = await nourPatch([]);
     assert.equal(saved.status, 200, saved.text);
     assert.equal(saved.body.graduationPlan.bachelorTerm, null);
-    assertError(await submit(await planOf('58-1002'), 'otherAdvisor'), 400, /not assigned: .*BACH 800/);
+    assertError(await submit(await planOf('58-1002'), 'otherAdvisor'), 400, /still to place: .*BACH 800/);
   });
 });

@@ -8,15 +8,16 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
-import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
   Button, ErrorNotice, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast,
 } from '../../components/ui';
 import {
-  DAYS, MAJORS, PERIODS, SEMESTERS, SLOT_TYPES, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow,
-  newSlotRow, offeringBody, previewSlots, rowsLike,
+  MAJORS, SEMESTERS, generateSlotRows, groupsUnder, majorOf, majorsOf, meetingsText, newGroupRow,
+  newSlotRow, offeringBody, rowsLike,
 } from './offeringFields.js';
 import { InstructorPicker } from './InstructorPicker.jsx';
+// Step 4: the slots planned on a week
+import { SlotPlanner } from './SlotPlanner.jsx';
 import './offerings.css';
 // The numbered steps and orange stepper (same look as the New course form)
 import { FormStep, FormStepper } from '../../components/ui/FormStepper.jsx';
@@ -24,8 +25,6 @@ import { FormStep, FormStepper } from '../../components/ui/FormStepper.jsx';
 import { draftTimeText, useDraftAutosave, useFormDraft } from '../../hooks/useFormDraft.js';
 // One course for several semesters at once (DMET 502 for DMET 5 and CSEN 7): one offering per semester
 import { multiSemesterBody, semesterGroupsText, semestersOf, suggestedAllGroups } from './offeringFields.js';
-// Which weekly meeting of its group each slot line is
-import { meetingInfo } from './offeringFields.js';
 // Explaining where the tutorial groups come from (another course of the same students)
 import { lectureSplitOf, rangesText, renumberSections } from './offeringFields.js';
 
@@ -195,16 +194,6 @@ export function OfferingFormPage() {
   }
   const setGroup = (key, change) => setGroups((rows) => rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
   const setSlot = (key, change) => setSlots((rows) => rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
-  // A new row repeats the last one: groups are usually entered in runs
-  const addSlot = () =>
-    setSemRows((rows) => {
-      const last = rows[rows.length - 1];
-      return [
-        ...rows,
-        newSlotRow(last ? { type: last.type, groupNumber: String(Number(last.groupNumber) + 1), lectureGroup: last.lectureGroup, day: last.day, period: last.period, maxCapacity: last.maxCapacity } : {}),
-      ];
-    });
-
   async function submit(event) {
     event.preventDefault();
     // Enter before the last step goes to the next one (when this one is filled in)
@@ -268,10 +257,6 @@ export function OfferingFormPage() {
         ...majors.map((m) => ({ id: m, label: `${m} sections`, note: 'tutorials and labs' })),
       ].map((tab) => ({ ...tab, rows: semRows.filter(inTab(tab.id)) }))
     : [];
-  // only the open semester's rows (with one semester, all of them)
-  const shownSlots = severalMajors ? semRows.filter(inTab(slotTab)) : semRows;
-  // "meeting 1 of 2" for each shown line, and where each group starts
-  const meetings = meetingInfo(shownSlots);
 
   // The explanation of the tutorial groups: the other course's split, and whether the lines still match it
   const studyGroupText = semGroups.length ? `${majorsOf(semGroups).join(' + ')} semester ${semGroups[0].semester}` : 'these students';
@@ -282,21 +267,19 @@ export function OfferingFormPage() {
   const semesterTabs = severalSemesters
     ? semesterList.map((semester) => ({ semester, label: semesterGroupsText(groups, semester), rows: slots.filter((r) => semesterOfRow(r) === semester) }))
     : [];
-  // The types a line can have in the open tab
-  const typesHere = !severalMajors ? SLOT_TYPES : slotTab === 'lectures' ? ['Lecture'] : SLOT_TYPES.filter((t) => t !== 'Lecture');
-  // Add a meeting in the open tab: it repeats the tab's last line, or starts one of the tab's kind
-  const addSlotHere = () => {
-    if (!severalMajors) return addSlot();
-    return setSemRows((rows) => {
-      const last = [...rows].reverse().find(inTab(slotTab));
-      const base = last
-        ? { type: last.type, groupNumber: String(Number(last.groupNumber) + 1), lectureGroup: last.lectureGroup, day: last.day, period: last.period, maxCapacity: last.maxCapacity }
-        : slotTab === 'lectures'
-          ? { type: 'Lecture', maxCapacity: '200' }
-          : { type: 'Tutorial', lectureGroup: '1' };
-      // a new group of one major goes after that major's groups; the next majors' groups move up
-      return renumberSections([...rows, newSlotRow({ ...base, ...(slotTab === 'lectures' ? {} : { major: slotTab }) })], majors);
+  // Add a meeting from the planner's dialog: one new row of that type, group and major (the groups are
+  // numbered again like Quick setup's, CSEN first); returns its key so the planner can open it
+  const addMeeting = ({ type, groupNumber, lectureGroup, major }) => {
+    const lecture = type === 'Lecture';
+    const row = newSlotRow({
+      type,
+      groupNumber: String(groupNumber),
+      lectureGroup: String(lectureGroup),
+      maxCapacity: lecture ? '200' : '25',
+      ...(lecture ? {} : { major }),
     });
+    setSemRows((rows) => renumberSections([...rows, row], majors));
+    return row.key;
   };
   // at least one meeting, and with several semesters, meetings in each of them
   const missingMeetings = !slots.length || semesterList.some((s) => !slots.some((r) => semesterOfRow(r) === s));
@@ -483,9 +466,8 @@ export function OfferingFormPage() {
             id="offering-step-slots"
             number={4}
             title="Slots"
-            hint="One line per weekly meeting of each group."
+            hint="Every weekly meeting of each group, placed on the week."
           >
-            <div className="slots-editor">
               {reference && (
                 // Why this many tutorial groups: the same students already have another course this term, and
                 // its groups are the starting point here (not a rule: the server doesn't enforce it)
@@ -520,16 +502,18 @@ export function OfferingFormPage() {
                 </Notice>
               )}
 
+            {/* Everything below the notice uses the step's full width (under "4 Slots") */}
+            <div className="slots-editor slots-wide">
               {/* How it works, in three short steps */}
               <ol className="slots-howto">
                 <li>
                   <strong>Create the groups</strong> with Quick setup (or add meetings one by one).
                 </li>
                 <li>
-                  <strong>Fill in each meeting:</strong> day, period, room and instructor.
+                  <strong>Place each meeting on the week:</strong> click an empty time and choose the meeting, instructor and room.
                 </li>
                 <li>
-                  <strong>Check the week</strong> below for overlaps.
+                  <strong>Fix any clash</strong> shown in red: click the class and change it under the week.
                 </li>
               </ol>
 
@@ -642,178 +626,29 @@ export function OfferingFormPage() {
               </div>
               )}
 
-              {/* The meetings: one table, the column names once, one line per weekly meeting (with several
-                  majors, only the open tab's lines) */}
-              <div className="slots-table" role="table" aria-label="Weekly meetings">
-                {shownSlots.length > 0 && (
-                <div className="slots-head" role="row">
-                  <span role="columnheader">Type</span>
-                  <span role="columnheader">Group</span>
-                  <span role="columnheader" title="The lecture group a tutorial or lab's students attend">Under lecture</span>
-                  <span role="columnheader">Day</span>
-                  <span role="columnheader">Period</span>
-                  <span role="columnheader">Room</span>
-                  <span role="columnheader">Instructor</span>
-                  <span role="columnheader" title="The most students this meeting can take">Capacity</span>
-                  <span role="columnheader" className="visually-hidden">Remove</span>
-                </div>
-                )}
-                {shownSlots.length === 0 && (
-                  <p className="slots-empty text-footnote text-secondary">
-                    {!severalMajors
-                      ? `No meetings yet${severalSemesters ? ` for semester ${activeSemester}` : ''}. Start with Quick setup above: say how many tutorial groups each lecture group has (or Add a meeting by hand).`
-                      : slotTab === 'lectures'
-                        ? 'No lecture yet. Use Quick setup in a major’s tab, or Add a meeting.'
-                        : `No ${slotTab} tutorial or lab yet. Use Quick setup above, or Add a meeting.`}
-                  </p>
-                )}
-                {shownSlots.map((row) => {
-                  const incomplete = !rowDone(row);
-                  const label = `${row.type} ${row.groupNumber}`;
-                  // which weekly meeting of its group this line is (a group meeting twice has two lines)
-                  const meeting = meetings.get(row.key);
-                  return (
-                    <div
-                      key={row.key}
-                      role="row"
-                      className={`slots-line is-${row.type.toLowerCase()}${incomplete ? ' is-incomplete' : ''}${meeting?.startsGroup ? ' is-group-start' : ''}`}
-                    >
-                      <div className="slots-type-cell">
-                        <Select
-                          aria-label={`${label}: type`}
-                          value={row.type}
-                          onChange={(e) => setSlot(row.key, { type: e.target.value })}
-                          disabled={typesHere.length === 1}
-                        >
-                          {typesHere.map((t) => (
-                            <option key={t}>{t}</option>
-                          ))}
-                        </Select>
-                        {meeting?.of > 1 && (
-                          <span
-                            className="slots-meeting tabular"
-                            title={`Meeting ${meeting.number} of ${meeting.of}: ${label} meets ${meeting.of} times a week, one line per meeting`}
-                            aria-label={`meeting ${meeting.number} of ${meeting.of}`}
-                          >
-                            {meeting.number} of {meeting.of}
-                          </span>
-                        )}
-                      </div>
-                      <Input
-                        aria-label={`${label}: group number`}
-                        type="number"
-                        min="1"
-                        inputMode="numeric"
-                        value={row.groupNumber}
-                        onChange={(e) => setSlot(row.key, { groupNumber: e.target.value })}
-                      />
-                      {row.type === 'Lecture' ? (
-                        <span className="slots-none" aria-label={`${label}: no lecture group (it is a lecture)`}>
-                          —
-                        </span>
-                      ) : (
-                        <Input
-                          aria-label={`${label}: under lecture group`}
-                          type="number"
-                          min="1"
-                          inputMode="numeric"
-                          value={row.lectureGroup}
-                          onChange={(e) => setSlot(row.key, { lectureGroup: e.target.value })}
-                        />
-                      )}
-                      <Select
-                        aria-label={`${label}: day`}
-                        value={row.day}
-                        onChange={(e) => setSlot(row.key, { day: e.target.value })}
-                        aria-invalid={!row.day ? true : undefined}
-                      >
-                        <option value="" disabled>
-                          Day…
-                        </option>
-                        {DAYS.map((d) => (
-                          <option key={d.key} value={d.key}>
-                            {d.label}
-                          </option>
-                        ))}
-                      </Select>
-                      <Select
-                        aria-label={`${label}: period`}
-                        value={row.period}
-                        onChange={(e) => setSlot(row.key, { period: e.target.value })}
-                        aria-invalid={!row.period ? true : undefined}
-                      >
-                        <option value="" disabled>
-                          Period…
-                        </option>
-                        {PERIODS.map((p) => (
-                          <option key={p.number} value={p.number}>
-                            {p.startTime}–{p.endTime}
-                          </option>
-                        ))}
-                      </Select>
-                      <Input
-                        aria-label={`${label}: room`}
-                        value={row.room}
-                        onChange={(e) => setSlot(row.key, { room: e.target.value })}
-                        placeholder="Room, e.g. C7.203"
-                        aria-invalid={!row.room.trim() ? true : undefined}
-                      />
-                      <Select
-                        aria-label={`${label}: instructor`}
-                        value={instructorOf(row)}
-                        onChange={(e) => setSlot(row.key, { instructorId: e.target.value })}
-                        aria-invalid={!instructorOf(row) ? true : undefined}
-                      >
-                        {/* Only the instructors assigned to this offering (step 2) */}
-                        <option value="">{chosenInstructors.length ? 'Choose…' : 'Assign instructors in step 2 first'}</option>
-                        {chosenInstructors.map((i) => (
-                          <option key={i._id} value={i._id}>
-                            {i.name}
-                          </option>
-                        ))}
-                      </Select>
-                      <Input
-                        aria-label={`${label}: capacity`}
-                        type="number"
-                        min="0"
-                        inputMode="numeric"
-                        value={row.maxCapacity}
-                        onChange={(e) => setSlot(row.key, { maxCapacity: e.target.value })}
-                      />
-                      <Button
-                        variant="plain"
-                        iconOnly
-                        icon="trash"
-                        label={`Remove ${label}`}
-                        onClick={() => setSemRows((rows) => renumberSections(rows.filter((r) => r.key !== row.key), majors))}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+              {/* The meetings on a week (the GUC timetable): by lecture group and tutorial group on the left,
+                  the lecture group's week on the right, the picked class editable under it */}
+              <SlotPlanner
+                rows={semRows}
+                majors={majors}
+                severalMajors={severalMajors}
+                filter={severalMajors ? slotTab : null}
+                instructors={chosenInstructors}
+                instructorOf={instructorOf}
+                termId={termId}
+                onChange={setSlot}
+                onRemove={(key) => setSemRows((rows) => renumberSections(rows.filter((r) => r.key !== key), majors))}
+                course={course}
+                onAdd={addMeeting}
+              />
 
               <div className="slots-footer">
-                <Button size="sm" icon="plus" onClick={addSlotHere}>
-                  Add a meeting
-                </Button>
                 <span className="text-footnote text-secondary" aria-live="polite">
                   {slots.length} meeting{slots.length === 1 ? '' : 's'}
                   {slotsMissing > 0 ? ` · ${slotsMissing} still need${slotsMissing === 1 ? 's' : ''} a day, period, room or instructor` : ' · all filled in'}
                 </span>
               </div>
             </div>
-          </FormStep>
-          )}
-
-          {/* A preview, not a step: no number */}
-          {shown === 'slots' && (
-          <FormStep
-            id="offering-step-week"
-            title="Week so far"
-            hint={severalSemesters ? `Semester ${activeSemester}'s rows with a room, on the timetable.` : 'Rows with a room, on the timetable.'}
-          >
-            {/* the open semester only: different semesters are different students */}
-            <WeeklySchedule slots={previewSlots(semRows, course)} emptyText="Give a slot a room to see it here." />
           </FormStep>
           )}
 
@@ -846,7 +681,7 @@ export function OfferingFormPage() {
                       : 'Give every slot an instructor.'}
               </span>
             )}
-            <Button variant="secondary" onClick={() => navigate(back.to)}>
+            <Button variant="secondary" onClick={() => navigate(back.to, { replace: true })}>
               Cancel
             </Button>
             {stepIndex > 0 && (

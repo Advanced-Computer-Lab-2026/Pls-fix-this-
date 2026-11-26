@@ -344,12 +344,11 @@ function MandatoryTab({ student, terms, termId, onTermChange }) {
         {!candidates ? (
           <Skeleton width="60%" />
         ) : candidates.length === 0 ? (
-          // Nothing left to take again: the app's success notice, saying why
-          <Notice tone="success" title="No mandatory courses left">
-            {approvedRemovals.length
-              ? `${approvedRemovals.length === 1 ? 'The last mandatory course was' : `${approvedRemovals.length} mandatory courses were`} removed by the coordinator.`
-              : 'The student has no failed or unattended course to take again.'}
-          </Notice>
+          // Nothing left to take again: the "None" badge says so; the approved removals below say why.
+          // With no removals either, one quiet line keeps the panel from looking empty.
+          approvedRemovals.length === 0 && (
+            <p className="text-secondary">The student has no failed or unattended course to take again.</p>
+          )
         ) : (
           <ul className="rows" data-testid="mandatory-list">
             {candidates.map((c) => {
@@ -386,7 +385,10 @@ function MandatoryTab({ student, terms, termId, onTermChange }) {
         {/* Courses whose removal the coordinator approved: no longer mandatory. A pending request shows
             on its course's row above; a rejected one leaves the course mandatory. */}
         {approvedRemovals.length > 0 && (
-          <details className="removed-list" open={candidates?.length === 0 || undefined}>
+          <details
+            className={`removed-list${candidates?.length ? '' : ' is-first'}`}
+            open={candidates?.length === 0 || undefined}
+          >
             <summary>
               <Icon name="chevron-down" size={16} />
               <span>Removed by the coordinator</span>
@@ -712,7 +714,7 @@ function EligibleCourses({ student, terms, termId, onTermChange, mandatoryCodes 
                 render: (c) => (
                   <span className="cell-two">
                     <strong className="tabular nowrap">{c.courseCode}</strong>
-                    <span>{c.courseName}</span>
+                    <span className="cell-clamp-2">{c.courseName}</span>
                   </span>
                 ),
               },
@@ -928,7 +930,7 @@ function ExitExamTab({ student, mine }) {
               render: (r) => (
                 <span className="cell-two">
                   <strong className="tabular">{r.course.courseCode}</strong>
-                  <span>{r.course.courseName}</span>
+                  <span className="cell-clamp-2">{r.course.courseName}</span>
                 </span>
               ),
             },

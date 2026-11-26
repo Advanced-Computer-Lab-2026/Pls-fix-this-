@@ -22,6 +22,68 @@ export function Bach({ children }) {
   return children.split(/(bachelor)/i).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 }
 
+// Course codes as small chips; a long list shows the first few and a "+N more" toggle
+//   items: [{ code, note? }] (the note, e.g. "now in Spring 2027/2028", shows after the code)
+function CodeChips({ items, max = 6 }) {
+  const [all, setAll] = useState(false);
+  const shown = all || items.length <= max + 1 ? items : items.slice(0, max);
+  return (
+    <span className="gp-chips">
+      {shown.map(({ code, note }) => (
+        <span key={code} className="gp-chip">
+          <strong>{code}</strong>
+          {note && <span className="gp-chip-note">{note}</span>}
+        </span>
+      ))}
+      {items.length > shown.length && (
+        <button type="button" className="gp-chip gp-chip-more" onClick={() => setAll(true)}>
+          +{items.length - shown.length} more
+        </button>
+      )}
+      {all && items.length > max + 1 && (
+        <button type="button" className="gp-chip gp-chip-more" onClick={() => setAll(false)}>
+          Show less
+        </button>
+      )}
+    </span>
+  );
+}
+
+// Req 59 in the plan: why the student is not bachelor-eligible by the bachelor semester, as at most
+// three short lines: courses placed too late (move them earlier), courses not placed yet, and too
+// many failed courses
+function EligibilityNotice({ eligibility, bachelorName, choices }) {
+  const missing = [...eligibility.missingEnglish, ...eligibility.incompleteCourses];
+  const tooLate = missing.filter((code) => choices[code]).map((code) => ({ code, note: `now in ${choices[code]}` }));
+  const unplaced = missing.filter((code) => !choices[code]).map((code) => ({ code }));
+  const failed = eligibility.failedCourses ?? [];
+  return (
+    <Notice tone="warning" title={<>Not <strong>bachelor</strong>-eligible by {bachelorName}</>}>
+      <p className="gp-why">These must be passed or placed in a term before it.</p>
+      <dl className="gp-reasons">
+        {tooLate.length > 0 && (
+          <div>
+            <dt>Move earlier</dt>
+            <dd><CodeChips items={tooLate} /></dd>
+          </div>
+        )}
+        {unplaced.length > 0 && (
+          <div>
+            <dt>Not placed yet ({unplaced.length})</dt>
+            <dd><CodeChips items={unplaced} /></dd>
+          </div>
+        )}
+        {failed.length > 2 && (
+          <div>
+            <dt>Too many failed (at most 2)</dt>
+            <dd><CodeChips items={failed.map((code) => ({ code }))} /></dd>
+          </div>
+        )}
+      </dl>
+    </Notice>
+  );
+}
+
 // Req 113: the Coordinator's response note on an accepted or rejected plan
 function DecisionNote({ plan, testId }) {
   if (!plan?.decision) return null;
@@ -354,21 +416,32 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   const currentIsBachelor = Boolean(current) && current.name === bachelorName;
   const go = (step) => setSelected(terms[Math.min(terms.length - 1, Math.max(0, currentIndex + step))].name);
 
-  // Why a course cannot go in the current term ('' = it can)
+  // Why a course cannot go in the current term ('' = it can). Short labels: the courses are listed
+  // grouped by them under the requirements ("Not offered in Summer", "Needs CSEN 401 first"...)
   function reasonFor(course) {
-    if (!course.offeringSeasons.includes(termOf(current.season))) return 'not offered then';
+    if (!course.offeringSeasons.includes(termOf(current.season))) return `Not offered in ${termOf(current.season)}`;
     const missing = course.prerequisites.find((p) => {
       if (!byCode.has(p.courseCode)) return false; // passed or being taken now
       const at = choices[p.courseCode];
       return !at || termIndex.get(at) >= termIndex.get(current.name);
     });
-    if (missing) return `needs ${missing.courseCode} first`;
+    if (missing) return `Needs ${missing.courseCode} in an earlier term`;
     if (currentIsBachelor && course.courseCode !== project.courseCode) {
-      if (isBachelorHuma(course.courseCode)) return bachelorHuma.length >= BACHELOR_MAX.huma ? 'bachelor limit' : '';
-      if (course.courseType !== 'core' || bachelorCore.length >= BACHELOR_MAX.core) return 'bachelor limit';
+      if (isBachelorHuma(course.courseCode)) return bachelorHuma.length >= BACHELOR_MAX.huma ? `Bachelor semester has its ${BACHELOR_MAX.huma} humanities` : '';
+      if (course.courseType !== 'core') return 'Not allowed in the bachelor semester';
+      if (bachelorCore.length >= BACHELOR_MAX.core) return `Bachelor semester has its ${BACHELOR_MAX.core} core courses`;
     }
     return '';
   }
+  // The courses that can't go in this term, grouped by reason: [[reason, [codes]]]
+  const blockedByReason = (courses) => {
+    const groups = new Map();
+    for (const c of courses) {
+      const reason = reasonFor(c);
+      if (reason) groups.set(reason, [...(groups.get(reason) ?? []), c.courseCode]);
+    }
+    return [...groups];
+  };
 
   const unplaced = remainingCourses.filter((c) => !choices[c.courseCode]);
   const unplacedRequired = unplaced.filter((c) => c.courseType !== 'elective');
@@ -478,20 +551,11 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
           <Notice tone="warning">Only core courses and humanities fit in the <strong>bachelor</strong> semester: move {bachelorOther.map((c) => c.courseCode).join(', ')}.</Notice>
         )}
         {plan?.bachelorEligibility && !plan.bachelorEligibility.eligible && bachelorName === savedBachelorName && (
-          <Notice tone="warning" title={<>Not <strong>bachelor</strong>-eligible by then</>}>
-            Pass or place before it:{' '}
-            <Bach>
-            {[...plan.bachelorEligibility.missingEnglish, ...plan.bachelorEligibility.incompleteCourses]
-              // Where each missing course is placed now (or that it is not placed yet)
-              .map((code) => {
-                const at = choices[code];
-                if (!at) return `${code} (not placed yet)`;
-                return `${code} (placed in ${at}${at === bachelorName ? ', the bachelor semester itself' : termIndex.get(at) > termIndex.get(bachelorName) ? ', after it' : ''})`;
-              })
-              .join(', ') || 'at most 2 failed semester 1-6 courses may be left'}
-            </Bach>
-            .
-          </Notice>
+          <EligibilityNotice
+            eligibility={plan.bachelorEligibility}
+            bachelorName={bachelorName}
+            choices={choices}
+          />
         )}
       </div>
 
@@ -706,9 +770,19 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
                         ))}
                         {group.courses.length === 0 && <p className="gp-empty">Nothing left to place.</p>}
                         {hidden > 0 && (
-                          <p className="gp-empty">
-                            {hidden} more can&apos;t go in {current.name}: <Bach>{group.courses.filter((c) => reasonFor(c)).map((c) => `${c.courseCode} (${reasonFor(c)})`).join(', ')}</Bach>.
-                          </p>
+                          <div className="gp-blocked">
+                            <p className="gp-blocked-title">
+                              {hidden} can&apos;t go in {current.name}
+                            </p>
+                            <dl className="gp-reasons">
+                              {blockedByReason(group.courses).map(([reason, codes]) => (
+                                <div key={reason}>
+                                  <dt><Bach>{reason}</Bach></dt>
+                                  <dd><CodeChips items={codes.map((code) => ({ code }))} max={4} /></dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
                         )}
                       </div>
                     )}

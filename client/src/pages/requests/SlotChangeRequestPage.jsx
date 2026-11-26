@@ -3,7 +3,7 @@
 //   47  the current slot next to every alternative: seats left and the clashes each would cause
 //   48  while it's pending: approve one of the alternatives that fits, or reject, with a note
 // The server checks again on approval; the slot and the seats move together, all or nothing.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
@@ -40,6 +40,14 @@ export function SlotChangeRequestPage() {
     [request?.student?._id, request?.term?._id, request?.status]
   );
   const [deciding, setDeciding] = useState(null); // { decision, slot? }
+  // Req 47 preview: the alternative whose time is tried in the student's week below
+  const [previewId, setPreviewId] = useState(null);
+  const weekRef = useRef(null);
+  function preview(s) {
+    const on = String(previewId) === String(s.slotId);
+    setPreviewId(on ? null : s.slotId);
+    if (!on) weekRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   const back = { to: `/slot-change-requests${location.state?.fromList ?? ''}`, label: 'Slot-change requests' };
 
   if (error) {
@@ -88,23 +96,54 @@ export function SlotChangeRequestPage() {
     },
     { key: 'clashes', header: 'Clashes with', render: (s) => (s.clashes.length ? s.clashes.join('; ') : <span className="text-secondary">Nothing</span>) },
     { key: 'fit', header: 'Fit', render: (s) => <Badge tone={fitOf(s).tone}>{fitOf(s).label}</Badge> },
-    ...(pending
-      ? [
-          {
-            key: 'approve',
-            header: <span className="visually-hidden">Approve</span>,
-            align: 'end',
-            render: (s) => (
+    // Preview sits in the same cell as Approve (before it), so the table is no wider than before
+    {
+      key: 'approve',
+      header: <span className="visually-hidden">{pending ? 'Preview and approve' : 'Preview'}</span>,
+      align: 'end',
+      render: (s) => {
+        const on = String(previewId) === String(s.slotId);
+        return (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)', whiteSpace: 'nowrap' }}>
+            <Button size="sm" variant="secondary" aria-pressed={on} onClick={() => preview(s)} disabled={!schedule}>
+              {on ? 'Hide preview' : 'Preview'}
+            </Button>
+            {pending && (
               <Button size="sm" variant={s.usable ? 'primary' : 'secondary'} disabled={!s.usable} onClick={() => setDeciding({ decision: 'Approved', slot: s })}>
                 Approve
               </Button>
-            ),
-          },
-        ]
-      : []),
+            )}
+          </span>
+        );
+      },
+    },
   ];
 
   const summary = comparison?.summary;
+
+  // The week with the request's slot moved to the previewed alternative (outlined); without a
+  // preview, the week as it is with the slot in question outlined
+  const previewed = previewId ? (comparison?.alternatives ?? []).find((s) => String(s.slotId) === String(previewId)) : null;
+  const isCurrent = (s) => String(s.slotId) === String(r?.currentSlot?.slotId);
+  const weekSlots =
+    schedule && previewed
+      ? schedule.slots.map((s) =>
+          isCurrent(s)
+            ? {
+                ...s,
+                slotId: previewed.slotId,
+                type: previewed.type,
+                groupNumber: previewed.groupNumber,
+                day: previewed.day,
+                startTime: previewed.startTime,
+                endTime: previewed.endTime,
+                room: previewed.room,
+                instructor: previewed.instructor,
+              }
+            : s
+        )
+      : schedule?.slots;
+  const outlined = previewed ? (s) => String(s.slotId) === String(previewed.slotId) : isCurrent;
 
   return (
     <>
@@ -206,13 +245,29 @@ export function SlotChangeRequestPage() {
           )}
         </Panel>
 
-        <Panel title="The student’s week" description="The slot in question is outlined.">
-          {schedule ? (
-            <WeeklySchedule slots={schedule.slots} highlight={(s) => String(s.slotId) === String(r?.currentSlot?.slotId)} />
-          ) : (
-            <p className="text-callout text-secondary">{r ? 'The schedule isn’t available.' : ''}</p>
-          )}
-        </Panel>
+        <div ref={weekRef}>
+          <Panel
+            title={previewed ? 'Preview: the student’s week after the change' : 'The student’s week'}
+            description={
+              previewed
+                ? `${previewed.type} ${previewed.groupNumber}, ${when(previewed)}${previewed.room ? `, room ${previewed.room}` : ''}, is outlined in place of their current slot.${previewed.clashes.length ? ` It clashes with ${previewed.clashes.join('; ')}.` : ''}`
+                : 'The slot in question is outlined.'
+            }
+            actions={
+              previewed && (
+                <Button size="sm" variant="secondary" onClick={() => setPreviewId(null)}>
+                  Hide preview
+                </Button>
+              )
+            }
+          >
+            {schedule ? (
+              <WeeklySchedule slots={weekSlots} highlight={outlined} />
+            ) : (
+              <p className="text-callout text-secondary">{r ? 'The schedule isn’t available.' : ''}</p>
+            )}
+          </Panel>
+        </div>
       </div>
 
       {deciding && (
