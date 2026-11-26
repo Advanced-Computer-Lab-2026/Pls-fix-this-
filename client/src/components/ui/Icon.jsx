@@ -45,6 +45,8 @@ const PATHS = {
   transcript: 'M6 3h9l5 5v13H6zM14 3v6h6M9 13h7M9 17h7',
   invoice: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3',
   preferences: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
+  // A graduation cap: the board, the cap under it and the tassel
+  graduation: 'M2 9l10-5 10 5-10 5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6',
 };
 
 export function Icon({ name, size = 20, label, className, strokeWidth = 1.75 }) {

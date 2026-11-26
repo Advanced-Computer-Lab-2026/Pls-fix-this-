@@ -3,29 +3,33 @@
 /* The overall counts */
 .dashboard-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  /* Card-sized tiles side by side, not stretched across the page */
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 15rem));
   gap: var(--space-3);
 }
 
 .dashboard-tile {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 6.5rem;
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
 .dashboard-tile-value {
-  font-size: 1.75rem;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  font-weight: 700;
   line-height: 1.1;
   color: var(--color-text);
 }
 
-.dashboard-tile.is-warning {
-  border-inline-start: 3px solid var(--color-accent);
+.dashboard-tile.is-warning .dashboard-tile-value {
+  color: var(--color-accent);
 }
 
 .dashboard-tabs {
@@ -140,3 +144,4 @@
     padding: var(--space-3);
   }
 }
+

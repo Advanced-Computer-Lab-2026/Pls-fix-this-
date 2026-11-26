@@ -12,7 +12,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, DataTable, FilterChips, FilterSelect, Icon, Notice, Pagination, Panel, PersonCell, Skeleton, StatusBadge, Tabs, Toolbar,
+  Badge, ClearFilters, DataTable, FilterChips, FilterSelect, Icon, Notice, Pagination, Panel, PersonCell, Skeleton, StatusBadge, Tabs, Toolbar,
 } from '../../components/ui';
 import './dashboard.css';
 
@@ -50,10 +50,14 @@ function groupsOf(tab, d) {
       return {
         key,
         title: g.advisor?.fullName ?? 'No advisor assigned',
-        detail: `${g.total} advising ${g.total === 1 ? 'student' : 'students'}`,
+        detail: [
+          `${g.total} advising ${g.total === 1 ? 'student' : 'students'}`,
+          ...(g.pendingRequests ?? []).map((p) => `${p.count} ${(REQUEST_LABELS[p.type] ?? p.type).toLowerCase()}`),
+        ].join(' · '),
         count: g.total,
         waiting: g.withPendingRequests,
         filter: { studentType: 'advising', advisor: key },
+        statuses: g.statuses,
       };
     });
   }
@@ -71,6 +75,7 @@ function groupsOf(tab, d) {
 function Summary({ summary }) {
   const tiles = [
     { label: 'Students', value: summary.totalStudents },
+    { label: 'Students waiting on a decision', value: summary.withPendingRequests },
     // Req 122's wording: the requests themselves (one student can have several waiting)
     { label: 'Requests awaiting action', value: summary.pendingRequests, tone: summary.pendingRequests ? 'warning' : undefined },
   ];
@@ -94,13 +99,13 @@ function GroupStudents({ tab, group, query, setQuery }) {
   const { data, loading, error } = useLoad(() => api.get('/dashboard', criteria), [JSON.stringify(criteria)]);
   const total = data?.pagination?.total ?? 0;
 
-  // Normal students have no advisor, no advising workflow to block and no requests to wait on
+  // Normal students have no advisor and no requests to wait on (their blocking step is shown)
   const normal = group.filter.studentType === 'normal';
   const columns = [
     { key: 'student', header: 'Student', render: (s) => <PersonCell name={s.fullName} detail={s.studentId} /> },
     tab !== 'type' && { key: 'type', header: 'Student type', render: (s) => (s.studentType === 'advising' ? 'Advising' : 'Normal') },
     { key: 'status', header: 'Workflow status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
-    !normal && { key: 'blocking', header: 'Blocking step', render: (s) => (s.blockingStep === 'None' ? none : s.blockingStep) },
+    { key: 'blocking', header: 'Blocking step', render: (s) => (s.blockingStep === 'None' ? none : s.blockingStep) },
     !normal && {
       key: 'requests',
       header: 'Requests awaiting action',
@@ -124,29 +129,16 @@ function GroupStudents({ tab, group, query, setQuery }) {
   return (
     <div className="dashboard-group-body">
       <Toolbar>
-        {/* Within a student type: narrow to one workflow status. Outside FilterChips: the filter row
-            only draws real filters (FilterSelect, FilterDate), so these buttons would be dropped */}
-        {group.statuses && (
-            <span className="chip-group">
-              {group.statuses
-                .filter((s) => s.count)
-                .map((s) => {
-                  const active = query.status === s.status;
-                  return (
-                    <button
-                      key={s.status}
-                      type="button"
-                      className={`dashboard-status${active ? ' is-active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => setQuery({ status: active ? '' : s.status })}
-                    >
-                      {s.status} <strong className="tabular">{s.count}</strong>
-                    </button>
-                  );
-                })}
-            </span>
-          )}
+        {/* Within a student type: narrow to one workflow status (with how many students have it) */}
         <FilterChips>
+          {group.statuses && (
+            <FilterSelect
+              label="Workflow status"
+              value={query.status}
+              onChange={(v) => setQuery({ status: v })}
+              options={group.statuses.filter((s) => s.count).map((s) => ({ value: s.status, label: `${s.status} (${s.count})` }))}
+            />
+          )}
           {tab !== 'request' && !normal && (
             <FilterSelect
               label="Show"
@@ -156,6 +148,7 @@ function GroupStudents({ tab, group, query, setQuery }) {
               options={[{ value: 'true', label: 'Only with requests awaiting action' }]}
             />
           )}
+          <ClearFilters visible={Boolean(query.status || query.pendingOnly)} onClear={() => setQuery({ status: '', pendingOnly: '' })} />
         </FilterChips>
       </Toolbar>
       {error && <Notice tone="danger">{error.message}</Notice>}

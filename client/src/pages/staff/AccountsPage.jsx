@@ -8,7 +8,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { ROLE_LABELS } from '../../session/menu.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
-  Badge, Button, ClearFilters, ConfirmDialog, DataTable, FilterChips, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar, useToast,
+  Badge, Button, ConfirmDialog, DataTable, FilterBar, FilterSelect, Notice, Pagination, Panel, SearchField, Toolbar, useToast,
   PersonCell,
 } from '../../components/ui';
 
@@ -50,7 +50,7 @@ export function AccountsPage() {
       ),
     },
     { key: 'role', header: 'Role', render: (u) => ROLE_LABELS[u.role] ?? u.role },
-    { key: 'status', header: 'Status', render: (u) => <Badge tone={u.isActive ? 'success' : 'danger'}>{u.isActive ? 'Active' : 'Inactive'}</Badge> },
+    { key: 'status', header: 'Status', render: (u) => <Badge tone={u.isActive ? 'success' : 'danger'}>{u.isActive ? 'Active' : 'Deactivated'}</Badge> },
     {
       key: 'actions',
       header: <span className="visually-hidden">Actions</span>,
@@ -77,28 +77,26 @@ export function AccountsPage() {
       <Panel padded={false}>
         <Toolbar>
           <SearchField value={query.search ?? ''} onChange={(search) => setQuery({ search })} placeholder="Search by name, email or student ID" />
-          <FilterChips>
-            <ClearFilters visible={narrowed} onClear={() => clearQuery(['search', 'role', 'accountStatus'])} />
-          </FilterChips>
-        </Toolbar>
-        <DataTable
-          label="Accounts"
-          columnFilters={{
-            role: (
-              <FilterSelect label="Role" value={query.role} onChange={(v) => setQuery({ role: v })} options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))} />
-            ),
-            status: (
+          <FilterBar
+            count={data ? data.total : undefined}
+            noun="accounts"
+            onClearAll={() => clearQuery(['search', 'role', 'accountStatus'])}
+            filters={[
+              <FilterSelect label="Role" value={query.role} onChange={(v) => setQuery({ role: v })} options={Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))} />,
               <FilterSelect
                 label="Status"
                 value={query.accountStatus}
                 onChange={(v) => setQuery({ accountStatus: v })}
                 options={[
                   { value: 'active', label: 'Active' },
-                  { value: 'inactive', label: 'Inactive' },
+                  { value: 'inactive', label: 'Deactivated' },
                 ]}
-              />
-            ),
-          }}
+              />,
+            ]}
+          />
+        </Toolbar>
+        <DataTable
+          label="Accounts"
           columns={columns}
           rows={data?.users ?? []}
           rowKey={(u) => u.id}

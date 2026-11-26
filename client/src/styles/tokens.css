@@ -26,11 +26,13 @@
   --accent-600: #a8450a;
   --accent-700: #8f3a06;
 
-  --red-50: #fdecec;
-  --red-500: #d1242f;
-  --red-600: #b21d27;
-  --green-50: #e8f5ec;
-  --green-600: #1a7f3c;
+  /* Red and green are earthy (brick, forest) so they sit with the burnt-orange accent; white text
+     on red-500 and green-600 stays above 4.5:1 */
+  --red-50: #f8ece8;
+  --red-500: #b0412e;
+  --red-600: #943423;
+  --green-50: #edf2eb;
+  --green-600: #3f7a4f;
   --amber-50: #fdf3e2;
   --amber-700: #8a5300;
   /* Avatar colours only (PersonCell): people in a list told apart at a glance */

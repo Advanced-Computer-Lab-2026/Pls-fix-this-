@@ -1,0 +1,3 @@
+code,name,courseType,faculty,recommendedFor,offeringSeasons,lectureHours,tutorialHours,labHours,prerequisites
+CSEN 911,Cloud Computing,elective,MET,CSEN;DMET,Winter,2,2,0,CSEN 301
+CSEN 912,Distributed Systems,elective,MET,CSEN;DMET,Spring,2,2,0,CSEN 501

@@ -1,13 +1,8 @@
-// Seed: the request data no other seed creates, so every Sprint 2 list has something to show:
-//   - extra-hours requests (reqs 83-87, 95): one Pending, one Approved, one Rejected
-//   - a slot-change request from an advising student (reqs 40-48)
-//   - an open swap request from a normal student (reqs 35-39)
-// Scheduling preferences are not seeded: students fill them in themselves.
-// The requests go through the modules' own services, as the logged-in person would do it, so they
-// pass the same checks as the app. Only ADDS data; a step that is already done, or whose
-// prerequisites are missing, is skipped with its reason.
-// Run after: seed:evaluation, teams34.seed.js, team4.sprint2.seed.js (npm run seed:all does all).
-// Run from server/:  node seed/requests.seed.js
+// Seed: Lilian Eskaros's pending extra-hours request (Spring 2026/2027, BACH 800), through the
+// extra-hours service as her Advisor would send it. Every other request of the evaluation (extra
+// hours in each status, slot changes, swaps, exit exams...) is made by evaluation-scenario.seed.js.
+// Only ADDS data: when she already has a pending request it is skipped with its reason.
+// Run from server/:  node seed/requests.seed.js   (npm run seed:all runs it)
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
@@ -17,14 +12,10 @@ import Course from '../src/modules/courses/courses.model.js';
 import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import AcademicRecord from '../src/modules/academic-records/academic-records.model.js';
 import CourseOffering from '../src/modules/courseOfferings/courseOfferings.model.js';
-import { Schedule, ScheduleSlot } from '../src/modules/schedules/schedules.model.js';
-import { createRequest, decideRequest } from '../src/modules/extra-hours/extra-hours.service.js';
+import { createRequest } from '../src/modules/extra-hours/extra-hours.service.js';
 import ExtraHoursRequest from '../src/modules/extra-hours/extra-hours.model.js';
-import { requestSlotChange } from '../src/modules/slot-changes/slot-changes.service.js';
-import { submitSwapRequest } from '../src/modules/swaps/swaps.service.js';
 
 const asUser = (u) => ({ id: String(u._id), name: u.fullName, email: u.gucEmail, role: u.role });
-const byEmail = (gucEmail) => User.findOne({ gucEmail });
 
 async function step(label, action) {
   try {
@@ -56,17 +47,13 @@ async function coursesToRequest(student, term, maxHours) {
 }
 
 // studentId: university ID; maxHours: what the eligibility rules allow this student
-async function extraHours(studentId, term, maxHours, decision) {
+async function extraHours(studentId, term, maxHours) {
   const student = await User.findOne({ studentId }).populate('advisorId');
   if (!student?.advisorId) throw new Error(`${studentId} or their advisor not found`);
-  if (await ExtraHoursRequest.exists({ student: student._id })) throw new Error(`${studentId} already has an extra-hours request`);
+  if (await ExtraHoursRequest.exists({ student: student._id, decision: 'Pending' })) throw new Error(`${studentId} already has a pending extra-hours request`);
   const { ids, hours, codes } = await coursesToRequest(student, term, maxHours);
   const request = await createRequest(asUser(student.advisorId), { studentId, termId: String(term._id), courses: ids, requestedHours: hours });
-  if (decision) {
-    const coordinator = await User.findOne({ role: 'coordinator', isActive: true });
-    await decideRequest(asUser(coordinator), String(request.id), decision);
-  }
-  return `${studentId} ${hours} h (${codes}) ${decision?.decision ?? 'Pending'}`;
+  return `${studentId} ${hours} h (${codes}) Pending (${request.id})`;
 }
 
 async function seed() {
@@ -76,34 +63,6 @@ async function seed() {
 
   // --- Extra hours (Team 2). Semester 5 may add 3 hours; a student graduating within a year up to 34 in total
   await step('extra hours, pending', () => extraHours('58-3012', spring, 3));
-  await step('extra hours, approved', () =>
-    extraHours('52-1190', spring, 8, { decision: 'Approved', note: 'Approved: the student graduates this year and the total stays within 34 hours.' }));
-  await step('extra hours, rejected', () =>
-    extraHours('52-0961', spring, 8, { decision: 'Rejected', note: 'Rejected: finish the failed course first, then request again.' }));
-
-  // --- Slot change (Teams 3 and 4): the advising student whose schedule is Ready for Student Review
-  await step('slot-change request', async () => {
-    const student = await byEmail('team34.advising@student.guc.edu.eg');
-    if (!student) throw new Error('team34.advising is missing: run seed/teams34.seed.js and seed/team4.sprint2.seed.js first');
-    const schedule = await Schedule.findOne({ student: student._id, status: 'Ready for Student Review' });
-    if (!schedule) throw new Error('team34.advising has no schedule that is Ready for Student Review');
-    const row = await ScheduleSlot.findOne({ scheduleId: schedule._id });
-    if (!row) throw new Error('that schedule has no slots');
-    await requestSlotChange(asUser(student), { slotId: String(row.slotId), preferenceNote: 'I would prefer a morning group if one has seats.' });
-    return 'team34.advising asked to change one slot';
-  });
-
-  // --- Swap (Team 4): normal1 asks to move into normal2's tutorial group
-  await step('swap request', async () => {
-    const [one, two] = await Promise.all([byEmail('team34.normal1@student.guc.edu.eg'), byEmail('team34.normal2@student.guc.edu.eg')]);
-    if (!one || !two) throw new Error('team34.normal1/2 are missing: run seed/teams34.seed.js first');
-    const theirs = await Schedule.findOne({ student: two._id, tutorialGroupId: { $ne: null } }).sort({ createdAt: -1 });
-    if (!theirs) throw new Error('team34.normal2 has no group: run seed/team4.sprint2.seed.js first');
-    await submitSwapRequest(asUser(one), { desiredGroupIds: [String(theirs.tutorialGroupId)] });
-    return 'team34.normal1 asked to swap into the group of team34.normal2';
-  });
-
-  // Scheduling preferences are not seeded: every student starts with an empty form and fills it in
 }
 
 try {

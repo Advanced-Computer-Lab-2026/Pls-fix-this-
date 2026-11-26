@@ -18,8 +18,9 @@
 //   Mariam Fouad 52-2102  failed CSEN 703 (FF)  no plan yet: the same, leaving CSEN 703 out
 // (Set submitPlan: true on a student to have the seed create and submit the plan instead.)
 //
-// Only touches these two students: if they exist, their transcript, graduation plans and
-// exit-exam requests are reset first, so the seed can be run again.
+// Only touches these two students. One who already exists is left as they are (so the shared seed
+// can run again); with --reset their transcript, graduation plans and exit-exam requests are reset.
+//   node seed/exitExamPlans.seed.js [--reset]
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
@@ -149,6 +150,10 @@ async function seedStudent({ profile, failed, submitPlan: submit }, { courses, a
 
   // Reset this student only
   let user = await User.findOne({ studentId: profile.studentId });
+  if (user && !process.argv.includes('--reset')) {
+    console.log(`exists ${user.studentId} ${user.fullName}: left as they are (run with --reset to start over)`);
+    return;
+  }
   if (user) {
     user.set(fields);
     await user.save();
@@ -158,7 +163,7 @@ async function seedStudent({ profile, failed, submitPlan: submit }, { courses, a
       ExitExamRequest.deleteMany({ student: user._id }),
     ]);
   } else {
-    user = await User.create({ ...fields, password: 'Password123!' });
+    user = await User.create({ ...fields, password: 'Password1234!' });
   }
   await AcademicRecord.create({ student: user._id, studentId: user.studentId, entries });
 

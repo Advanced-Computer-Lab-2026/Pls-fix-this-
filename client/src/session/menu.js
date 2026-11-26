@@ -10,7 +10,6 @@ const ITEMS = {
   profile: { to: '/profile', label: 'Profile', icon: 'profile' },
   notifications: { to: '/notifications', label: 'Notifications', icon: 'notifications' },
   wallet: { to: '/wallet', label: 'Wallet', icon: 'wallet' },
-  myAdvisor: { to: '/my-advisor', label: 'My advisor', icon: 'advisor' },
   // Teams 3 and 4 (docs/UI_PLAN_TEAMS_3_4.md, "Menu additions")
   terms: { to: '/admin/terms', label: 'Terms', icon: 'terms' },
   courses: { to: '/admin/courses', label: 'Courses', icon: 'courses' },
@@ -42,8 +41,8 @@ const ITEMS = {
   exitExams: { to: '/exit-exams', label: 'Exit exams', icon: 'requests' },
   myRequests: { to: '/my-requests', label: 'My requests', icon: 'requests' },
   // Team 5: graduation plans (reqs 110-114)
-  graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'history' },
-  myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'history' },
+  graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'graduation' },
+  myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'graduation' },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
@@ -58,7 +57,6 @@ const MENUS = {
     'transcript',
     'preferences',
     'finances',
-    'myAdvisor',
     'myRequests',
     'myGraduationPlan',
   ],

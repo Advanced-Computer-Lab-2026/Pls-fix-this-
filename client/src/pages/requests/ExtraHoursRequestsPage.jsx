@@ -47,7 +47,6 @@ export function ExtraHoursRequestsPage() {
     // Req 86 filters on it, so it has its own column ('—' until the student chooses)
     { key: 'settlementOption', header: 'Settlement option', render: (r) => (r.settlementOption && r.settlementOption !== 'none' ? label(r.settlementOption) : <span className="text-secondary">—</span>) },
     { key: 'settlementStatus', header: 'Settlement status', render: (r) => <SettlementBadge status={r.settlementStatus} /> },
-    { key: 'submittedAt', header: 'Submission date', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
   ];
 
   return (

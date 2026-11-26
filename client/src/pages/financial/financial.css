@@ -159,7 +159,7 @@
 }
 
 .fin-step.is-done:not(:last-child)::after {
-  background: var(--tone-success-fg);
+  background: var(--color-accent);
 }
 
 .fin-step-dot {
@@ -177,8 +177,8 @@
 }
 
 .fin-step.is-done .fin-step-dot {
-  border-color: var(--tone-success-fg);
-  background: var(--tone-success-fg);
+  border-color: var(--color-accent);
+  background: var(--color-accent);
 }
 
 .fin-step.is-current .fin-step-dot {
@@ -187,8 +187,8 @@
 }
 
 .fin-step.is-reversed .fin-step-dot {
-  border-color: var(--tone-warning-fg);
-  background: var(--tone-warning-fg);
+  border-color: var(--accent-700);
+  background: var(--accent-700);
 }
 
 .fin-step-text {
@@ -312,13 +312,13 @@
 }
 
 .fin-event.is-success .fin-event-icon {
-  background: color-mix(in srgb, var(--tone-success-fg) 14%, var(--color-surface));
-  color: var(--tone-success-fg);
+  background: color-mix(in srgb, var(--accent-500) 14%, var(--color-surface));
+  color: var(--accent-500);
 }
 
 .fin-event.is-warning .fin-event-icon {
-  background: color-mix(in srgb, var(--tone-warning-fg) 16%, var(--color-surface));
-  color: var(--tone-warning-fg);
+  background: color-mix(in srgb, var(--accent-700) 16%, var(--color-surface));
+  color: var(--accent-700);
 }
 
 .fin-event-body {
@@ -354,22 +354,16 @@
   top: var(--space-5);
 }
 
-/* ---------- Colour: each panel has its own tone, shown in its header ---------- */
+/* ---------- Colour: every panel uses the theme's orange, shown in its header ---------- */
 .fin-panel {
   --fin-tone: var(--color-accent);
   overflow: hidden;
   border-top: 3px solid var(--fin-tone);
 }
 
-.fin-tone-blue { --fin-tone: var(--blue-600); }
-.fin-tone-green { --fin-tone: var(--tone-success-fg); }
-.fin-tone-violet { --fin-tone: var(--violet-600); }
-.fin-tone-teal { --fin-tone: var(--teal-600); }
-.fin-tone-accent { --fin-tone: var(--color-accent); }
 
 .fin-panel > .panel-header {
   align-items: center;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--fin-tone) 10%, var(--color-surface)), var(--color-surface) 70%);
 }
 
 /* Bigger, clearer panel titles */
@@ -403,17 +397,17 @@
 }
 
 /* The charges table picks up the panel's colour */
-.fin-tone-blue .fin-table th {
+.fin-panel .fin-table th {
   background: color-mix(in srgb, var(--fin-tone) 8%, var(--color-surface));
   color: var(--fin-tone);
 }
 
-.fin-tone-blue .fin-table tfoot td {
+.fin-panel .fin-table tfoot td {
   background: color-mix(in srgb, var(--fin-tone) 6%, var(--color-surface));
   color: var(--fin-tone);
 }
 
-/* The summary takes the bill's state colour */
+/* The summary in the theme's orange too (the status badge still says the state) */
 .fin-summary {
   --fin-tone: var(--color-accent);
   border-color: color-mix(in srgb, var(--fin-tone) 30%, var(--color-separator));
@@ -422,8 +416,6 @@
     var(--color-surface);
 }
 
-.fin-summary.is-success { --fin-tone: var(--tone-success-fg); }
-.fin-summary.is-warning { --fin-tone: var(--tone-warning-fg); }
 
 .fin-amount-value {
   color: var(--fin-tone);

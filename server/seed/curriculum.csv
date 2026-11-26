@@ -1,63 +1,63 @@
 code,name,courseType,faculty,recommendedFor,offeringSeasons,lectureHours,tutorialHours,labHours,prerequisites
-CSEN 102,Introduction to Computer Science,core,MET,CSEN:1;DMET:1,Winter,2,2,2,
-MATH 103,Maths,core,MET,CSEN:1;DMET:1,Winter,4,4,0,
-CHEMp 102,Chemistry,core,MET,CSEN:1;DMET:1,Winter,0,0,2,
-CHEMt 102,Chemistry,core,MET,CSEN:1;DMET:1,Winter,2,2,0,
-PHYS 101,Physics,core,MET,CSEN:1;DMET:1,Winter,3,2,0,
-EDPT 201,Production Technology,core,MET,CSEN:1;DMET:1,Winter,1,2,0,
-MATH 203,Mathematics I,core,MET,CSEN:2;DMET:2,Spring,4,4,0,MATH 103
-PHYS 202,Physics II,core,MET,CSEN:2;DMET:2,Spring,3,2,0,PHYS 101
-CSEN 202,Introduction to Computer Programming,core,MET,CSEN:2;DMET:2,Spring,2,2,2,CSEN 102
-ENGD 301,Engineering Drawing & Design,core,MET,CSEN:2;DMET:2,Spring,1,2,0,
-ELCT 201,Digital Logic Design,core,MET,CSEN:2;DMET:2,Spring,2,2,0,
-MATH 301,Mathematics III,core,MET,CSEN:3;DMET:3,Winter,4,4,0,MATH 103;MATH 203
-PHYSp 301,Physics III (p),core,MET,CSEN:3;DMET:3,Winter,0,0,2,
-PHYSt 301,Physics III (t),core,MET,CSEN:3;DMET:3,Winter,3,2,0,PHYS 101;PHYS 202
-ELCT 301,Electric Circuits I,core,MET,CSEN:3;DMET:3,Winter,2,2,2,
-CSEN 301,Data Structures and Algorithms,core,MET,CSEN:3;DMET:3,Winter,2,2,2,CSEN 102;CSEN 202
-MATH 401,Mathematics IV Probability and Statistics,core,MET,CSEN:4;DMET:4,Spring,2,2,0,MATH 103;MATH 203;MATH 301
-CSEN 403,Concepts of Programming Languages,core,MET,CSEN:4;DMET:4,Spring,2,2,0,CSEN 202
-CSIS 402,Computer Organization and System Programming,core,MET,CSEN:4;DMET:4,Spring,2,2,0,ELCT 201
-CSEN 401,Computer Programming Lab,core,MET,CSEN:4;DMET:4,Spring,2,0,2,CSEN 202;CSEN 301
-ELCT 401,Electric Circuits II,core,MET,CSEN:4;DMET:4,Spring,2,2,2,ELCT 301
-COMM 401,Signal and System Theory,core,MET,CSEN:4;DMET:4,Spring,2,2,2,MATH 103
-MATH 501,Mathematics V (Discrete Math),core,MET,CSEN:5;DMET:5,Winter,2,2,0,
-DMET 501,Introduction to Media Engineering,core,MET,CSEN:5;DMET:5,Winter,2,2,0,CSEN 202
-CSEN 501,Data Base I,core,MET,CSEN:5;DMET:5,Winter,2,2,2,
-CSEN 503,Introduction to Communication Networks,core,MET,CSEN:5;DMET:5,Winter,2,2,0,CSEN 301
-CSEN 605,Digital System Design,core,MET,CSEN:5;DMET:5,Winter,2,2,0,
-CSEN 502,Theory of Computation,core,MET,CSEN:5,Winter,4,2,0,CSEN 202
-DMET 502,Computer Graphics,core,MET,DMET:5;CSEN:7,Winter,2,2,2,CSEN 202;CSEN 301
-CSEN 601,Computer System Architecture,core,MET,CSEN:6;DMET:6,Spring,2,2,2,ELCT 201;CSIS 402
-CSEN 602,Operating Systems,core,MET,CSEN:6;DMET:6,Spring,2,2,0,CSEN 301
+CSEN 102,Introduction to Computer Science,core,MET,CSEN:1;DMET:1,Winter;Summer,2,2,2,
+MATH 103,Maths,core,MET,CSEN:1;DMET:1,Winter;Summer,4,4,0,
+CHEMp 102,Chemistry,core,MET,CSEN:1;DMET:1,Winter;Summer,0,0,2,
+CHEMt 102,Chemistry,core,MET,CSEN:1;DMET:1,Winter;Summer,2,2,0,
+PHYS 101,Physics,core,MET,CSEN:1;DMET:1,Winter;Summer,3,2,0,
+EDPT 201,Production Technology,core,MET,CSEN:1;DMET:1,Winter;Summer,1,2,0,
+MATH 203,Mathematics I,core,MET,CSEN:2;DMET:2,Spring;Summer,4,4,0,MATH 103
+PHYS 202,Physics II,core,MET,CSEN:2;DMET:2,Spring;Summer,3,2,0,PHYS 101
+CSEN 202,Introduction to Computer Programming,core,MET,CSEN:2;DMET:2,Spring;Summer,2,2,2,CSEN 102
+ENGD 301,Engineering Drawing & Design,core,MET,CSEN:2;DMET:2,Spring;Summer,1,2,0,
+ELCT 201,Digital Logic Design,core,MET,CSEN:2;DMET:2,Spring;Summer,2,2,0,
+MATH 301,Mathematics III,core,MET,CSEN:3;DMET:3,Winter;Summer,4,4,0,MATH 103;MATH 203
+PHYSp 301,Physics III (p),core,MET,CSEN:3;DMET:3,Winter;Summer,0,0,2,
+PHYSt 301,Physics III (t),core,MET,CSEN:3;DMET:3,Winter;Summer,3,2,0,PHYS 101;PHYS 202
+ELCT 301,Electric Circuits I,core,MET,CSEN:3;DMET:3,Winter;Summer,2,2,2,
+CSEN 301,Data Structures and Algorithms,core,MET,CSEN:3;DMET:3,Winter;Summer,2,2,2,CSEN 102;CSEN 202
+MATH 401,Mathematics IV Probability and Statistics,core,MET,CSEN:4;DMET:4,Spring;Summer,2,2,0,MATH 103;MATH 203;MATH 301
+CSEN 403,Concepts of Programming Languages,core,MET,CSEN:4;DMET:4,Spring;Summer,2,2,0,CSEN 202
+CSIS 402,Computer Organization and System Programming,core,MET,CSEN:4;DMET:4,Spring;Summer,2,2,0,ELCT 201
+CSEN 401,Computer Programming Lab,core,MET,CSEN:4;DMET:4,Spring;Summer,2,0,2,CSEN 202;CSEN 301
+ELCT 401,Electric Circuits II,core,MET,CSEN:4;DMET:4,Spring;Summer,2,2,2,ELCT 301
+COMM 401,Signal and System Theory,core,MET,CSEN:4;DMET:4,Spring;Summer,2,2,2,MATH 103
+MATH 501,Mathematics V (Discrete Math),core,MET,CSEN:5;DMET:5,Winter;Summer,2,2,0,
+DMET 501,Introduction to Media Engineering,core,MET,CSEN:5;DMET:5,Winter;Summer,2,2,0,CSEN 202
+CSEN 501,Data Base I,core,MET,CSEN:5;DMET:5,Winter;Summer,2,2,2,
+CSEN 503,Introduction to Communication Networks,core,MET,CSEN:5;DMET:5,Winter;Summer,2,2,0,CSEN 301
+CSEN 605,Digital System Design,core,MET,CSEN:5;DMET:5,Winter;Summer,2,2,0,
+CSEN 502,Theory of Computation,core,MET,CSEN:5,Winter;Summer,4,2,0,CSEN 202
+DMET 502,Computer Graphics,core,MET,DMET:5;CSEN:7,Winter;Summer,2,2,2,CSEN 202;CSEN 301
+CSEN 601,Computer System Architecture,core,MET,CSEN:6;DMET:6,Spring;Summer,2,2,2,ELCT 201;CSIS 402
+CSEN 602,Operating Systems,core,MET,CSEN:6;DMET:6,Spring;Summer,2,2,0,CSEN 301
 MNGT 601,Introduction to Management,huma,MET,CSEN:6;DMET:6,Spring,2,0,0,
-DMET 602,Network and Media lab,core,MET,CSEN:6;DMET:6,Spring,2,0,2,CSEN 503
-CSEN 603,Software Engineering,core,MET,CSEN:6,Spring,2,0,2,
-CSEN 604,Data Bases II,core,MET,CSEN:6,Spring,2,0,2,CSEN 501
-DMET 601,Web Technologies and Usability,core,MET,DMET:6,Spring,2,0,2,CSEN 202
-DMET 603,Digital Signal Processing,core,MET,DMET:6,Spring,2,2,0,COMM 401
-CSEN 701,Embedded System Architecture,core,MET,CSEN:7;DMET:7,Winter,3,2,0,
-CSEN 703,Analysis and Design of Algorithms,core,MET,CSEN:7,Winter,2,2,0,
-CSEN 702,Microprocessors,core,MET,CSEN:7,Winter,3,2,0,CSEN 601
-CSEN 704,Advanced Computer Lab,core,MET,CSEN:7,Winter,0,0,4,
-DMET 702,Visualization and Animation,core,MET,DMET:7,Winter,3,2,2,CSEN 202;CSEN 301;DMET 502
-DMET 703,Video and Audio Technology,core,MET,DMET:7,Winter,2,2,0,DMET 603
-DMET 704,Multimedia & Networking,core,MET,DMET:7,Winter,2,2,0,CSEN 503
-DMET 706,Advanced Media Lab,core,MET,DMET:7,Winter,0,0,4,
-DMET 901,Computer Vision,core,MET,CSEN:9;DMET:9,Winter,2,2,0,DMET 502
-CSEN 901,Artificial Intelligence,core,MET,CSEN:9,Winter,2,2,0,CSEN 301
-CSEN 903,Advanced Computer Lab,core,MET,CSEN:9,Winter,0,0,4,
-DMET 902,Advanced Video Processing,core,MET,DMET:9,Winter,2,2,0,DMET 603;DMET 703
-DMET 904,Advanced Media Lab,core,MET,DMET:9,Winter,0,0,4,
+DMET 602,Network and Media lab,core,MET,CSEN:6;DMET:6,Spring;Summer,2,0,2,CSEN 503
+CSEN 603,Software Engineering,core,MET,CSEN:6,Spring;Summer,2,0,2,
+CSEN 604,Data Bases II,core,MET,CSEN:6,Spring;Summer,2,0,2,CSEN 501
+DMET 601,Web Technologies and Usability,core,MET,DMET:6,Spring;Summer,2,0,2,CSEN 202
+DMET 603,Digital Signal Processing,core,MET,DMET:6,Spring;Summer,2,2,0,COMM 401
+CSEN 701,Embedded System Architecture,core,MET,CSEN:7;DMET:7,Winter;Summer,3,2,0,
+CSEN 703,Analysis and Design of Algorithms,core,MET,CSEN:7,Winter;Summer,2,2,0,
+CSEN 702,Microprocessors,core,MET,CSEN:7,Winter;Summer,3,2,0,CSEN 601
+CSEN 704,Advanced Computer Lab,core,MET,CSEN:7,Winter;Summer,0,0,4,
+DMET 702,Visualization and Animation,core,MET,DMET:7,Winter;Summer,3,2,2,CSEN 202;CSEN 301;DMET 502
+DMET 703,Video and Audio Technology,core,MET,DMET:7,Winter;Summer,2,2,0,DMET 603
+DMET 704,Multimedia & Networking,core,MET,DMET:7,Winter;Summer,2,2,0,CSEN 503
+DMET 706,Advanced Media Lab,core,MET,DMET:7,Winter;Summer,0,0,4,
+DMET 901,Computer Vision,core,MET,CSEN:9;DMET:9,Winter;Summer,2,2,0,DMET 502
+CSEN 901,Artificial Intelligence,core,MET,CSEN:9,Winter;Summer,2,2,0,CSEN 301
+CSEN 903,Advanced Computer Lab,core,MET,CSEN:9,Winter;Summer,0,0,4,
+DMET 902,Advanced Video Processing,core,MET,DMET:9,Winter;Summer,2,2,0,DMET 603;DMET 703
+DMET 904,Advanced Media Lab,core,MET,DMET:9,Winter;Summer,0,0,4,
 HUMA 1001,Project Management,huma,MET,CSEN:10;DMET:10,Spring,2,2,0,
 HUMA 1002,Seminar,huma,MET,CSEN:10;DMET:10,Spring,2,0,0,
-BACH 800,Bachelor Project,core,MET,CSEN:8;DMET:8,Winter;Spring,2,0,0,
-CSEN 1001,Computer and Network Security,core,MET,CSEN:10,Spring,2,2,0,
-CSEN 1002,Advanced Computer Lab,core,MET,CSEN:10,Spring,0,0,4,
-CSEN 1003,Compiler,core,MET,CSEN:10,Spring,2,2,0,CSEN 502
-DMET 1001,Image Processing,core,MET,DMET:10,Spring,2,2,0,DMET 603
-DMET 1002,Advanced Media Lab,core,MET,DMET:10,Spring,0,0,4,
-DMET 1003,Audio and Acoustics,core,MET,DMET:10,Spring,2,2,0,DMET 603;COMM 401
+BACH 800,Bachelor Project,core,MET,CSEN:8;DMET:8,Spring,2,0,0,
+CSEN 1001,Computer and Network Security,core,MET,CSEN:10,Spring;Summer,2,2,0,
+CSEN 1002,Advanced Computer Lab,core,MET,CSEN:10,Spring;Summer,0,0,4,
+CSEN 1003,Compiler,core,MET,CSEN:10,Spring;Summer,2,2,0,CSEN 502
+DMET 1001,Image Processing,core,MET,DMET:10,Spring;Summer,2,2,0,DMET 603
+DMET 1002,Advanced Media Lab,core,MET,DMET:10,Spring;Summer,0,0,4,
+DMET 1003,Audio and Acoustics,core,MET,DMET:10,Spring;Summer,2,2,0,DMET 603;COMM 401
 AS 102,English for Academic Purposes,huma,MET,CSEN;DMET,Winter;Spring,0,2,0,
 SM 101,Scientific Methods,huma,MET,CSEN;DMET,Winter;Spring,0,2,0,
 CPS 402,Communication and Presentation Skills,huma,MET,CSEN;DMET,Winter;Spring,0,2,0,

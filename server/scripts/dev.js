@@ -31,6 +31,12 @@ const INSTALL_HINT = 'Install it with: winget install Stripe.StripeCli (Windows)
 const warn = (message) => console.warn(`\x1b[33m[dev] ${message}\x1b[0m`);
 const info = (message) => console.log(`\x1b[36m[dev] ${message}\x1b[0m`);
 
+// The Stripe CLI: `stripe` on the PATH, or on Windows where winget puts it. A terminal (or VS Code)
+// opened before the CLI was installed does not have winget's folder on its PATH yet.
+const WINGET_STRIPE = process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'stripe.exe');
+const onPath = spawnSync('stripe', ['--version'], { encoding: 'utf8' });
+const stripeCli = !onPath.error ? 'stripe' : WINGET_STRIPE && existsSync(WINGET_STRIPE) ? WINGET_STRIPE : 'stripe';
+
 // The Stripe CLI's environment: the key from server/.env, so no `stripe login` is needed
 const stripeEnv = { ...process.env, STRIPE_API_KEY: stripeKey };
 
@@ -45,7 +51,7 @@ function stripeWebhookSecret() {
     warn('STRIPE_SECRET_KEY must be a test key (sk_test_...). Starting the API without the Stripe CLI.');
     return null;
   }
-  const result = spawnSync('stripe', ['listen', '--print-secret'], { env: stripeEnv, encoding: 'utf8', timeout: 30_000 });
+  const result = spawnSync(stripeCli, ['listen', '--print-secret'], { env: stripeEnv, encoding: 'utf8', timeout: 30_000 });
   if (result.error?.code === 'ENOENT') {
     warn(`The Stripe CLI is not installed, so card payments will stay Pending. ${INSTALL_HINT}`);
     return null;
@@ -87,7 +93,7 @@ api.on('exit', (code) => stopAll(code ?? 0));
 
 if (webhookSecret) {
   info(`Forwarding Stripe webhooks to ${forwardTo}`);
-  const listener = start('stripe', ['listen', '--forward-to', forwardTo, '--events', EVENTS], { env: stripeEnv });
+  const listener = start(stripeCli, ['listen', '--forward-to', forwardTo, '--events', EVENTS], { env: stripeEnv });
   listener.on('exit', (code) => {
     if (!stopping) warn(`The Stripe CLI stopped (exit code ${code}). Card payments will stay Pending until you restart npm run dev.`);
   });

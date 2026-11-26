@@ -3,10 +3,14 @@
 // and each advising student's transcript, which GPA, history, transcript and mandatory courses are
 // calculated from.
 //
-// Run on an empty database, after the courses and terms exist:
+// Run after the courses and terms exist:
 //   node seed/wipe.js --yes        (only to start over: deletes everything)
 //   npm run seed:evaluation         (curriculum, terms, instructors, this file, then normalStudents.seed.js)
-// It refuses to run if any user exists, so it never creates duplicates.
+// Only creates the accounts that are missing (same email); an existing account and its transcript
+// are left exactly as they are, so running it again changes nothing.
+//
+// The first 10 advising students are the Evaluation DB tab's. The ones after them were added for the
+// evaluation checklist: each shows one requirement's case from the start.
 //
 // Accounts: the checklist ones keep their documented passwords (docs/UI_PLAN_*.md); every other
 // account uses Password1234!. david.hanna and lilian.eskaros are real inboxes, for the email features.
@@ -97,6 +101,87 @@ const ADVISING_STUDENTS = [
     advisor: 'nadine', grades: 'average',
     overrides: { 'CSEN 702': [['F', 'Regular']] },
   },
+
+  // --- Added for the evaluation checklist ---------------------------------------------------------
+  // Transcripts (reqs 54-56): a failed course passed in the first makeup, and one passed in the second
+  {
+    fullName: 'Ola Sameh', gucEmail: 'ola.sameh@student.guc.edu.eg', studentId: '58-3110',
+    major: 'CSEN', currentSemester: 5, academicStanding: 'good_standing', advisingReasons: ['failed_courses'],
+    advisor: 'test', grades: 'average',
+    overrides: {
+      'MATH 203': [['F', 'Regular'], ['F', 'First Makeup'], ['C', 'Second Makeup']],
+      'PHYS 101': [['F', 'Regular'], ['C-', 'First Makeup']],
+    },
+  },
+  // Drafts (reqs 62-80) and mandatory courses (61, 63, 64): two failed Winter courses, no Winter draft yet
+  {
+    fullName: 'Kenzy Ashraf', gucEmail: 'kenzy.ashraf@student.guc.edu.eg', studentId: '58-3130',
+    major: 'CSEN', currentSemester: 5, academicStanding: 'good_standing', advisingReasons: ['failed_courses', 'unattended_courses'],
+    advisor: 'test', grades: 'average',
+    overrides: { 'CSEN 301': [['F', 'Regular']], 'MATH 301': [['FA', 'Regular']] },
+  },
+  // Bachelor project (reqs 59-60): semester 8 and NOT eligible (three failed courses of semesters 1-6)
+  {
+    fullName: 'Mostafa Kamal', gucEmail: 'mostafa.kamal@student.guc.edu.eg', studentId: '55-3120',
+    major: 'CSEN', currentSemester: 8, academicStanding: 'good_standing', advisingReasons: ['failed_courses'],
+    advisor: 'test', grades: 'average',
+    overrides: { 'CSEN 301': [['F', 'Regular']], 'MATH 401': [['F', 'Regular']], 'CSEN 602': [['FF', 'Regular']] },
+  },
+  // Assign an advisor (req 14): an advising student with no advisor yet
+  {
+    fullName: 'Youssef Gamal', gucEmail: 'youssef.gamal@student.guc.edu.eg', studentId: '61-3001',
+    major: 'CSEN', currentSemester: 3, academicStanding: 'good_standing', advisingReasons: ['transfer'],
+    advisor: null, grades: 'strong',
+  },
+  // Extra hours and payments (reqs 83-102): semester 9, good standing, so up to 10 extra hours.
+  // Two electives passed earlier; with the two of semester 9 that makes the four the degree needs.
+  ...[
+    ['Nadia Fares', 'nadia.fares', '52-3001', 'CSEN', 'test'],
+    ['Kareem Lotfy', 'kareem.lotfy', '52-3002', 'CSEN', 'sara'],
+    ['Rana Sobhy', 'rana.sobhy', '52-3003', 'DMET', 'hossam'],
+    ['Adham Nabil', 'adham.nabil', '52-3004', 'DMET', 'nadine'],
+    ['Hana Zaki', 'hana.zaki', '52-3005', 'CSEN', 'test'],
+    ['Tarek Fouad', 'tarek.fouad', '52-3006', 'CSEN', 'two'],
+  ].map(([fullName, user, studentId, major, advisor]) => ({
+    fullName, gucEmail: `${user}@student.guc.edu.eg`, studentId, major, currentSemester: 9,
+    academicStanding: 'good_standing', advisingReasons: ['transfer'], advisor, grades: 'strong',
+    extras: { 8: ['CSEN 909', 'DMET 909'] },
+  })),
+  // Exit exams (reqs 108-109, 115): one remaining failed course (rejected request), and two (no request possible)
+  {
+    fullName: 'Sherif Hamdy', gucEmail: 'sherif.hamdy@student.guc.edu.eg', studentId: '52-3007',
+    major: 'CSEN', currentSemester: 9, academicStanding: 'good_standing', advisingReasons: ['failed_courses'],
+    advisor: 'test', grades: 'average', extras: { 8: ['CSEN 909', 'DMET 909'] },
+    overrides: { 'CSEN 704': [['F', 'Regular']] },
+  },
+  {
+    fullName: 'Nada Fawzy', gucEmail: 'nada.fawzy@student.guc.edu.eg', studentId: '52-3009',
+    major: 'CSEN', currentSemester: 9, academicStanding: 'good_standing', advisingReasons: ['failed_courses'],
+    advisor: 'test', grades: 'strong', extras: { 8: ['CSEN 909', 'DMET 909'] },
+    overrides: { 'CSEN 703': [['F', 'Regular']] },
+  },
+  {
+    fullName: 'Dina Mourad', gucEmail: 'dina.mourad@student.guc.edu.eg', studentId: '52-3008',
+    major: 'CSEN', currentSemester: 9, academicStanding: 'good_standing', advisingReasons: ['failed_courses'],
+    advisor: 'test', grades: 'average', extras: { 8: ['CSEN 909', 'DMET 909'] },
+    overrides: { 'CSEN 701': [['F', 'Regular']], 'CSEN 704': [['F', 'Regular']] },
+  },
+  // Graduation plans (reqs 103-114): semester 9, bachelor project done, the four electives passed,
+  // every remaining course fits in Spring 2026/2027 (semester 10). Plans seeded Accepted, Rejected, Draft.
+  ...[
+    ['Youssef Wael', 'youssef.wael', '52-3020'],
+    ['Mai Hesham', 'mai.hesham', '52-3021'],
+    ['Ali Samir', 'ali.samir', '52-3022'],
+  ].map(([fullName, user, studentId]) => ({
+    fullName, gucEmail: `${user}@student.guc.edu.eg`, studentId, major: 'CSEN', currentSemester: 9,
+    academicStanding: 'good_standing', advisingReasons: ['transfer'], advisor: 'test', grades: 'strong',
+    extras: { 7: ['DMET 905', 'DMET 907'], 8: ['CSEN 909', 'DMET 909'] },
+  })),
+];
+
+// Staff added for the checklist: an advisor who is NOT in the advising system yet (req 11 adds them)
+const EXTRA_STAFF = [
+  { fullName: 'Mona Adel', gucEmail: 'mona.adel@guc.edu.eg', password: PASSWORD, role: 'advisor', inAdvisingSystem: false },
 ];
 
 // Normal students (David Hanna and the others) are created by seed/normalStudents.seed.js
@@ -135,6 +220,7 @@ function buildEntries(student, coursesByCode) {
         .map((c) => c.code)
         .sort(),
       ...(LANGUAGE_COURSES[semester] ?? []),
+      ...(student.extras?.[semester] ?? []),
     ];
     const term = termOfSemester(semester, student.currentSemester);
     for (const code of codes) {
@@ -164,45 +250,57 @@ function buildEntries(student, coursesByCode) {
 
 const createUser = (data) => User.create(data); // create() hashes the password in pre('save')
 
+// The account with this email, created when it is missing. Returns [user, created]
+async function findOrCreate(data) {
+  const existing = await User.findOne({ gucEmail: data.gucEmail });
+  if (existing) return [existing, false];
+  return [await createUser(data), true];
+}
+
 async function seed() {
   await connectDB();
 
-  if (await User.estimatedDocumentCount()) {
-    throw new Error('Users already exist. This seed builds a clean database: run node seed/wipe.js --yes first.');
-  }
   const courses = await Course.find({ deletedAt: null }).lean();
   if (courses.length === 0) throw new Error('No courses: run seed/curriculum.seed.js first (npm run seed:evaluation does).');
   const coursesByCode = new Map(courses.map((c) => [c.code, c]));
 
-  const admin = await createUser({ ...ADMIN, role: 'administrator' });
-  const coordinator = await createUser({ ...COORDINATOR, role: 'coordinator' });
+  const [admin] = await findOrCreate({ ...ADMIN, role: 'administrator' });
+  const [coordinator] = await findOrCreate({ ...COORDINATOR, role: 'coordinator' });
   const advisors = {};
   for (const [key, data] of Object.entries(ADVISORS)) {
-    advisors[key] = await createUser({ ...data, role: 'advisor', inAdvisingSystem: true });
+    [advisors[key]] = await findOrCreate({ ...data, role: 'advisor', inAdvisingSystem: true });
   }
-  console.log(`staff     ${[admin, coordinator, ...Object.values(advisors)].map((u) => `${u.role}:${u.gucEmail}`).join(', ')}`);
+  for (const data of EXTRA_STAFF) await findOrCreate(data);
+  console.log(`staff     ${[admin, coordinator, ...Object.values(advisors)].map((u) => `${u.role}:${u.gucEmail}`).join(', ')}, ` +
+    EXTRA_STAFF.map((u) => `${u.role}:${u.gucEmail} (not in the advising system)`).join(', '));
 
   const base = { role: 'student', faculty: 'MET', password: PASSWORD, isActive: true };
+  let existing = 0;
   for (const s of ADVISING_STUDENTS) {
-    const { advisor: advisorKey, grades, overrides, ...fields } = s;
+    const { advisor: advisorKey, grades, overrides, extras, ...fields } = s;
+    if (await User.exists({ gucEmail: s.gucEmail })) {
+      existing += 1;
+      continue;
+    }
     const entries = buildEntries(s, coursesByCode);
     const { gpa, completedHours } = summarizeOutcomes(entries);
-    const advisor = advisors[advisorKey];
+    const advisor = advisorKey ? advisors[advisorKey] : null;
     const user = await createUser({
       ...base,
       ...fields,
       studentType: 'advising',
       // Kept equal to the GPA calculated from the transcript, so every screen shows the same figure
       gpa: Math.round(gpa * 100) / 100,
-      advisorId: advisor._id,
-      advisorHistory: [{ advisor: advisor._id, assignedBy: coordinator._id, to: null }],
+      advisorId: advisor?._id ?? null,
+      advisorHistory: advisor ? [{ advisor: advisor._id, assignedBy: coordinator._id, to: null }] : [],
     });
     await AcademicRecord.create({ student: user._id, studentId: user.studentId, entries });
     console.log(
       `advising  ${user.studentId}  ${user.fullName.padEnd(16)} ${user.major} sem ${user.currentSemester}  ` +
-        `${user.academicStanding.padEnd(13)} GPA ${gpa.toFixed(2)}  ${completedHours} h  ${entries.length} grades  -> ${advisor.fullName}`
+        `${user.academicStanding.padEnd(13)} GPA ${gpa.toFixed(2)}  ${completedHours} h  ${entries.length} grades  -> ${advisor?.fullName ?? 'no advisor'}`
     );
   }
+  if (existing) console.log(`exists    ${existing} advising students (left as they are)`);
 }
 
 try {

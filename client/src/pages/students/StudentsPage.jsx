@@ -13,7 +13,7 @@ import { standingLabel, studentTypeLabel } from './studentFormat.js';
 import './students.css';
 
 const PAGE_SIZE = 20;
-const FILTER_KEYS = ['studentType', 'major', 'currentSemester', 'academicStanding', 'advisor', 'workflowStatus', 'accountStatus'];
+const FILTER_KEYS = ['studentType', 'major', 'currentSemester', 'academicStanding', 'advisor', 'workflowStatus', 'blockingStep', 'accountStatus'];
 
 const COLUMNS = [
   {
@@ -82,13 +82,15 @@ export function StudentsPage() {
   const { data, loading, error } = useLoad(() => api.get('/students', criteria), [JSON.stringify(criteria)]);
   const { data: options } = useLoad(() => api.get('/students/filter-options').then((d) => d.data), []);
   const narrowed = Boolean(query.search) || FILTER_KEYS.some((k) => query[k]);
-  const statuses = options
+  // "Schedule Not Assigned" is left out of the status filter (it stays on each student's row)
+  const HIDDEN_STATUSES = ['Schedule Not Assigned'];
+  const statuses = (options
     ? query.studentType === 'normal'
       ? options.workflowStatuses.normal
       : query.studentType === 'advising'
         ? options.workflowStatuses.advising
         : [...options.workflowStatuses.normal, ...options.workflowStatuses.advising]
-    : [];
+    : []).filter((s) => !HIDDEN_STATUSES.includes(s));
   const total = data?.pagination?.total ?? 0;
 
   return (
@@ -109,13 +111,19 @@ export function StudentsPage() {
                 onChange={(v) => setQuery({ studentType: v, workflowStatus: '' })}
                 options={(options?.studentTypes ?? ['normal', 'advising']).map((t) => ({ value: t, label: studentTypeLabel(t) }))}
               />,
-              <FilterSelect label="Status" value={query.workflowStatus} onChange={(v) => setQuery({ workflowStatus: v })} options={statuses.map((s) => ({ value: s, label: s }))} />,
+              <FilterSelect label="Workflow status" value={query.workflowStatus} onChange={(v) => setQuery({ workflowStatus: v })} options={statuses.map((s) => ({ value: s, label: s }))} />,
+              <FilterSelect
+                label="Blocking step"
+                value={query.blockingStep}
+                onChange={(v) => setQuery({ blockingStep: v })}
+                options={(options?.blockingSteps ?? []).map((step) => ({ value: step, label: step }))}
+              />,
               <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(options?.majors ?? []).map((m) => ({ value: m, label: m }))} />,
               <FilterSelect
                 label="Semester"
                 value={query.currentSemester}
                 onChange={(v) => setQuery({ currentSemester: v })}
-                options={(options?.semesters ?? []).map((n) => ({ value: n, label: `Semester ${n}` }))}
+                options={Array.from({ length: 10 }, (_, i) => i + 1).map((n) => ({ value: n, label: `Semester ${n}` }))}
               />,
               <FilterSelect
                 label="Standing"
@@ -125,7 +133,7 @@ export function StudentsPage() {
               />,
               <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(options?.advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />,
               <FilterSelect
-                label="Account"
+                label="Account status"
                 value={query.accountStatus}
                 onChange={(v) => setQuery({ accountStatus: v })}
                 options={[

@@ -19,12 +19,13 @@ import { getNextReference } from '../src/modules/counters/counters.service.js';
 const TARGET_EMAILS = [
   'test.advising@student.guc.edu.eg', // teams12 checklist student
   'lilian.eskaros@student.guc.edu.eg', // evaluation DB
-  'youssef.samir@student.guc.edu.eg', // evaluation DB
 ];
 
 async function getOrFindTerm() {
   // Try to find the latest term
-  let term = await AcademicTerm.findOne().sort({ createdAt: -1 }).lean();
+  let term = await (AcademicTerm.findOne({ academicYear: '2026/2027', season: 'Spring' }).lean()
+    // Spring 2026/2027, the term these records were always made in (newer test terms exist now)
+    ?? AcademicTerm.findOne().sort({ createdAt: -1 }).lean());
   return term;
 }
 

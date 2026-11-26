@@ -113,7 +113,7 @@
   }
 
   .btn-success:not(:disabled):hover {
-    background: #166a32;
+    background: #346843;
     color: var(--color-on-accent);
   }
 }
@@ -141,7 +141,7 @@
 }
 
 .btn-success:not(:disabled):active {
-  background: #125a2a;
+  background: #2b5737;
 }
 
 .btn:disabled {

@@ -18,7 +18,6 @@ import { TermDetailsPage } from './pages/terms/TermDetailsPage.jsx';
 import { ComingUpPage } from './pages/terms/ComingUpPage.jsx';
 // Students
 import { WalletPage } from './pages/wallet/WalletPage.jsx';
-import { MyAdvisorPage } from './pages/account/MyAdvisorPage.jsx';
 import { MySchedulePage } from './pages/schedule/MySchedulePage.jsx';
 import { MyCoursesPage } from './pages/schedule/MyCoursesPage.jsx';
 import { MyCourseDetailsPage } from './pages/schedule/MyCourseDetailsPage.jsx';
@@ -129,7 +128,6 @@ export default function App() {
           </Route>
           {/* Advising students (reqs 15, 54-57) */}
           <Route element={<ProtectedRoute roles={['student']} advisingOnly />}>
-            <Route path="/my-advisor" element={<MyAdvisorPage />} />
             <Route path="/academic-history" element={<MyAcademicHistoryPage />} />
             <Route path="/transcript" element={<MyTranscriptPage />} />
             <Route path="/preferences" element={<MyPreferencesPage />} />

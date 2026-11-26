@@ -1,10 +1,11 @@
 // Adds one advising student who CAN be given a complete graduation plan (reqs 103-107), to try the
 // Graduation plan tab: semester 8, so semesters 9 and 10 are left. Run after
 // npm run seed:evaluation (needs the curriculum, the terms and the Test Advisor).
-// Only touches this student: if they already exist, their profile and transcript are reset and
-// any graduation plan of theirs is deleted, so it can be tried again from the start.
+// Only touches this student. When she already exists nothing changes (so the shared seed can run
+// again); with --reset her profile and transcript are reset and any graduation plan of hers is
+// deleted, so it can be tried again from the start.
 //
-//   node seed/graduationPlan.seed.js
+//   node seed/graduationPlan.seed.js [--reset]
 //
 // Yara Nabil 52-2000: CSEN, semester 8, good standing, every course of semesters 1-7 and every
 // language course passed, no elective yet (the curriculum has no CSEN semester-8 courses).
@@ -29,7 +30,7 @@ import { summarizeOutcomes } from '../src/modules/academic-records/academic-reco
 const STUDENT = {
   fullName: 'Yara Nabil',
   gucEmail: 'yara.nabil@student.guc.edu.eg',
-  password: 'Password123!',
+  password: 'Password1234!',
   studentId: '52-2000',
   role: 'student',
   studentType: 'advising',
@@ -92,6 +93,10 @@ async function seed() {
   const fields = { gpa: Math.round(gpa * 100) / 100 };
 
   let user = await User.findOne({ studentId: STUDENT.studentId });
+  if (user && !process.argv.includes('--reset')) {
+    console.log(`exists    ${user.studentId} ${user.fullName}: left as she is (run with --reset to start her over)`);
+    return;
+  }
   let action = 'reset  ';
   if (user) {
     // Only this student's own data; the password is left as it is

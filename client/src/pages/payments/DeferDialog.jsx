@@ -44,6 +44,7 @@ export function DeferDialog({ bill, onClose, onDeferred }) {
       onSubmit={submit}
       submitting={submitting}
       submitLabel="Add to next installment"
+      submitVariant="primary"
     >
       <div className="stack">
         <DescriptionList

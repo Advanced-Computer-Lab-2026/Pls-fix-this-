@@ -23,6 +23,14 @@ const NORMAL_STUDENTS = [
   { fullName: 'Malak Sherif', gucEmail: 'malak.sherif@student.guc.edu.eg', studentId: '55-1877', major: 'DMET', currentSemester: 5, academicStanding: 'probation', gpa: 3.8 },
   { fullName: 'Seif Amr', gucEmail: 'seif.amr@student.guc.edu.eg', studentId: '52-1452', major: 'CSEN', currentSemester: 7, academicStanding: 'good_standing', gpa: 2.2 },
   { fullName: 'Jana Hesham', gucEmail: 'jana.hesham@student.guc.edu.eg', studentId: '52-1509', major: 'DMET', currentSemester: 9, academicStanding: 'good_standing', gpa: 1.5 },
+  // Added for the evaluation checklist: Hassan Ali's study group (CSEN 3), for the Spring swaps
+  // (reqs 34-39) and group assignment (req 30); spring-term.seed.js puts the first four in groups
+  { fullName: 'Omar Nabil', gucEmail: 'omar.nabil@student.guc.edu.eg', studentId: '58-4101', major: 'CSEN', currentSemester: 3, academicStanding: 'good_standing', gpa: 2.0 },
+  { fullName: 'Salma Fathy', gucEmail: 'salma.fathy@student.guc.edu.eg', studentId: '58-4102', major: 'CSEN', currentSemester: 3, academicStanding: 'good_standing', gpa: 1.7 },
+  { fullName: 'Mazen Adel', gucEmail: 'mazen.adel@student.guc.edu.eg', studentId: '58-4103', major: 'CSEN', currentSemester: 3, academicStanding: 'good_standing', gpa: 2.6 },
+  { fullName: 'Laila Hosny', gucEmail: 'laila.hosny@student.guc.edu.eg', studentId: '58-4104', major: 'CSEN', currentSemester: 3, academicStanding: 'good_standing', gpa: 2.2 },
+  // A deactivated account (req 10 activates it; it cannot log in until then)
+  { fullName: 'Tamer Wagdy', gucEmail: 'tamer.wagdy@student.guc.edu.eg', studentId: '58-4105', major: 'CSEN', currentSemester: 5, academicStanding: 'good_standing', gpa: 2.3, isActive: false },
 ];
 
 try {
@@ -40,7 +48,7 @@ try {
       studentType: 'normal',
       faculty: 'MET',
       password: PASSWORD,
-      isActive: true,
+      isActive: data.isActive ?? true,
     });
     console.log(`created  ${user.studentId}  ${user.fullName.padEnd(14)} ${user.major} sem ${user.currentSemester}  ${user.academicStanding}`);
   }

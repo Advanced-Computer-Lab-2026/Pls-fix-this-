@@ -26,14 +26,15 @@ import { getNextReference } from '../src/modules/counters/counters.service.js';
 const TARGET_EMAILS = [
   'lilian.eskaros@student.guc.edu.eg',
   'test.advising@student.guc.edu.eg',
-  'youssef.samir@student.guc.edu.eg',
 ];
 
 async function seed() {
   await connectDB();
   console.log('Connected to MongoDB');
 
-  const term = await AcademicTerm.findOne().sort({ createdAt: -1 }).lean();
+  const term = await (AcademicTerm.findOne({ academicYear: '2026/2027', season: 'Spring' }).lean()
+    // Spring 2026/2027, the term these records were always made in (newer test terms exist now)
+    ?? AcademicTerm.findOne().sort({ createdAt: -1 }).lean());
   if (!term) {
     console.error('No AcademicTerm found.');
     process.exit(1);

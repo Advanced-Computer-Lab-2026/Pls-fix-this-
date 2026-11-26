@@ -9,8 +9,9 @@
 //   4. every normal student assigned to a tutorial group through req 30's code (Processed schedule,
 //      seats taken), and every advising student given a Processed schedule from their group's slots
 //
-// Rebuilds Winter 2026/2027 each time it runs: that term's offerings, slots, templates, schedules,
-// slot-change and swap requests are deleted first. Other terms are left alone, and so is any student
+// Builds Winter 2026/2027 once: when the term already has offerings it does nothing, so running the
+// shared seed again changes nothing. With --rebuild it starts over: that term's offerings, slots,
+// templates, schedules, slot-change and swap requests are deleted first. Other terms are left alone, and so is any student
 // who has a schedule in another term (the team34 accounts Team 4's Spring checklist uses).
 // Run from server/ after the evaluation seeds:  node seed/winter-schedules.seed.js
 import 'dotenv/config';
@@ -34,6 +35,9 @@ import { SlotChangeRequest } from '../src/modules/slot-changes/slot-changes.mode
 import { SwapRequest } from '../src/modules/swaps/swaps.model.js';
 
 const TERM = { season: 'Winter', academicYear: '2026/2027' };
+// Advising students whose Winter schedule is built through the advising services instead, in each
+// status the checklist needs (evaluation-scenario.seed.js): they get no Processed schedule here
+const ADVISED_IN_THE_APP = ['58-3110', '58-3130', '58-1001', '61-2258', '61-0874', '58-1002', '58-1003', '55-3307', '52-1190'];
 const MAJORS = ['CSEN', 'DMET'];
 const DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
 const TUTORIAL_GROUPS = 3;
@@ -140,7 +144,10 @@ function coursesOf({ major, semester }, courses) {
   const curriculum = courses
     .filter((c) => c.courseType !== 'elective' && c.recommendedFor.some((r) => r.major === major && r.semester === semester))
     .map((c) => c.code);
-  return [...new Set([...curriculum, ...(LANGUAGE_COURSES[semester] ?? []), ...(ELECTIVES[`${major}-${semester}`] ?? [])])].sort();
+  // The bachelor project has its own offering (bachelor.seed.js): it is not part of a study group's week
+  return [...new Set([...curriculum, ...(LANGUAGE_COURSES[semester] ?? []), ...(ELECTIVES[`${major}-${semester}`] ?? [])])]
+    .filter((code) => code !== 'BACH 800')
+    .sort();
 }
 
 async function seed() {
@@ -150,6 +157,10 @@ async function seed() {
   const coordinator = await need(User.findOne({ role: 'coordinator' }), 'A coordinator');
   const termId = String(term._id);
 
+  if (!process.argv.includes('--rebuild') && await CourseOffering.exists({ term: term._id })) {
+    console.log('skipped    Winter 2026/2027 is already built (run with --rebuild to start it over)');
+    return;
+  }
   await clearTerm(term._id);
   const { lecturers, assistants } = await loadInstructors();
 
@@ -159,15 +170,16 @@ async function seed() {
     role: 'student', isActive: { $ne: false }, major: { $in: MAJORS }, currentSemester: { $gte: 1, $lte: 10 },
   }).sort({ studentId: 1 }).lean()).filter((s) => !elsewhere.has(String(s._id)));
 
-  const groups = [...new Map(students.map((s) => [`${s.major}-${s.currentSemester}`, { major: s.major, semester: s.currentSemester }])).values()]
-    .sort((a, b) => a.major.localeCompare(b.major) || a.semester - b.semester);
-
-  // 1. Offerings: one per course, open to every study group that takes it
+  // 1. Offerings: one per course, open to every study group that takes it (a group with no Winter
+  //    course, e.g. semester 8 whose only course is the bachelor project, has no week here)
   const courses = await Course.find({ deletedAt: null }).lean();
   const courseByCode = new Map(courses.map((c) => [c.code, c]));
+  const groups = [...new Map(students.map((s) => [`${s.major}-${s.currentSemester}`, { major: s.major, semester: s.currentSemester }])).values()]
+    .map((group) => ({ ...group, codes: coursesOf(group, courses) }))
+    .filter((group) => group.codes.length)
+    .sort((a, b) => a.major.localeCompare(b.major) || a.semester - b.semester);
   const groupsByCode = new Map();
   for (const group of groups) {
-    group.codes = coursesOf(group, courses);
     for (const code of group.codes) {
       if (!courseByCode.has(code)) throw new Error(`Course ${code} is missing: run seed/curriculum.seed.js first`);
       groupsByCode.set(code, [...(groupsByCode.get(code) ?? []), group]);
@@ -298,6 +310,7 @@ async function seed() {
     }
 
     for (const [i, s] of members.filter((m) => m.studentType === 'advising').entries()) {
+      if (ADVISED_IN_THE_APP.includes(s.studentId)) continue;
       const { slotIds } = group.tutorialGroups[(i + 1) % TUTORIAL_GROUPS];
       const schedule = await Schedule.create({
         student: s._id, termId: term._id, studentType: 'advising', status: 'Processed', version: 1,

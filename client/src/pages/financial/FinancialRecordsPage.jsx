@@ -175,8 +175,8 @@ export function FinancialRecordsPage() {
                   options={def.options}
                 />
               ))}
-              <FilterDate label="Date from" value={query.startDate} max={query.endDate} onChange={(v) => handleFilterChange('startDate', v)} />
-              <FilterDate label="Date to" value={query.endDate} min={query.startDate} onChange={(v) => handleFilterChange('endDate', v)} />
+              {/* One day: the records of that date (the server takes it as a from-to range of one day) */}
+              <FilterDate label="Date" value={query.startDate} onChange={(v) => setQuery({ startDate: v, endDate: v })} />
               <ClearFilters visible={hasCriteria} onClear={() => clearQuery(['search', ...FILTER_KEYS])} />
             </FilterChips>
           </Toolbar>
