@@ -2,7 +2,9 @@
 // shows its courses, credit hours, price per hour, subtotals and total, with two actions:
 //   Pay now (req 91): from the wallet balance or by card through the sandbox gateway
 //   Defer to next installment (req 92): a deferred charge on the next installment; nothing is charged now
-// Choosing either one confirms it (req 90). Requests the Coordinator rejected are listed read-only below.
+// Choosing either one confirms it (req 90). Requests of the same term are grouped together under the
+// term's heading, but each one is still settled on its own: its own actions, dialog and payment.
+// Requests the Coordinator rejected are listed read-only below.
 // Settled requests move to Payment history (req 97). Amounts from the API are in piasters.
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
@@ -31,13 +33,67 @@ const itemColumns = (currency) => [
   { key: 'subtotal', header: 'Subtotal', align: 'end', render: (item) => <span className="tabular nowrap">{formatMoney(item.subtotal, currency)}</span> },
 ];
 
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+// Bills of the same term go together. Terms keep the order of their most recently approved bill (the
+// API sends bills newest first), and bills keep that order inside their term.
+function groupByTerm(bills) {
+  const groups = new Map();
+  for (const bill of bills) {
+    const key = bill.term?.id ?? 'no-term';
+    if (!groups.has(key)) groups.set(key, { key, term: bill.term, bills: [] });
+    groups.get(key).bills.push(bill);
+  }
+  return [...groups.values()];
+}
+
+// One term's requests on a shared band. The heading sums them up, but nothing here settles them
+// together: each card below keeps its own Pay now and Defer actions.
+function TermGroup({ group, onPay, onDefer }) {
+  const { key, term, bills } = group;
+  const count = bills.length;
+  const hours = bills.reduce((sum, bill) => sum + bill.creditHours, 0);
+  const total = bills.reduce((sum, bill) => sum + bill.totalAmount, 0);
+  const headingId = `payment-term-${key}`;
+
+  return (
+    <section className="payment-term" aria-labelledby={headingId} data-testid={headingId}>
+      <header className="payment-term-header">
+        <div className="stack-xs">
+          <h2 id={headingId} className="text-title2">
+            {term?.name ?? 'Other requests'}
+          </h2>
+          <p className="text-footnote text-secondary">
+            {plural(count, 'request', 'requests')} · {plural(hours, 'extra credit hour', 'extra credit hours')}
+            {count > 1 && ' · pay or defer each one on its own'}
+          </p>
+        </div>
+        {count > 1 && (
+          <p className="payment-term-total">
+            <span className="text-footnote text-secondary">Combined</span>
+            <strong className="tabular nowrap" data-testid="payment-term-total">
+              {formatMoney(total, bills[0].currency)}
+            </strong>
+          </p>
+        )}
+      </header>
+
+      <div className="stack">
+        {bills.map((bill) => (
+          <BillCard key={bill.id} bill={bill} onPay={onPay} onDefer={onDefer} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function BillCard({ bill, onPay, onDefer }) {
-  const title = `${bill.term?.name ?? 'Extra hours'} · ${bill.creditHours} extra credit ${bill.creditHours === 1 ? 'hour' : 'hours'}`;
   return (
     <Panel
       padded={false}
       className="payment-bill"
-      title={title}
+      headingLevel={3}
+      title={plural(bill.creditHours, 'extra credit hour', 'extra credit hours')}
       description={`${bill.reference} · approved ${formatDate(bill.approvedAt)}`}
       actions={<StatusBadge status={bill.statusLabel} />}
     >
@@ -127,7 +183,7 @@ export function PaymentRequestsPage() {
     <div data-testid="payment-requests-page">
       <PageHeader
         title="Payment requests"
-        subtitle="Extra-hours requests your Coordinator approved, waiting for you to pay now or add to your next installment."
+        subtitle="Extra-hours requests your Coordinator approved, grouped by term. Pay each one now or add it to your next installment."
       />
 
       {requests.error && <Notice tone="danger" title="Could not load your payment requests">{requests.error.message}</Notice>}
@@ -160,7 +216,9 @@ export function PaymentRequestsPage() {
               </EmptyState>
             </Panel>
           ) : (
-            bills.map((bill) => <BillCard key={bill.id} bill={bill} onPay={setPaying} onDefer={setDeferring} />)
+            groupByTerm(bills).map((group) => (
+              <TermGroup key={group.key} group={group} onPay={setPaying} onDefer={setDeferring} />
+            ))
           )}
 
           {rejected.length > 0 && (

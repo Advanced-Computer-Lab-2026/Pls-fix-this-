@@ -1,14 +1,16 @@
 import { Icon } from './Icon.jsx';
 import './Panel.css';
 
-// A surface that groups related content (§16 grouping): an optional header with a title and actions
-export function Panel({ title, description, actions, padded = true, children, className = '' }) {
+// A surface that groups related content (§16 grouping): an optional header with a title and actions.
+//   headingLevel: the title's heading level (2 by default; 3 for a panel under a section heading)
+export function Panel({ title, description, actions, padded = true, children, className = '', headingLevel = 2 }) {
+  const Heading = `h${headingLevel}`;
   return (
     <section className={`panel ${className}`}>
       {(title || actions) && (
         <header className="panel-header">
           <div className="panel-heading">
-            {title && <h2 className="text-title3">{title}</h2>}
+            {title && <Heading className="text-title3">{title}</Heading>}
             {description && <p className="text-footnote text-secondary">{description}</p>}
           </div>
           {actions && <div className="panel-actions">{actions}</div>}
