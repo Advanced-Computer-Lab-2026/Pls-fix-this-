@@ -146,6 +146,16 @@ const REASON_EXPLANATIONS = {
   other: 'Advised for another reason given by the faculty.',
 };
 
+// An icon for each advising reason
+const REASON_ICONS = {
+  probation: 'alert',
+  failed_courses: 'transcript',
+  unattended_courses: 'clock',
+  undeclared_major: 'courses',
+  transfer: 'swap',
+  graduation: 'history',
+};
+
 // ---------- Overview: the facts, and for advising students the advising summary (req 59) ----------
 function Overview({ student, advising }) {
   const { data: summary } = useLoad(
@@ -169,25 +179,31 @@ function Overview({ student, advising }) {
             advising && { label: 'Advisor', value: student.assignedAdvisor?.fullName ?? 'Not assigned' },
             { label: 'Workflow status', value: <StatusBadge status={student.workflowStatus} /> },
             student.blockingStep && student.blockingStep !== 'None' && { label: 'Waiting on', value: student.blockingStep, wide: true },
-            advising && {
-              label: reasons.length > 1 ? 'Advising reasons' : 'Advising reason',
-              wide: true,
-              value: reasons.length ? (
-                <ul className="advising-reasons">
-                  {reasons.map((r) => (
-                    <li key={r}>
-                      <strong>{reasonLabel(r)}</strong>
-                      {REASON_EXPLANATIONS[r] && <span className="text-secondary">: {REASON_EXPLANATIONS[r]}</span>}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="text-secondary">No reason recorded</span>
-              ),
-            },
           ]}
         />
       </Panel>
+      {/* Why the student is advised: each reason on its own row, named, with what it means */}
+      {advising && (
+        <Panel title={reasons.length > 1 ? 'Advising reasons' : 'Advising reason'} description="Why this student is in the advising system.">
+          {reasons.length ? (
+            <ul className="advising-reasons">
+              {reasons.map((r) => (
+                <li key={r} className="advising-reason">
+                  <span className="advising-reason-icon" aria-hidden="true">
+                    <Icon name={REASON_ICONS[r] ?? 'info'} size={18} />
+                  </span>
+                  <span className="advising-reason-text">
+                    <strong>{reasonLabel(r)}</strong>
+                    {REASON_EXPLANATIONS[r] && <span>{REASON_EXPLANATIONS[r]}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-callout text-secondary">No reason recorded.</p>
+          )}
+        </Panel>
+      )}
       {advising && (
         <div className="columns-2">
           <Panel title="Credit-hour allowance">
@@ -320,16 +336,20 @@ function MandatoryTab({ student, terms, termId, onTermChange }) {
   return (
     <div className="stack">
       <Panel
+        className="list-panel"
         title="Mandatory courses"
         description="Failed or unattended courses the student must take again."
-        actions={candidates && <Badge tone={candidates.length ? 'danger' : 'success'}>{candidates.length}</Badge>}
+        actions={candidates && (candidates.length ? <Badge tone="danger">{candidates.length}</Badge> : <Badge tone="success">None</Badge>)}
       >
         {!candidates ? (
           <Skeleton width="60%" />
         ) : candidates.length === 0 ? (
-          <EmptyState icon="check" title="No mandatory courses">
-            Nothing failed or unattended.
-          </EmptyState>
+          // Nothing left to take again: the app's success notice, saying why
+          <Notice tone="success" title="No mandatory courses left">
+            {approvedRemovals.length
+              ? `${approvedRemovals.length === 1 ? 'The last mandatory course was' : `${approvedRemovals.length} mandatory courses were`} removed by the coordinator.`
+              : 'The student has no failed or unattended course to take again.'}
+          </Notice>
         ) : (
           <ul className="rows" data-testid="mandatory-list">
             {candidates.map((c) => {
@@ -366,27 +386,27 @@ function MandatoryTab({ student, terms, termId, onTermChange }) {
         {/* Courses whose removal the coordinator approved: no longer mandatory. A pending request shows
             on its course's row above; a rejected one leaves the course mandatory. */}
         {approvedRemovals.length > 0 && (
-          <details className="removed-list">
+          <details className="removed-list" open={candidates?.length === 0 || undefined}>
             <summary>
               <Icon name="chevron-down" size={16} />
-              Removed by the coordinator
-              <span className="ready-group-count tabular">{approvedRemovals.length}</span>
+              <span>Removed by the coordinator</span>
+              <span className="removed-list-count tabular">{approvedRemovals.length}</span>
             </summary>
-            <ul className="rows">
+            <ul className="removed-rows">
               {approvedRemovals.map((r) => (
-                <li key={r.id} className="stack-xs">
-                  <span className="inline-between">
-                    <span>
-                      <strong className="tabular">{r.courseCode}</strong> {r.courseName} · {REMOVAL_REASONS[r.reason] ?? r.reason}
+                <li key={r.id} className="removed-row">
+                  <span className="removed-row-main">
+                    <span className="removed-row-title">
+                      <strong className="tabular">{r.courseCode}</strong> {r.courseName}
                     </span>
-                    <Badge tone="success">Removed</Badge>
+                    <span className="text-footnote text-secondary">
+                      {REMOVAL_REASONS[r.reason] ?? r.reason} · requested by {r.requestedBy?.fullName ?? '—'}
+                      {r.decidedBy?.fullName ? ` · approved by ${r.decidedBy.fullName}` : ' · approved'}
+                      {r.decidedAt ? ` on ${formatDate(r.decidedAt)}` : ''}
+                    </span>
+                    {r.responseNote && <span className="removed-row-note">“{r.responseNote}”</span>}
                   </span>
-                  <span className="text-footnote text-secondary">
-                    Requested by {r.requestedBy?.fullName ?? '—'} · approved
-                    {r.decidedBy?.fullName ? ` by ${r.decidedBy.fullName}` : ''}
-                    {r.decidedAt ? ` on ${formatDate(r.decidedAt)}` : ''}
-                    {r.responseNote ? ` · Coordinator: ${r.responseNote}` : ''}
-                  </span>
+                  <Badge tone="success">Removed</Badge>
                 </li>
               ))}
             </ul>
@@ -502,7 +522,7 @@ function RemovalDialog({ student, course, onClose, onDone }) {
       submitLabel="Send request"
       onSubmit={send}
       submitting={saving}
-      submitDisabled={!chosen?.applicable || details.trim().length < 10 || (reason === 'restricted_pair' && !paired)}
+      submitDisabled={!chosen?.applicable || (reason === 'restricted_pair' && !paired)}
     >
       {(error || reasonsError) && <Notice tone="danger">{error || reasonsError.message}</Notice>}
 
@@ -570,7 +590,7 @@ function RemovalDialog({ student, course, onClose, onDone }) {
         </Field>
       )}
 
-      <Field label="Explanation" hint={`${details.trim().length}/1000 · at least 10 characters`}>
+      <Field label="Explanation" hint={`${details.trim().length}/1000`}>
         <TextArea
           value={details}
           maxLength={1000}
@@ -743,8 +763,14 @@ function ExtraHoursTab({ student, terms, termId, mine }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
-  // Req 83: the request is made on a screen of its own; its Back comes back to this tab
+  // Req 83: the request is made on a screen of its own; its Back comes back to this tab.
+  // A student on probation can't get extra hours (req 59), so the advisor is told here instead.
   function startRequest() {
+    if (student.academicStanding === 'probation') {
+      setError(`${student.fullName} is on probation, and students on probation are not allowed extra credit hours.`);
+      return;
+    }
+    setError('');
     navigate(`/advising/${student.studentId}/extra-hours/new${termId ? `?termId=${termId}` : ''}`);
   }
 

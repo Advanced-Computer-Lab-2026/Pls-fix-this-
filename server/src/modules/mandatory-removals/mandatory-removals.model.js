@@ -21,7 +21,7 @@ const mandatoryRemovalRequestSchema = new mongoose.Schema(
     reason: { type: String, enum: REMOVAL_REASONS, required: true },
     // Only for restricted_pair: the course that cannot be taken in the same term
     pairedCourseCode: { type: String, trim: true },
-    details: { type: String, required: true, trim: true, maxlength: DETAILS_MAX_LENGTH },
+    details: { type: String, default: '', trim: true, maxlength: DETAILS_MAX_LENGTH }, // any length, even none
 
     // The Advisor, copied so the search by name or email is one query and survives renames
     requestedBy: { type: actorSnapshotSchema, required: true },

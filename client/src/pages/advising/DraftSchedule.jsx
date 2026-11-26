@@ -10,6 +10,7 @@
 // Only the student's own advisor or a coordinator builds it; anyone else sees the schedule read-only.
 // Used by the advisor's advising details and the coordinator's student details.
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
@@ -97,6 +98,7 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
   const [droppingGroup, setDroppingGroup] = useState(null); // req 78: { course, group } asked about
   const [reopenOpen, setReopenOpen] = useState(false);
   const [error, setError] = useState('');
+  const navigate = useNavigate();
   const [moving, setMoving] = useState(null); // the class clicked in the week, to move to another group (req 77)
 
   const schedule = draft?.schedule;
@@ -104,6 +106,14 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
   const courses = schedule?.courses ?? [];
   const editable = schedule && EDITABLE_STATUSES.includes(schedule.status);
   const mandatoryCodes = (mandatory ?? []).map((m) => m.courseCode);
+  // Req 83: the extra-hours request for this term (a student on probation cannot get extra hours)
+  function requestBachelorHours() {
+    if (student.academicStanding === 'probation') {
+      setError(`${student.fullName} is on probation, and students on probation are not allowed extra credit hours.`);
+      return;
+    }
+    navigate(`/advising/${student.studentId}/extra-hours/new?termId=${termId}`);
+  }
   const todo = leftToDo(courses, hours, mandatoryCodes);
   const termName = (terms ?? []).find((t) => t._id === termId)?.name ?? 'this term';
 
@@ -469,14 +479,18 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
       <div className="split">
         <Panel
           padded={false}
+          className="draft-courses-panel"
           title="Courses"
           description="The courses this student will take; assign each one’s lecture, tutorial and lab."
           actions={
             editable && (
-              <span className="inline">
+              <span className="inline draft-course-buttons">
                 {/* Team 5, req 63: the mandatory courses go in first */}
                 <Button size="sm" icon="plus" onClick={() => setMandatoryOpen(true)} data-testid="add-mandatory">
                   Add mandatory courses
+                </Button>
+                <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
+                  Add course
                 </Button>
                 {/* Team 5, req 60: only when the student is eligible and the project is offered this term */}
                 <AddBachelorProjectButton
@@ -485,17 +499,23 @@ export function DraftSchedule({ student, terms, termId, onTermChange }) {
                   courseCodes={courses.map((c) => c.courseCode).join(',')}
                   onAdded={reloadDraft}
                 />
-                <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
-                  Add course
-                </Button>
+                {/* Req 83: request extra hours for this term from here (also the courses taken with
+                    the bachelor project, which are extra hours, req 60) */}
+                {user.role === 'advisor' && (
+                  <Button size="sm" icon="plus" onClick={requestBachelorHours} data-testid="add-bachelor-hours">
+                    Add hours
+                  </Button>
+                )}
               </span>
             )
           }
         >
           {courses.length === 0 ? (
-            <EmptyState icon="courses" title="No courses yet">
-              {editable ? 'Start with the student’s mandatory courses, then add the others.' : null}
-            </EmptyState>
+            <div className="draft-courses-empty">
+              <EmptyState icon="courses" title="No courses yet">
+                {editable ? 'Start with the student’s mandatory courses, then add the others.' : null}
+              </EmptyState>
+            </div>
           ) : (
             <ul className="draft-courses">
               {courses.map((c) => {

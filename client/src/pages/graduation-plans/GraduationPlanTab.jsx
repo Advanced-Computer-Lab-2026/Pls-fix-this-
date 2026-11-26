@@ -6,7 +6,7 @@
 // the server re-checks everything.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Button, ConfirmDialog, EmptyState, Icon, Notice, Spinner, useToast } from '../../components/ui';
+import { Button, ConfirmDialog, EmptyState, Icon, Notice, Skeleton, useToast } from '../../components/ui';
 import './graduationPlans.css';
 
 // "Summer Round 1" -> "Summer": the catalogue's offering seasons are Winter, Spring and Summer
@@ -71,7 +71,7 @@ export function GraduationPlanTab({ studentId, testId = 'graduation-plan', leave
       </p>
     );
   }
-  if (!planning) return <Spinner label="Loading graduation plan" />;
+  if (!planning) return <PlanSkeleton />;
 
   // Only the student's assigned Advisor works on the plan; a draft stays private to them
   // Another Advisor: the submitted plan read-only, or why there is nothing to see yet
@@ -874,6 +874,48 @@ export function PlanView({ plan, testId }) {
               ))}
             </ul>
           </details>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// While the plan loads: the screen's shape in grey (header, figures, terms, the two cards), so the
+// page fills in place instead of jumping from a spinner to the full layout
+function PlanSkeleton() {
+  return (
+    <div className="gp-skeleton" role="status" aria-label="Loading graduation plan">
+      <div className="gp-skeleton-top">
+        <span className="gp-skeleton-lines">
+          <Skeleton width="7rem" height="0.75rem" />
+          <Skeleton width="14rem" height="1.25rem" />
+        </span>
+        <Skeleton width="8rem" height="2.25rem" radius="var(--radius-md)" />
+      </div>
+      <div className="gp-skeleton-stats">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="gp-skeleton-box">
+            <Skeleton width="2.25rem" height="2.25rem" radius="var(--radius-md)" />
+            <span className="gp-skeleton-lines">
+              <Skeleton width="3rem" height="1.1rem" />
+              <Skeleton width="70%" height="0.7rem" />
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="gp-skeleton-terms">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} width="100%" height="3rem" radius="var(--radius-md)" />
+        ))}
+      </div>
+      <div className="gp-skeleton-cards">
+        {[0, 1].map((i) => (
+          <div key={i} className="gp-skeleton-box gp-skeleton-card">
+            <Skeleton width="40%" height="0.9rem" />
+            <Skeleton width="85%" />
+            <Skeleton width="70%" />
+            <Skeleton width="78%" />
+          </div>
         ))}
       </div>
     </div>

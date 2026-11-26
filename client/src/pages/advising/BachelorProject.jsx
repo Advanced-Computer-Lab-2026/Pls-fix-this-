@@ -155,7 +155,16 @@ export function AddBachelorProjectButton({ student, termId, courseCodes, onAdded
   const [choosing, setChoosing] = useState(false);
   const season = data?.seasons.find((s) => s.termId === termId);
   const inDraft = data && courseCodes.split(',').includes(data.projectCode);
-  const show = data && data.eligible && !data.passedProject && !data.bachelorSemester && !inDraft && season?.offered && season.editable;
+  // Already added (to this draft, or to the student's other bachelor term): the button stays, greyed
+  // out, so the advisor sees the project is in
+  if (data && data.eligible && !data.passedProject && (inDraft || data.bachelorSemester)) {
+    return (
+      <Button size="sm" icon="plus" disabled title="The bachelor project is already added" data-testid="draft-add-bachelor">
+        Add bachelor project
+      </Button>
+    );
+  }
+  const show = data && data.eligible && !data.passedProject && season?.offered && season.editable;
   if (!show) return null;
   return (
     <>

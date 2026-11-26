@@ -129,20 +129,30 @@
   container-type: inline-size;
 }
 
-/* Room on the right for the two buttons */
+/* Minus on the left, the number in the middle, plus on the right: room on both sides */
 .number-input .input {
-  padding-right: 4.75rem;
+  padding-left: 2.75rem;
+  padding-right: 2.75rem;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-/* The pair sits inside the field's right edge, with a hairline between it and the number */
+/* Each button sits inside its edge of the field, with a hairline between it and the number */
 .number-input-steps {
   position: absolute;
   top: 4px;
-  right: 4px;
   bottom: 4px;
   display: flex;
-  gap: 2px;
+}
+
+.number-input-steps.is-left {
+  left: 4px;
+  padding-right: 4px;
+  border-right: 1px solid var(--color-separator);
+}
+
+.number-input-steps.is-right {
+  right: 4px;
   padding-left: 4px;
   border-left: 1px solid var(--color-separator);
 }
@@ -194,6 +204,7 @@
   }
 
   .number-input .input {
+    padding-left: var(--space-3);
     padding-right: var(--space-3);
   }
 }

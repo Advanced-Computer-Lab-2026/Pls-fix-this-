@@ -68,8 +68,8 @@ function NumberInput({ ref, className = '', ...props }) {
 
   return (
     <span className={`number-input${props.disabled ? ' is-disabled' : ''}`}>
-      <input ref={setRef} className={`input ${className}`.trim()} {...props} />
-      <span className="number-input-steps">
+      {/* minus on the left, the number in the middle, plus on the right */}
+      <span className="number-input-steps is-left">
         <button
           type="button"
           tabIndex={-1}
@@ -80,6 +80,9 @@ function NumberInput({ ref, className = '', ...props }) {
         >
           <Icon name="minus" size={14} strokeWidth={2.25} />
         </button>
+      </span>
+      <input ref={setRef} className={`input ${className}`.trim()} {...props} />
+      <span className="number-input-steps is-right">
         <button
           type="button"
           tabIndex={-1}

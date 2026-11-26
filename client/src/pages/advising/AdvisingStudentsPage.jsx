@@ -31,7 +31,7 @@ const COLUMNS = [
   { key: 'blockingStep', header: 'Blocking step', render: (s) => (!s.blockingStep || s.blockingStep === 'None' ? '—' : s.blockingStep) },
   {
     key: 'pending',
-    header: 'Waiting',
+    header: 'Pending request',
     render: (s) =>
       s.pendingRequestTypes.length ? (
         <span className="inline">
@@ -41,7 +41,9 @@ const COLUMNS = [
             </Badge>
           ))}
         </span>
-      ) : null,
+      ) : (
+        '—'
+      ),
   },
   // Dates go last, like every other list
   { key: 'lastUpdate', header: 'Last update', render: (s) => <span className="nowrap">{s.lastUpdate ? formatDateTime(s.lastUpdate) : '—'}</span> },
@@ -118,9 +120,9 @@ export function AdvisingStudentsPage() {
             }}
             filters={[
               <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={STATUSES.map((s) => ({ value: s, label: s }))} />,
-              <FilterSelect label="Waiting on" value={query.pendingType} onChange={(v) => setQuery({ pendingType: v })} options={Object.entries(PENDING).map(([value, label]) => ({ value, label }))} />,
+              <FilterSelect label="Pending request" value={query.pendingType} onChange={(v) => setQuery({ pendingType: v })} options={Object.entries(PENDING).map(([value, label]) => ({ value, label }))} />,
               <FilterSelect label="Major" value={query.major} onChange={(v) => setQuery({ major: v })} options={(majors.length ? majors : ['CSEN', 'DMET']).map((m) => ({ value: m, label: m }))} />,
-              <FilterSelect label="Reason" value={query.reason} onChange={(v) => setQuery({ reason: v })} options={Object.entries(REASON_LABELS).map(([value, label]) => ({ value, label }))} />,
+              <FilterSelect label="Advising reason" value={query.reason} onChange={(v) => setQuery({ reason: v })} options={Object.entries(REASON_LABELS).map(([value, label]) => ({ value, label }))} />,
               <FilterSelect
                 label="Advisor"
                 value={query.advisor}

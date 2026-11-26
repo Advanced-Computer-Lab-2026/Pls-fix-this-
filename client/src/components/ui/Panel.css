@@ -112,7 +112,8 @@
 }
 
 /* ---------- List panels (a table inside): a thin brand line along the top ---------- */
-.panel:has(.table-frame) {
+.panel:has(.table-frame),
+.panel.list-panel {
   border-top: 3px solid var(--accent-500);
 }
 

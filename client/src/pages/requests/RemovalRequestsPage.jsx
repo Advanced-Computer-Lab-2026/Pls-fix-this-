@@ -50,7 +50,8 @@ export function RemovalRequestsPage() {
     },
     { key: 'reason', header: 'Reason', render: (r) => REMOVAL_REASONS[r.reason] ?? r.reason },
     { key: 'advisor', header: 'Advisor', render: (r) => r.requestedBy?.fullName ?? '—' },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'advisorEmail', header: 'Advisor email', render: (r) => r.requestedBy?.gucEmail ?? '—' },
+    { key: 'status', header: 'Request status', render: (r) => <StatusBadge status={r.status} /> },
     { key: 'submittedAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.submittedAt)}</span> },
   ];
 
@@ -66,10 +67,10 @@ export function RemovalRequestsPage() {
             noun="requests"
             onClearAll={() => clearQuery(KEYS)}
             filters={[
-              <FilterSelect label="Status" value={query.status} onChange={(v) => setQuery({ status: v })} options={['Pending', 'Approved', 'Rejected'].map((s) => ({ value: s, label: s }))} />,
+              <FilterSelect label="Request status" value={query.status} onChange={(v) => setQuery({ status: v })} options={['Pending', 'Approved', 'Rejected'].map((s) => ({ value: s, label: s }))} />,
               <FilterSelect label="Advisor" value={query.advisor} onChange={(v) => setQuery({ advisor: v })} options={(advisors ?? []).map((a) => ({ value: a.id, label: a.fullName }))} />,
-              <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />,
-              <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />,
+              // One day: the server takes it as a from-to range of that single (Cairo) day
+              <FilterDate label="Submitted on" value={query.from} onChange={(v) => setQuery({ from: v, to: v })} />,
             ]}
           />
         </Toolbar>

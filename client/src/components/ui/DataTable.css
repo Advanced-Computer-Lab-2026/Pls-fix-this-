@@ -51,6 +51,11 @@
   text-align: right;
 }
 
+/* An empty cell: a muted dash */
+.table td.cell-empty {
+  color: var(--color-text-secondary);
+}
+
 /* The closing row (a total or summary): set apart from the entries above it by a strong line,
    a tinted background and heavier text */
 .table tfoot td {
@@ -207,6 +212,11 @@
 }
 
 /* ---------- A person: initials avatar, name, ID ---------- */
+.person-name {
+  display: flex;
+  flex-direction: column;
+}
+
 .person-cell {
   display: inline-flex;
   align-items: center;

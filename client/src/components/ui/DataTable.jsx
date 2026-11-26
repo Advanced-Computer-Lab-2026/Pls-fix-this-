@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, isValidElement } from 'react';
 import { Skeleton } from './Spinner.jsx';
 import { EmptyState } from './Panel.jsx';
 import { FilterRow } from './Toolbar.jsx';
@@ -30,6 +30,15 @@ function SkeletonCell({ kind, width }) {
   }
   if (kind === 'button') return <Skeleton width="5.5rem" height="2rem" radius="var(--radius-sm)" />;
   return <Skeleton width={width} />;
+}
+
+// Nothing to show: no value, or only a dash (as text or in a span)
+const DASHES = ['—', '-'];
+function isEmptyCell(content) {
+  if (content === null || content === undefined || content === false || content === '') return true;
+  if (typeof content === 'string') return DASHES.includes(content.trim());
+  if (isValidElement(content) && typeof content.props?.children === 'string') return DASHES.includes(content.props.children.trim());
+  return false;
 }
 
 //   column.skeleton: how its loading cell looks ('two' | 'button'), see SkeletonCell
@@ -111,11 +120,22 @@ export function DataTable({ columns, rows = [], rowKey = (row) => row._id, onRow
                           aria-expanded={renderExpanded ? expanded : undefined}
                           className={expanded ? 'is-expanded' : undefined}
                         >
-                          {columns.map((col) => (
-                            <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
-                              {col.render ? col.render(row) : row[col.key]}
-                            </td>
-                          ))}
+                          {columns.map((col) => {
+                            const content = col.render ? col.render(row) : row[col.key];
+                            // An empty cell shows a dash in the middle of its column
+                            if (isEmptyCell(content)) {
+                              return (
+                                <td key={col.key} className="cell-empty">
+                                  —
+                                </td>
+                              );
+                            }
+                            return (
+                              <td key={col.key} className={col.align === 'end' ? 'align-end tabular' : undefined}>
+                                {content}
+                              </td>
+                            );
+                          })}
                         </tr>
                         {expanded && (
                           <tr className="table-expanded">

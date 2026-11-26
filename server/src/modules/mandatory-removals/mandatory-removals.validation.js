@@ -6,7 +6,6 @@ import {
   REMOVAL_STATUSES,
   DECISIONS,
   NOTE_MAX_LENGTH,
-  DETAILS_MIN_LENGTH,
   DETAILS_MAX_LENGTH,
 } from './mandatory-removals.rules.js';
 
@@ -41,7 +40,8 @@ export const createSchema = Joi.object({
     then: courseCode.required(),
     otherwise: Joi.any().strip(),
   }),
-  details: Joi.string().trim().min(DETAILS_MIN_LENGTH).max(DETAILS_MAX_LENGTH).required(),
+  // Any length, even none: only the maximum is checked
+  details: Joi.string().trim().allow('').max(DETAILS_MAX_LENGTH).default(''),
 });
 
 // Reqs 65-67: search, Advisor, status and submission date range (both days included)

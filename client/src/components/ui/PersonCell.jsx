@@ -26,12 +26,26 @@ export function PersonAvatar({ name }) {
   );
 }
 
+// The first name on one line, the rest of the name (the last name) on the next
+function splitName(name) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  return [words[0] ?? '', words.slice(1).join(' ')];
+}
+
 export function PersonCell({ name, detail }) {
+  const [first, rest] = splitName(name);
   return (
     <span className="person-cell">
       <PersonAvatar name={name} />
       <span className="cell-two">
-        <strong>{name || '—'}</strong>
+        {first ? (
+          <strong className="person-name">
+            <span>{first}</span>
+            {rest && <span>{rest}</span>}
+          </strong>
+        ) : (
+          <strong>—</strong>
+        )}
         {detail ? <span className="tabular">{detail}</span> : null}
       </span>
     </span>

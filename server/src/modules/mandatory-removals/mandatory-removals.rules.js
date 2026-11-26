@@ -17,7 +17,6 @@ const SECOND_MAKEUP_MAX_FAILED = 2;
 // Restricted pairs are CS (CSEN, CSIS), Math (MATH) or Physics (PHYS, PHYSp, PHYSt) courses
 const RESTRICTED_SUBJECT = /^(CSEN|CSIS|MATH|PHYS)/;
 
-export const DETAILS_MIN_LENGTH = 10;
 export const DETAILS_MAX_LENGTH = 1000;
 
 const subjectOf = (code) => String(code).trim().split(/\s+/)[0];
