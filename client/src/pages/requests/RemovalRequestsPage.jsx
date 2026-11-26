@@ -44,7 +44,7 @@ export function RemovalRequestsPage() {
       render: (r) => (
         <span className="cell-two">
           <strong className="tabular">{r.courseCode}</strong>
-          <span>{r.courseName}</span>
+          <span className="cell-clamp-2">{r.courseName}</span>
         </span>
       ),
     },

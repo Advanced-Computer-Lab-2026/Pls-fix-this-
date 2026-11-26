@@ -714,7 +714,7 @@ function EligibleCourses({ student, terms, termId, onTermChange, mandatoryCodes 
                 render: (c) => (
                   <span className="cell-two">
                     <strong className="tabular nowrap">{c.courseCode}</strong>
-                    <span>{c.courseName}</span>
+                    <span className="cell-clamp-2">{c.courseName}</span>
                   </span>
                 ),
               },
@@ -930,7 +930,7 @@ function ExitExamTab({ student, mine }) {
               render: (r) => (
                 <span className="cell-two">
                   <strong className="tabular">{r.course.courseCode}</strong>
-                  <span>{r.course.courseName}</span>
+                  <span className="cell-clamp-2">{r.course.courseName}</span>
                 </span>
               ),
             },

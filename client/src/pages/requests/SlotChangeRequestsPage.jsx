@@ -45,13 +45,13 @@ export function SlotChangeRequestsPage() {
         r.course ? (
           <span className="cell-two">
             <strong className="tabular">{r.course.code}</strong>
-            <span>{r.course.name}</span>
+            <span className="cell-clamp-2">{r.course.name}</span>
           </span>
         ) : (
           '—'
         ),
     },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'status', header: 'Request status', render: (r) => <StatusBadge status={r.status} /> },
     { key: 'term', header: 'Term', render: (r) => (terms ?? []).find((t) => String(t._id) === String(r.termId))?.name ?? '—' },
     { key: 'createdAt', header: 'Submitted', render: (r) => <span className="nowrap">{formatDateTime(r.createdAt)}</span> },
   ];
@@ -78,7 +78,7 @@ export function SlotChangeRequestsPage() {
             onClearAll={() => clearQuery(KEYS)}
             filters={[
               <FilterSelect
-                label="Status"
+                label="Request status"
                 value={query.status}
                 onChange={(v) => setQuery({ status: v })}
                 options={['Pending', 'Approved', 'Rejected', 'Withdrawn'].map((s) => ({ value: s, label: s }))}
@@ -88,8 +88,8 @@ export function SlotChangeRequestsPage() {
               ),
               <FilterSelect label="Course" value={query.courseCode} onChange={(v) => setQuery({ courseCode: v })} options={(courses ?? []).map((c) => ({ value: c.code, label: `${c.code} ${c.name}` }))} />,
               <FilterSelect label="Term" value={query.termId} onChange={(v) => setQuery({ termId: v })} options={(terms ?? []).map((t) => ({ value: t._id, label: t.name }))} />,
-              <FilterDate label="Submitted from" value={query.from} max={query.to} onChange={(v) => setQuery({ from: v })} />,
-              <FilterDate label="Submitted to" value={query.to} min={query.from} onChange={(v) => setQuery({ to: v })} />,
+              // One day: the server takes it as a from-to range of that single day
+              <FilterDate label="Submitted on" value={query.from} onChange={(v) => setQuery({ from: v, to: v })} />,
             ]}
           />
         </Toolbar>

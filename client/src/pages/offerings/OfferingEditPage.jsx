@@ -198,7 +198,8 @@ export function OfferingEditPage() {
     try {
       const result = await api.patch(`/course-offerings/${id}`, changes);
       toast.success('Offering saved');
-      navigate(back.to, { state: { ...backState, warnings: result.warnings ?? [] } });
+      // replace: Back after saving goes to the screen before the edit, not to the edit again
+      navigate(back.to, { state: { ...backState, warnings: result.warnings ?? [] }, replace: true });
     } catch (e) {
       setError(e);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -433,7 +434,7 @@ export function OfferingEditPage() {
                 {!instructorIds.length ? 'Add at least one instructor.' : 'No changes yet'}
               </span>
             )}
-            <Button variant="secondary" onClick={() => navigate(back.to, { state: backState })}>
+            <Button variant="secondary" onClick={() => navigate(back.to, { state: backState, replace: true })}>
               Cancel
             </Button>
             <Button type="submit" variant="success" loading={saving} disabled={!offering || nothingChanged || !instructorIds.length}>

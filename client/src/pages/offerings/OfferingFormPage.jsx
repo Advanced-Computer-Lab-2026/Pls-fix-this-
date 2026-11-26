@@ -781,7 +781,7 @@ export function OfferingFormPage() {
                       : 'Give every slot an instructor.'}
               </span>
             )}
-            <Button variant="secondary" onClick={() => navigate(back.to)}>
+            <Button variant="secondary" onClick={() => navigate(back.to, { replace: true })}>
               Cancel
             </Button>
             {stepIndex > 0 && (

@@ -499,7 +499,7 @@ function CourseForm({ id, inDialog = false, onClose, onSaved }) {
                 <Icon name="check" size={13} /> Draft saved {draftTimeText(draft.savedAt)}
               </span>
             )}
-            <Button variant="secondary" onClick={() => navigate(back.to)}>
+            <Button variant="secondary" onClick={() => navigate(back.to, { replace: true })}>
               Cancel
             </Button>
             {stepIndex > 0 && (

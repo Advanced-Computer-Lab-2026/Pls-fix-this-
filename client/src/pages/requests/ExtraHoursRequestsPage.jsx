@@ -141,7 +141,7 @@ export function ExtraHoursRequestPage() {
                     render: (c) => (
                       <span className="cell-two">
                         <strong className="tabular">{c.courseCode}</strong>
-                        <span>{c.courseName}</span>
+                        <span className="cell-clamp-2">{c.courseName}</span>
                       </span>
                     ),
                   },

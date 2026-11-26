@@ -129,7 +129,7 @@ export function RequestExtraHoursPage() {
       const ids = (catalogue ?? []).filter((c) => codes.includes(c.code)).map((c) => c._id);
       await api.post('/extra-hours-requests', { studentId, termId, courses: ids, requestedHours: hours });
       toast.success(`${hoursText(hours)} requested. The Coordinator has been notified.`);
-      navigate(back);
+      navigate(back, { replace: true });
     } catch (e) {
       setError(e.message);
     } finally {

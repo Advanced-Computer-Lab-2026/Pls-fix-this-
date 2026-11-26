@@ -233,7 +233,7 @@ export function FinancialRecordDetailsPage() {
                       <td>
                         <span className="cell-two">
                           <strong className="tabular">{item.courseCode}</strong>
-                          {item.course?.name && <span>{item.course.name}</span>}
+                          {item.course?.name && <span className="cell-clamp-2">{item.course.name}</span>}
                         </span>
                       </td>
                       <td className="is-numeric tabular">{item.creditHours}</td>

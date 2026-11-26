@@ -1223,6 +1223,11 @@ export function writeSchedulePdf(schedule, stream) {
         (slot) => `${dayName(slot.day)} ${slot.startTime}-${slot.endTime}: ${slot.courseCode} ${slot.courseName}, ${slot.type} ${slot.groupNumber}${slot.room ? `, ${slot.room}` : ''}`
       ),
     },
+    legend: [
+      { tone: 'lecture', label: 'Lecture' },
+      { tone: 'tutorial', label: 'Tutorial' },
+      { tone: 'lab', label: 'Lab' },
+    ],
   });
 
   
