@@ -16,6 +16,11 @@ export async function listOfferings(req, res) {
 }
 
 // GET /api/course-offerings/instructors
+// GET /api/course-offerings/term-slots?termId=...
+export async function listTermSlots(req, res) {
+  res.json({ slots: await service.listTermSlots(req.query.termId) });
+}
+
 export async function listInstructors(req, res) {
   res.json({ instructors: await service.listInstructors() });
 }

@@ -76,6 +76,9 @@ export const listOfferingsQuerySchema = Joi.object({
   status: Joi.string().valid(...OFFERING_STATUSES), // optional: only draft / only published
 });
 
+// GET /term-slots?termId=...: the term's slots, for the slot planner of the New offering form
+export const termSlotsQuerySchema = Joi.object({ termId: objectId.required() });
+
 // GET /:id
 export const offeringIdSchema = Joi.object({ id: objectId.required() });
 

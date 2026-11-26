@@ -14,8 +14,7 @@ import {
   proposedHoursQuerySchema,
   reduceMeetingsSchema,
   updateSlotSchema,
-  updateOfferingSchema,
-} from './courseOfferings.validation.js';
+  updateOfferingSchema, termSlotsQuerySchema } from './courseOfferings.validation.js';
 // Req 24
 import { duplicateOfferingsSchema } from './courseOfferings.validation.js';
 // One course for several semesters at once
@@ -41,6 +40,11 @@ router.post('/duplicate', auth, requireRole('administrator'), validate(duplicate
 // Administrator creates one course for several semesters at once (DMET 502 for DMET 5 and CSEN 7):
 // one offering per semester, saved together
 router.post('/multi-semester', auth, requireRole('administrator'), validate(createMultiSemesterSchema), controller.createMultiSemesterOfferings);
+
+// Req 22: every slot the term already has (time, room, instructor), so the New offering form can show
+// room and instructor clashes while the slots are planned (the server still checks on create).
+// Must stay above '/:id'.
+router.get('/term-slots', auth, requireRole('administrator'), validate(termSlotsQuerySchema, 'query'), controller.listTermSlots);
 
 // Req 23: Administrator views one offering with all of its details and slots
 router.get('/:id', auth, requireRole('administrator'), validate(offeringIdSchema, 'params'), controller.getOffering);

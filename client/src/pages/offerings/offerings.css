@@ -942,3 +942,294 @@
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--color-separator);
 }
+
+/* ---------- Step 4: the slot planner (meetings by group, the lecture group's week, the editor) ---------- */
+.planner-work {
+  display: grid;
+  grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .planner-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* the meetings: lecture groups > tutorial groups > meetings */
+.planner-tray {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 46rem;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.planner-lg {
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.planner-lg > summary,
+.planner-tg > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.planner-lg > summary::-webkit-details-marker,
+.planner-tg > summary::-webkit-details-marker {
+  display: none;
+}
+
+.planner-lg > summary::before,
+.planner-tg > summary::before {
+  content: '›';
+  display: inline-block;
+  width: 0.75rem;
+  color: var(--color-text-secondary);
+  transition: transform var(--duration-fast) ease;
+}
+
+.planner-lg[open] > summary::before,
+.planner-tg[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.planner-lg > summary {
+  padding: var(--space-2) var(--space-3);
+  font-weight: var(--weight-semibold);
+}
+
+.planner-lg-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.planner-tg {
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.planner-tg.is-focus {
+  box-shadow: inset 0 0 0 1px var(--color-text);
+}
+
+.planner-tg > summary {
+  padding: var(--space-2);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.planner-tg-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.planner-major {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-caption-size);
+  color: var(--color-text-secondary);
+}
+
+.planner-count {
+  margin-left: auto;
+  font-size: var(--text-caption-size);
+  color: var(--color-text-secondary);
+}
+
+.planner-count.is-done {
+  color: var(--tone-success-fg);
+}
+
+.planner-meeting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  text-align: left;
+  cursor: pointer;
+}
+
+.planner-meeting:hover {
+  border-color: var(--color-separator-strong);
+}
+
+.planner-meeting.is-selected {
+  border-color: var(--color-text);
+  box-shadow: 0 0 0 1px var(--color-text);
+}
+
+.planner-meeting-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
+.planner-meeting-status {
+  font-size: var(--text-caption-size);
+  color: var(--color-text-secondary);
+}
+
+.planner-meeting.is-done .planner-meeting-status {
+  color: var(--color-text);
+}
+
+/* the week: the app's week grid, with the shared class cards */
+.planner-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.planner-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+}
+
+
+
+
+
+
+
+
+.planner-add {
+  flex: 1;
+  min-height: 1.25rem;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: transparent;
+  font: inherit;
+  font-size: var(--text-caption-size);
+  cursor: pointer;
+}
+
+.planner-cell:hover .planner-add,
+.planner-add:focus-visible {
+  border-color: var(--color-separator-strong);
+  color: var(--color-text-secondary);
+}
+
+/* the picked class, under the week */
+.planner-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.planner-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.planner-editor-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: var(--space-3);
+}
+
+.planner-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.planner-editor-empty {
+  padding: var(--space-3) 0;
+}
+
+/* the slots step: everything under the "why N groups" notice spans the step (under "4 Slots") */
+.slots-wide {
+  grid-column: 1 / -1;
+}
+
+/* Add a meeting, under the lecture groups */
+.planner-add-meeting {
+  align-self: flex-start;
+}
+
+/* what is still missing, in the Add a meeting dialog */
+.planner-missing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.planner-missing-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.planner-missing-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  text-align: left;
+  cursor: pointer;
+}
+
+.planner-missing-item:hover {
+  border-color: var(--color-text);
+}
+
+/* The planner's classes are the shared week cards (.week-slot); only two extra states: other groups'
+   classes of the lecture group are dimmed, so the open group stands out, and a clash gets a red ring */
+.planner-cell .week-slot + .week-slot {
+  margin-top: 0;
+}
+
+.planner-cell .week-slot.planner-other {
+  opacity: 0.55;
+}
+
+.planner-cell .week-slot.planner-other:hover,
+.planner-cell .week-slot.planner-other.is-selected {
+  opacity: 1;
+}
+
+.planner-cell .week-slot.planner-clash {
+  box-shadow: 0 0 0 2px var(--color-danger);
+}

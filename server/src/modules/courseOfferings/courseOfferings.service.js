@@ -196,6 +196,29 @@ export async function getOfferingDetails(offeringId) {
   };
 }
 
+// --- Req 22: the term's slots, for planning a new offering's slots against them ---
+// Every slot of the term with its course, time, room and instructor (read-only; 404 for an unknown term)
+export async function listTermSlots(termId) {
+  const term = await getTermById(termId);
+  const slots = await Slot.find({ term: term._id })
+    .populate('course', 'code')
+    .populate('instructor', 'name')
+    .select('course type groupNumber lectureGroup major day startTime endTime room instructor')
+    .lean();
+  return slots.map((slot) => ({
+    slotId: slot._id,
+    courseCode: slot.course?.code ?? '',
+    type: slot.type,
+    groupNumber: slot.groupNumber,
+    day: slot.day,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    room: slot.room,
+    instructorId: slot.instructor?._id ?? null,
+    instructorName: slot.instructor?.name ?? null,
+  }));
+}
+
 // --- Req 26: delete an offering or one of its slots ---
 
 // Throws 409 if any of the slots is in use, i.e. has students (the requirement) or is planned
