@@ -91,7 +91,7 @@ export function MyRequestsPage() {
                 render: (r) => (
                   <span className="cell-two">
                     <strong className="tabular">{r.course.courseCode}</strong>
-                    <span>{r.course.courseName}</span>
+                    <span className="cell-clamp-2">{r.course.courseName}</span>
                   </span>
                 ),
               },

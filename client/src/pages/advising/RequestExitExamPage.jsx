@@ -45,7 +45,7 @@ export function RequestExitExamPage() {
     try {
       await api.post('/exit-exam-requests', { studentId, courseId: course.id, reason, explanation: explanation.trim() });
       toast.success(`Exit exam in ${course.courseCode} requested. The Coordinator has been notified.`);
-      navigate(back);
+      navigate(back, { replace: true });
     } catch (e) {
       setError(e.message);
     } finally {

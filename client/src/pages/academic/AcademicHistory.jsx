@@ -33,7 +33,7 @@ const termKey = (t) => `${t.academicYear}|${t.season}`;
 const courseCell = (r) => (
   <span className="history-course">
     <strong className="tabular">{r.courseCode}</strong>
-    <span>{r.courseName}</span>
+    <span className="cell-clamp-2">{r.courseName}</span>
   </span>
 );
 

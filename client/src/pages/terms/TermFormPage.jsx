@@ -137,7 +137,7 @@ export function TermFormPage() {
 
           <div className="form-actions">
             {nothingChanged && <span className="form-actions-note text-footnote text-secondary">No changes yet</span>}
-            <Button variant="secondary" onClick={() => navigate(back.to)}>
+            <Button variant="secondary" onClick={() => navigate(back.to, { replace: true })}>
               Cancel
             </Button>
             <Button type="submit" variant="success" loading={saving} disabled={nothingChanged || (editing && !term)}>

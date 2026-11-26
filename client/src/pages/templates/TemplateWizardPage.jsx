@@ -68,11 +68,23 @@ export function TemplateWizardPage() {
     [termId, scope.major, scope.semester]
   );
 
-  const lectureChoices = (available ?? []).filter((s) => s.type === 'Lecture');
+  // A new group is only offered the slots no other group of this major and semester took
+  // (L1's lectures are not offered to L2, L1/T1's tutorials not to L1/T2)
+  const free = (available ?? []).filter((s) => !s.taken);
   // A tutorial group picks tutorials and labs: the ones of its lecture group, or not tied to one
-  const tutorialChoices = (available ?? []).filter(
+  const tutorialChoices = free.filter(
     (s) => s.type !== 'Lecture' && (!lectureGroup || s.lectureGroup == null || s.lectureGroup === lectureGroup.lectureGroupNum)
   );
+  // As many lecture groups as the course with the most lecture groups offers: 2 in the offerings -> no L3
+  const lectureLimit = (() => {
+    const byCourse = new Map();
+    (available ?? []).filter((s) => s.type === 'Lecture').forEach((s) => byCourse.set(s.courseCode, new Set([...(byCourse.get(s.courseCode) ?? []), String(s.groupNumber)])));
+    return Math.max(0, ...[...byCourse.values()].map((groups) => groups.size));
+  })();
+  // A lecture group past what the offerings have (L3 when they have 2) can still be saved as a draft.
+  // Its own lectures don't exist yet, so it is offered every lecture, the used ones marked with their group
+  const overLimit = Boolean(available) && lectureLimit > 0 && !lectureGroup && Number(lectureNum) > lectureLimit;
+  const lectureChoices = (overLimit ? available ?? [] : free).filter((s) => s.type === 'Lecture');
   const bySlotId = useMemo(() => new Map((available ?? []).map((s) => [String(s.slotId), s])), [available]);
   const lectureSlots = lectureGroup ? lectureGroup.slots : lecturePicked.map((id) => bySlotId.get(id)).filter(Boolean);
   const tutorialSlots = tutorialPicked.map((id) => bySlotId.get(id)).filter(Boolean);
@@ -194,7 +206,13 @@ export function TemplateWizardPage() {
                 </Field>
                 <Field
                   label="Lecture group number"
-                  hint={lectureTaken ? `L${lectureNum} already exists for ${major} semester ${semester}` : `This will be L${lectureNum || '?'}`}
+                  hint={
+                    lectureTaken
+                      ? `L${lectureNum} already exists for ${major} semester ${semester}`
+                      : overLimit
+                        ? `This will be L${lectureNum}, but the offerings have only ${lectureLimit} lecture group${lectureLimit === 1 ? '' : 's'}`
+                        : `This will be L${lectureNum || '?'}`
+                  }
                 >
                   <Input type="number" min="1" inputMode="numeric" value={lectureNum} onChange={(e) => setLectureNum(e.target.value)} />
                 </Field>
@@ -205,10 +223,19 @@ export function TemplateWizardPage() {
                   {[...usedLectureNums].sort((a, b) => a - b).map((n) => `L${n}`).join(', ')}
                 </p>
               )}
-              {noLectureSlots && (
+              {overLimit && (
+                <Notice tone="warning" title={`Missing course offering for L${lectureNum}`}>
+                  The course offerings of {major} semester {semester} have only {lectureLimit} lecture group{lectureLimit === 1 ? '' : 's'}, so
+                  there are no lectures of their own for L{lectureNum} yet. You can still save it as a draft (the lectures other groups
+                  use are offered, marked with their group); the Administrator has to add lecture group {lectureNum} to the course
+                  offerings before it is published.
+                </Notice>
+              )}
+              {!overLimit && noLectureSlots && (
                 <Notice tone="warning" title={`No course offerings for ${major} semester ${semester}`}>
-                  There are no published lecture slots for this major and semester in the chosen term, so no lecture group can be
-                  created. The Administrator has to add and publish the course offerings first.
+                  There are no free published lecture slots for this major and semester in the chosen term (none are published, or the other lecture
+                  groups already have them), so no lecture group can be created. The Administrator has to add and publish the
+                  course offerings first.
                 </Notice>
               )}
             </div>
@@ -232,7 +259,7 @@ export function TemplateWizardPage() {
               title={step === 1 ? '2 · Lecture slots' : '4 · Tutorial & lab slots'}
               description={
                 step === 1
-                  ? `Pick every lecture meeting of L${lectureNum} · ${groupName}.`
+                  ? `Pick every lecture meeting of L${lectureNum} · ${groupName}.${overLimit ? ` Missing course offering: the offerings have only ${lectureLimit} lecture group${lectureLimit === 1 ? '' : 's'}, so this is a draft.` : ''}`
                   : `Pick each course’s tutorials and labs for L${lectureGroup?.lectureGroupNum}/T${tutorialNum}.`
               }
               padded={false}
@@ -299,8 +326,8 @@ export function TemplateWizardPage() {
                 )}
                 {noTutorialSlots && (
                   <Notice tone="warning" title="No tutorial or lab slots">
-                    There are no published tutorial or lab slots for L{lectureGroup.lectureGroupNum} ({lectureGroup.major} semester{' '}
-                    {lectureGroup.semester}), so no tutorial group can be created. The Administrator has to add them to the course
+                    There are no free published tutorial or lab slots for L{lectureGroup.lectureGroupNum} ({lectureGroup.major} semester{' '}
+                    {lectureGroup.semester}): none are published, or the other tutorial groups already have them, so no tutorial group can be created. The Administrator has to add them to the course
                     offerings first.
                   </Notice>
                 )}

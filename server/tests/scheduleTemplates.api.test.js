@@ -390,6 +390,30 @@ describe('req 28: standard schedule templates', SLOW, () => {
       assert.equal((await patchTutorial(tutorialGroupId, { tutorialNum: 1 })).status, 200);
     });
 
+    it('moves a lecture group to another term, major or semester, and refuses a move that does not fit', async () => {
+      // L1 has a student in L1/T1: it can't move
+      assertError(await patchLecture(slot.L1, { semester: 2 }), 409, /student\(s\) are assigned to its tutorial groups/);
+      assertError(await patchLecture(slot.L1, { termId: newId() }), 404);
+
+      // L5 (CSEN L1 only, no tutorial groups, no students)
+      const l5 = String((await LectureGroup.findOne({ termId: term._id, lectureGroupNum: 5 }))._id);
+      // its lecture is not open to CSEN semester 2, nor to DMET
+      assertError(await patchLecture(l5, { semester: 2 }), 400, /not open to CSEN semester 2/);
+      assertError(await patchLecture(l5, { major: 'DMET' }), 400, /not open to DMET semester 1/);
+      assert.equal((await LectureGroup.findById(l5)).major, 'CSEN', 'nothing was saved');
+
+      // with a DMET lecture it moves to DMET semester 1
+      const moved = await patchLecture(l5, { major: 'DMET', slotIds: ids(['DMET L1']) });
+      assert.equal(moved.status, 200, moved.text);
+      assert.equal(moved.body.lectureGroup.major, 'DMET');
+      assert.deepEqual(moved.body.lectureGroup.slots.map((s) => s.courseCode), ['DMET 101']);
+
+      // and back, as the later tests expect it
+      const back = await patchLecture(l5, { major: 'CSEN', slotIds: ids(['CSEN L1']) });
+      assert.equal(back.status, 200, back.text);
+      assert.equal(back.body.lectureGroup.major, 'CSEN');
+    });
+
     it('publishes a complete template and refuses an incomplete one', async () => {
       const incomplete = await postTutorialGroup({ lectureGroupId: slot.L1, tutorialNum: 2, slotIds: ids(['CSEN T2']) });
       assert.equal(incomplete.status, 201, incomplete.text);

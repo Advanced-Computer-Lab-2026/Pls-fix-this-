@@ -14,22 +14,16 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
-  Button, ConfirmDialog, ErrorNotice, Field, Icon, Input, Notice, Panel, Select, Skeleton, useToast,
+  Button, ConfirmDialog, ErrorNotice, Icon, Notice, Panel, Select, Skeleton, useToast,
 } from '../../components/ui';
 import { FormStep, FormStepper, scrollToStep } from '../../components/ui/FormStepper.jsx';
 import { MAJORS, SEMESTERS, dayLabel, newGroupRow, slotName, termName, timeText } from './offeringFields.js';
 import { SlotEditor, timeKey } from './SlotEditor.jsx';
+import { InstructorPicker } from './InstructorPicker.jsx';
 import './offerings.css';
 
 const groupsKey = (groups) => groups.map(({ major, semester }) => `${major}-${semester}`).sort().join(',');
 const idsKey = (ids) => [...ids].sort().join();
-
-// The search's filter: lecturers are "Dr.", teaching assistants "Eng."
-const INSTRUCTOR_FILTERS = {
-  all: () => true,
-  lecturers: (i) => /^dr\.?\s/i.test(i.name),
-  tas: (i) => /^eng\.?\s/i.test(i.name),
-};
 
 export function OfferingEditPage() {
   const { id } = useParams();
@@ -51,10 +45,6 @@ export function OfferingEditPage() {
   const [groups, setGroups] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [instructorSearch, setInstructorSearch] = useState('');
-  const [instructorFilter, setInstructorFilter] = useState('all');
-  const [instructorOpen, setInstructorOpen] = useState(false); // the search's dropdown list is open
-  const [instructorActive, setInstructorActive] = useState(0); // the highlighted name (arrow keys)
 
   // Start from the saved offering once it has loaded (only once: saving a slot replaces the offering
   // and must not undo instructor or group changes not saved yet)
@@ -175,20 +165,6 @@ export function OfferingEditPage() {
   const toggleInstructor = (iid) => setInstructorIds((ids) => (ids.includes(iid) ? ids.filter((x) => x !== iid) : [...ids, iid]));
   const setGroup = (key, change) => setGroups((rows) => rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
-  const chosenInstructors = (instructors ?? []).filter((i) => instructorIds.includes(i._id));
-  const search = instructorSearch.trim().toLowerCase();
-  const pickable = (instructors ?? []).filter(
-    (i) =>
-      !instructorIds.includes(i._id) &&
-      INSTRUCTOR_FILTERS[instructorFilter](i) &&
-      (!search || `${i.name} ${i.email ?? ''}`.toLowerCase().includes(search))
-  );
-  // Add the picked instructor and clear the search for the next one
-  const pickInstructor = (iid) => {
-    toggleInstructor(iid);
-    setInstructorSearch('');
-    setInstructorActive(0);
-  };
 
   async function submit(event) {
     event.preventDefault();
@@ -198,7 +174,8 @@ export function OfferingEditPage() {
     try {
       const result = await api.patch(`/course-offerings/${id}`, changes);
       toast.success('Offering saved');
-      navigate(back.to, { state: { ...backState, warnings: result.warnings ?? [] } });
+      // replace: Back after saving goes to the screen before the edit, not to the edit again
+      navigate(back.to, { state: { ...backState, warnings: result.warnings ?? [] }, replace: true });
     } catch (e) {
       setError(e);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -277,94 +254,7 @@ export function OfferingEditPage() {
               {!instructors ? (
                 <Skeleton width="60%" />
               ) : (
-                <>
-                  {/* The chosen ones, always visible whatever the search; click one to remove it */}
-                  <div className="instructor-chosen">
-                    <span className="field-label">Chosen ({chosenInstructors.length})</span>
-                    {chosenInstructors.length ? (
-                      <div className="chip-group">
-                        {chosenInstructors.map((i) => (
-                          <button key={i._id} type="button" className="chip is-on" onClick={() => toggleInstructor(i._id)} aria-label={`Remove ${i.name}`}>
-                            {i.name}
-                            <Icon name="close" size={14} />
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-footnote text-secondary">No instructor yet. Add at least one below.</span>
-                    )}
-                  </div>
-
-                  {/* Search by name or email; the filter narrows to lecturers or teaching assistants */}
-                  <div className="instructor-tools">
-                    <div className="instructor-search">
-                      <Field label="Add an instructor">
-                        <Input
-                          type="search"
-                          role="combobox"
-                          aria-expanded={instructorOpen}
-                          aria-controls="instructor-options"
-                          aria-autocomplete="list"
-                          value={instructorSearch}
-                          onChange={(e) => {
-                            setInstructorSearch(e.target.value);
-                            setInstructorOpen(true);
-                            setInstructorActive(0);
-                          }}
-                          onFocus={() => setInstructorOpen(true)}
-                          onBlur={() => setInstructorOpen(false)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              setInstructorOpen(true);
-                              setInstructorActive((n) => Math.min(n + 1, pickable.length - 1));
-                            } else if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              setInstructorActive((n) => Math.max(n - 1, 0));
-                            } else if (e.key === 'Enter' && instructorOpen && pickable[instructorActive]) {
-                              e.preventDefault(); // pick, don't submit the form
-                              pickInstructor(pickable[instructorActive]._id);
-                            } else if (e.key === 'Escape') {
-                              setInstructorOpen(false);
-                            }
-                          }}
-                          placeholder="Type a name or email, e.g. Amr or ta1@"
-                        />
-                      </Field>
-                      {instructorOpen && (
-                        <ul id="instructor-options" role="listbox" className="instructor-options" onMouseDown={(e) => e.preventDefault()}>
-                          {pickable.length === 0 ? (
-                            <li className="instructor-option-empty">No instructor matches</li>
-                          ) : (
-                            pickable.map((i, n) => (
-                              <li
-                                key={i._id}
-                                role="option"
-                                aria-selected={n === instructorActive}
-                                className={`instructor-option${n === instructorActive ? ' is-active' : ''}`}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  pickInstructor(i._id);
-                                }}
-                                onMouseEnter={() => setInstructorActive(n)}
-                              >
-                                <span className="instructor-option-name">{i.name}</span>
-                                {i.email && <span className="instructor-option-email">{i.email}</span>}
-                              </li>
-                            ))
-                          )}
-                        </ul>
-                      )}
-                    </div>
-                    <Field label="Show">
-                      <Select value={instructorFilter} onChange={(e) => setInstructorFilter(e.target.value)}>
-                        <option value="all">All instructors</option>
-                        <option value="lecturers">Lecturers (Dr.)</option>
-                        <option value="tas">Teaching assistants (Eng.)</option>
-                      </Select>
-                    </Field>
-                  </div>
-                </>
+                <InstructorPicker instructors={instructors} chosenIds={instructorIds} onToggle={toggleInstructor} />
               )}
             </div>
           </FormStep>
@@ -433,7 +323,7 @@ export function OfferingEditPage() {
                 {!instructorIds.length ? 'Add at least one instructor.' : 'No changes yet'}
               </span>
             )}
-            <Button variant="secondary" onClick={() => navigate(back.to, { state: backState })}>
+            <Button variant="secondary" onClick={() => navigate(back.to, { state: backState, replace: true })}>
               Cancel
             </Button>
             <Button type="submit" variant="success" loading={saving} disabled={!offering || nothingChanged || !instructorIds.length}>

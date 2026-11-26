@@ -274,3 +274,21 @@
 tr.is-expanded .table-chevron {
   transform: rotate(90deg);
 }
+
+/* A long name in a list cell (e.g. a course name): wraps within a narrower width, at most two
+   lines, then "..." so the column does not take extra room */
+.cell-clamp-2 {
+  display: -webkit-box;
+  max-width: 11rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+}
+
+/* A column of such names (e.g. Course) is only as wide as they need: the table gives its spare
+   width to the other columns instead */
+.table td:has(.cell-clamp-2) {
+  width: 12rem;
+}

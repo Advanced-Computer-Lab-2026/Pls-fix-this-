@@ -24,6 +24,11 @@ export function AssignStudentsPage() {
     [templates]
   );
   const group = published.find((t) => String(t.tutorialGroupId) === query.group);
+  // Each student's group this term (any group, published or not), so a move (reassign) is visible
+  const groupOfStudent = useMemo(
+    () => new Map((templates?.lectureGroups ?? []).flatMap((lg) => lg.tutorialGroups.flatMap((t) => (t.studentIds ?? []).map((id) => [String(id), t.group])))),
+    [templates]
+  );
   const { data: students, loading } = useLoad(
     () =>
       group
@@ -86,12 +91,27 @@ export function AssignStudentsPage() {
       ),
     },
     {
+      key: 'group',
+      header: 'Group now',
+      // Req 30 reassign: a student in another group moves out of it
+      render: (s) => {
+        const now = groupOfStudent.get(String(s.id));
+        if (!now) return <span className="text-secondary">None yet</span>;
+        if (isIn(s)) return <Badge tone="success">{now}</Badge>;
+        return (
+          <span className="inline">
+            <Badge>{now}</Badge>
+            {picked.includes(s.id) && <span className="text-footnote text-secondary">moves to {group.group}</span>}
+          </span>
+        );
+      },
+    },
+    {
       key: 'status',
-      header: 'Now',
+      header: 'Status',
       render: (s) => (
         <span className="inline">
           <StatusBadge status={s.workflowStatus} />
-          {isIn(s) && <Badge tone="success">In {group.group}</Badge>}
         </span>
       ),
     },
@@ -101,7 +121,7 @@ export function AssignStudentsPage() {
     <>
       <PageHeader
         title="Assign students"
-        subtitle="Put normal students into a published tutorial group. Their schedule becomes its timetable."
+        subtitle="Put normal students into a published tutorial group, or move them from another one. Their schedule becomes its timetable."
         back={{ to: `/templates${termId ? `?termId=${termId}` : ''}`, label: 'Schedule templates' }}
         actions={
           group && (

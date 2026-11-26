@@ -68,11 +68,8 @@ export const createLectureGroupSchema = Joi.object({
   slotIds: lectureGroupFields.slotIds.required(),
 });
 
-// PATCH /lecture-groups/:id — term, major and semester define the group, so only its number and slots change
-export const updateLectureGroupSchema = Joi.object({
-  lectureGroupNum: lectureGroupFields.lectureGroupNum,
-  slotIds: lectureGroupFields.slotIds,
-}).min(1);
+// PATCH /lecture-groups/:id — its number and slots, and it can move to another term, major or semester
+export const updateLectureGroupSchema = Joi.object(lectureGroupFields).min(1);
 
 // ---------- Reqs 28, 29: tutorial groups ----------
 

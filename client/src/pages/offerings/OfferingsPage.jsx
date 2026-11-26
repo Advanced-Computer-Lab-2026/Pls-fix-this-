@@ -102,7 +102,7 @@ export function OfferingsPage() {
       render: (o) => (
         <span className="cell-two">
           <strong className="tabular">{o.course.code}</strong>
-          <span>{o.course.name}</span>
+          <span className="cell-clamp-2">{o.course.name}</span>
         </span>
       ),
     },

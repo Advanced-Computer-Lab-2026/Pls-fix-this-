@@ -394,25 +394,33 @@ const TONES = {
  *   cells: Array<Array<{title: string, name?: string, meta?: string, tone?: string}>>}>} doc.rows
  *   one entry per row; a row whose cells are all empty shows emptyText across the whole row
  * @param {{heading: string, lines: string[]}} [doc.notes]  shown under the grid when it has lines
+ * @param {Array<{tone: string, label: string}>} [doc.legend]  what each card colour means, under the grid
+ * @param {{heading: string, columns: Array<{header: string, key: string, width: number, align?: string}>,
+ *   rows: object[], total?: object}} [doc.table]  a table after the grid (column widths are fractions)
  */
-export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [], columns, rows, notes }) {
+export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [], columns, rows, notes, legend = [], table }) {
   const margin = 36;
-  const pdf = new PDFDocument({ size: 'A4', layout: 'landscape', margin });
+  // bufferPages: the footer is drawn on every page at the end, once the page count is known
+  const pdf = new PDFDocument({ size: 'A4', layout: 'landscape', margin, bufferPages: true });
   pdf.pipe(stream);
   const left = margin;
   const width = pdf.page.width - margin * 2;
   const footerY = pdf.page.height - margin - 10;
   const bottom = footerY - 10;
 
-  // Header: the accent bar, the title, and the app's name on the right (like the other PDFs)
+  // Header: the accent bar, the GUC logo, the title, and the app's name on the right (like the other PDFs)
   pdf.rect(left, 24, width, 3).fill(THEME.brand);
-  pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(18).text(title, left, 36, { width: width - 200 });
+  const logoWidth = fs.existsSync(LOGO) ? 34 : 0;
+  if (logoWidth) pdf.image(LOGO, left, 34, { height: 30 });
+  const titleX = left + (logoWidth ? logoWidth + 10 : 0);
+  pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(18).text(title, titleX, 36, { width: width - 200 - (titleX - left) });
   pdf.fillColor(THEME.brand).font('Helvetica-Bold').fontSize(11)
     .text('Advisely', left + width - 200, 38, { width: 200, align: 'right' });
   pdf.fillColor(THEME.muted).font('Helvetica').fontSize(8)
     .text('German University in Cairo', left + width - 200, 52, { width: 200, align: 'right' });
   pdf.y = 60;
-  if (subtitle) pdf.font('Helvetica').fontSize(10).fillColor(THEME.muted).text(subtitle, left, 60);
+  if (subtitle) pdf.font('Helvetica').fontSize(10).fillColor(THEME.muted).text(subtitle, titleX, 58);
+  pdf.y = Math.max(pdf.y, 70);
   if (details.length) {
     // One line: the label in grey, the value in bold ("Student ID  64-93401")
     const y = pdf.y + 4;
@@ -450,7 +458,7 @@ export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [
   const labelWidth = 78;
   const colWidth = (width - labelWidth) / columns.length;
   const headHeight = 30;
-  const cardHeight = 38;
+  const cardHeight = 46;
   const pad = 4;
 
   const drawHead = (y) => {
@@ -492,12 +500,13 @@ export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [
           pdf.fillColor(THEME.ink).font('Helvetica-Bold');
           cardLine(card.title, textX, top + 4, textWidth, 8.5);
           if (card.name) {
-            pdf.fillColor(THEME.ink).font('Helvetica');
-            cardLine(card.name, textX, top + 15, textWidth, 7.5);
+            // up to two lines, so a long course name is not cut short
+            pdf.fillColor(THEME.ink).font('Helvetica').fontSize(7.5)
+              .text(card.name, textX, top + 15, { width: textWidth, height: 19, ellipsis: true, lineGap: 0 });
           }
           if (card.meta) {
             pdf.fillColor(THEME.muted).font('Helvetica');
-            cardLine(card.meta, textX, top + 26, textWidth, 7);
+            cardLine(card.meta, textX, top + 34, textWidth, 7);
           }
         });
       });
@@ -508,6 +517,9 @@ export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [
     if (empty) pdf.moveTo(left, y).lineTo(left + width, y).stroke();
     pdf.moveTo(left, y + rowHeight).lineTo(left + width, y + rowHeight).stroke();
     pdf.strokeColor(THEME.line);
+    // the grid's left edge, beside the day names (the right edge is the last column line)
+    pdf.moveTo(left, y).lineTo(left, y + rowHeight).stroke();
+    if (empty) pdf.moveTo(left + width, y).lineTo(left + width, y + rowHeight).stroke();
     if (!empty) {
       for (let i = 0; i <= columns.length; i++) {
         const x = left + labelWidth + i * colWidth;
@@ -518,20 +530,74 @@ export function renderWeekPdf(stream, { title, subtitle, details = [], facts = [
     }
     y += rowHeight;
   }
-  pdf.y = y + 12;
+  pdf.y = y + 10;
+
+  // What the colours mean: a swatch and a word for each
+  if (legend.length) {
+    let x = left;
+    const ly = pdf.y;
+    for (const item of legend) {
+      pdf.roundedRect(x, ly, 10, 10, 2).fill(TONES[item.tone] ?? TONES.neutral);
+      pdf.roundedRect(x, ly, 10, 10, 2).lineWidth(0.5).strokeColor(THEME.line).stroke();
+      pdf.fillColor(THEME.muted).font('Helvetica').fontSize(8).text(item.label, x + 14, ly + 1, { lineBreak: false });
+      x += 14 + pdf.widthOfString(item.label) + 18;
+    }
+    pdf.y = ly + 22;
+  }
 
   if (notes?.lines?.length) {
     if (pdf.y + 14 * (notes.lines.length + 1) > bottom) pdf.addPage();
     pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(10).text(notes.heading, left);
     pdf.font('Helvetica').fontSize(9);
     for (const line of notes.lines) pdf.text(line, left);
+    pdf.y += 8;
   }
 
-  // Footer, the same as the other PDFs
-  pdf.moveTo(left, footerY - 5).lineTo(left + width, footerY - 5).lineWidth(0.5).strokeColor(THEME.line).stroke();
-  pdf.fillColor(THEME.muted).font('Helvetica').fontSize(7.5)
-    .text('Advisely Academic Advising System · German University in Cairo', left, footerY, { width: 350, lineBreak: false });
-  pdf.text(`Generated on ${new Date().toISOString().slice(0, 10)}`, left + width - 180, footerY, { width: 180, align: 'right', lineBreak: false });
+  // A table after the grid (e.g. the registered courses), on a new page when it does not fit
+  if (table?.rows?.length) {
+    const rowH = 18;
+    const needed = 22 + rowH * (table.rows.length + 1 + (table.total ? 1 : 0));
+    if (pdf.y + needed > bottom) pdf.addPage();
+    let ty = pdf.y;
+    pdf.fillColor(THEME.ink).font('Helvetica-Bold').fontSize(11).text(table.heading, left, ty);
+    ty += 18;
+    const cols = table.columns.map((c, i) => ({
+      ...c, x: left + table.columns.slice(0, i).reduce((sum, p) => sum + p.width * width, 0), w: c.width * width,
+    }));
+    const cellText = (text, col, rowY, bold) => {
+      pdf.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5)
+        .text(String(text ?? '-'), col.x + 6, rowY + 5, { width: col.w - 12, align: col.align ?? 'left', height: 10, ellipsis: true });
+    };
+    pdf.rect(left, ty, width, rowH).fill(THEME.head);
+    pdf.fillColor(THEME.muted);
+    for (const col of cols) cellText(col.header, col, ty, true);
+    ty += rowH;
+    table.rows.forEach((row, i) => {
+      if (i % 2) pdf.rect(left, ty, width, rowH).fill(THEME.sunken);
+      pdf.fillColor(THEME.ink);
+      for (const col of cols) cellText(row[col.key], col, ty, col.key === cols[0].key);
+      ty += rowH;
+      pdf.moveTo(left, ty).lineTo(left + width, ty).lineWidth(0.5).strokeColor(THEME.line).stroke();
+    });
+    if (table.total) {
+      pdf.moveTo(left, ty).lineTo(left + width, ty).lineWidth(1).strokeColor(THEME.lineStrong).stroke();
+      pdf.fillColor(THEME.ink);
+      for (const col of cols) cellText(table.total[col.key] ?? '', col, ty, true);
+      ty += rowH;
+    }
+    pdf.y = ty + 8;
+  }
+
+  // Footer on every page, the same as the other PDFs, with the page number when there are several
+  const { start: firstPage, count } = pdf.bufferedPageRange();
+  for (let i = firstPage; i < firstPage + count; i++) {
+    pdf.switchToPage(i);
+    pdf.moveTo(left, footerY - 5).lineTo(left + width, footerY - 5).lineWidth(0.5).strokeColor(THEME.line).stroke();
+    pdf.fillColor(THEME.muted).font('Helvetica').fontSize(7.5)
+      .text('Advisely Academic Advising System · German University in Cairo', left, footerY, { width: 350, lineBreak: false });
+    const right = `Generated on ${new Date().toISOString().slice(0, 10)}${count > 1 ? ` · Page ${i - firstPage + 1} of ${count}` : ''}`;
+    pdf.text(right, left + width - 220, footerY, { width: 220, align: 'right', lineBreak: false });
+  }
   pdf.end();
 }
 
