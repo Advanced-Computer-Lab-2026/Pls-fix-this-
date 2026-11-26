@@ -36,7 +36,9 @@ function DecisionNote({ plan, testId }) {
   );
 }
 
-export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
+// leaveGuardRef: optional ref the page fills with an async "save before leaving" check; it answers
+// { ok: true } once nothing is unsaved, or { ok: false, message } when the draft could not be saved
+export function GraduationPlanTab({ studentId, testId = 'graduation-plan', leaveGuardRef }) {
   const [planning, setPlanning] = useState(null);
   const [error, setError] = useState('');
 
@@ -102,6 +104,7 @@ export function GraduationPlanTab({ studentId, testId = 'graduation-plan' }) {
       onSaved={saved}
       onDeleted={() => load(0)}
       onChangeExtraSemesters={load}
+      leaveGuardRef={leaveGuardRef}
     />
   );
 
@@ -132,7 +135,7 @@ const termName = (term) => (term ? `${term.season} ${term.academicYear}` : '');
 
 // --- Building a new plan (103) or editing a draft (104-107) ----------------------------
 
-function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, onChangeExtraSemesters }) {
+function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, onChangeExtraSemesters, leaveGuardRef }) {
   const toast = useToast();
   const { terms, hourLimits, remainingCourses, electives, extraSemesters, graduationSemester } = planning;
   const initialChoices = useMemo(() => choicesOf(plan), [plan]);
@@ -151,8 +154,11 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
     const start = scheduledName || (!plan && projectRemaining && project.suggestedTerm ? termName(project.suggestedTerm) : '');
     return start && !initialChoices[project.courseCode] ? { ...initialChoices, [project.courseCode]: start } : initialChoices;
   });
+  // The choices the builder opened with: anything else is an unsaved change (also for a new plan)
+  const [startChoices] = useState(choices);
   const [saving, setSaving] = useState(false);
   const [changingTerms, setChangingTerms] = useState(false);
+  const jumpToNewSemester = useRef(false); // set by Add semester; the new terms arrive as props
   const [saveErrors, setSaveErrors] = useState([]);
   const alertsRef = useRef(null);
   const createdId = useRef(null); // a new plan's draft, made by a submit that then failed
@@ -245,6 +251,7 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
   }
 
   async function changeSemesters(count) {
+    jumpToNewSemester.current = count > extraSemesters;
     setChangingTerms(true);
     try {
       await onChangeExtraSemesters(count);
@@ -254,6 +261,38 @@ function PlanBuilder({ planning, plan, studentId, testId, onSaved, onDeleted, on
       setChangingTerms(false);
     }
   }
+
+  // After Add semester: open the first term of the semester just added
+  useEffect(() => {
+    if (!jumpToNewSemester.current) return;
+    jumpToNewSemester.current = false;
+    const last = Math.max(...terms.map((t) => t.semester));
+    const first = terms.find((t) => t.semester === last);
+    if (first) setSelected(first.name);
+  }, [terms]);
+
+  // Leaving the tab: unsaved changes are saved as the draft first (the page asks through
+  // leaveGuardRef and shows a popup with the reason when the save fails)
+  const hasUnsaved = plan ? !unchanged : !sameChoices(choices, startChoices) || extraSemesters !== 0;
+  async function saveBeforeLeaving() {
+    if (!hasUnsaved) return { ok: true };
+    try {
+      const id = plan?.id ?? createdId.current;
+      if (id) await api.patch(`/graduation-plans/${id}`, { assignments, extraSemesters });
+      else createdId.current = (await api.post('/graduation-plans', { studentId, assignments, extraSemesters })).graduationPlan.id;
+      toast.success('Graduation plan saved as a draft');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err.message };
+    }
+  }
+  useEffect(() => {
+    if (!leaveGuardRef) return undefined;
+    leaveGuardRef.current = saveBeforeLeaving; // the latest one, with the latest choices
+    return () => {
+      leaveGuardRef.current = null;
+    };
+  });
 
   // Runs one action; on failure shows the server's problems (it lists them separated by "; ")
   async function run(title, action) {

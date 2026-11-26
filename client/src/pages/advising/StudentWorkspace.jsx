@@ -2,7 +2,7 @@
 // student's type (§16 simplicity: show only what this person can use). The tab and term live in the
 // URL so a reload or Back keeps them.
 //   student: { id (database id), studentId (university ID), fullName, studentType, ... }
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDate, formatDateTime } from '../../lib/format.js';
@@ -65,13 +65,53 @@ export function StudentWorkspace({ student }) {
   const termId = query.termId ?? defaultTerm(terms ?? [])?._id;
   const setTerm = (id) => setQuery({ termId: id });
 
+  // The graduation plan saves its draft before another tab opens; when it cannot, a popup says why
+  // and the Advisor stays to fix it or leaves without saving
+  const leaveGuard = useRef(null);
+  const [leaving, setLeaving] = useState(null); // { to, message } while the popup is open
+  const [checking, setChecking] = useState(false);
+  const openTab = (t) => setQuery({ tab: t === 'overview' ? '' : t });
+  async function changeTab(t) {
+    if (t === tab || checking) return;
+    if (tab !== 'graduation' || !leaveGuard.current) return openTab(t);
+    setChecking(true);
+    const result = await leaveGuard.current();
+    setChecking(false);
+    if (result.ok) openTab(t);
+    else setLeaving({ to: t, message: result.message });
+  }
+
   return (
     <>
+      <Dialog
+        open={Boolean(leaving)}
+        title="The draft could not be saved"
+        description="Your changes to the graduation plan are not saved yet."
+        onClose={() => setLeaving(null)}
+        cancelLabel="Stay and fix it"
+        submitLabel="Leave without saving"
+        destructive
+        onSubmit={() => {
+          const to = leaving.to;
+          setLeaving(null);
+          openTab(to);
+        }}
+      >
+        {leaving && (
+          <Notice tone="danger">
+            <ul className="rows">
+              {leaving.message.split('; ').map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
+      </Dialog>
       <div className="workspace-tabs">
         <Tabs
           label="Student"
           value={tab}
-          onChange={(t) => setQuery({ tab: t === 'overview' ? '' : t })}
+          onChange={changeTab}
           tabs={ALL_TABS.filter((t) => allowed.includes(t.id)).map((t) =>
             t.id === 'schedule' && advising && user.role !== 'administrator' ? { ...t, label: 'Draft schedule' } : t
           )}
@@ -90,7 +130,7 @@ export function StudentWorkspace({ student }) {
       {tab === 'mandatory' && <MandatoryTab student={student} terms={terms} termId={termId} onTermChange={setTerm} />}
       {tab === 'extra' && <ExtraHoursTab student={student} terms={terms} termId={termId} mine={mine} />}
       {tab === 'exit' && <ExitExamTab student={student} mine={mine} />}
-      {tab === 'graduation' && <GraduationPlanTab studentId={student.studentId} />}
+      {tab === 'graduation' && <GraduationPlanTab studentId={student.studentId} leaveGuardRef={leaveGuard} />}
       {tab === 'activity' && <ActivityTab student={student} />}
     </>
   );
