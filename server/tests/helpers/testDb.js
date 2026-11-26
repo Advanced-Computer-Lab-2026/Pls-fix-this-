@@ -30,14 +30,11 @@ export function uriSource() {
 export function buildTestUri() {
   const source = uriSource();
   if (!process.env[source]) throw new Error('Neither TEST_MONGO_URI nor MONGO_URI is set');
-  let url;
-  try {
-    url = new URL(process.env[source]);
-  } catch {
-    throw new Error(`${source} is not a valid connection string`);
-  }
-  url.pathname = `/${TEST_DB_NAME}`;
-  return url.toString();
+  // Swaps the path between the host list and the options. Done on the text, since a standard
+  // (non-SRV) URI lists several hosts ("h1:27017,h2:27017"), which new URL() refuses.
+  const match = /^(mongodb(?:\+srv)?:\/\/[^/?]+)(\/[^?]*)?(\?.*)?$/i.exec(process.env[source].trim());
+  if (!match) throw new Error(`${source} is not a valid connection string`);
+  return `${match[1]}/${TEST_DB_NAME}${match[3] ?? ''}`;
 }
 
 // Throws unless the connection is open on the test database. Runs before every write, delete and drop.

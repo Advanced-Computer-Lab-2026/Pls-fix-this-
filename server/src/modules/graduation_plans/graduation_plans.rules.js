@@ -176,6 +176,14 @@ export function doneBeforeBachelor({ bachelorTerm, assignments, places, passedCo
 // What the bachelor semester breaks, as messages: it must be a Winter or Spring term of the plan,
 // holding only humanities (at most 2) and core courses (at most 2)
 //   remainingCourses: [{ code, courseType }] to tell core courses from the rest
+// A short course list for messages: "A, B and C", or "A, B, C, D and 12 more" when it is long
+export function shortList(codes, max = 4) {
+  if (codes.length <= 1) return codes.join('');
+  // "and 1 more" saves nothing: one over the limit is still listed in full
+  if (codes.length <= max + 1) return `${codes.slice(0, -1).join(', ')} and ${codes[codes.length - 1]}`;
+  return `${codes.slice(0, max).join(', ')} and ${codes.length - max} more`;
+}
+
 export function checkBachelorTerm({ bachelorTerm, assignments, places, remainingCourses = [] }) {
   if (!bachelorTerm) return [];
   const label = seasonLabel(bachelorTerm);
@@ -192,14 +200,14 @@ export function checkBachelorTerm({ bachelorTerm, assignments, places, remaining
   const errors = [];
   if (notAllowed.length) {
     errors.push(
-      `The bachelor semester ${label} only takes core courses and humanities (German, Seminar, Introduction to Management, Project Management); move ${notAllowed.join(', ')} to another term`
+      `Only core courses and humanities can go in the bachelor semester (${label}): move ${shortList(notAllowed)} to another term`
     );
   }
   if (huma.length > BACHELOR_MAX_HUMA) {
-    errors.push(`The bachelor semester ${label} allows at most ${BACHELOR_MAX_HUMA} humanities; it has ${huma.length} (${huma.join(', ')})`);
+    errors.push(`Too many humanities in the bachelor semester (${label}): ${huma.length}, at most ${BACHELOR_MAX_HUMA} (${shortList(huma)})`);
   }
   if (core.length > BACHELOR_MAX_CORE) {
-    errors.push(`The bachelor semester ${label} allows at most ${BACHELOR_MAX_CORE} core courses; it has ${core.length} (${core.join(', ')})`);
+    errors.push(`Too many core courses in the bachelor semester (${label}): ${core.length}, at most ${BACHELOR_MAX_CORE} (${shortList(core)})`);
   }
   return errors;
 }
@@ -217,25 +225,24 @@ export function scheduledBachelorProblems({ scheduledTerm, bachelorTerm, places 
     : [`${BACHELOR_PROJECT_CODE} is in the student's ${label} schedule; place it in ${label} in the graduation plan`];
 }
 
-// Req 59's eligibility (passed to it as `eligibility`), as messages for submitting the plan
-//   assignments: the plan's placements, so each missing course says where it is now:
-//   "CS 789 (placed in Spring 2028/2029, after the bachelor semester)" or "CS 789 (not placed yet)"
+// Req 59's eligibility (passed to it as `eligibility`), as short messages for submitting the plan,
+// one per thing to do: courses to move earlier, courses still to place, too many failed courses
+//   assignments: the plan's placements, to tell a course placed too late from one not placed yet
 export function bachelorEligibilityProblems(eligibility, bachelorTerm, assignments = []) {
   if (!eligibility || eligibility.eligible) return [];
   const label = seasonLabel(bachelorTerm);
-  const codes = (list) => list.map((c) => c.courseCode).join(', ');
   const placedAt = new Map(assignments.map((a) => [a.courseCode, a]));
-  const where = (code) => {
-    const at = placedAt.get(code);
-    if (!at) return `${code} (not placed yet)`;
-    return `${code} (placed in ${seasonLabel(at)}, ${sameTerm(at, bachelorTerm) ? 'the bachelor semester itself' : 'after the bachelor semester'})`;
-  };
-  const located = (list) => list.map((c) => where(c.courseCode)).join(', ');
-  const parts = [];
-  if (eligibility.missingEnglish.length) parts.push(`every English course (missing ${located(eligibility.missingEnglish)})`);
-  if (eligibility.incompleteCourses.length) parts.push(`every semester 1-6 course (missing ${located(eligibility.incompleteCourses)})`);
-  if (eligibility.failedCourses.length > 2) parts.push(`no more than 2 failed semester 1-6 courses (${codes(eligibility.failedCourses)})`);
-  return [`The student is not bachelor-eligible by ${label}: it needs ${parts.join(', ')} to be passed or placed before it`];
+  const missing = [...eligibility.missingEnglish, ...eligibility.incompleteCourses].map((c) => c.courseCode);
+  const tooLate = missing.filter((code) => placedAt.has(code));
+  const unplaced = missing.filter((code) => !placedAt.has(code));
+  const problems = [];
+  if (tooLate.length) problems.push(`Move ${shortList(tooLate)} to a term before the bachelor semester (${label})`);
+  if (unplaced.length) problems.push(`Place ${shortList(unplaced)} in a term before the bachelor semester (${label})`);
+  if (eligibility.failedCourses.length > 2) {
+    const failed = eligibility.failedCourses.map((c) => c.courseCode);
+    problems.push(`The bachelor project allows at most 2 failed semester 1-6 courses; the student has ${failed.length} (${shortList(failed)})`);
+  }
+  return problems;
 }
 
 // Checks every placed course (reqs 103-104). Completeness is NOT checked here: an unfinished plan
@@ -273,15 +280,15 @@ export function checkPlacements({ assignments, places, remainingCourses, passedC
     const where = seasonLabel(places[index]);
     if (!isOfferedIn(course, places[index].season)) {
       const offered = course.offeringSeasons.join(', ') || 'no season';
-      errors.push(`${code} is not offered in ${where} (offered in: ${offered})`);
+      errors.push(`${code} isn't offered in ${where} (only in ${offered})`);
     }
     for (const { code: prerequisite } of course.prerequisites) {
       if (done.has(prerequisite)) continue;
       const prerequisiteIndex = placedAt.get(prerequisite);
       if (prerequisiteIndex === undefined) {
-        errors.push(`${code} requires ${prerequisite}, which is not passed or assigned to an earlier term`);
+        errors.push(`${code} needs ${prerequisite} first: place ${prerequisite} in an earlier term`);
       } else if (prerequisiteIndex >= index) {
-        errors.push(`${code} in ${where} must come after its prerequisite ${prerequisite}`);
+        errors.push(`${code} (${where}) needs ${prerequisite} in an earlier term`);
       }
     }
   }
@@ -296,7 +303,7 @@ export function checkPlacements({ assignments, places, remainingCourses, passedC
         .filter(([, index]) => limit.places.includes(seasonLabel(places[index])))
         .map(([code]) => remaining.get(code))
     );
-    if (hours > limit.maxHours) errors.push(`${limit.name} has ${hours} credit hours, above its limit of ${limit.maxHours}`);
+    if (hours > limit.maxHours) errors.push(`${limit.name} is over its limit: ${hours} of ${limit.maxHours} credit hours`);
   }
 
   return errors;
@@ -343,15 +350,16 @@ export function checkComplete({
     failedCodes.includes(unassigned[0].code) &&
     approvedExitExamCodes.includes(unassigned[0].code);
   if (unassigned.length && !coveredByExitExam) {
-    const codes = unassigned.map((c) => c.code).join(', ');
-    errors.push(`Every remaining course must be assigned to a term (not assigned: ${codes})`);
+    const codes = unassigned.map((c) => c.code);
+    errors.push(`${codes.length} course${codes.length === 1 ? '' : 's'} still to place: ${shortList(codes)}`);
   }
 
   const placedElectives = remainingCourses.filter((c) => c.courseType === 'elective' && placed.has(c.code)).length;
   if (passedElectives + placedElectives < REQUIRED_ELECTIVES) {
+    const more = REQUIRED_ELECTIVES - passedElectives - placedElectives;
     errors.push(
-      `At least ${REQUIRED_ELECTIVES} electives are required; the student has passed ${passedElectives} ` +
-        `and the plan assigns ${placedElectives}`
+      `${more} more elective${more === 1 ? '' : 's'} needed: ${REQUIRED_ELECTIVES} are required ` +
+        `(${passedElectives} passed, ${placedElectives} in the plan)`
     );
   }
   return errors;
