@@ -15,7 +15,8 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
-import { Badge, Button, Field, Input, Notice, Panel, Select, useToast } from '../../components/ui';
+import { useNavigate } from 'react-router-dom';
+import { Badge, Button, ConfirmDialog, Field, Input, Notice, Panel, Select, useToast } from '../../components/ui';
 import { MAJORS, SEMESTERS } from './TemplatesPage.jsx';
 import { SlotPicker } from './SlotPicker.jsx';
 import { FormStepper } from '../../components/ui/FormStepper.jsx';
@@ -26,6 +27,7 @@ const nextNumber = (numbers) => String(Math.max(0, ...numbers) + 1);
 
 export function TemplateWizardPage() {
   const toast = useToast();
+  const navigate = useNavigate();
   const [query] = useQueryState();
   const { termId } = query;
   const { data: terms } = useTerms();
@@ -48,6 +50,7 @@ export function TemplateWizardPage() {
   const [created, setCreated] = useState(null); // the tutorial group just created
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [confirmDraft, setConfirmDraft] = useState(false);
 
   const lectureGroup = lectureGroups.find((g) => String(g.lectureGroupId) === String(lectureGroupId)) ?? null;
   const scope = lectureGroup ? { major: lectureGroup.major, semester: lectureGroup.semester } : { major, semester: Number(semester) };
@@ -81,10 +84,14 @@ export function TemplateWizardPage() {
     (available ?? []).filter((s) => s.type === 'Lecture').forEach((s) => byCourse.set(s.courseCode, new Set([...(byCourse.get(s.courseCode) ?? []), String(s.groupNumber)])));
     return Math.max(0, ...[...byCourse.values()].map((groups) => groups.size));
   })();
-  // A lecture group past what the offerings have (L3 when they have 2) can still be saved as a draft.
-  // Its own lectures don't exist yet, so it is offered every lecture, the used ones marked with their group
+  // A lecture group past what the offerings have (L3 when they have 2), or one for which every lecture
+  // is already used by the other lecture groups, has no lectures to pick. It is never offered the other
+  // groups' lectures; it can only be saved as an empty draft until the Administrator adds its lecture
+  // group to the course offerings
   const overLimit = Boolean(available) && lectureLimit > 0 && !lectureGroup && Number(lectureNum) > lectureLimit;
-  const lectureChoices = (overLimit ? available ?? [] : free).filter((s) => s.type === 'Lecture');
+  const lectureChoices = overLimit ? [] : free.filter((s) => s.type === 'Lecture');
+  const allLecturesUsed = !overLimit && !lectureGroup && lectureLimit > 0 && Boolean(available) && lectureChoices.length === 0;
+  const draftOnly = overLimit || allLecturesUsed;
   const bySlotId = useMemo(() => new Map((available ?? []).map((s) => [String(s.slotId), s])), [available]);
   const lectureSlots = lectureGroup ? lectureGroup.slots : lecturePicked.map((id) => bySlotId.get(id)).filter(Boolean);
   const tutorialSlots = tutorialPicked.map((id) => bySlotId.get(id)).filter(Boolean);
@@ -92,7 +99,7 @@ export function TemplateWizardPage() {
 
   // Nothing to build from: the Administrator has not published offerings with these slots yet
   const slotsReady = Boolean(available) && !slotsLoading;
-  const noLectureSlots = slotsReady && lectureChoices.length === 0;
+  const noLectureSlots = slotsReady && lectureChoices.length === 0 && !draftOnly;
   const noTutorialSlots = slotsReady && tutorialChoices.length === 0;
 
   const toggle = (setPicked) => (id) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
@@ -127,6 +134,15 @@ export function TemplateWizardPage() {
       setLectureGroupId(String(lg.lectureGroupId));
       toast.success(`Lecture group L${lg.lectureGroupNum ?? lectureNum} created`);
       setStep(2);
+    });
+
+  // Step 1: no lectures left for this group: save it as an empty draft, then back to the templates
+  const createDraftLectureGroup = () =>
+    run(async () => {
+      await api.post('/lecture-groups', { termId, major, semester: Number(semester), lectureGroupNum: Number(lectureNum), slotIds: [] });
+      setConfirmDraft(false);
+      toast.success(`L${lectureNum} saved as a draft without lectures. Ask the Administrator to add lecture group ${lectureNum} to the course offerings`);
+      navigate(`/templates${termId ? `?termId=${termId}` : ''}`);
     });
 
   // Step 4 -> 5: create the tutorial group (a draft until it is published)
@@ -223,15 +239,17 @@ export function TemplateWizardPage() {
                   {[...usedLectureNums].sort((a, b) => a - b).map((n) => `L${n}`).join(', ')}
                 </p>
               )}
-              {overLimit && (
-                <Notice tone="warning" title={`Missing course offering for L${lectureNum}`}>
-                  The course offerings of {major} semester {semester} have only {lectureLimit} lecture group{lectureLimit === 1 ? '' : 's'}, so
-                  there are no lectures of their own for L{lectureNum} yet. You can still save it as a draft (the lectures other groups
-                  use are offered, marked with their group); the Administrator has to add lecture group {lectureNum} to the course
-                  offerings before it is published.
+              {draftOnly && !lectureTaken && (
+                <Notice tone="warning" title={`No lectures left for L${lectureNum}: ask the Administrator to add lecture group ${lectureNum}`}>
+                  {overLimit
+                    ? `The course offerings of ${major} semester ${semester} have only ${lectureLimit} lecture group${lectureLimit === 1 ? '' : 's'}, so L${lectureNum} has no lectures of its own.`
+                    : `Every lecture of ${major} semester ${semester} is already used by ${[...usedLectureNums].sort((a, b) => a - b).map((n) => `L${n}`).join(', ')}.`}{' '}
+                  You can save L{lectureNum} now as an <strong>empty draft</strong>; it cannot take students yet. Once the Administrator adds
+                  lecture group {lectureNum} to the course offerings and publishes them, open L{lectureNum} with Edit to pick its lectures, then
+                  add its tutorial groups.
                 </Notice>
               )}
-              {!overLimit && noLectureSlots && (
+              {noLectureSlots && (
                 <Notice tone="warning" title={`No course offerings for ${major} semester ${semester}`}>
                   There are no free published lecture slots for this major and semester in the chosen term (none are published, or the other lecture
                   groups already have them), so no lecture group can be created. The Administrator has to add and publish the
@@ -240,15 +258,30 @@ export function TemplateWizardPage() {
               )}
             </div>
             <div className="wizard-actions">
-              <Button
-                variant="primary"
-                icon="chevron-right"
-                onClick={() => setStep(1)}
-                disabled={!termId || !lectureNum || lectureTaken || !slotsReady || noLectureSlots}
-              >
-                Next: pick lectures
-              </Button>
+              {draftOnly ? (
+                <Button variant="primary" onClick={() => setConfirmDraft(true)} disabled={!termId || !lectureNum || lectureTaken}>
+                  Save L{lectureNum} as a draft
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  icon="chevron-right"
+                  onClick={() => setStep(1)}
+                  disabled={!termId || !lectureNum || lectureTaken || !slotsReady || noLectureSlots}
+                >
+                  Next: pick lectures
+                </Button>
+              )}
             </div>
+            <ConfirmDialog
+              open={confirmDraft}
+              title={`Save L${lectureNum} as a draft without lectures?`}
+              confirmLabel={`Save L${lectureNum} as a draft`}
+              loading={saving}
+              onConfirm={createDraftLectureGroup}
+              onCancel={() => setConfirmDraft(false)}
+              message={`There are no lectures for L${lectureNum} yet. You need to ask the Administrator to add lecture group ${lectureNum} to the ${major} semester ${semester} course offerings. Until then L${lectureNum} stays an empty draft and cannot take students.`}
+            />
           </Panel>
         )}
 
@@ -259,7 +292,7 @@ export function TemplateWizardPage() {
               title={step === 1 ? '2 · Lecture slots' : '4 · Tutorial & lab slots'}
               description={
                 step === 1
-                  ? `Pick every lecture meeting of L${lectureNum} · ${groupName}.${overLimit ? ` Missing course offering: the offerings have only ${lectureLimit} lecture group${lectureLimit === 1 ? '' : 's'}, so this is a draft.` : ''}`
+                  ? `Pick every lecture meeting of L${lectureNum} · ${groupName}.`
                   : `Pick each course’s tutorials and labs for L${lectureGroup?.lectureGroupNum}/T${tutorialNum}.`
               }
               padded={false}

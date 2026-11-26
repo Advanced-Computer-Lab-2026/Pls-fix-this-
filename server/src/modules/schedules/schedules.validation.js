@@ -65,7 +65,9 @@ export const createLectureGroupSchema = Joi.object({
   major: lectureGroupFields.major.required(),
   semester: lectureGroupFields.semester.required(),
   lectureGroupNum: lectureGroupFields.lectureGroupNum.required(),
-  slotIds: lectureGroupFields.slotIds.required(),
+  // may be empty: a draft lecture group past what the course offerings have (L3 when they have 2)
+  // waits without lectures until the Administrator adds that lecture group to the offerings
+  slotIds: Joi.array().items(objectId).unique().required(),
 });
 
 // PATCH /lecture-groups/:id — its number and slots, and it can move to another term, major or semester

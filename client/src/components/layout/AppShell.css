@@ -615,7 +615,10 @@
 .page-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-2);
+  /* When the buttons don't fit beside the title they go to the next line, still on the right */
+  margin-inline-start: auto;
 }
 
 /* A status badge next to the buttons: centred on them at its own height (stretched to a button's

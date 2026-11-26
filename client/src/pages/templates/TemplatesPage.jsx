@@ -139,11 +139,18 @@ export function TemplatesPage() {
             }
           >
             <div className="template-lectures">
+              {lg.slots.length === 0 && <Badge tone="warning">Draft · no lectures yet</Badge>}
               {[...new Set(lg.slots.map((s) => s.courseCode))].map((code) => (
                 <Badge key={code}>{code}</Badge>
               ))}
             </div>
-            {lg.tutorialGroups.length === 0 ? (
+            {lg.slots.length === 0 && (
+              <p className="panel-body text-callout text-secondary">
+                Waiting for the Administrator to add lecture group {lg.lectureGroupNum} to the {lg.major} semester {lg.semester} course
+                offerings.{canEdit ? ' Then use Edit to pick its lectures.' : ''}
+              </p>
+            )}
+            {lg.slots.length === 0 && lg.tutorialGroups.length === 0 ? null : lg.tutorialGroups.length === 0 ? (
               <p className="panel-body text-callout text-secondary">
                 No tutorial groups yet. Next step: {canEdit ? 'add a tutorial group with its tutorials and labs.' : 'the Coordinator adds tutorial groups.'}
               </p>
