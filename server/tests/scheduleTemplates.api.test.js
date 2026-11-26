@@ -11,6 +11,7 @@ import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import Course from '../src/modules/courses/courses.model.js';
 import CourseOffering from '../src/modules/courseOfferings/courseOfferings.model.js';
 import Slot from '../src/modules/courseOfferings/slots.model.js';
+import { Notification } from '../src/modules/notifications/notifications.model.js';
 import {
   LectureGroup, LectureGroupSlot, TutorialGroup, TutorialGroupSlot, Schedule, ScheduleSlot,
 } from '../src/modules/schedules/schedules.model.js';
@@ -498,6 +499,9 @@ describe('req 28: standard schedule templates', SLOW, () => {
         ...overrides,
       });
     const freshman = (overrides = {}) => createUser('student', { currentSemester: 1, ...overrides });
+    // req 117: the titles of the student's schedule-processed notifications, oldest first
+    const processedNotes = async (user) => (await Notification.find({ user: user._id, type: 'schedule_processed' })
+      .sort({ createdAt: 1, _id: 1 }).lean()).map((note) => note.title);
 
     before(async () => {
       admin = (await login(await createUser('administrator'))).accessToken;
@@ -583,6 +587,7 @@ describe('req 28: standard schedule templates', SLOW, () => {
         assert.equal(schedule.version, 1);
         assert.ok(schedule.processedAt);
         assert.deepEqual(await slotsOf(user), ids(T1));
+        assert.deepEqual(await processedNotes(user), ['Your schedule is ready']); // req 117
       }
       for (const name of T1) assert.equal(await seats(name), 3, name); // req 29's student + these two
     });
@@ -600,6 +605,7 @@ describe('req 28: standard schedule templates', SLOW, () => {
       assert.equal(res.status, 200, res.text);
       assert.equal(res.body.students[0].outcome, 'unchanged');
       assert.equal((await scheduleOf(omar)).version, 1);
+      assert.deepEqual(await processedNotes(omar), ['Your schedule is ready']); // nothing new to tell
       assert.equal(await seats('CSEN T2'), 3);
     });
 
@@ -608,6 +614,7 @@ describe('req 28: standard schedule templates', SLOW, () => {
       assert.equal(res.status, 200, res.text);
       assert.equal(res.body.students[0].outcome, 'reassigned');
       assert.deepEqual(await slotsOf(omar), ids(T2));
+      assert.deepEqual(await processedNotes(omar), ['Your schedule is ready', 'Your group changed']); // req 117
       const schedule = await scheduleOf(omar);
       assert.equal(String(schedule.tutorialGroupId), group['L1/T2']);
       assert.equal(schedule.version, 2);

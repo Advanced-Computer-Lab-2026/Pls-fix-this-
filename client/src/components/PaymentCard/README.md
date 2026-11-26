@@ -52,15 +52,17 @@ The card is purely presentational, so it can be driven by anything:
 
 ## Two ways to drive it
 
-**Sandbox mode (what is built).** The form's own inputs drive the card and hold the card data. On Pay the card goes to the API, which checks it against the sandbox bank's issued cards (number, name, expiry against today, CVV, status, balance) and answers approved or why not.
+**Stripe sandbox with publishable-key tokenization (what is built).** The form's own inputs drive the card and hold the card data, exactly as before. On Pay, `PaymentGateway` sends the card straight from the browser to Stripe with the **publishable** key (`client/src/lib/stripe.js`: `POST https://api.stripe.com/v1/payment_methods` → `pm_...`), then confirms the checkout's PaymentIntent with `stripe.confirmCardPayment` (3D Secure opens in Stripe's own window). The card never reaches our server; Stripe decides approved or why not, and only Stripe's signed webhook tells the server the payment succeeded. This needs "card tokenization with the publishable key" enabled on the Stripe account, which Stripe allows for test mode. The saved cards are Stripe's public test numbers (4242…, 5555…4444, 4000…9995, 2223…3222, 4000…0002).
 
-**A real gateway (not built).** Hosted-field gateways (Stripe Elements, Paymob, Adyen, Checkout.com Frames) keep the number inside their own iframe, so the page cannot read it. Render the provider's fields in place of this form's inputs and drive `<CardPreview>` from the provider's events: `brand` from its change event, `focused` from its focus and blur events, and `data.number` left empty or set to bullets plus the last four digits when the provider gives them. Nothing in `CardPreview` needs to change for that.
+**Sandbox only.** The digits pass through this page's JavaScript, so this is not the setup for live keys (see PCI below).
+
+**A live gateway (not built).** Hosted-field gateways (Stripe Elements, Paymob, Adyen, Checkout.com Frames) keep the number inside their own iframe, so the page cannot read it. Render the provider's fields in place of this form's inputs and drive `<CardPreview>` from the provider's events: `brand` from its change event, `focused` from its focus and blur events, and `data.number` left empty or set to bullets plus the last four digits when the provider gives them. Nothing in `CardPreview` needs to change for that.
 
 ## Security and PCI scope
 
 - Card data lives only in `PaymentCardForm`'s React state. It is never logged, never written to `localStorage`, `sessionStorage` or cookies, and leaves only through `onSubmit`. It is cleared after a successful submit and gone on unmount. The saved-cards list shows only the last four digits.
 - The middle digits are masked on the card graphic, and the CVV is never drawn.
-- **PCI DSS:** a page that collects raw card numbers in its own inputs is in the heavier **SAQ A-EP** scope, and **SAQ D** once the numbers touch your own server, as they do with the sandbox bank. That is acceptable only because no real card is involved. For real payments use the provider's hosted fields as described above.
+- **PCI DSS:** a page that collects raw card numbers in its own inputs is in the heavier **SAQ A-EP** scope, and **SAQ D** once the numbers touch your own server. Here they go from the page straight to Stripe, never to our server, but the page's JavaScript still sees every digit. That is acceptable only because the keys are Stripe test keys and no real card is involved. For real payments use the provider's hosted fields as described above.
 
 ## Files
 

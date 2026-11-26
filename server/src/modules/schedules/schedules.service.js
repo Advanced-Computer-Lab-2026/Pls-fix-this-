@@ -25,7 +25,7 @@ import { countPendingSlotChanges } from '../slot-changes/slot-changes.service.js
 import { listRequests as listExtraHoursRequests } from '../extra-hours/extra-hours.service.js';
 import { findStudentsWithPendingRemoval } from '../mandatory-removals/mandatory-removals.service.js';
 import { logScheduleAction } from '../activity-history/activity-history.service.js';
-import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyStudent, notifyStudents } from '../notifications/notifications.service.js';
 
 
 // req.user only has { id, name, email, role }; students also need their studentType for the rule
@@ -294,6 +294,14 @@ export async function findStudentGroups(studentIds, termId) {
   const schedules = await Schedule.find({ student: { $in: studentIds }, termId })
     .select('student status tutorialGroupId').lean();
   return new Map(schedules.map((s) => [String(s.student), { status: s.status, tutorialGroupId: s.tutorialGroupId }]));
+}
+
+// The normal students whose Processed schedule this term is in one of these tutorial groups (their
+// database ids). Used to tell them a swap request wants their group (req 117).
+export async function findProcessedStudentsInGroups(termId, tutorialGroupIds) {
+  return Schedule.distinct('student', {
+    termId, studentType: 'normal', status: 'Processed', tutorialGroupId: { $in: tutorialGroupIds },
+  });
 }
 
 // Helper (req 32 and other modules): the distinct courses in a schedule, sorted by code.
@@ -711,6 +719,18 @@ export async function assignStudents({ termId, tutorialGroupId, studentIds }, us
         await reserveSeats(added, { session });
       }
     }
+  });
+
+  // 9. tell each assigned or moved student their schedule is processed (req 117); unchanged ones
+  //    already had it
+  const idsWith = (outcome) => plan.filter((entry) => entry.outcome === outcome).map(({ student }) => student._id);
+  await notifyStudents(idsWith('assigned'), 'schedule_processed', {
+    title: 'Your schedule is ready',
+    message: `You were assigned to group ${label}. Your weekly schedule is now available.`,
+  });
+  await notifyStudents(idsWith('reassigned'), 'schedule_processed', {
+    title: 'Your group changed',
+    message: `You were moved to group ${label}. Your weekly schedule was updated.`,
   });
 
   return {
@@ -1233,16 +1253,6 @@ async function hasPendingRemoval(studentId) {
   return pending.has(String(studentId));
 }
 
-// Team 1 / req 117: an in-app notification. The schedule is already saved when this runs, so a
-// failed notification is logged instead of failing the whole action.
-async function notifyQuietly(userId, notification) {
-  try {
-    await notifyUser(userId, notification);
-  } catch (err) {
-    console.error('Notification failed:', err.message);
-  }
-}
-
 // req 81 — an Advisor or Coordinator processes (finalizes) an advising schedule.
 // staff is the logged-in user ({ id, name, email, role }), also needed for the history entry.
 export async function processSchedule(scheduleId, staff) {
@@ -1278,7 +1288,8 @@ export async function processSchedule(scheduleId, staff) {
 
   // 5. history entry (Team 2, req 123) with the new version, then tell the student
   await logScheduleAction({ ...schedule, version: (schedule.version ?? 0) + 1 }, 'processed', staff);
-  await notifyQuietly(schedule.student, {
+  // (req 117: notifyStudent logs a failure instead of failing the saved action)
+  await notifyStudent(schedule.student, 'schedule_processed', {
     title: 'Your schedule is final',
     message: 'Your advisor processed your schedule. You can now view and download it.',
   });
@@ -1316,7 +1327,7 @@ export async function reopenSchedule(scheduleId, reason, staff) {
 
   // 4. history entry with the reason (Team 2, req 123), then tell the student
   await logScheduleAction(schedule, 'reopened', staff, reason);
-  await notifyQuietly(schedule.student, {
+  await notifyStudent(schedule.student, 'schedule_reopened', {
     title: 'Your schedule was reopened',
     message: 'Your advisor reopened your schedule to make changes. You will see it again once it is ready for your review.',
   });

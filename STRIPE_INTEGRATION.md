@@ -110,12 +110,12 @@ Install: `npm i @stripe/react-stripe-js @stripe/stripe-js`
 
 ## Testing
 
-1. Install the Stripe CLI, then run:
+1. Install the Stripe CLI once (`winget install Stripe.StripeCli` on Windows, `brew install stripe/stripe-cli/stripe` on macOS), open a new terminal, then start the API with `npm run dev` in `server/`. It uses `STRIPE_SECRET_KEY` from `server/.env` (no `stripe login`), gets the webhook secret from the CLI, passes it to the API as `STRIPE_WEBHOOK_SECRET`, and runs `stripe listen --forward-to localhost:<PORT>/api/gateway/webhook` next to nodemon. Without the CLI it warns and starts the API alone (card payments then stay Pending).
+
+   Running the API another way (`npm run dev:api`, `npm start`): run the listener yourself with the key in `STRIPE_API_KEY`, and put the secret from `stripe listen --print-secret` into `STRIPE_WEBHOOK_SECRET`:
    ```
-   stripe login
-   stripe listen --forward-to localhost:<SERVER_PORT>/api/stripe/webhook
+   stripe listen --forward-to localhost:<PORT>/api/gateway/webhook
    ```
-   Copy the printed `whsec_...` into `STRIPE_WEBHOOK_SECRET` and restart the server.
 2. Test cards (any future expiry date, any CVC):
    - `4242 4242 4242 4242`: succeeds.
    - `4000 0000 0000 0002`: declined. The error should show in the UI and the wallet must not change.

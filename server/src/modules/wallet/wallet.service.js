@@ -183,9 +183,13 @@ export async function creditRefund(studentId, refund, { session } = {}) {
 }
 
 // Req 94: the wallet entry (WTX-) of a payment made from the wallet, its transaction reference on the
-// receipt. Null when the payment has none (e.g. a card payment).
-export async function findPaymentLedgerReference(paymentId) {
-  const entry = await LedgerEntry.findOne({ payment: paymentId, type: 'debit' }).select('reference').lean();
+// receipt. Null when the payment has none (e.g. a card payment). type 'credit' finds a card top-up's
+// entry (its first credit: a later staff refund of the same payment is a credit too).
+export async function findPaymentLedgerReference(paymentId, type = 'debit') {
+  const entry = await LedgerEntry.findOne({ payment: paymentId, type })
+    .sort({ createdAt: 1, _id: 1 })
+    .select('reference')
+    .lean();
   return entry?.reference ?? null;
 }
 

@@ -6,7 +6,7 @@ import ExtraHoursRequest from './extra-hours.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
 import { findStudents, findStudentByStudentId, findUserById, findAdvisingAdvisors } from '../users/users.service.js';
-import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyStudent } from '../notifications/notifications.service.js';
 import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
@@ -320,12 +320,8 @@ export async function decideRequest(coordinator, id, { decision, note }) {
   ).lean();
   if (!saved) throw new ConflictError('This request was decided or withdrawn in the meantime');
 
-  // A failed notification must not undo the decision, so it is only logged
-  try {
-    await notifyUser(request.student, buildDecisionNotification(decision, requestedHours, note));
-  } catch (err) {
-    console.error(`Extra-hours decision notification for request ${id} failed: ${err.message}`);
-  }
+  // Tell the student (req 117); a failed notification is only logged, so it cannot undo the decision
+  await notifyStudent(request.student, 'extra_hours_decision', buildDecisionNotification(decision, requestedHours, note));
 
   return getRequest(id);
 }

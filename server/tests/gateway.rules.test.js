@@ -1,24 +1,33 @@
-// Unit tests for the sandbox gateway's pure rules (no database)
+// Unit tests for the Stripe card gateway's pure rules (no database, no Stripe)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AMOUNT_LIMITS,
+  GATEWAY_PROVIDER,
+  REFUNDED_PREFIX,
   STARTER_CARDS,
+  STARTER_NUMBERS,
   addMonths,
   amountProblem,
-  cardDecision,
-  cardNumberFrom,
+  declineReason,
   holderNameOf,
+  intentDetails,
+  intentMatchesPayment,
   isCardExpired,
-  luhnCheckDigit,
   mayRetry,
+  needsStarterCards,
   publicCheckout,
   publicSavedCard,
-  resultOf,
+  wasRefunded,
 } from '../src/modules/gateway/gateway.rules.js';
 
 describe('gateway rules: amountProblem', () => {
   const { min, max } = AMOUNT_LIMITS.wallet_top_up;
+
+  it('the top-up limits are EGP 50 (Stripe’s smallest charge) to 20,000', () => {
+    assert.equal(min, 50_00);
+    assert.equal(max, 20_000_00);
+  });
 
   it('accepts whole piasters inside the top-up limits, including both ends', () => {
     assert.equal(amountProblem('wallet_top_up', min), null);
@@ -27,32 +36,13 @@ describe('gateway rules: amountProblem', () => {
   });
 
   it('refuses amounts outside the limits, naming the limit in pounds', () => {
-    assert.match(amountProblem('wallet_top_up', min - 1), /smallest amount is 10 EGP/);
+    assert.match(amountProblem('wallet_top_up', min - 1), /smallest amount is 50 EGP/);
     assert.match(amountProblem('wallet_top_up', max + 1), /largest amount is 20,000 EGP/);
   });
 
   it('refuses a fraction of a piaster and an unknown purpose', () => {
-    assert.match(amountProblem('wallet_top_up', 1000.5), /whole number of piasters/);
+    assert.match(amountProblem('wallet_top_up', 5000.5), /whole number of piasters/);
     assert.match(amountProblem('something_else', 25000), /not supported/);
-  });
-});
-
-describe('gateway rules: resultOf', () => {
-  it('turns approved into paid, with no failure reason', () => {
-    assert.deepEqual(resultOf('approved'), { status: 'paid' });
-  });
-
-  it('turns every other outcome into failed with a readable reason', () => {
-    assert.deepEqual(resultOf('declined'), { status: 'failed', failureReason: 'The card was declined' });
-    assert.deepEqual(resultOf('insufficient_funds'), {
-      status: 'failed',
-      failureReason: 'The card has insufficient funds',
-    });
-    assert.deepEqual(resultOf('expired_card'), { status: 'failed', failureReason: 'The card has expired' });
-    assert.equal(resultOf('unknown_card').failureReason, 'The card was not recognised');
-    assert.equal(resultOf('wrong_cvv').failureReason, 'The security code is incorrect');
-    assert.equal(resultOf('details_mismatch').failureReason, 'The name or expiry date does not match this card');
-    assert.equal(resultOf('anything').status, 'failed');
   });
 });
 
@@ -63,6 +53,47 @@ describe('gateway rules: mayRetry', () => {
     assert.equal(mayRetry({ purpose: 'wallet_top_up', status: 'paid' }, 'wallet_top_up'), false);
     assert.equal(mayRetry({ purpose: 'wallet_top_up', status: 'pending' }, 'wallet_top_up'), false);
     assert.equal(mayRetry({ purpose: 'extra_hours', status: 'failed' }, 'wallet_top_up'), false);
+  });
+
+  it('a bill’s retry must be for the same bill', () => {
+    const previous = { purpose: 'extra_hours', status: 'failed', financialRecord: 'bill-1' };
+    assert.equal(mayRetry(previous, 'extra_hours', 'bill-1'), true);
+    assert.equal(mayRetry(previous, 'extra_hours', 'bill-2'), false);
+  });
+});
+
+describe('gateway rules: Stripe intents', () => {
+  const payment = { _id: 'p1', reference: 'PAY-000009', student: 's1', purpose: 'wallet_top_up', amount: 25000 };
+
+  it('tells Stripe what the checkout is, as text and never with card data', () => {
+    assert.deepEqual(intentDetails(payment), {
+      description: 'Wallet top-up PAY-000009',
+      metadata: { paymentId: 'p1', paymentReference: 'PAY-000009', studentId: 's1', purpose: 'wallet_top_up' },
+    });
+    const bill = intentDetails({ ...payment, purpose: 'extra_hours', financialRecord: 'f1' });
+    assert.equal(bill.description, 'Extra credit hours PAY-000009');
+    assert.equal(bill.metadata.financialRecordId, 'f1');
+  });
+
+  it('a success must charge exactly the payment’s amount in EGP', () => {
+    assert.equal(intentMatchesPayment({ amount: 25000, currency: 'egp' }, payment, 'egp'), true);
+    assert.equal(intentMatchesPayment({ amount: 25000, currency: 'EGP' }, payment, 'egp'), true);
+    assert.equal(intentMatchesPayment({ amount: 2500, currency: 'egp' }, payment, 'egp'), false);
+    assert.equal(intentMatchesPayment({ amount: 25000, currency: 'usd' }, payment, 'egp'), false);
+    assert.equal(intentMatchesPayment(null, payment, 'egp'), false);
+  });
+
+  it('declineReason is Stripe’s message for the last declined try, or null', () => {
+    assert.equal(declineReason({ last_payment_error: { message: 'Your card has expired.' } }), 'Your card has expired.');
+    assert.equal(declineReason({ last_payment_error: { code: 'card_declined' } }), 'The card was declined');
+    assert.equal(declineReason({ last_payment_error: null }), null);
+    assert.equal(declineReason(undefined), null);
+  });
+
+  it('a refunded attempt is recognised by its reason', () => {
+    assert.equal(wasRefunded({ status: 'failed', failureReason: `${REFUNDED_PREFIX}This bill is already paid` }), true);
+    assert.equal(wasRefunded({ status: 'failed', failureReason: 'Your card was declined.' }), false);
+    assert.equal(wasRefunded({ status: 'cancelled', failureReason: `${REFUNDED_PREFIX}x` }), false);
   });
 });
 
@@ -77,7 +108,7 @@ describe('gateway rules: publicCheckout', () => {
       amount: 25000,
       status: 'pending',
       attemptNo: 2,
-      gateway: { provider: 'sandbox', sessionId: 'sbx_cs_1' },
+      gateway: { provider: GATEWAY_PROVIDER, sessionId: 'pi_123' },
       createdAt,
     });
     assert.deepEqual(shown, {
@@ -87,8 +118,8 @@ describe('gateway rules: publicCheckout', () => {
       currency: 'EGP',
       status: 'pending',
       attemptNo: 2,
-      provider: 'sandbox',
-      sessionId: 'sbx_cs_1',
+      provider: 'stripe',
+      sessionId: 'pi_123',
       transactionRef: null,
       failureReason: null,
       paidAt: null,
@@ -121,20 +152,7 @@ describe('gateway rules: card expiry', () => {
   });
 });
 
-describe('gateway rules: card numbers and names', () => {
-  it('luhnCheckDigit completes known valid numbers', () => {
-    assert.equal(luhnCheckDigit('424242424242424'), '2');
-    assert.equal(luhnCheckDigit('555555555555444'), '4');
-    assert.equal(luhnCheckDigit('400000000000000'), '2');
-  });
-
-  it('cardNumberFrom builds a 16-digit number with the brand prefix and a valid check digit', () => {
-    const number = cardNumberFrom('51', '1234567890123456789');
-    assert.equal(number.length, 16);
-    assert.ok(number.startsWith('511234567890123'));
-    assert.equal(number.at(-1), luhnCheckDigit(number.slice(0, -1)));
-  });
-
+describe('gateway rules: saved cards', () => {
   it('holderNameOf prints the name the way the bank does', () => {
     assert.equal(holderNameOf('  Youssef   el-Sayed '), 'YOUSSEF EL-SAYED');
     assert.equal(holderNameOf('Test student 12'), 'TEST STUDENT');
@@ -142,46 +160,29 @@ describe('gateway rules: card numbers and names', () => {
     assert.equal(holderNameOf(''), 'CARD HOLDER');
   });
 
-  it('the starter set covers each answer the bank can give', () => {
-    assert.equal(STARTER_CARDS.length, 5);
+  it('the starter set is Stripe’s test cards, one for each answer', () => {
     assert.deepEqual(STARTER_CARDS.map((c) => c.slot), [1, 2, 3, 4, 5]);
-    assert.ok(STARTER_CARDS.some((c) => c.expiresIn < 0));
-    assert.ok(STARTER_CARDS.some((c) => c.status === 'blocked'));
-  });
-});
-
-describe('gateway rules: cardDecision', () => {
-  const today = { year: 2026, month: 11 };
-  const card = { holderName: 'MAI HASSAN', expMonth: 8, expYear: 2029, status: 'active', balance: 50000 };
-  const entered = { name: 'mai  hassan', month: '08', year: '2029' };
-  const decide = (changes = {}) =>
-    cardDecision({ card, entered, cvvMatches: true, amount: 25000, today, ...changes });
-
-  it('approves a known, matching, unexpired, active card that can cover the amount', () => {
-    assert.equal(decide(), 'approved');
-    assert.equal(decide({ amount: 50000 }), 'approved');
+    assert.deepEqual(STARTER_NUMBERS, [
+      '4242424242424242',
+      '5555555555554444',
+      '4000000000009995',
+      '2223003122003222',
+      '4000000000000002',
+    ]);
+    assert.deepEqual(STARTER_CARDS.map((c) => c.expiresIn), [36, 0, 24, -8, 30]);
   });
 
-  it('gives the right answer for each problem', () => {
-    assert.equal(decide({ card: null }), 'unknown_card');
-    assert.equal(decide({ entered: { ...entered, name: 'SOMEONE ELSE' } }), 'details_mismatch');
-    assert.equal(decide({ entered: { ...entered, month: '09' } }), 'details_mismatch');
-    assert.equal(decide({ today: { year: 2029, month: 9 } }), 'expired_card');
-    assert.equal(decide({ cvvMatches: false }), 'wrong_cvv');
-    assert.equal(decide({ card: { ...card, status: 'blocked' } }), 'declined');
-    assert.equal(decide({ amount: 50001 }), 'insufficient_funds');
+  it('needsStarterCards: a missing slot or a card from before Stripe means the set is issued again', () => {
+    const full = STARTER_CARDS.map(({ slot, number }) => ({ slot, number }));
+    assert.equal(needsStarterCards(full), false);
+    assert.equal(needsStarterCards([]), true);
+    assert.equal(needsStarterCards(full.slice(1)), true);
+    assert.equal(needsStarterCards([{ slot: 1, number: '4111222233334444' }, ...full.slice(1)]), true);
   });
 
-  it('decides expiry from the date it is given, so the same card can pass today and fail later', () => {
-    assert.equal(decide({ today: { year: 2029, month: 8 } }), 'approved');
-    assert.equal(decide({ today: { year: 2029, month: 9 } }), 'expired_card');
-  });
-});
-
-describe('gateway rules: publicSavedCard', () => {
-  it('shows everything the form fills in except the security code, and whether it has expired', () => {
+  it('publicSavedCard shows what the form fills in, and whether it has expired', () => {
     const shown = publicSavedCard(
-      { _id: 'abc', holder: 'x', slot: 1, brand: 'visa', number: '4242424242424242', holderName: 'MAI HASSAN', expMonth: 3, expYear: 2026, cvvHash: '$2b$', balance: 1, status: 'active' },
+      { _id: 'abc', holder: 'x', slot: 1, brand: 'visa', number: '4242424242424242', holderName: 'MAI HASSAN', expMonth: 3, expYear: 2026 },
       { year: 2026, month: 11 }
     );
     assert.deepEqual(shown, {

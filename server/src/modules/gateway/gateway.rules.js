@@ -1,57 +1,43 @@
 // Rules: pure business functions with no database access
 //
-// The sandbox card gateway. It behaves like a hosted payment provider and the bank behind it: a
-// checkout is opened, the card is entered and sent here, and the card is checked against the cards
-// the sandbox bank has issued (number, name, expiry, security code, status, balance). The expiry is
-// compared with today's date on every payment, so a card expires on its own when its month ends.
-// No real money moves.
+// The card gateway runs on Stripe in test mode (the "Advisely sandbox" account). A checkout is a
+// pending payment with a Stripe PaymentIntent; the card page tokenizes the card with Stripe and
+// confirms the intent in the browser, and only Stripe's signed webhook marks the payment paid.
+// Stripe decides whether a card is approved; no real money moves.
 
-export const GATEWAY_PROVIDER = 'sandbox';
+export const GATEWAY_PROVIDER = 'stripe';
 
 // What a checkout can pay for: a wallet top-up, or an extra-hours bill (req 91)
 export const CHECKOUT_PURPOSES = ['wallet_top_up', 'extra_hours'];
 
-// The bank's answers for a card
-export const CARD_OUTCOMES = [
-  'approved',
-  'declined',
-  'insufficient_funds',
-  'expired_card',
-  'unknown_card',
-  'details_mismatch',
-  'wrong_cvv',
-];
-
-const FAILURE_REASONS = {
-  declined: 'The card was declined',
-  insufficient_funds: 'The card has insufficient funds',
-  expired_card: 'The card has expired',
-  unknown_card: 'The card was not recognised',
-  details_mismatch: 'The name or expiry date does not match this card',
-  wrong_cvv: 'The security code is incorrect',
-};
-
-// Every sandbox card's security code (the bank keeps only its hash)
-export const SANDBOX_CVV = '123';
-
-// The cards saved to a student's account the first time they open the card page.
+// The cards saved to a student's account the first time they open the card page: Stripe's public
+// test numbers, so Stripe gives each one its answer. Every student gets the same five numbers.
 //   expiresIn: months from the month they are issued (0 = the end of this month, negative = already
-//   expired). Only the resulting month and year are stored; whether it has expired is worked out
-//   at payment time.   balance: what the card can still spend, in piasters
+//   expired). Only the resulting month and year are stored; Stripe checks the expiry on every charge.
+//   outcome: what Stripe answers, for reference only (Stripe decides)
 export const STARTER_CARDS = [
-  { slot: 1, brand: 'visa', prefix: '4', expiresIn: 36, balance: 50_000_00, status: 'active' },
-  { slot: 2, brand: 'mastercard', prefix: '51', expiresIn: 0, balance: 25_000_00, status: 'active' },
-  { slot: 3, brand: 'visa', prefix: '4', expiresIn: 24, balance: 150_00, status: 'active' },
-  { slot: 4, brand: 'mastercard', prefix: '55', expiresIn: -8, balance: 30_000_00, status: 'active' },
-  { slot: 5, brand: 'visa', prefix: '4', expiresIn: 30, balance: 40_000_00, status: 'blocked' },
+  { slot: 1, brand: 'visa', number: '4242424242424242', expiresIn: 36, outcome: 'approved' },
+  { slot: 2, brand: 'mastercard', number: '5555555555554444', expiresIn: 0, outcome: 'approved until the month ends' },
+  { slot: 3, brand: 'visa', number: '4000000000009995', expiresIn: 24, outcome: 'insufficient funds' },
+  { slot: 4, brand: 'mastercard', number: '2223003122003222', expiresIn: -8, outcome: 'expired' },
+  { slot: 5, brand: 'visa', number: '4000000000000002', expiresIn: 30, outcome: 'declined' },
 ];
 
-export const CARD_NUMBER_LENGTH = 16;
+export const STARTER_NUMBERS = STARTER_CARDS.map((card) => card.number);
 
-// Amounts are whole piasters (1 EGP = 100 piasters)
+// Amounts are whole piasters (1 EGP = 100 piasters). Stripe refuses charges worth less than about
+// USD 0.50, so the smallest top-up is EGP 50.
 export const AMOUNT_LIMITS = {
-  wallet_top_up: { min: 10_00, max: 20_000_00 },
+  wallet_top_up: { min: 50_00, max: 20_000_00 },
 };
+
+// A payment closed because Stripe's money had to be given back starts with this. A refunded payment
+// is never applied again, even if Stripe sends its success a second time.
+export const REFUNDED_PREFIX = 'Refunded: ';
+
+export function wasRefunded(payment) {
+  return payment.status === 'failed' && String(payment.failureReason ?? '').startsWith(REFUNDED_PREFIX);
+}
 
 const pounds = (piasters) => (piasters / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -76,26 +62,6 @@ export function isCardExpired({ expMonth, expYear }, today) {
   return expYear * 12 + expMonth < today.year * 12 + today.month;
 }
 
-// The Luhn check digit that makes partial + digit a valid card number
-export function luhnCheckDigit(partial) {
-  let sum = 0;
-  for (let i = 0; i < partial.length; i += 1) {
-    let digit = Number(partial[partial.length - 1 - i]);
-    if (i % 2 === 0) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-  }
-  return String((10 - (sum % 10)) % 10);
-}
-
-// A full card number from the brand's prefix and enough body digits (the caller picks them at random)
-export function cardNumberFrom(prefix, bodyDigits, length = CARD_NUMBER_LENGTH) {
-  const partial = (prefix + bodyDigits).slice(0, length - 1);
-  return partial + luhnCheckDigit(partial);
-}
-
 // The name as the bank prints it: letters only, upper case, at most 26 characters
 export function holderNameOf(name) {
   const clean = String(name ?? '')
@@ -108,26 +74,11 @@ export function holderNameOf(name) {
   return clean || 'CARD HOLDER';
 }
 
-const sameName = (a, b) => holderNameOf(a) === holderNameOf(b);
-
-// The bank's answer for a card entered at checkout.
-//   card: the issued card with that number, or null    entered: { name, month: '01', year: '2029' }
-//   cvvMatches: whether the entered security code is the card's    amount: piasters    today: { year, month }
-export function cardDecision({ card, entered, cvvMatches, amount, today }) {
-  if (!card) return 'unknown_card';
-  const sameExpiry = Number(entered.month) === card.expMonth && Number(entered.year) === card.expYear;
-  if (!sameExpiry || !sameName(entered.name, card.holderName)) return 'details_mismatch';
-  if (isCardExpired(card, today)) return 'expired_card';
-  if (!cvvMatches) return 'wrong_cvv';
-  if (card.status !== 'active') return 'declined';
-  if (card.balance < amount) return 'insufficient_funds';
-  return 'approved';
-}
-
-// The bank's answer as the payment's new status: → { status: 'paid' } or { status: 'failed', failureReason }
-export function resultOf(outcome) {
-  if (outcome === 'approved') return { status: 'paid' };
-  return { status: 'failed', failureReason: FAILURE_REASONS[outcome] ?? FAILURE_REASONS.declined };
+// Whether a student's saved cards must be issued (again): a slot is missing, or a card is from
+// before Stripe (a random number Stripe would refuse)
+export function needsStarterCards(cards) {
+  const slots = new Set(cards.filter((card) => STARTER_NUMBERS.includes(card.number)).map((card) => card.slot));
+  return STARTER_CARDS.some((spec) => !slots.has(spec.slot));
 }
 
 // A failed or cancelled attempt can be tried again, as long as it is for the same thing (for a bill:
@@ -137,10 +88,36 @@ export function mayRetry(previous, purpose, financialRecordId = null) {
   return String(previous.financialRecord ?? null) === String(financialRecordId ?? null);
 }
 
+// What Stripe is told about a checkout. Every value is a string (Stripe's metadata only holds text),
+// and none of it is card data. Webhooks never trust it: a payment is found by its intent id.
+export function intentDetails(payment) {
+  const metadata = {
+    paymentId: String(payment._id),
+    paymentReference: payment.reference,
+    studentId: String(payment.student),
+    purpose: payment.purpose,
+  };
+  if (payment.financialRecord) metadata.financialRecordId = String(payment.financialRecord);
+  const what = payment.purpose === 'wallet_top_up' ? 'Wallet top-up' : 'Extra credit hours';
+  return { description: `${what} ${payment.reference}`, metadata };
+}
+
+// Whether a succeeded intent charged exactly what the payment asks for
+export function intentMatchesPayment(intent, payment, currency) {
+  return intent?.amount === payment.amount && String(intent?.currency).toLowerCase() === currency;
+}
+
+// Why Stripe declined the last try on an intent, or null when it has not declined one
+export function declineReason(intent) {
+  const error = intent?.last_payment_error;
+  if (!error) return null;
+  return error.message || 'The card was declined';
+}
+
 const twoDigits = (n) => String(n).padStart(2, '0');
 
-// What the student is shown of a saved card: everything the form fills in except the security
-// code, which is never stored in a readable form. expired is worked out against today.
+// What the student is shown of a saved card: everything the form fills in. expired is worked out
+// against today.
 export function publicSavedCard(card, today) {
   return {
     id: String(card._id),

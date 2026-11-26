@@ -19,6 +19,7 @@ import { getDraft } from '../advisingSchedules/advisingSchedules.service.js';
 import { hasApprovedExitExam } from '../exit-exams/exit-exams.service.js';
 // Req 120: the Coordinators hear about a submitted plan (Team 2)
 import { notifyGraduationPlanSubmitted } from '../staff-notifications/staff-notifications.service.js';
+import { notifyStudent } from '../notifications/notifications.service.js';
 import {
   GRADUATION_SEMESTER,
   REQUIRED_ELECTIVES,
@@ -44,6 +45,7 @@ import {
   pickCurrentTerm,
   planHourTerms,
   planPlaces,
+  planDecisionNotification,
   seasonLabel,
   sumHours,
 } from './graduation_plans.rules.js';
@@ -468,6 +470,8 @@ export async function decidePlan(coordinator, planId, { decision, responseNote }
     { new: true, runValidators: true }
   );
   if (!decided) throw new ConflictError('Only a submitted graduation plan can be accepted or rejected');
+  // Tell the student (req 117); a failed notification is only logged
+  await notifyStudent(decided.student, 'graduation_plan_decision', planDecisionNotification(decision, responseNote));
   return getPlan(coordinator, planId);
 }
 

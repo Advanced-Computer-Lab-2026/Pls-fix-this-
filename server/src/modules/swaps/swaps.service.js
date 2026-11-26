@@ -3,13 +3,14 @@ import mongoose from 'mongoose';
 import { SwapRequest } from './swaps.model.js';
 import {
   desiredGroupProblems, canWithdrawSwap, canCompleteSwap, canSeeSwapRequest, completeSwapProblem, ownRequestAction,
-  AUTO_CLOSE_REASON,
+  AUTO_CLOSE_REASON, swapOpenedNotification, swapCompletedNotification,
 } from './swaps.rules.js';
 // Other modules are used only through their services (guide convention 2)
 import {
   getSwapProfile, getGroupTimetables, findStudentGroups, exchangeStudentGroups, getScheduleView,
+  findProcessedStudentsInGroups,
 } from '../schedules/schedules.service.js';
-import { notifyUser } from '../notifications/notifications.service.js';
+import { notifyStudent, notifyStudents } from '../notifications/notifications.service.js';
 import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerms.service.js';
 import { isBeforeDeadline } from '../academicTerms/academicTerms.rules.js';
 import { findUserById } from '../users/users.service.js';
@@ -102,7 +103,14 @@ export async function submitSwapRequest(user, { desiredGroupIds }) {
     if (err.code === 11000) throw new ConflictError('You already have an open swap request');
     throw err;
   }
-  // TODO (Team 1, req 117): notify students who could complete it that a swap request is open
+  // 6. tell the students who could complete it (req 117): everyone processed in a desired group.
+  //    The desired groups have exactly the requester's courses, so the requester's group has theirs.
+  const candidates = await findProcessedStudentsInGroups(profile.termId, desiredGroupIds);
+  await notifyStudents(
+    candidates.filter((id) => String(id) !== String(user.id)),
+    'swap_opened',
+    swapOpenedNotification(profile.currentGroup)
+  );
 
   return toMyRequest(request.toObject(), await timetablesFor([request]));
 }
@@ -223,14 +231,10 @@ export async function completeSwapRequest(user, requestId, { confirm = false } =
   const schedule = await getScheduleView(user.id, request.termId, user);
 
   // 7. tell both students, without naming the other one (req 117)
-  await notifyUser(request.student, {
-    title: 'Your swap request was completed',
-    message: `Another student accepted your swap request. You are now in group ${profile.currentGroup}.`,
-  });
-  await notifyUser(user.id, {
-    title: 'Swap completed',
-    message: `You are now in group ${schedule.group}.${action === 'close' ? ' Your own open swap request was closed.' : ''}`,
-  });
+  await notifyStudent(request.student, 'swap_completed',
+    swapCompletedNotification('requester', { newGroup: profile.currentGroup }));
+  await notifyStudent(user.id, 'swap_completed',
+    swapCompletedNotification('completer', { newGroup: schedule.group, ownRequestClosed: action === 'close' }));
 
   return {
     message: 'Swap completed',

@@ -723,6 +723,11 @@ describe('Req 113: the Coordinator accepts or rejects a submitted plan', () => {
     assert.equal(res.body.graduationPlan.decision.responseNote, 'Spread the courses more evenly');
     const advisorView = await view(nourPlan, 'otherAdvisor');
     assert.equal(advisorView.body.graduationPlan.decision.decidedBy.fullName, world.users.coordinator.fullName);
+
+    // Req 117: the student is told, with the note
+    const note = await Notification.findOne({ user: world.users.nour._id, type: 'graduation_plan_decision' }).lean();
+    assert.equal(note?.title, 'Your graduation plan was rejected');
+    assert.match(note.message, /Spread the courses more evenly$/);
   });
 
   it('accepts with a note: the student can now see the plan (114)', SLOW, async () => {
@@ -731,6 +736,10 @@ describe('Req 113: the Coordinator accepts or rejects a submitted plan', () => {
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.graduationPlan.status, 'Accepted');
     assert.equal((await view(omarPlan, 'omar')).status, 200);
+
+    // Req 117: the student is told once
+    const notes = await Notification.find({ user: world.users.omar._id, type: 'graduation_plan_decision' }).lean();
+    assert.deepEqual(notes.map((n) => n.title), ['Your graduation plan was accepted']);
   });
 
   it('only a submitted plan, only a Coordinator, and always a note', SLOW, async () => {

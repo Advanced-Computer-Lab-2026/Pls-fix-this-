@@ -1,10 +1,10 @@
-// API tests for the sandbox card gateway (/api/gateway), run against Timeplex_test. Every card entered
-// is checked by the server against the cards the sandbox bank issued (GatewayCard), with the expiry
-// compared to today's date at payment time.
-// A wallet top-up is one Payment per attempt (purpose wallet_top_up, method gateway, provider sandbox)
-// and, once paid, one credit LedgerEntry (source wallet_top_up) that moves the balance with it.
-// Marking a payment paid and crediting the wallet happen in one transaction, so these tests need a
-// MongoDB that supports transactions (Atlas, or a local replica set), not a standalone mongod.
+// API tests for the card gateway on Stripe (/api/gateway), run against Timeplex_test.
+// Stripe's API is replaced by a fake client (helpers/stripeFake.js) that records every call; webhook
+// events are signed with Stripe's own test header and checked by the real signature verification.
+// A wallet top-up is one Payment per attempt (purpose wallet_top_up, method gateway, provider stripe)
+// with one PaymentIntent, and, once Stripe's webhook says it succeeded, one credit LedgerEntry (source
+// wallet_top_up). Marking a payment paid and crediting the wallet happen in one transaction, so these
+// tests need a MongoDB that supports transactions (Atlas, or a local replica set).
 import 'dotenv/config';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,97 +12,203 @@ import Wallet from '../src/modules/wallet/wallet.model.js';
 import LedgerEntry from '../src/modules/wallet/ledgerEntry.model.js';
 import Payment from '../src/modules/payments/payment.model.js';
 import GatewayCard from '../src/modules/gateway/gatewayCard.model.js';
-import { luhnCheckDigit } from '../src/modules/gateway/gateway.rules.js';
+import { STARTER_NUMBERS, holderNameOf } from '../src/modules/gateway/gateway.rules.js';
 import { cairoYearMonth } from '../src/core/utils/cairoDate.js';
-import { SLOT, cardBody, savedCards } from './helpers/gatewayCards.js';
+import { SLOT, savedCards } from './helpers/gatewayCards.js';
+import {
+  DECLINES,
+  declineCheckout,
+  deliver,
+  installStripeFake,
+  payCheckout,
+  postWebhook,
+  removeStripeFake,
+  signedEvent,
+} from './helpers/stripeFake.js';
 import { buildIndexes, clearTestDb, connectTestDb, dropTestDb } from './helpers/testDb.js';
-import { allKeys, api, assertError, createUser, login } from './helpers/authFixtures.js';
+import { allKeys, api, assertError, createUser, login, withEnv } from './helpers/authFixtures.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
 
 const CHECKOUTS = '/api/gateway/checkouts';
 
+let stripe;
+
 const post = (path, token, body) => {
   const req = api().post(path);
   if (token) req.set('Authorization', `Bearer ${token}`);
   return req.send(body);
 };
+const get = (path, token) => {
+  const req = api().get(path);
+  if (token) req.set('Authorization', `Bearer ${token}`);
+  return req;
+};
 
 const openCheckout = (token, body = {}) => post(CHECKOUTS, token, { purpose: 'wallet_top_up', amount: 25000, ...body });
-const complete = (token, reference, card) => post(`${CHECKOUTS}/${reference}/complete`, token, { card });
-const getAs = (token) => (path) => api().get(path).set('Authorization', `Bearer ${token}`);
+const checkoutOf = (token, reference) => get(`${CHECKOUTS}/${reference}`, token);
 const cancel = (token, reference) => post(`${CHECKOUTS}/${reference}/cancel`, token);
+const getAs = (token) => (path) => get(path, token);
 
-// An advising student, with the cards saved to their account (card(slot, overrides) → the body to pay with)
+const paymentOf = (checkout) => Payment.findOne({ reference: checkout.reference }).lean();
+const balanceOf = async (user) => (await Wallet.findOne({ student: user._id }).lean())?.balance ?? null;
+const entriesOf = (user) => LedgerEntry.countDocuments({ student: user._id });
+
 async function advisingStudent() {
   const user = await createUser('student', { studentType: 'advising' });
   const { accessToken } = await login(user);
-  const cards = await savedCards(getAs(accessToken));
-  const card = (slot = SLOT.good, overrides) => cardBody(cards[slot - 1], overrides);
-  return { user, token: accessToken, cards, card };
+  return { user, token: accessToken };
 }
 
-const balanceOf = async (saved) => (await GatewayCard.findById(saved.id).lean()).balance;
+// An advising student with an open checkout → { user, token, checkout, clientSecret }
+async function openedCheckout(body) {
+  const student = await advisingStudent();
+  const res = await openCheckout(student.token, body);
+  assert.equal(res.status, 201, res.text);
+  return { ...student, ...res.body };
+}
 
-describe('Sandbox gateway: wallet top-up', () => {
+const setup = () => {
   before(async () => {
     await connectTestDb();
     await clearTestDb();
     await buildIndexes();
+    stripe = installStripeFake();
   }, VERY_SLOW);
 
   after(async () => {
+    removeStripeFake();
     await dropTestDb();
   }, VERY_SLOW);
+};
 
-  it('opens a checkout as a pending sandbox payment with a PAY- reference', SLOW, async () => {
-    const { user, token, card } = await advisingStudent();
+describe('Stripe gateway: opening a checkout', () => {
+  setup();
+
+  it('opens a pending Stripe payment with a PaymentIntent and returns its client secret', SLOW, async () => {
+    const { user, token } = await advisingStudent();
     const res = await openCheckout(token);
 
     assert.equal(res.status, 201, res.text);
-    const { checkout } = res.body;
+    assert.deepEqual(Object.keys(res.body).sort(), ['checkout', 'clientSecret']);
+    const { checkout, clientSecret } = res.body;
     assert.match(checkout.reference, /^PAY-\d{6}$/);
     assert.equal(checkout.purpose, 'wallet_top_up');
     assert.equal(checkout.amount, 25000);
     assert.equal(checkout.currency, 'EGP');
     assert.equal(checkout.status, 'pending');
     assert.equal(checkout.attemptNo, 1);
-    assert.equal(checkout.provider, 'sandbox');
-    assert.match(checkout.sessionId, /^sbx_cs_[0-9a-f]{24}$/);
+    assert.equal(checkout.provider, 'stripe');
+    assert.match(checkout.sessionId, /^pi_/);
     assert.equal(checkout.transactionRef, null);
-    assert.equal(checkout.paidAt, null);
+    assert.equal(clientSecret, `${checkout.sessionId}_secret_fake`);
 
-    const stored = await Payment.findOne({ reference: checkout.reference }).lean();
-    assert.equal(String(stored.student), user.id);
-    assert.equal(stored.method, 'gateway');
-    assert.equal(stored.financialRecord, undefined);
-    // Nothing is credited until the payment is approved
+    const payment = await paymentOf(checkout);
+    assert.equal(String(payment.student), user.id);
+    assert.equal(payment.method, 'gateway');
+    assert.equal(payment.gateway.sessionId, checkout.sessionId);
+
+    const { params, options } = stripe.calls.create.at(-1);
+    assert.equal(params.amount, 25000);
+    assert.equal(params.currency, 'egp');
+    assert.deepEqual(params.automatic_payment_methods, { enabled: true });
+    assert.deepEqual(params.metadata, {
+      paymentId: String(payment._id),
+      paymentReference: checkout.reference,
+      studentId: user.id,
+      purpose: 'wallet_top_up',
+    });
+    assert.equal(options.idempotencyKey, `checkout:${payment._id}`);
+
+    // Nothing is credited until Stripe says the card was charged
     assert.equal(await Wallet.countDocuments({ student: user._id }), 0);
-    assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 0);
+    assert.equal(await entriesOf(user), 0);
   });
 
-  it('an approved checkout is marked paid and credits the wallet with one ledger entry', SLOW, async () => {
-    const { user, token, card } = await advisingStudent();
-    await Wallet.create({ student: user._id, balance: 107450 });
-    const { checkout } = (await openCheckout(token, { amount: 50000 })).body;
+  it('refuses amounts outside EGP 50 to 20,000 and malformed requests', SLOW, async () => {
+    const { token } = await advisingStudent();
+    assertError(await openCheckout(token, { amount: 4999 }), 400, 'The smallest amount is 50 EGP');
+    assertError(await openCheckout(token, { amount: 2_000_001 }), 400, 'The largest amount is 20,000 EGP');
+    assertError(await openCheckout(token, { amount: 100.5 }), 400);
+    assertError(await openCheckout(token, { amount: undefined }), 400);
+    assertError(await openCheckout(token, { purpose: 'extra_hours' }), 400);
+    assert.equal((await openCheckout(token, { amount: 5000 })).status, 201);
+    assert.equal((await openCheckout(token, { amount: 2_000_000 })).status, 201);
+  });
 
-    const res = await complete(token, checkout.reference, card());
+  it('never takes card data: card fields sent when opening are dropped', SLOW, async () => {
+    const { token } = await advisingStudent();
+    const res = await openCheckout(token, { card: { number: '4242424242424242', cvv: '123' } });
+    assert.equal(res.status, 201, res.text);
+    const stored = await paymentOf(res.body.checkout);
+    for (const key of ['card', 'number', 'cvv']) assert.ok(!allKeys(stored).includes(key));
+    assert.ok(!JSON.stringify(stripe.calls.create.at(-1)).includes('4242424242424242'));
+  });
+
+  it('a Stripe error closes the attempt as failed without showing Stripe’s message', SLOW, async () => {
+    const { user, token } = await advisingStudent();
+
+    stripe.failNextCreate('Amount must convert to at least 50 cents.', 'amount_too_small');
+    assertError(await openCheckout(token), 400, 'This amount is too small for a card payment');
+
+    stripe.failNextCreate('Internal secret detail from Stripe', 'api_error');
+    const res = await openCheckout(token);
+    assertError(res, 502);
+    assert.doesNotMatch(res.body.message, /secret detail/);
+
+    const attempts = await Payment.find({ student: user._id }).sort({ _id: 1 }).lean();
+    assert.deepEqual(attempts.map((p) => p.status), ['failed', 'failed']);
+  });
+
+  it('opening a new checkout cancels the one left open, here and on Stripe', SLOW, async () => {
+    const { token, checkout: first } = await openedCheckout();
+    const second = (await openCheckout(token)).body.checkout;
+
+    const left = await paymentOf(first);
+    assert.equal(left.status, 'cancelled');
+    assert.equal(left.failureReason, 'Checkout abandoned');
+    assert.equal(stripe.intents.get(first.sessionId).status, 'canceled');
+    assert.equal((await paymentOf(second)).status, 'pending');
+  });
+
+  it('answers 503 when Stripe is not configured, and refuses live keys', SLOW, async () => {
+    const { token } = await advisingStudent();
+    removeStripeFake();
+    try {
+      await withEnv('STRIPE_SECRET_KEY', '', async () => {
+        assertError(await openCheckout(token), 503, 'Card payments are not configured on this server');
+      });
+      await withEnv('STRIPE_SECRET_KEY', 'sk_live_not_a_real_key', async () => {
+        assertError(await openCheckout(token), 503, 'Only Stripe sandbox (sk_test_) keys are allowed');
+      });
+    } finally {
+      stripe = installStripeFake();
+    }
+  });
+});
+
+describe('Stripe gateway: the webhook pays a checkout', () => {
+  setup();
+
+  it('succeeded: the payment is marked paid and the wallet credited with one ledger entry', SLOW, async () => {
+    const { user, token, checkout } = await openedCheckout({ amount: 50000 });
+    await Wallet.create({ student: user._id, balance: 107450 });
+
+    // Before the webhook the page sees it pending
+    assert.equal((await checkoutOf(token, checkout.reference)).body.checkout.status, 'pending');
+    await payCheckout(stripe, checkout);
+
+    const res = await checkoutOf(token, checkout.reference);
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.checkout.status, 'paid');
-    assert.match(res.body.checkout.transactionRef, /^sbx_txn_[0-9a-f]{24}$/);
+    assert.equal(res.body.checkout.transactionRef, checkout.sessionId);
     assert.ok(res.body.checkout.paidAt);
     assert.equal(res.body.wallet.balance, 157450);
     assert.equal(res.body.wallet.currency, 'EGP');
     assert.match(res.body.wallet.ledgerReference, /^WTX-\d{6}$/);
 
-    const wallet = await Wallet.findOne({ student: user._id }).lean();
-    assert.equal(wallet.balance, 157450);
-
-    const payment = await Payment.findOne({ reference: checkout.reference }).lean();
-    assert.equal(payment.status, 'paid');
-    assert.ok(payment.paidAt instanceof Date);
-
+    const payment = await paymentOf(checkout);
     const entries = await LedgerEntry.find({ student: user._id }).lean();
     assert.equal(entries.length, 1);
     const [entry] = entries;
@@ -111,317 +217,238 @@ describe('Sandbox gateway: wallet top-up', () => {
     assert.equal(entry.amount, 50000);
     assert.equal(entry.balanceAfter, 157450);
     assert.equal(String(entry.payment), String(payment._id));
-    assert.equal(entry.paymentReference, checkout.reference);
     assert.equal(entry.idempotencyKey, `pay:${payment._id}`);
     assert.equal(entry.reference, res.body.wallet.ledgerReference);
-
-    // The wallet page shows it
-    const history = await api().get('/api/wallets/me').set('Authorization', `Bearer ${token}`);
-    assert.equal(history.body.balance, 157450);
-    assert.equal(history.body.history[0].source, 'wallet_top_up');
-    assert.equal(history.body.history[0].paymentReference, checkout.reference);
   });
 
   it('the first top-up creates the wallet of a student who has none', SLOW, async () => {
-    const { user, token, card } = await advisingStudent();
-    const { checkout } = (await openCheckout(token, { amount: 10000 })).body;
-    const res = await complete(token, checkout.reference, card());
-
-    assert.equal(res.status, 200, res.text);
-    assert.equal(res.body.wallet.balance, 10000);
+    const { user, checkout } = await openedCheckout({ amount: 12345 });
+    await payCheckout(stripe, checkout);
     const wallet = await Wallet.findOne({ student: user._id }).lean();
-    assert.equal(wallet.balance, 10000);
+    assert.equal(wallet.balance, 12345);
     assert.equal(wallet.status, 'active');
   });
 
-  it('approving the same checkout twice credits the wallet once and charges the card once', SLOW, async () => {
-    const { user, token, card, cards } = await advisingStudent();
-    const { checkout } = (await openCheckout(token, { amount: 30000 })).body;
+  it('the same event sent again, or twice at once, credits the wallet once', SLOW, async () => {
+    const { user, checkout } = await openedCheckout({ amount: 30000 });
+    const intent = stripe.succeed(checkout.sessionId);
+    const event = signedEvent('payment_intent.succeeded', intent, { id: 'evt_same' });
 
-    const [first, second] = await Promise.all([
-      complete(token, checkout.reference, card()),
-      complete(token, checkout.reference, card()),
-    ]);
-    // Whichever answer lost the race is either told it changed nothing (200) or refused (409)
-    assert.ok([first.status, second.status].includes(200), `${first.text} / ${second.text}`);
-    for (const res of [first, second]) assert.ok([200, 409].includes(res.status), res.text);
+    const results = await Promise.all([1, 2, 3].map(() => postWebhook(event.payload, event.signature)));
+    for (const res of results) assert.equal(res.status, 200, res.text);
+    await deliver('payment_intent.succeeded', intent, { id: 'evt_same' });
 
-    const again = await complete(token, checkout.reference, card());
-    assert.equal(again.status, 200, again.text);
-    assert.equal(again.body.checkout.status, 'paid');
-    assert.equal(again.body.wallet, null);
-
-    assert.equal((await Wallet.findOne({ student: user._id }).lean()).balance, 30000);
-    assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 1);
-    assert.equal(await balanceOf(cards[SLOT.good - 1]), 50_000_00 - 30000);
+    assert.equal(await balanceOf(user), 30000);
+    assert.equal(await entriesOf(user), 1);
   });
 
-  it('a declined card is saved as a failed attempt and moves no money; the retry is attempt 2', SLOW, async () => {
-    const { user, token, card } = await advisingStudent();
-    const { checkout } = (await openCheckout(token)).body;
+  it('payment_failed: the attempt is failed with Stripe’s reason and the wallet is unchanged', SLOW, async () => {
+    const { user, token, checkout } = await openedCheckout();
+    await Wallet.create({ student: user._id, balance: 1000 });
+    await declineCheckout(stripe, checkout, 'insufficient_funds');
 
-    // The low-balance card holds 150 EGP; the checkout is for 250 EGP
-    const declined = await complete(token, checkout.reference, card(SLOT.lowBalance));
-    assert.equal(declined.status, 200, declined.text);
-    assert.equal(declined.body.checkout.status, 'failed');
-    assert.equal(declined.body.checkout.failureReason, 'The card has insufficient funds');
-    assert.equal(declined.body.checkout.transactionRef, null);
-    assert.equal(declined.body.wallet, null);
-    assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 0);
-
-    // A failed attempt cannot be approved afterwards
-    assertError(await complete(token, checkout.reference, card()), 409, 'This checkout is already failed');
+    const { body } = await checkoutOf(token, checkout.reference);
+    assert.equal(body.checkout.status, 'failed');
+    assert.equal(body.checkout.failureReason, DECLINES.insufficient_funds);
+    assert.equal(body.wallet, null);
+    assert.equal(await balanceOf(user), 1000);
+    assert.equal(await entriesOf(user), 0);
 
     const retry = await openCheckout(token, { retryOf: checkout.reference });
     assert.equal(retry.status, 201, retry.text);
     assert.equal(retry.body.checkout.attemptNo, 2);
-    assert.notEqual(retry.body.checkout.reference, checkout.reference);
-
-    const paid = await complete(token, retry.body.checkout.reference, card());
-    assert.equal(paid.body.wallet.balance, 25000);
-    // Both attempts stay on record
-    const attempts = await Payment.find({ student: user._id }).sort({ attemptNo: 1 }).lean();
-    assert.deepEqual(attempts.map((p) => [p.attemptNo, p.status]), [[1, 'failed'], [2, 'paid']]);
+    await payCheckout(stripe, retry.body.checkout);
+    assert.equal(await balanceOf(user), 26000);
   });
 
-  it('a cancelled checkout is saved as cancelled and can no longer be paid', SLOW, async () => {
-    const { user, token, card } = await advisingStudent();
-    const { checkout } = (await openCheckout(token)).body;
+  it('a retry asked before the decline’s webhook arrives closes the declined attempt itself', SLOW, async () => {
+    const { token, checkout } = await openedCheckout();
+    const declined = stripe.decline(checkout.sessionId, 'expired_card');
 
+    const retry = await openCheckout(token, { retryOf: checkout.reference });
+    assert.equal(retry.status, 201, retry.text);
+    assert.equal(retry.body.checkout.attemptNo, 2);
+    const previous = await paymentOf(checkout);
+    assert.equal(previous.status, 'failed');
+    assert.equal(previous.failureReason, DECLINES.expired_card);
+    assert.ok(stripe.calls.cancel.includes(checkout.sessionId));
+
+    // The late webhook changes nothing
+    await deliver('payment_intent.payment_failed', declined);
+    assert.equal((await paymentOf(checkout)).failureReason, DECLINES.expired_card);
+  });
+
+  it('a checkout Stripe has not declined cannot be retried', SLOW, async () => {
+    const { token, checkout } = await openedCheckout();
+    assertError(await openCheckout(token, { retryOf: checkout.reference }), 409, 'Only a failed or cancelled checkout can be retried');
+    assert.equal((await paymentOf(checkout)).status, 'pending');
+  });
+
+  it('a success that arrives after a decline or after the page was closed is still paid', SLOW, async () => {
+    const declined = await openedCheckout({ amount: 7000 });
+    await declineCheckout(stripe, declined.checkout);
+    await payCheckout(stripe, declined.checkout);
+    const paidAfterDecline = await paymentOf(declined.checkout);
+    assert.equal(paidAfterDecline.status, 'paid');
+    assert.equal(paidAfterDecline.failureReason, undefined);
+    assert.equal(await balanceOf(declined.user), 7000);
+
+    const closed = await openedCheckout({ amount: 8000 });
+    assert.equal((await cancel(closed.token, closed.checkout.reference)).status, 200);
+    await deliver('payment_intent.succeeded', stripe.succeed(closed.checkout.sessionId));
+    assert.equal((await paymentOf(closed.checkout)).status, 'paid');
+    assert.equal(await balanceOf(closed.user), 8000);
+  });
+
+  it('ignores a success whose amount or currency differs from the payment', SLOW, async () => {
+    const amount = await openedCheckout({ amount: 10000 });
+    await deliver('payment_intent.succeeded', stripe.succeed(amount.checkout.sessionId, { amount: 100 }));
+    const currency = await openedCheckout({ amount: 10000 });
+    await deliver('payment_intent.succeeded', stripe.succeed(currency.checkout.sessionId, { currency: 'usd' }));
+
+    for (const { user, checkout } of [amount, currency]) {
+      assert.equal((await paymentOf(checkout)).status, 'pending');
+      assert.equal(await entriesOf(user), 0);
+    }
+  });
+
+  it('a success for a wallet frozen meanwhile is refunded on Stripe, once', SLOW, async () => {
+    const { user, token, checkout } = await openedCheckout();
+    await Wallet.create({ student: user._id, balance: 5000, status: 'frozen' });
+    const intent = stripe.succeed(checkout.sessionId);
+
+    await deliver('payment_intent.succeeded', intent);
+    await Wallet.updateOne({ student: user._id }, { status: 'active' });
+    await deliver('payment_intent.succeeded', intent);
+
+    const payment = await paymentOf(checkout);
+    assert.equal(payment.status, 'failed');
+    assert.equal(payment.failureReason, 'Refunded: A frozen wallet cannot be topped up');
+    assert.equal(await balanceOf(user), 5000);
+    assert.equal(await entriesOf(user), 0);
+    assert.equal(stripe.refundedIntents.size, 1);
+    for (const call of stripe.calls.refunds) assert.equal(call.options.idempotencyKey, `refund:${intent.id}`);
+    assert.equal((await checkoutOf(token, checkout.reference)).body.checkout.failureReason, payment.failureReason);
+  });
+
+  it('ignores events it does not know and intents that are not ours', SLOW, async () => {
+    await deliver('payment_intent.succeeded', { id: 'pi_someone_else', object: 'payment_intent', amount: 5000, currency: 'egp' });
+    await deliver('charge.refunded', { id: 'ch_1', object: 'charge' });
+  });
+
+  it('refuses a missing or wrong signature and a tampered body', SLOW, async () => {
+    const { checkout } = await openedCheckout();
+    const intent = stripe.succeed(checkout.sessionId);
+    const { payload, signature } = signedEvent('payment_intent.succeeded', intent);
+
+    assertError(await postWebhook(payload), 400, 'Invalid Stripe signature');
+    assertError(await postWebhook(payload, 't=1,v1=deadbeef'), 400, 'Invalid Stripe signature');
+    const wrongSecret = signedEvent('payment_intent.succeeded', intent, { secret: 'whsec_other' });
+    assertError(await postWebhook(wrongSecret.payload, wrongSecret.signature), 400, 'Invalid Stripe signature');
+    assertError(await postWebhook(payload.replace('"amount":25000', '"amount":1'), signature), 400, 'Invalid Stripe signature');
+
+    assert.equal((await paymentOf(checkout)).status, 'pending');
+  });
+});
+
+describe('Stripe gateway: cancelling and access', () => {
+  setup();
+
+  it('cancelling closes the checkout here and its intent on Stripe; a paid one cannot be cancelled', SLOW, async () => {
+    const { token, checkout } = await openedCheckout();
     const res = await cancel(token, checkout.reference);
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.checkout.status, 'cancelled');
+    assert.equal(stripe.intents.get(checkout.sessionId).status, 'canceled');
     assert.equal((await cancel(token, checkout.reference)).status, 200);
 
-    assertError(await complete(token, checkout.reference, card()), 409, 'This checkout is already cancelled');
-    assert.equal(await Wallet.countDocuments({ student: user._id }), 0);
+    const paid = await openedCheckout();
+    await payCheckout(stripe, paid.checkout);
+    assertError(await cancel(paid.token, paid.checkout.reference), 409, 'This checkout is already paid');
   });
 
-  it('opening a new checkout closes the one the student left open', SLOW, async () => {
-    const { token } = await advisingStudent();
-    const first = (await openCheckout(token)).body.checkout;
-    const second = (await openCheckout(token)).body.checkout;
-
-    const stored = await Payment.findOne({ reference: first.reference }).lean();
-    assert.equal(stored.status, 'cancelled');
-    assert.equal(stored.failureReason, 'Checkout abandoned');
-    assert.equal((await Payment.findOne({ reference: second.reference }).lean()).status, 'pending');
-  });
-
-  it('many students can have paid and pending top-ups at the same time', SLOW, async () => {
-    // Top-ups have no bill, so the one-paid and one-pending-per-bill indexes must not apply to them
-    const a = await advisingStudent();
-    const b = await advisingStudent();
-    for (const { token, card } of [a, b]) {
-      for (let i = 0; i < 2; i += 1) {
-        const { checkout } = (await openCheckout(token)).body;
-        assert.equal((await complete(token, checkout.reference, card())).status, 200);
-      }
-    }
-    assert.equal((await openCheckout(a.token)).status, 201);
-    assert.equal((await openCheckout(b.token)).status, 201);
-    assert.equal((await Wallet.findOne({ student: a.user._id }).lean()).balance, 50000);
-  });
-
-  it('never stores the card on the payment or returns it, and ignores card fields when opening', SLOW, async () => {
-    const { token, card } = await advisingStudent();
-    const paidWith = card();
-    const opened = await openCheckout(token, { ...paidWith, cardNumber: paidWith.number });
-    assert.equal(opened.status, 201, opened.text);
-    const { reference } = opened.body.checkout;
-    const done = await complete(token, reference, paidWith);
-    assert.equal(done.status, 200, done.text);
-
-    const stored = await Payment.collection.findOne({ reference });
-    const entry = await LedgerEntry.collection.findOne({ paymentReference: reference });
-    for (const doc of [stored, entry, opened.body, done.body]) {
-      const text = JSON.stringify(doc);
-      assert.ok(!text.includes(paidWith.number.slice(-8)), text);
-      assert.ok(!text.includes(paidWith.name), text);
-      for (const key of allKeys(doc)) assert.ok(!/card|cvv|number/i.test(key), `unexpected key ${key}`);
-    }
-  });
-
-  it('a validation error never repeats the card details', SLOW, async () => {
-    const { token, card } = await advisingStudent();
-    const { checkout } = (await openCheckout(token)).body;
-    const res = await complete(token, checkout.reference, card(SLOT.good, { number: '4111x1111', cvv: '98765' }));
-    assertError(res, 400);
-    assert.match(res.body.message, /The card number is not valid/);
-    assert.match(res.body.message, /The security code is not valid/);
-    assert.ok(!res.text.includes('4111') && !res.text.includes('98765'), res.text);
-  });
-
-  it('refuses amounts outside the limits and malformed requests', SLOW, async () => {
-    const { token, card } = await advisingStudent();
-    assertError(await openCheckout(token, { amount: 999 }), 400, 'The smallest amount is 10 EGP');
-    assertError(await openCheckout(token, { amount: 2000001 }), 400, 'The largest amount is 20,000 EGP');
-    assertError(await openCheckout(token, { amount: 100.5 }), 400);
-    assertError(await openCheckout(token, { amount: undefined }), 400);
-    assertError(await openCheckout(token, { purpose: 'extra_hours' }), 400);
-
-    const { checkout } = (await openCheckout(token)).body;
-    assertError(await post(`${CHECKOUTS}/${checkout.reference}/complete`, token, { outcome: 'approved' }), 400, 'The card details are required');
-    assertError(await complete(token, checkout.reference, card(SLOT.good, { month: '13' })), 400, 'The expiry month is not valid');
-    assertError(await complete(token, checkout.reference, card(SLOT.good, { name: '' })), 400, 'The card holder is required');
-    assertError(await complete(token, 'not-a-reference', card()), 400);
-    assertError(await complete(token, 'PAY-999999', card()), 404, 'Checkout not found');
-    assertError(await openCheckout(token, { retryOf: checkout.reference }), 409, 'Only a failed or cancelled checkout can be retried');
-  });
-
-  it('is only for advising students, each working on their own checkouts', SLOW, async () => {
+  it('is only for advising students, each seeing only their own checkouts', SLOW, async () => {
     assertError(await openCheckout(null), 401);
+    assertError(await get('/api/gateway/cards'), 401);
 
     const normal = await createUser('student');
     assertError(await openCheckout((await login(normal)).accessToken), 403, 'Only advising students have a wallet');
 
     for (const role of ['advisor', 'coordinator', 'administrator']) {
       const staff = await createUser(role);
-      assertError(await openCheckout((await login(staff)).accessToken), 403, 'Forbidden');
+      const { accessToken } = await login(staff);
+      assertError(await openCheckout(accessToken), 403, 'Forbidden');
+      assertError(await get('/api/gateway/cards', accessToken), 403, 'Forbidden');
     }
 
-    const owner = await advisingStudent();
+    const owner = await openedCheckout();
     const other = await advisingStudent();
-    const { checkout } = (await openCheckout(owner.token)).body;
-    assertError(await complete(other.token, checkout.reference, other.card()), 404, 'Checkout not found');
-    assertError(await cancel(other.token, checkout.reference), 404, 'Checkout not found');
-    assert.equal((await Payment.findOne({ reference: checkout.reference }).lean()).status, 'pending');
+    assertError(await checkoutOf(other.token, owner.checkout.reference), 404, 'Checkout not found');
+    assertError(await cancel(other.token, owner.checkout.reference), 404, 'Checkout not found');
+    assertError(await openCheckout(other.token, { retryOf: owner.checkout.reference }), 404, 'Checkout not found');
+    assertError(await checkoutOf(owner.token, 'not-a-reference'), 400);
+    assert.equal((await paymentOf(owner.checkout)).status, 'pending');
   });
 
-  it('a frozen wallet cannot be topped up', SLOW, async () => {
-    const { user, token, card } = await advisingStudent();
-    const { checkout } = (await openCheckout(token)).body;
+  it('a frozen wallet cannot open a top-up', SLOW, async () => {
+    const { user, token } = await advisingStudent();
     await Wallet.create({ student: user._id, balance: 5000, status: 'frozen' });
-
     assertError(await openCheckout(token), 409, 'A frozen wallet cannot be topped up');
-    assertError(await complete(token, checkout.reference, card()), 409, 'A frozen wallet cannot be topped up');
-    assert.equal((await Wallet.findOne({ student: user._id }).lean()).balance, 5000);
-    assert.equal(await LedgerEntry.countDocuments({ student: user._id }), 0);
+  });
+
+  it('the old card-details endpoint is gone', SLOW, async () => {
+    const { token, checkout } = await openedCheckout();
+    const res = await post(`${CHECKOUTS}/${checkout.reference}/complete`, token, { card: { number: '4242424242424242' } });
+    assert.equal(res.status, 404);
   });
 });
 
-describe("Sandbox gateway: saved cards and the bank's checks", () => {
-  before(async () => {
-    await connectTestDb();
-    await clearTestDb();
-    await buildIndexes();
-  }, VERY_SLOW);
+describe('Stripe gateway: saved cards', () => {
+  setup();
 
-  after(async () => {
-    await dropTestDb();
-  }, VERY_SLOW);
+  it('issues the five Stripe test cards once, the same numbers for every student', SLOW, async () => {
+    const first = await advisingStudent();
+    const second = await advisingStudent();
+    const cards = await savedCards(getAs(first.token));
+    const again = await savedCards(getAs(first.token));
+    const others = await savedCards(getAs(second.token));
 
-  const luhnValid = (number) => luhnCheckDigit(number.slice(0, -1)) === number.slice(-1);
-
-  it('issues the starter cards once and lists them without the security code', SLOW, async () => {
-    const user = await createUser('student', { studentType: 'advising' });
-    const { accessToken } = await login(user);
-    const get = getAs(accessToken);
-
-    // Two first visits at once still issue one set
-    const [first, second] = await Promise.all([savedCards(get), savedCards(get)]);
-    assert.equal(first.length, 5);
-    assert.deepEqual(second.map((c) => c.id), first.map((c) => c.id));
-    assert.equal(await GatewayCard.countDocuments({ holder: user._id }), 5);
-    assert.deepEqual((await savedCards(get)).map((c) => c.number), first.map((c) => c.number));
+    assert.deepEqual(cards.map((c) => c.number), STARTER_NUMBERS);
+    assert.deepEqual(others.map((c) => c.number), STARTER_NUMBERS);
+    assert.deepEqual(again.map((c) => c.id), cards.map((c) => c.id));
+    assert.equal(await GatewayCard.countDocuments({ holder: first.user._id }), 5);
 
     const today = cairoYearMonth();
-    for (const card of first) {
+    assert.equal(cards[SLOT.visa - 1].expired, false);
+    assert.equal(cards[SLOT.endsThisMonth - 1].expMonth, String(today.month).padStart(2, '0'));
+    assert.equal(cards[SLOT.endsThisMonth - 1].expired, false);
+    assert.equal(cards[SLOT.expired - 1].expired, true);
+    assert.deepEqual(cards.map((c) => c.brand), ['visa', 'mastercard', 'visa', 'mastercard', 'visa']);
+    for (const card of cards) {
       assert.deepEqual(Object.keys(card).sort(), ['brand', 'expMonth', 'expYear', 'expired', 'holderName', 'id', 'last4', 'number']);
-      assert.match(card.number, /^\d{16}$/);
-      assert.ok(luhnValid(card.number), card.number);
       assert.equal(card.last4, card.number.slice(-4));
-      assert.equal(card.holderName, user.fullName.replace(/[0-9]/g, '').trim().toUpperCase());
-      assert.match(card.expMonth, /^(0[1-9]|1[0-2])$/);
+      assert.equal(card.holderName, holderNameOf(first.user.fullName));
     }
-    assert.deepEqual(first.map((c) => c.brand), ['visa', 'mastercard', 'visa', 'mastercard', 'visa']);
-    assert.deepEqual(first.map((c) => c.expired), [false, false, false, true, false]);
-    // The second card is good through the end of this month
-    assert.deepEqual([Number(first[1].expMonth), Number(first[1].expYear)], [today.month, today.year]);
-
-    const stored = await GatewayCard.findOne({ holder: user._id }).lean();
-    assert.ok(stored.cvvHash.startsWith('$2'), 'the security code is stored as a bcrypt hash');
-    assert.ok(!JSON.stringify(first).includes(stored.cvvHash));
   });
 
-  it('turns down each kind of bad card, saving every try as a failed attempt', SLOW, async () => {
-    const { user, token, card } = await advisingStudent();
-    const unknownPartial = `4${'0'.repeat(14)}`;
-    const unknownNumber = unknownPartial + luhnCheckDigit(unknownPartial);
-    const cases = [
-      [card(SLOT.expired), 'The card has expired'],
-      [card(SLOT.blocked), 'The card was declined'],
-      [card(SLOT.lowBalance), 'The card has insufficient funds'],
-      [card(SLOT.good, { cvv: '999' }), 'The security code is incorrect'],
-      [card(SLOT.good, { name: 'SOMEONE ELSE' }), 'The name or expiry date does not match this card'],
-      [card(SLOT.good, { year: String(Number(card().year) + 1) }), 'The name or expiry date does not match this card'],
-      [card(SLOT.good, { number: unknownNumber }), 'The card was not recognised'],
-    ];
-    let retryOf;
-    for (const [body, reason] of cases) {
-      const { checkout } = (await openCheckout(token, { amount: 25000, ...(retryOf && { retryOf }) })).body;
-      const res = await complete(token, checkout.reference, body);
-      assert.equal(res.status, 200, res.text);
-      assert.equal(res.body.checkout.status, 'failed', reason);
-      assert.equal(res.body.checkout.failureReason, reason);
-      retryOf = checkout.reference;
-    }
-    assert.equal(await Payment.countDocuments({ student: user._id, status: 'failed' }), cases.length);
-    assert.equal(await Wallet.countDocuments({ student: user._id }), 0);
+  it('replaces cards from before Stripe with the Stripe test cards', SLOW, async () => {
+    const { user, token } = await advisingStudent();
+    await GatewayCard.collection.insertOne({
+      holder: user._id,
+      slot: 1,
+      brand: 'visa',
+      number: '4111222233334444',
+      holderName: 'OLD CARD',
+      expMonth: 1,
+      expYear: 2030,
+      cvvHash: 'old-hash',
+      balance: 100,
+      status: 'active',
+    });
 
-    // The name is matched without regard to case or extra spaces
-    const { checkout } = (await openCheckout(token, { amount: 25000, retryOf })).body;
-    const ok = await complete(token, checkout.reference, card(SLOT.good, { name: `  ${card().name.toLowerCase()} ` }));
-    assert.equal(ok.body.checkout.status, 'paid', ok.text);
-  });
-
-  it('checks the expiry against today at payment time, not when the card was saved', SLOW, async () => {
-    const { token, cards, card } = await advisingStudent();
-    const saved = cards[SLOT.endsThisMonth - 1];
-    const today = cairoYearMonth();
-
-    // Good through the end of this month
-    const first = (await openCheckout(token)).body.checkout;
-    assert.equal((await complete(token, first.reference, card(SLOT.endsThisMonth))).body.checkout.status, 'paid');
-
-    // The same card once its month is over: its expiry month is now behind today
-    const lastMonth = today.month === 1 ? { month: 12, year: today.year - 1 } : { month: today.month - 1, year: today.year };
-    await GatewayCard.updateOne({ _id: saved.id }, { expMonth: lastMonth.month, expYear: lastMonth.year });
-    const moved = { month: String(lastMonth.month).padStart(2, '0'), year: String(lastMonth.year) };
-
-    const listed = (await savedCards(getAs(token)))[SLOT.endsThisMonth - 1];
-    assert.equal(listed.expired, true);
-    const second = (await openCheckout(token)).body.checkout;
-    const res = await complete(token, second.reference, card(SLOT.endsThisMonth, moved));
-    assert.equal(res.body.checkout.status, 'failed');
-    assert.equal(res.body.checkout.failureReason, 'The card has expired');
-  });
-
-  it('charges the card: a card that has spent its balance is turned down', SLOW, async () => {
-    const { token, cards, card } = await advisingStudent();
-    await GatewayCard.updateOne({ _id: cards[SLOT.good - 1].id }, { balance: 30000 });
-
-    const first = (await openCheckout(token, { amount: 20000 })).body.checkout;
-    assert.equal((await complete(token, first.reference, card())).body.checkout.status, 'paid');
-    assert.equal(await balanceOf(cards[SLOT.good - 1]), 10000);
-
-    const second = (await openCheckout(token, { amount: 20000 })).body.checkout;
-    const res = await complete(token, second.reference, card());
-    assert.equal(res.body.checkout.failureReason, 'The card has insufficient funds');
-    assert.equal(await balanceOf(cards[SLOT.good - 1]), 10000);
-  });
-
-  it('a card issued to one student can be used by whoever has its details, like a real card', SLOW, async () => {
-    const owner = await advisingStudent();
-    const other = await advisingStudent();
-    const { checkout } = (await openCheckout(other.token)).body;
-    const res = await complete(other.token, checkout.reference, owner.card());
-    assert.equal(res.body.checkout.status, 'paid', res.text);
-  });
-
-  it('saved cards are for students only', SLOW, async () => {
-    assertError(await api().get('/api/gateway/cards'), 401);
-    const advisor = await createUser('advisor');
-    assertError(await getAs((await login(advisor)).accessToken)('/api/gateway/cards'), 403, 'Forbidden');
+    const cards = await savedCards(getAs(token));
+    assert.deepEqual(cards.map((c) => c.number), STARTER_NUMBERS);
+    assert.equal(await GatewayCard.countDocuments({ holder: user._id }), 5);
+    assert.equal(await GatewayCard.countDocuments({ number: '4111222233334444' }), 0);
   });
 });

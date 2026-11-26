@@ -66,7 +66,7 @@ export function TopUpDialog({ open, currency = 'EGP', onClose, onContinue }) {
             }}
             inputMode="decimal"
             autoComplete="off"
-            placeholder="Between 10 and 20,000"
+            placeholder="Between 50 and 20,000"
             data-testid="topup-amount-input"
           />
         </Field>
