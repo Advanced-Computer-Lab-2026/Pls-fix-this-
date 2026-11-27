@@ -114,6 +114,10 @@
   width: min(36rem, calc(100vw - 2 * var(--space-4)));
 }
 
+.dialog-title {
+  font-weight: 700;
+}
+
 /* A wide dialog showing a whole week: room for the five periods (the week grid needs 48rem), so it
    doesn't scroll sideways and "Day off" sits in the middle of its row */
 .dialog-wide:has(.week-table) {

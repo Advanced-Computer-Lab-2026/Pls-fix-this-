@@ -55,7 +55,7 @@ export function Dialog({
           }}
           noValidate
         >
-          <h2 id="form-dialog-title" className="text-title3">
+          <h2 id="form-dialog-title" className="text-title3 dialog-title">
             {title}
           </h2>
           {description && <p className="dialog-message text-callout">{description}</p>}

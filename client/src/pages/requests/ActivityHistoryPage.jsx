@@ -24,7 +24,7 @@ export function activityColumns({ withStudent = true } = {}) {
   return [
     withStudent && { key: 'studentId', header: 'Student ID', render: (r) => <strong className="tabular">{r.studentId}</strong> },
     { key: 'action', header: 'Action', render: (r) => <StatusBadge status={ACTIONS[r.action] ?? r.action} /> },
-    { key: 'scheduleVersion', header: 'Schedule version', align: 'end', render: (r) => r.scheduleVersion ?? none },
+    { key: 'scheduleVersion', header: 'Schedule version', render: (r) => r.scheduleVersion ?? none },
     {
       key: 'staff',
       header: 'Staff member',

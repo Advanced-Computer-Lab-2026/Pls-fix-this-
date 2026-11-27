@@ -82,7 +82,7 @@ export function SlotPlanner({
   canAdd = true, isLocked = () => false, addMajors = majors, lecturesAddable = true,
 }) {
   const { data: termSlots } = useLoad(
-    () => (termId ? api.get('/course-offerings/term-slots', { termId }).then((d) => d.slots).catch(() => []) : []),
+    () => (termId ? api.get('/course-offerings/term-slots', { termId }).then((d) => d.slots).catch(() => []) : Promise.resolve([])),
     [termId]
   );
   const [open, setOpen] = useState(() => new Set(['lg1']));
@@ -299,24 +299,26 @@ export function SlotPlanner({
             </table>
           </div>
 
-          <SlotEditor
-            row={selected}
-            label={selected && labelOf(selected)}
-            majors={majors}
-            severalMajors={severalMajors}
-            instructors={instructors}
-            instructorOf={instructorOf}
-            clashes={selected ? clashesOf(selected) : []}
-            locked={selected ? isLocked(selected) : false}
-            onChange={(change) => onChange(selected.key, change)}
-            onRemove={() => {
-              onRemove(selected.key);
-              setSelectedKey(null);
-            }}
-            onDone={() => setSelectedKey(null)}
-          />
         </div>
       </div>
+
+      {/* The picked class, under both the list and the week: the full width of the planner */}
+      <SlotEditor
+        row={selected}
+        label={selected && labelOf(selected)}
+        majors={majors}
+        severalMajors={severalMajors}
+        instructors={instructors}
+        instructorOf={instructorOf}
+        clashes={selected ? clashesOf(selected) : []}
+        locked={selected ? isLocked(selected) : false}
+        onChange={(change) => onChange(selected.key, change)}
+        onRemove={() => {
+          onRemove(selected.key);
+          setSelectedKey(null);
+        }}
+        onDone={() => setSelectedKey(null)}
+      />
 
       {/* The dialog has its own form, and this planner sits inside the offering's form: it is rendered
           outside it (a form can't hold a form), and its submit stops here so the offering isn't submitted */}
@@ -495,44 +497,32 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
   }
   const lecture = row.type === 'Lecture';
   const placedNow = row.day && row.period;
+  const majorText = !lecture && majorOf(row, majors) ? ` · ${majorOf(row, majors)}` : '';
   return (
     <section className="planner-editor" aria-label={`Edit ${label}`}>
+      {/* Which meeting, whether it is placed, and whose it is */}
       <div className="planner-editor-head">
-        <h3 className="text-title3">{label}</h3>
-        <span className="text-footnote text-secondary">
+        <h3 className="planner-editor-title">
+          Editing: {row.type} {row.groupNumber}
+          {majorText}
+        </h3>
+        {!placedNow ? (
+          <span className="planner-editor-state">Not placed yet</span>
+        ) : clashes.length ? (
+          <span className="planner-editor-state is-clash">
+            {clashes.length} clash{clashes.length === 1 ? '' : 'es'}
+          </span>
+        ) : (
+          <span className="planner-editor-state is-placed">✓ Placed on {dayLabel(row.day)}</span>
+        )}
+        <span className="planner-editor-note text-footnote text-secondary">
           {lecture ? 'Every group of this lecture group attends it' : `Under lecture group ${row.lectureGroup}`}
-          {locked ? ' · its group is the semester’s, the same in every core course' : ''}
+          {locked ? ' · core semester group' : ''}
         </span>
       </div>
-      <div className="planner-editor-fields">
-        {!locked && (
-          <>
-        <Field label="Type">
-          <Select value={row.type} onChange={(e) => onChange({ type: e.target.value })}>
-            {SLOT_TYPES.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Group">
-          <Input type="number" min="1" inputMode="numeric" value={row.groupNumber} onChange={(e) => onChange({ groupNumber: e.target.value })} />
-        </Field>
-        {!lecture && (
-          <Field label="Under lecture">
-            <Input type="number" min="1" inputMode="numeric" value={row.lectureGroup} onChange={(e) => onChange({ lectureGroup: e.target.value })} />
-          </Field>
-        )}
-        {!lecture && severalMajors && (
-          <Field label="For">
-            <Select value={majorOf(row, majors)} onChange={(e) => onChange({ major: e.target.value })}>
-              {majors.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </Select>
-          </Field>
-        )}
-          </>
-        )}
+
+      {/* One row: only when, where, who and how many */}
+      <div className="planner-editor-row">
         <Field label="Day">
           <Select value={row.day} onChange={(e) => onChange({ day: e.target.value })}>
             <option value="">Not placed</option>
@@ -543,12 +533,12 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
             ))}
           </Select>
         </Field>
-        <Field label="Time">
+        <Field label="Period & time">
           <Select value={row.period} onChange={(e) => onChange({ period: e.target.value })}>
             <option value="">Not placed</option>
             {PERIODS.map((p) => (
               <option key={p.number} value={p.number}>
-                {p.startTime}–{p.endTime}
+                {ORDINALS[p.number - 1]} · {p.startTime} – {p.endTime}
               </option>
             ))}
           </Select>
@@ -566,19 +556,45 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
             ))}
           </Select>
         </Field>
-        <Field label="Seats">
-          <Input type="number" min="0" inputMode="numeric" value={row.maxCapacity} onChange={(e) => onChange({ maxCapacity: e.target.value })} />
+        {/* a plain number box with "seats" after it (no − / + buttons) */}
+        <Field label="Seats / capacity">
+          <span className="planner-editor-seats">
+            <Input
+              type="text"
+              inputMode="numeric"
+              value={row.maxCapacity}
+              onChange={(e) => onChange({ maxCapacity: e.target.value.replace(/\D/g, '') })}
+            />
+            <span className="planner-editor-unit">seats</span>
+          </span>
         </Field>
-      </div>
-      <ClashCheck placed={Boolean(placedNow)} clashes={clashes} />
-      <div className="planner-editor-actions">
-        {!locked && (
-          <Button variant="plain" icon="trash" onClick={onRemove}>
-            Remove meeting
+        <div className="planner-editor-actions">
+          {!locked && (
+            <Button variant="plain" icon="trash" onClick={onRemove}>
+              Remove
+            </Button>
+          )}
+          <Button variant="primary" onClick={onDone}>
+            Done →
           </Button>
-        )}
-        <Button onClick={onDone}>Done</Button>
+        </div>
       </div>
+
+      {/* The clash check, as a strip along the bottom */}
+      {!placedNow ? (
+        <p className="planner-editor-check">Choose a day and a time to place it on the week.</p>
+      ) : clashes.length ? (
+        <div className="planner-editor-check is-clash">
+          <strong>Clash:</strong>
+          <ul>
+            {clashes.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="planner-editor-check is-ok">✓ No clash with rooms, instructors, or the students of this lecture group.</p>
+      )}
     </section>
   );
 }

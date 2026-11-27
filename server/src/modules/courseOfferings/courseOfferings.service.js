@@ -1152,7 +1152,7 @@ export async function duplicateOfferings({ sourceAcademicYear, sourceSeason, tar
   const flagged = copied.filter((c) => c.conflicts.length).length;
   return {
     message:
-      `${dryRun ? 'Dry run: ' : ''}${copied.length} offering(s) ${dryRun ? 'would be' : 'were'} copied from ${source.name} ` +
+      `${copied.length} offering(s) ${dryRun ? 'would be' : 'were'} copied from ${source.name} ` +
       `into ${target.name} as unpublished drafts, ${skipped.length} skipped` +
       (flagged ? `, ${flagged} with room or instructor conflicts to fix` : '') +
       '. Review and publish them before scheduling uses them',

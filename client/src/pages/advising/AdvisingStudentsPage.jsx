@@ -25,7 +25,7 @@ const COLUMNS = [
       <PersonCell name={s.fullName} detail={s.studentId} />
     ),
   },
-  { key: 'program', header: 'Major', render: (s) => `${s.major} · semester ${s.currentSemester}` },
+  { key: 'program', header: 'Major', render: (s) => <span className="nowrap">{`${s.major} · semester ${s.currentSemester}`}</span> },
   { key: 'advisor', header: 'Assigned advisor', render: (s) => s.assignedAdvisor?.fullName ?? '—' },
   { key: 'workflowStatus', header: 'Workflow status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
   { key: 'blockingStep', header: 'Blocking step', render: (s) => (!s.blockingStep || s.blockingStep === 'None' ? '—' : s.blockingStep) },

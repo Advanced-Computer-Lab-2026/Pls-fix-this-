@@ -1142,7 +1142,7 @@
                   "    pm.expect(s).to.not.have.property('assignedCount');",
                   "    pm.expect(s.remainingCapacity).to.eql(s.maxCapacity);",
                   "  }));",
-                  "pm.test('message says dry run', () => pm.expect(body.message).to.match(/^Dry run: 2 offering\\(s\\) would be copied/));"
+                  "pm.test('message says would be copied', () => pm.expect(body.message).to.match(/^2 offering\\(s\\) would be copied/));"
                 ]
               }
             }

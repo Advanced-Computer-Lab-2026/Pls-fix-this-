@@ -1,0 +1,307 @@
+/* The New offering walkthrough (OfferingWalkthrough.jsx). The stage shows the real form
+   (OfferingWalkthroughDemo) shrunk to fit; a cursor drives it and a camera keeps the action in view. */
+
+.dialog-wide:has(.wt) {
+  width: min(52rem, calc(100vw - 2 * var(--space-4)));
+}
+
+.dialog-wide:has(.wt) .dialog-body {
+  max-height: none;
+}
+
+/* the body is focused when the dialog opens: no ring around the whole walkthrough */
+.dialog-wide:has(.wt) .dialog-body:focus-visible {
+  outline: none;
+}
+
+.wt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ---------- The scenes, as chips ---------- */
+.wt-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wt-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.1875rem var(--space-2) 0.1875rem 0.1875rem;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease,
+    color var(--duration-fast) ease;
+}
+
+.wt-step:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.wt-step-num {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  font-weight: var(--weight-semibold);
+  font-size: 0.6875rem;
+}
+
+.wt-step.is-current {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+
+.wt-step.is-current .wt-step-num,
+.wt-step.is-done .wt-step-num {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* ---------- The stage: the page behind the form, the form shrunk on it ---------- */
+.wt-stage {
+  position: relative;
+  height: 21rem;
+  overflow: hidden;
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+  user-select: none;
+}
+
+/* the demo form at its real size, scaled to the stage; the camera slides it up and down */
+.wt-viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 16px 20px 24px;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  transition: transform 600ms var(--ease-out, ease-out);
+  pointer-events: none;
+}
+
+.wt-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* a wrapper the cursor can aim at, that doesn't change the layout */
+.wt-inline {
+  display: inline-flex;
+}
+
+/* the app's own menu, under the select it opens from (not fixed to the window here) */
+.wt-menu.filter-menu {
+  position: absolute;
+  max-height: none;
+}
+
+/* what the cursor points at: a ring in the accent colour */
+.wt-ring {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+  transition: outline-color 200ms ease;
+}
+
+/* the empty time the cursor is over shows its "+ Add", as on hover */
+.wt-demo .planner-add.wt-hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+/* ---------- The cursor ---------- */
+.wt-cursor {
+  position: absolute;
+  z-index: 5;
+  margin: -3px 0 0 -4px;
+  color: var(--color-text);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3));
+  pointer-events: none;
+  transition:
+    left 520ms var(--ease-in-out, ease-in-out),
+    top 520ms var(--ease-in-out, ease-in-out),
+    transform 120ms ease;
+}
+
+.wt-cursor.is-pressed {
+  transform: scale(0.8);
+}
+
+/* a ripple where it clicks */
+.wt-cursor::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.5);
+}
+
+.wt-cursor.is-pressed::after {
+  animation: wt-ripple 420ms ease-out;
+}
+
+@keyframes wt-ripple {
+  from {
+    opacity: 0.45;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.2);
+  }
+}
+
+/* paused: the progress bar stops */
+.wt-stage.is-paused .wt-cursor::after {
+  animation-play-state: paused;
+}
+
+/* ---------- Under the stage ---------- */
+.wt-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.wt-play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.wt-play:hover {
+  background: var(--color-accent-hover);
+}
+
+.wt-play:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* one segment per scene, like a story: done scenes full, this one filling up */
+.wt-progress {
+  display: flex;
+  flex: 1;
+  gap: 0.25rem;
+}
+
+.wt-progress-seg {
+  flex: 1;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-separator);
+}
+
+.wt-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.wt-progress-fill.is-running {
+  animation: wt-fill var(--scene, 7s) linear both;
+}
+
+.wt-progress-fill.is-paused {
+  animation-play-state: paused;
+}
+
+.wt-progress-fill.is-full {
+  animation: none;
+  transform: none;
+}
+
+@keyframes wt-fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.wt-caption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 5.5rem;
+}
+
+.wt-caption h3,
+.wt-caption p {
+  margin: 0;
+}
+
+.wt-caption-step {
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.wt-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+@media (max-width: 34rem) {
+  .wt-stage {
+    height: 16rem;
+  }
+  .wt-step-name {
+    display: none;
+  }
+  .wt-step.is-current .wt-step-name {
+    display: inline;
+  }
+}
+
+/* Reduced motion: the cursor jumps instead of gliding, the camera cuts */
+@media (prefers-reduced-motion: reduce) {
+  .wt-cursor,
+  .wt-viewport {
+    transition: none;
+  }
+  .wt-cursor::after {
+    display: none;
+  }
+}

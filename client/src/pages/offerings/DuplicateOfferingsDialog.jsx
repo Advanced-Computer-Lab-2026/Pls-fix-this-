@@ -65,8 +65,11 @@ function SemesterGroup({ group, dryRun, open, onToggle }) {
         <div id={bodyId} className="copy-group-body stack-sm">
           {group.copied.length > 0 && <CopiedList items={group.copied} />}
           {group.skipped.length > 0 && (
-            <section className="stack-sm">
-              <h3 className="text-footnote text-secondary">Skipped ({group.skipped.length})</h3>
+            <section className="copy-skipped stack-sm">
+              <h3 className="copy-skipped-title">
+                <Icon name="alert" size={16} />
+                {group.skipped.length} skipped, not copied
+              </h3>
               <SkippedList items={group.skipped} />
             </section>
           )}
@@ -88,7 +91,7 @@ function Summary({ result }) {
       return next;
     });
   return (
-    <div className="stack-sm">
+    <div className="copy-summary stack-sm">
       <Notice tone={result.dryRun ? 'info' : 'success'}>{result.message}</Notice>
       {groups.length > 0 && (
         <ul className="copy-groups" aria-label="Offerings by semester">
@@ -106,13 +109,11 @@ function CopiedList({ items }) {
           <ul className="rows text-callout">
             {items.map((c) => (
               <li key={`${c.course.code}-${groupsText(c.eligibleGroups)}`}>
-                <div className="inline-between">
-                  <span>
-                    <strong className="tabular">{c.course.code}</strong> {c.course.name}
-                  </span>
-                  <span className="text-footnote text-secondary">
-                    {groupsText(c.eligibleGroups)} · {c.slots.length} slots
-                  </span>
+                <div>
+                  <strong className="tabular">{c.course.code}</strong> {c.course.name}
+                </div>
+                <div className="text-footnote text-secondary">
+                  {groupsText(c.eligibleGroups)} · {c.slots.length} slots
                 </div>
                 {/* each conflict on its own line, wrapping (a badge doesn't wrap, so a long one was cut off) */}
                 {c.conflicts.length > 0 && (
@@ -122,21 +123,28 @@ function CopiedList({ items }) {
                     ))}
                   </ul>
                 )}
-                {c.warnings.length > 0 && (
-                  <p className="text-footnote text-secondary">{c.warnings.join(' · ')}</p>
-                )}
               </li>
             ))}
           </ul>
   );
 }
 
+// The reason in a few words: the course, semester and term are already on screen
+function shortReason({ course, reason }) {
+  if (/already has an offering/.test(reason)) return 'Already has an offering';
+  const rest = reason.startsWith(course.code) ? reason.slice(course.code.length).trim() : reason;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 function SkippedList({ items }) {
   return (
-    <ul className="rows text-callout">
+    <ul className="copy-skipped-list text-callout">
       {items.map((s) => (
         <li key={`${s.course.code}-${groupsText(s.eligibleGroups)}`}>
-          <strong className="tabular">{s.course.code}</strong> <span className="text-secondary">{s.reason}</span>
+          <div>
+            <strong className="tabular">{s.course.code}</strong> {s.course.name}
+          </div>
+          <div className="text-footnote">{shortReason(s)}</div>
         </li>
       ))}
     </ul>
@@ -217,6 +225,7 @@ export function DuplicateOfferingsDialog({ open, targetTermId, onClose, onCopied
     <Dialog
       open={open}
       wide
+      side={step === 'choose' ? undefined : 'right'}
       title={step === 'done' && target ? `Copied into ${target.name}` : 'Copy offerings from a previous term'}
       description={
         step !== 'done' &&

@@ -28,10 +28,31 @@ import { draftTimeText, useDraftAutosave, useFormDraft } from '../../hooks/useFo
 import { multiSemesterBody, semesterGroupsText, semestersOf, suggestedAllGroups } from './offeringFields.js';
 // Explaining where the tutorial groups come from (another course of the same students)
 import { rangesText, renumberSections } from './offeringFields.js';
+// The animated "how to create an offering" walkthrough: shown the first time, replayed from the header
+import { OfferingWalkthrough } from './OfferingWalkthrough.jsx';
+
+// Whether this browser has asked not to see the walkthrough again (storage can be blocked: then it shows)
+const WALKTHROUGH_KEY = 'advisely.offeringWalkthrough.seen';
+function walkthroughSeen() {
+  try {
+    return window.localStorage.getItem(WALKTHROUGH_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function rememberWalkthroughSeen() {
+  try {
+    window.localStorage.setItem(WALKTHROUGH_KEY, '1');
+  } catch {
+    // nothing to do: it shows again next time
+  }
+}
 
 export function OfferingFormPage() {
   // One step on screen at a time, like the template wizard (the stepper and Back / Next move between them)
   const [stepIndex, setStepIndex] = useState(0);
+  // The walkthrough: opens by itself until "Don't show again"; firstTime = it opened by itself
+  const [walkthrough, setWalkthrough] = useState(() => ({ open: !walkthroughSeen(), firstTime: true }));
   const navigate = useNavigate();
   const toast = useToast();
   const [query, setQuery] = useQueryState();
@@ -366,7 +387,24 @@ export function OfferingFormPage() {
 
   return (
     <>
-      <PageHeader title="New offering" subtitle="A catalogue course given in one term. It starts as a draft." back={back} />
+      <PageHeader
+        title="New offering"
+        subtitle="A catalogue course given in one term. It starts as a draft."
+        back={back}
+        actions={
+          <Button variant="secondary" icon="play" onClick={() => setWalkthrough({ open: true, firstTime: false })}>
+            How it works
+          </Button>
+        }
+      />
+      <OfferingWalkthrough
+        open={walkthrough.open}
+        firstTime={walkthrough.firstTime}
+        onClose={(dontShowAgain) => {
+          if (dontShowAgain) rememberWalkthroughSeen();
+          setWalkthrough((w) => ({ ...w, open: false }));
+        }}
+      />
       {/* The unfinished form from last time was restored */}
       {showRestored && (
         <div className="draft-restored" role="status">
@@ -584,23 +622,34 @@ export function OfferingFormPage() {
 
             {/* Everything below uses the step's full width (under "4 Slots") */}
             <div className="slots-editor slots-wide">
-              {/* The semester's groups for each major, and where they come from */}
+              {/* The semester's groups for each major, and where they come from: one chip per major
+                  ("CSEN 3 · 1 Lec / 3 Tut (via ELCT 301)"); on the right, which of the host's lectures
+                  each other major's lecture group attends */}
               {majorStructures.length > 0 && (
-                <div className="slots-structure" aria-label="The semester's groups">
+                <div className="slots-structure slots-cohort" aria-label="The semester's groups">
+                  <span className="slots-cohort-label">Cohort context:</span>
                   {majorStructures.map((m) => (
-                    <p key={m.major} className="slots-structure-line">
+                    <span
+                      key={m.major}
+                      className="slots-cohort-chip"
+                      title={
+                        m.reference
+                          ? `${groupsLine(m)}, set by ${m.reference.code}${flexibleCourse ? ' (an elective may differ)' : ': the same in every core course of the semester'}`
+                          : `No groups yet: ${courseCode || 'this course'} sets them with Quick setup`
+                      }
+                    >
                       <strong>
-                        {m.major} {structure.semester}:
-                      </strong>{' '}
+                        {m.major} {structure.semester}
+                      </strong>
                       {m.reference ? (
                         <>
-                          {groupsLine(m)}, set by {m.reference.code}
-                          {flexibleCourse ? ' (an elective may differ)' : ': the same in every core course of the semester'}
+                          {' '}· {m.partition.length} Lec / {m.partition.flat().length} Tut{' '}
+                          <span className="slots-cohort-via">(via {m.reference.code})</span>
                         </>
                       ) : (
-                        <>no groups yet: {courseCode || 'this course'} sets them with Quick setup</>
+                        <span className="slots-cohort-via"> · no groups yet, set with Quick setup</span>
                       )}
-                    </p>
+                    </span>
                   ))}
                   {/* In a course for several majors, each other major's lecture group attends one of the host's lectures */}
                   {severalMajors &&
@@ -612,7 +661,7 @@ export function OfferingFormPage() {
                           return (
                             <label key={`${m.major}-${i}`} className="slots-share">
                               <span>
-                                {m.major} lecture group {i + 1} (groups {rangesText(groups)}) attends {host}&apos;s
+                                {m.major} lecture group {i + 1} (groups {rangesText(groups)}) attends {host}&apos;s:
                               </span>
                               <Select
                                 value={current || ''}
@@ -739,10 +788,7 @@ export function OfferingFormPage() {
                     {quick.label}
                   </Button>
                 </div>
-                <p className="text-footnote text-secondary">
-                  Fill in the sentence and click the button to get a line for every class of that lecture group. Have more lecture
-                  groups? Change the first number and click again. To add or remove tutorial groups later, change the second number.
-                </p>
+                <p className="text-footnote text-secondary">More lecture groups? Change the first number and click again.</p>
               </details>
               )}
 

@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slots · Week first (prototype A)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Prototype only: not wired to the app. Colours follow the app's theme tokens. */
+  :root {
+    --accent-50: #fff1e6; --accent-100: #ffe0c7; --accent-500: #b84d0c; --accent-600: #a8450a; --accent-700: #8f3a06;
+    --bg: #f5f5f4; --surface: #ffffff; --sunken: #fafaf9; --line: #e7e5e4; --line-strong: #d6d3d1;
+    --text: #1c1917; --text-2: #57534e; --muted: #a8a29e;
+    --lecture-bg: #fff1e6; --lecture: #b84d0c; --tutorial-bg: #e8efff; --tutorial: #1d4ed8; --lab-bg: #e6f6f4; --lab: #0f766e;
+    --danger: #b91c1c; --danger-bg: #fef2f2; --success: #166534; --success-bg: #eaf5ea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Public Sans', system-ui, sans-serif; font-size: 14px; }
+  button, input, select { font: inherit; color: inherit; }
+  .page { max-width: 1320px; margin: 0 auto; padding: 24px 32px 48px; display: flex; flex-direction: column; gap: 20px; }
+
+  .header { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding: 20px 24px; background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent-500); border-radius: 14px; }
+  .crumbs { font-size: 13px; color: var(--text-2); }
+  .title-row { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+  h1 { margin: 0; font-size: 24px; }
+  .pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-50); color: var(--accent-700); }
+  .pill.done { background: var(--success-bg); color: var(--success); }
+  .actions { display: flex; gap: 10px; }
+  .btn { height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--sunken); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { background: var(--accent-500); border-color: var(--accent-500); color: #fff; }
+  .btn.primary:hover { background: var(--accent-600); }
+  .btn.danger { color: var(--danger); }
+
+  .layout { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+
+  .todo { padding: 18px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 16px; }
+  .todo h2 { margin: 0; font-size: 16px; display: flex; justify-content: space-between; align-items: baseline; }
+  .todo h2 span { font-size: 13px; font-weight: 400; color: var(--text-2); }
+  .hint { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+  .todo-list { display: flex; flex-direction: column; gap: 8px; }
+  .chip { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--sunken); cursor: grab; text-align: left; }
+  .chip:hover { border-color: var(--line-strong); }
+  .chip.is-picked { border-color: var(--accent-500); background: var(--accent-50); box-shadow: 0 0 0 1px var(--accent-500); }
+  .chip .grip { color: var(--muted); flex: none; }
+  .chip strong { display: block; font-size: 14px; }
+  .chip small { font-size: 12px; color: var(--text-2); }
+  .chip .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; margin-left: auto; }
+  .empty-todo { padding: 14px; border-radius: 10px; background: var(--success-bg); color: var(--success); font-weight: 600; text-align: center; }
+  .key { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 13px; }
+  .key span { display: flex; align-items: center; gap: 8px; }
+  .sw { width: 14px; height: 14px; border-radius: 4px; }
+
+  .week { padding: 14px; display: grid; grid-template-columns: 72px repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .day { font-weight: 700; font-size: 13px; text-align: center; padding: 4px 0 6px; }
+  .period { display: flex; flex-direction: column; justify-content: center; font-size: 12px; color: var(--text-2); }
+  .period strong { color: var(--text); font-size: 13px; }
+  .cell { min-height: 92px; border-radius: 10px; background: var(--sunken); padding: 4px; display: flex; flex-direction: column; gap: 4px; position: relative; transition: background .12s; }
+  .cell.can-drop { background: #fff7f0; outline: 1.5px dashed var(--accent-500); outline-offset: -1.5px; cursor: pointer; }
+  .cell.can-drop.is-over { background: var(--accent-50); outline-style: solid; }
+  .cell.no-drop { background: repeating-linear-gradient(135deg, #f5f5f4 0 6px, #ebe9e7 6px 12px); }
+  .cell .why { position: absolute; inset: auto 6px 6px 6px; font-size: 11px; color: var(--text-2); text-align: center; pointer-events: none; }
+  .cell.can-drop .why { color: var(--accent-700); font-weight: 600; }
+
+  .block { flex: 1; min-height: 38px; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; justify-content: center; gap: 1px; border: 1px solid; cursor: grab; text-align: left; width: 100%; }
+  .block strong { font-size: 12px; }
+  .block small { font-size: 11px; color: #44403c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .block.Lecture { background: var(--lecture-bg); border-color: var(--lecture); }
+  .block.Tutorial { background: var(--tutorial-bg); border-color: var(--tutorial); }
+  .block.Lab { background: var(--lab-bg); border-color: var(--lab); }
+  .block.is-selected { box-shadow: 0 0 0 2px var(--text); }
+  .block.has-clash { border-color: var(--danger); background: var(--danger-bg); }
+  .block.is-dragging { opacity: .4; }
+
+  .inspector { margin-top: 12px; padding: 14px 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .inspector.is-empty { color: var(--text-2); }
+  .inspector label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+  .inspector input, .inspector select { height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); }
+  .inspector input { width: 110px; }
+  .inspector .spacer { margin-left: auto; display: flex; gap: 8px; }
+  .problem { width: 100%; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--danger-bg); color: #7f1d1d; font-size: 13px; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 12px 18px; border-radius: 10px; background: var(--text); color: #fff; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .todo { position: static; }
+    .week-wrap { overflow-x: auto; }
+    .week { min-width: 760px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <div>
+      <div class="crumbs">Offerings / CSEN 501 Databases I · Winter 2026/2027</div>
+      <div class="title-row">
+        <h1>Slots</h1>
+        <span class="pill" id="progress"></span>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="undo" type="button" disabled>Undo</button>
+      <button class="btn primary" id="save" type="button">Save slots</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="card todo">
+      <h2>To place <span id="todo-count"></span></h2>
+      <p class="hint">Drag a meeting onto a highlighted period, or click it and then click a period. Striped periods would clash.</p>
+      <div class="todo-list" id="todo"></div>
+      <div class="key">
+        <span><i class="sw" style="background:var(--lecture-bg);border:1px solid var(--lecture)"></i>Lecture</span>
+        <span><i class="sw" style="background:var(--tutorial-bg);border:1px solid var(--tutorial)"></i>Tutorial</span>
+        <span><i class="sw" style="background:var(--lab-bg);border:1px solid var(--lab)"></i>Lab</span>
+      </div>
+    </aside>
+
+    <section>
+      <div class="card week-wrap"><div class="week" id="week" aria-label="Week"></div></div>
+      <div class="card inspector" id="inspector"></div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// ---- Sample data (made up) ----
+const DAYS = ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+const PERIODS = [['08:15', '09:45'], ['10:00', '11:30'], ['11:45', '13:15'], ['13:45', '15:15'], ['15:45', '17:15']];
+const INSTRUCTORS = ['Dr. Wael Abouelsaadat', 'Eng. Salma Adel', 'Eng. Omar Fathy', 'Eng. Nada Samir'];
+let nextId = 1;
+const m = (type, group, lecture, day, period, room, instructor) =>
+  ({ id: nextId++, type, group, lecture, day, period, room, instructor });
+
+let meetings = [
+  m('Lecture', 1, 1, 0, 0, 'H13', INSTRUCTORS[0]), m('Lecture', 1, 1, 3, 2, 'H13', INSTRUCTORS[0]),
+  m('Lecture', 2, 2, 2, 0, 'H14', INSTRUCTORS[0]), m('Lecture', 2, 2, null, null, 'H14', INSTRUCTORS[0]),
+  m('Tutorial', 1, 1, 0, 1, 'C7.201', INSTRUCTORS[1]), m('Tutorial', 2, 1, 0, 2, 'C7.202', INSTRUCTORS[1]),
+  m('Tutorial', 3, 1, 1, 3, 'C7.203', INSTRUCTORS[2]), m('Tutorial', 4, 1, 1, 1, 'C7.204', INSTRUCTORS[1]),
+  m('Tutorial', 5, 2, 4, 1, 'C7.205', INSTRUCTORS[2]), m('Tutorial', 6, 2, 1, 4, 'C7.206', INSTRUCTORS[3]),
+  m('Tutorial', 7, 2, null, null, 'C7.207', INSTRUCTORS[3]), m('Tutorial', 8, 2, null, null, 'C7.208', INSTRUCTORS[2]),
+  m('Lab', 1, 1, 1, 2, 'C6.104', INSTRUCTORS[2]), m('Lab', 2, 1, 5, 1, 'C6.105', INSTRUCTORS[1]),
+  m('Lab', 3, 1, 3, 3, 'C6.106', INSTRUCTORS[2]), m('Lab', 4, 1, 2, 3, 'C6.104', INSTRUCTORS[3]),
+  m('Lab', 5, 2, null, null, 'C6.105', INSTRUCTORS[3]), m('Lab', 6, 2, 4, 3, 'C6.106', INSTRUCTORS[1]),
+];
+
+// ---- Rules: why a meeting can't go in a period ('' = it can) ----
+const name = (x) => `${x.type} ${x.group}`;
+const sameStudents = (a, b) =>
+  a.lecture === b.lecture && (a.type === 'Lecture' || b.type === 'Lecture' || a.group === b.group);
+function blocker(meeting, day, period, ignoreId = meeting.id) {
+  for (const o of meetings) {
+    if (o.id === ignoreId || o.day !== day || o.period !== period) continue;
+    if (o.room === meeting.room) return `Room ${o.room} taken by ${name(o)}`;
+    if (o.instructor === meeting.instructor) return `${o.instructor.split(' ').slice(-1)[0]} teaches ${name(o)}`;
+    if (sameStudents(meeting, o)) return `Students have ${name(o)}`;
+  }
+  return '';
+}
+const clashOf = (x) => (x.day == null ? '' : blocker(x, x.day, x.period));
+
+// ---- State ----
+let picked = null;      // id of a meeting being placed (drag or click)
+let selected = null;    // id of a placed meeting open in the inspector
+const history = [];
+const snapshot = () => history.push(JSON.stringify(meetings));
+const byId = (id) => meetings.find((x) => x.id === id);
+
+function place(id, day, period) {
+  const x = byId(id);
+  if (!x || blocker(x, day, period)) return;
+  snapshot();
+  x.day = day; x.period = period;
+  picked = null; selected = id;
+  render();
+}
+
+// ---- Render ----
+const $ = (id) => document.getElementById(id);
+function render() {
+  const placed = meetings.filter((x) => x.day != null);
+  const todo = meetings.filter((x) => x.day == null);
+  $('progress').textContent = todo.length ? `${placed.length} of ${meetings.length} placed` : 'All placed';
+  $('progress').className = 'pill' + (todo.length ? '' : ' done');
+  $('todo-count').textContent = `${todo.length} meeting${todo.length === 1 ? '' : 's'}`;
+  $('undo').disabled = history.length === 0;
+
+  // To place
+  const list = $('todo');
+  list.innerHTML = '';
+  if (!todo.length) list.innerHTML = '<div class="empty-todo">Every meeting has a time</div>';
+  for (const x of todo) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip' + (picked === x.id ? ' is-picked' : '');
+    b.draggable = true;
+    b.innerHTML = `<svg class="grip" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="3" r="1.3"/><circle cx="10" cy="3" r="1.3"/><circle cx="4" cy="7" r="1.3"/><circle cx="10" cy="7" r="1.3"/><circle cx="4" cy="11" r="1.3"/><circle cx="10" cy="11" r="1.3"/></g></svg>
+      <span><strong>${name(x)}</strong><small>Lecture group ${x.lecture} · ${x.room}</small></span>
+      <i class="dot" style="background:var(--${x.type.toLowerCase()})"></i>`;
+    b.onclick = () => { picked = picked === x.id ? null : x.id; selected = null; render(); };
+    b.ondragstart = (e) => { picked = x.id; e.dataTransfer.setData('text/plain', x.id); setTimeout(render); };
+    b.ondragend = () => { picked = null; render(); };
+    list.appendChild(b);
+  }
+
+  // Week
+  const week = $('week');
+  week.innerHTML = '<span></span>' + DAYS.map((d) => `<span class="day">${d}</span>`).join('');
+  const moving = picked != null ? byId(picked) : null;
+  PERIODS.forEach(([start], p) => {
+    week.insertAdjacentHTML('beforeend', `<span class="period"><strong>P${p + 1}</strong>${start}</span>`);
+    DAYS.forEach((_, d) => {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      if (moving && !(moving.day === d && moving.period === p)) {
+        const why = blocker(moving, d, p);
+        cell.classList.add(why ? 'no-drop' : 'can-drop');
+        cell.insertAdjacentHTML('beforeend', `<span class="why">${why || 'Drop here'}</span>`);
+        if (!why) {
+          cell.onclick = () => place(moving.id, d, p);
+          cell.ondragover = (e) => { e.preventDefault(); cell.classList.add('is-over'); };
+          cell.ondragleave = () => cell.classList.remove('is-over');
+          cell.ondrop = (e) => { e.preventDefault(); place(Number(e.dataTransfer.getData('text/plain')), d, p); };
+        }
+      }
+      for (const x of meetings.filter((y) => y.day === d && y.period === p)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.draggable = true;
+        b.className = `block ${x.type}` + (selected === x.id ? ' is-selected' : '') + (clashOf(x) ? ' has-clash' : '') + (picked === x.id ? ' is-dragging' : '');
+        b.innerHTML = `<strong>${name(x)}</strong><small>${x.room}</small>`;
+        b.title = `${name(x)} · ${x.room} · ${x.instructor}`;
+        b.onclick = (e) => { e.stopPropagation(); selected = x.id; picked = null; render(); };
+        b.ondragstart = (e) => { picked = x.id; selected = null; e.dataTransfer.setData('text/plain', x.id); setTimeout(render); };
+        b.ondragend = () => { picked = null; render(); };
+        cell.appendChild(b);
+      }
+      week.appendChild(cell);
+    });
+  });
+
+  // Inspector
+  const box = $('inspector');
+  const s = selected != null ? byId(selected) : null;
+  if (!s) {
+    box.className = 'card inspector is-empty';
+    box.textContent = moving ? `Placing ${name(moving)}: click or drop on a highlighted period. Esc cancels.` : 'Click a class to change its room or instructor. Drag it to move it.';
+    return;
+  }
+  box.className = 'card inspector';
+  const clash = clashOf(s);
+  box.innerHTML = `
+    <span><strong>${name(s)}</strong> · ${DAYS[s.day]}, period ${s.period + 1} (${PERIODS[s.period].join('–')})</span>
+    <label>Room <input id="room" value="${s.room}"></label>
+    <label>Instructor <select id="instructor">${INSTRUCTORS.map((i) => `<option${i === s.instructor ? ' selected' : ''}>${i}</option>`).join('')}</select></label>
+    <span class="spacer">
+      <button class="btn" type="button" id="unplace">Take off the week</button>
+      <button class="btn danger" type="button" id="delete">Delete</button>
+    </span>
+    ${clash ? `<p class="problem"><strong>Clash:</strong> ${clash}. Drag it to a highlighted period, or change the room or instructor.</p>` : ''}`;
+  $('room').onchange = (e) => { snapshot(); s.room = e.target.value.trim() || s.room; render(); };
+  $('instructor').onchange = (e) => { snapshot(); s.instructor = e.target.value; render(); };
+  $('unplace').onclick = () => { snapshot(); s.day = s.period = null; selected = null; render(); };
+  $('delete').onclick = () => { snapshot(); meetings = meetings.filter((y) => y.id !== s.id); selected = null; render(); };
+}
+
+$('undo').onclick = () => { if (history.length) { meetings = JSON.parse(history.pop()); picked = selected = null; render(); } };
+$('save').onclick = () => {
+  const todo = meetings.filter((x) => x.day == null).length;
+  const clashes = meetings.filter(clashOf).length;
+  toast(clashes ? `Fix ${clashes} clash${clashes === 1 ? '' : 'es'} first` : todo ? `Saved. ${todo} meeting${todo === 1 ? '' : 's'} still need a time` : 'Slots saved');
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { picked = null; selected = null; render(); } });
+function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+
+render();
+</script>
+</body>
+</html>

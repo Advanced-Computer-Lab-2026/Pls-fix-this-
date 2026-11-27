@@ -943,7 +943,59 @@
   border-top: 1px solid var(--color-separator);
 }
 
+/* The copy dialog becomes a side sheet once a preview is on screen: wider than the default sheet,
+   and it slides in (the dialog is already open, so the sheet's own open transition doesn't run) */
+.dialog.dialog-sheet:has(.copy-summary) {
+  width: min(44rem, calc(100vw - var(--space-6)));
+  animation: copy-sheet-in 360ms var(--ease-out);
+}
+
+@keyframes copy-sheet-in {
+  from {
+    transform: translateX(calc(100% * var(--motion-on)));
+    opacity: var(--motion-on);
+  }
+}
+
+/* Skipped offerings: a warning-toned box so they stand out from the ones being copied */
+.copy-skipped {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+}
+
+.copy-skipped-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-callout-size, inherit);
+  font-weight: 600;
+}
+
+.copy-skipped-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.copy-skipped-list li {
+  padding-left: var(--space-3);
+  border-left: 3px solid currentColor;
+}
+
 /* ---------- Step 4: the slot planner (meetings by group, the lecture group's week, the editor) ---------- */
+/* the planner: the list and the week side by side, the picked class's editor under both */
+.planner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .planner-work {
   display: grid;
   grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr);
@@ -1135,35 +1187,137 @@
 }
 
 /* the picked class, under the week */
+/* The picked class's editor: a grey header bar (what is edited, whether it is placed), one row of
+   fields with Done at its end, and the clash check as a strip along the bottom */
 .planner-editor {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-separator);
+  border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  overflow: hidden;
 }
 
 .planner-editor-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-separator);
+  background: var(--color-surface-sunken);
 }
 
-.planner-editor-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-  gap: var(--space-3);
+.planner-editor-title {
+  margin: 0;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+}
+
+/* placed / not placed / clashes, as a small pill beside the title */
+.planner-editor-state {
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-fg);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.planner-editor-state.is-placed {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.planner-editor-state.is-clash {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.planner-editor-note {
+  margin-left: auto;
+}
+
+/* the fields side by side, small capital labels, Done at the end of the row */
+.planner-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+}
+
+.planner-editor-row > .field {
+  flex: 1 1 8.5rem;
+  min-width: 0;
+}
+
+.planner-editor-row .field-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size, 0.75rem);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* seats: a plain white box with "seats" after it */
+.planner-editor-seats {
+  display: flex;
+  align-items: stretch;
+}
+
+.planner-editor-seats .input {
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.planner-editor-unit {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-separator-strong);
+  border-left: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
 }
 
 .planner-editor-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  align-items: center;
   gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* the clash check along the bottom */
+.planner-editor-check {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.planner-editor-check.is-ok {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.planner-editor-check.is-clash {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.planner-editor-check ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
 }
 
 .planner-editor-empty {
@@ -1328,10 +1482,13 @@
 }
 
 /* The slots step: the semester's groups for each major, and which lecture another major attends */
-.slots-structure {
+/* Cohort context: the semester's groups for each major as chips in one grey bar, and on the right
+   which of the host's lectures each other major's lecture group attends */
+.slots-structure.slots-cohort {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-md);
@@ -1339,8 +1496,28 @@
   font-size: var(--text-callout-size);
 }
 
-.slots-structure-line {
-  margin: 0;
+.slots-cohort-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.slots-cohort-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  padding: 0.25rem var(--space-3);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  white-space: nowrap;
+}
+
+.slots-cohort-via {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
 }
 
 .slots-share {
@@ -1348,11 +1525,18 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
 }
 
 .slots-share .select {
   width: auto;
-  min-width: 9rem;
+  min-width: 8rem;
+}
+
+.slots-share .select .input {
+  font-weight: var(--weight-semibold);
 }
 
 /* Add a tutorial group */

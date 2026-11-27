@@ -1,9 +1,9 @@
 // Reqs 28-29: build a schedule template step by step, in the order the Coordinator works:
 //   1 Lecture group       term, major, semester and the lecture group number (L1, L2, ...)
 //   2 Lecture slots       the lectures the group shares       -> creates the lecture group
-//   3 Tutorial group      the tutorial group number (T1, T2, ...)
-//   4 Tutorial & lab slots the rest of the week               -> creates the tutorial group (Draft)
-//   5 Done                publish it from Schedule templates, or add another tutorial group
+//   3 Tutorial group      its number (T1, T2, ...) and its tutorials and labs, in one step: the
+//                         slots picked are the ones of the number above -> creates the tutorial group (Draft)
+//   4 Done                publish it from Schedule templates, or add another tutorial group
 //   /templates/new?termId&major&semester        starts at step 1
 //   /templates/new?termId&lectureGroupId        adds a tutorial group to an existing lecture group (step 3)
 // The week on the side shows the timetable as it is picked. Published offerings' slots only
@@ -19,10 +19,11 @@ import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Field, Input, Notice, Panel, Select, useToast } from '../../components/ui';
 import { MAJORS, SEMESTERS } from './TemplatesPage.jsx';
 import { SlotPicker } from './SlotPicker.jsx';
+import { TutorialNumberPicker } from './TutorialNumberPicker.jsx';
 import { FormStepper } from '../../components/ui/FormStepper.jsx';
 import './templates.css';
 
-const STEPS = ['Lecture group', 'Lecture slots', 'Tutorial group', 'Tutorial & lab slots', 'Done'];
+const STEPS = ['Lecture group', 'Lecture slots', 'Tutorial group', 'Done'];
 const nextNumber = (numbers) => String(Math.max(0, ...numbers) + 1);
 
 export function TemplateWizardPage() {
@@ -44,7 +45,7 @@ export function TemplateWizardPage() {
   const [lectureNum, setLectureNum] = useState('');
   const [lecturePicked, setLecturePicked] = useState([]);
   const [lectureGroupId, setLectureGroupId] = useState(query.lectureGroupId ?? null);
-  // Step 3-4: the tutorial group
+  // Step 3: the tutorial group (its number and its slots)
   const [tutorialNum, setTutorialNum] = useState('');
   const [tutorialPicked, setTutorialPicked] = useState([]);
   const [created, setCreated] = useState(null); // the tutorial group just created
@@ -145,7 +146,7 @@ export function TemplateWizardPage() {
       navigate(`/templates${termId ? `?termId=${termId}` : ''}`);
     });
 
-  // Step 4 -> 5: create the tutorial group (a draft until it is published)
+  // Step 3 -> 4: create the tutorial group (a draft until it is published)
   const createTutorialGroup = () =>
     run(async () => {
       const { tutorialGroup } = await api.post('/tutorial-groups', {
@@ -157,7 +158,7 @@ export function TemplateWizardPage() {
       reloadSlots();
       setCreated({ ...tutorialGroup, label: `L${lectureGroup.lectureGroupNum}/T${tutorialNum}` });
       toast.success(`Tutorial group L${lectureGroup.lectureGroupNum}/T${tutorialNum} created`);
-      setStep(4);
+      setStep(3);
     });
 
   function addAnotherTutorialGroup() {
@@ -181,13 +182,13 @@ export function TemplateWizardPage() {
       />
       <div className="stack">
         {/* the same stepper as the New offering form. A passed step can be reopened only while nothing
-            was created after it: before the lecture group exists (steps 1-2), or within the tutorial
-            group's steps (3-4). Once a group is created, going back would edit a saved group. */}
+            was created after it: before the lecture group exists (steps 1-2). Once a group is created,
+            going back would edit a saved group. */}
         <FormStepper
           steps={STEPS.map((title, i) => ({ id: String(i), title, done: i < step }))}
           current={step}
           onSelect={(i) => {
-            const samePhase = step <= 1 ? i <= 1 : step <= 3 ? i >= 2 : false;
+            const samePhase = step <= 1 && i <= 1;
             if (i < step && samePhase && !saving) setStep(i);
           }}
           label="Template steps"
@@ -285,24 +286,57 @@ export function TemplateWizardPage() {
           </Panel>
         )}
 
-        {/* Steps 2 and 4: pick slots beside the live week */}
-        {(step === 1 || step === 3) && (
+        {/* Steps 2 and 3: pick slots beside the live week. Step 3 also takes the tutorial group's
+            number, at the top: the tutorials and labs picked under it are that group's */}
+        {(step === 1 || step === 2) && (
           <div className="builder wizard-builder">
+            {/* Step 3: the panel's title names the group and holds its number: "Tutorials and labs of L2/T[1]" */}
             <Panel
-              title={step === 1 ? '2 · Lecture slots' : '4 · Tutorial & lab slots'}
+              title={
+                step === 1 ? (
+                  '2 · Lecture slots'
+                ) : (
+                  <span className="wizard-tg-title">
+                    Tutorials and labs of
+                    <TutorialNumberPicker
+                      lectureNum={lectureGroup?.lectureGroupNum}
+                      value={tutorialNum}
+                      taken={(lectureGroup?.tutorialGroups ?? []).map((t) => t.tutorialNum)}
+                      onChange={setTutorialNum}
+                      disabled={!lectureGroup || saving}
+                    />
+                  </span>
+                )
+              }
               description={
                 step === 1
                   ? `Pick every lecture meeting of L${lectureNum} · ${groupName}.`
-                  : `Pick each course’s tutorials and labs for L${lectureGroup?.lectureGroupNum}/T${tutorialNum}.`
+                  : !lectureGroup
+                    ? 'Loading the lecture group…'
+                    : tutorialTaken
+                      ? `T${tutorialNum} already exists under L${lectureGroup.lectureGroupNum}: choose another number`
+                      : `3 · Tutorial group · ${lectureGroup.major} semester ${lectureGroup.semester}${
+                          lectureGroup.tutorialGroups.length ? ` · already: ${lectureGroup.tutorialGroups.map((t) => t.group).join(', ')}` : ''
+                        }`
               }
               padded={false}
               className="builder-slots"
             >
-              <SlotPicker
-                slots={available && (step === 1 ? lectureChoices : tutorialChoices)}
-                picked={step === 1 ? lecturePicked : tutorialPicked}
-                onToggle={toggle(step === 1 ? setLecturePicked : setTutorialPicked)}
-              />
+              {step === 2 && lectureGroup && noTutorialSlots && (
+                <div className="panel-body">
+                  <Notice tone="warning" title="No tutorial or lab slots">
+                    There are no free published tutorial or lab slots for L{lectureGroup.lectureGroupNum}: none are published, or the other
+                    tutorial groups already have them. The Administrator has to add them to the course offerings first.
+                  </Notice>
+                </div>
+              )}
+              {(step === 1 || (lectureGroup && !noTutorialSlots)) && (
+                <SlotPicker
+                  slots={available && (step === 1 ? lectureChoices : tutorialChoices)}
+                  picked={step === 1 ? lecturePicked : tutorialPicked}
+                  onToggle={toggle(step === 1 ? setLecturePicked : setTutorialPicked)}
+                />
+              )}
             </Panel>
             <Panel
               title="Week"
@@ -315,73 +349,36 @@ export function TemplateWizardPage() {
                 {(step === 1 ? lecturePicked : tutorialPicked).length} slot
                 {(step === 1 ? lecturePicked : tutorialPicked).length === 1 ? '' : 's'} picked
               </span>
-              <Button icon="chevron-left" onClick={() => setStep(step - 1)} disabled={saving}>
-                Back
-              </Button>
               {step === 1 ? (
-                <Button variant="success" onClick={createLectureGroup} loading={saving} disabled={!lecturePicked.length}>
-                  Create lecture group L{lectureNum}
-                </Button>
+                <>
+                  <Button icon="chevron-left" onClick={() => setStep(0)} disabled={saving}>
+                    Back
+                  </Button>
+                  <Button variant="success" onClick={createLectureGroup} loading={saving} disabled={!lecturePicked.length}>
+                    Create lecture group L{lectureNum}
+                  </Button>
+                </>
               ) : (
-                <Button variant="success" onClick={createTutorialGroup} loading={saving} disabled={!tutorialPicked.length}>
-                  Create L{lectureGroup?.lectureGroupNum}/T{tutorialNum}
-                </Button>
+                <>
+                  <Button to={back.to} disabled={saving}>
+                    Finish later
+                  </Button>
+                  <Button
+                    variant="success"
+                    onClick={createTutorialGroup}
+                    loading={saving}
+                    disabled={!lectureGroup || !tutorialNum || tutorialTaken || !tutorialPicked.length}
+                  >
+                    Create L{lectureGroup?.lectureGroupNum}/T{tutorialNum || '?'}
+                  </Button>
+                </>
               )}
             </div>
           </div>
         )}
 
-        {/* Step 3: which tutorial group */}
-        {step === 2 && (
-          <Panel title="3 · Tutorial group" description="A complete timetable for the students: the lecture group’s lectures plus its own tutorials and labs.">
-            {!lectureGroup ? (
-              <p className="text-callout text-secondary">Loading the lecture group…</p>
-            ) : (
-              <div className="stack-sm">
-                <p className="inline">
-                  <Badge tone="success">L{lectureGroup.lectureGroupNum} created</Badge>
-                  <span className="text-callout">
-                    {lectureGroup.major} semester {lectureGroup.semester} · {new Set(lectureGroup.slots.map((s) => s.courseCode)).size} courses
-                  </span>
-                </p>
-                <div className="form-fields">
-                  <Field
-                    label="Tutorial group number"
-                    hint={tutorialTaken ? `T${tutorialNum} already exists under L${lectureGroup.lectureGroupNum}` : `This will be L${lectureGroup.lectureGroupNum}/T${tutorialNum || '?'}`}
-                  >
-                    <Input type="number" min="1" inputMode="numeric" value={tutorialNum} onChange={(e) => setTutorialNum(e.target.value)} />
-                  </Field>
-                </div>
-                {lectureGroup.tutorialGroups.length > 0 && (
-                  <p className="text-footnote text-secondary">
-                    Already under L{lectureGroup.lectureGroupNum}: {lectureGroup.tutorialGroups.map((t) => t.group).join(', ')}
-                  </p>
-                )}
-                {noTutorialSlots && (
-                  <Notice tone="warning" title="No tutorial or lab slots">
-                    There are no free published tutorial or lab slots for L{lectureGroup.lectureGroupNum} ({lectureGroup.major} semester{' '}
-                    {lectureGroup.semester}): none are published, or the other tutorial groups already have them, so no tutorial group can be created. The Administrator has to add them to the course
-                    offerings first.
-                  </Notice>
-                )}
-              </div>
-            )}
-            <div className="wizard-actions">
-              <Button to={back.to}>Finish later</Button>
-              <Button
-                variant="primary"
-                icon="chevron-right"
-                onClick={() => setStep(3)}
-                disabled={!lectureGroup || !tutorialNum || tutorialTaken || !slotsReady || noTutorialSlots}
-              >
-                Next: pick tutorials and labs
-              </Button>
-            </div>
-          </Panel>
-        )}
-
-        {/* Step 5: done */}
-        {step === 4 && created && (
+        {/* Step 4: done */}
+        {step === 3 && created && (
           <Panel title={`${created.label} is ready`}>
             <div className="stack-sm">
               <p className="text-callout">
