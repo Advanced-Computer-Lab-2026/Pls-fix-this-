@@ -1,7 +1,7 @@
 // Shared building blocks. Screens import from here: import { Button, DataTable } from '../components/ui';
 export { Button } from './Button.jsx';
 export { ConfirmDialog } from './ConfirmDialog.jsx';
-export { DataTable } from './DataTable.jsx';
+export { DataTable, TableFitContext } from './DataTable.jsx';
 export { DescriptionList, Notice, StatusBadge, statusTone } from './Details.jsx';
 export { Dialog } from './Dialog.jsx';
 export { ErrorNotice } from './ErrorNotice.jsx';

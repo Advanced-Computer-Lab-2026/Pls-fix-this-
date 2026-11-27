@@ -47,6 +47,61 @@
   padding-right: var(--space-5);
 }
 
+/* ---------- Fitted columns (DataTable fit: the Administrator's tables) ----------
+   The data columns share the width evenly (each capped, see DataTable shareOf), the button columns
+   sit at the very right as narrow as their buttons, and the empty column between the two takes the
+   width left over. Headers stay on one line; long values wrap inside their column. */
+.table-fit th,
+.table-fit td {
+  white-space: nowrap;
+}
+
+/* In these tables a number starts where its column starts, like every other value (a right-aligned
+   number would sit far from its header once the column has its extra space) */
+.table-fit .align-end:not(.cell-action) {
+  text-align: left;
+}
+
+/* The measuring pass (DataTable useEqualGaps): every column at its content's full size */
+.table-fit.table-measuring {
+  width: max-content;
+}
+
+.table-fit.table-measuring th,
+.table-fit.table-measuring td {
+  width: auto !important;
+}
+
+.table-fit.table-measuring .person-name {
+  flex-wrap: nowrap;
+}
+
+/* a long-text column (column.wrap) wraps from a readable width */
+.table-fit td.cell-wrap {
+  white-space: normal;
+}
+
+.table-fit .cell-action {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.table-fit .table-fill {
+  width: auto;
+  padding: 0;
+}
+
+/* Too narrow for the even columns: no empty column, the table fills the width as usual */
+@media (max-width: 64rem) {
+  .table-fit td {
+    white-space: normal;
+  }
+  .table-fit .table-fill {
+    display: none;
+  }
+}
+
 .table .align-end {
   text-align: right;
 }
@@ -215,6 +270,20 @@
 .person-name {
   display: flex;
   flex-direction: column;
+}
+
+/* With room to spare (a wide screen), the whole name on one line and the email under it; it only
+   breaks onto a second line when its column is really too narrow */
+@media (min-width: 64rem) {
+  .table .person-name {
+    flex-direction: row;
+    flex-wrap: wrap;
+    column-gap: 0.3em;
+  }
+  /* fitted tables keep a name whole */
+  .table-fit .person-name {
+    flex-wrap: nowrap;
+  }
 }
 
 .person-cell {

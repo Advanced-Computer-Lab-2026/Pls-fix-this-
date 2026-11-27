@@ -9,6 +9,7 @@ import { useNotifications } from '../../session/NotificationsContext.jsx';
 import { menuFor, ROLE_LABELS } from '../../session/menu.js';
 import { createSpring, prefersReducedMotion, SPRINGS } from '../../lib/motion.js';
 import { Icon } from '../ui/Icon.jsx';
+import { TableFitContext } from '../ui/DataTable.jsx';
 import logo from '../../assets/guc-logo.png';
 import { rememberReturnTo } from './FocusLayout.jsx';
 import './AppShell.css';
@@ -93,7 +94,10 @@ export function AppShell() {
       </div>
 
       <main id="main" className="shell-content shell-width" tabIndex={-1}>
-        <Outlet />
+        {/* The Administrator's tables fit their columns to their content (the spare width on the right) */}
+        <TableFitContext.Provider value={user.role === 'administrator'}>
+          <Outlet />
+        </TableFitContext.Provider>
       </main>
     </div>
   );

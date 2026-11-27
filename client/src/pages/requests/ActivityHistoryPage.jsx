@@ -36,7 +36,7 @@ export function activityColumns({ withStudent = true } = {}) {
         ),
     },
     { key: 'role', header: 'Role', render: (r) => ROLES[r.staff?.role] ?? r.staff?.role ?? none },
-    { key: 'reopenReason', header: 'Reopening reason', render: (r) => r.reopenReason ?? none },
+    { key: 'reopenReason', header: 'Reopening reason', wrap: true, render: (r) => r.reopenReason ?? none },
     { key: 'occurredAt', header: 'Date and time', render: (r) => <span className="nowrap tabular">{formatDateTime(r.occurredAt)}</span> },
   ].filter(Boolean);
 }

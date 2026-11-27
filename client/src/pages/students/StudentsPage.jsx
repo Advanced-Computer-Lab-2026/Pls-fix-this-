@@ -51,7 +51,7 @@ const COLUMNS = [
   { key: 'advisor', header: 'Advisor', render: (s) => s.assignedAdvisor?.fullName ?? <span className="text-secondary">—</span> },
   { key: 'workflowStatus', header: 'Status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
   // Worked out by the system with the status: what the schedule is waiting on ('None' when nothing)
-  { key: 'blockingStep', header: 'Blocking step', render: (s) => (!s.blockingStep || s.blockingStep === 'None' ? <span className="text-secondary">—</span> : <span className="students-blocking">{s.blockingStep}</span>) },
+  { key: 'blockingStep', header: 'Blocking step', wrap: true, render: (s) => (!s.blockingStep || s.blockingStep === 'None' ? <span className="text-secondary">—</span> : <span className="students-blocking">{s.blockingStep}</span>) },
   // The date, and how long ago under it (the exact time on hover)
   {
     key: 'lastUpdate',

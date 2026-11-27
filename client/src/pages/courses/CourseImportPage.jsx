@@ -31,6 +31,7 @@ const ERROR_COLUMNS = [
   {
     key: 'problems',
     header: 'Problems',
+    wrap: true,
     render: (e) => (
       <ul className="import-problems">
         {e.problems.map((p) => (
@@ -45,11 +46,11 @@ const PREVIEW_COLUMNS = [
   { key: 'row', header: 'Row', align: 'end', width: '4rem' },
   { key: 'action', header: 'Result', render: (r) => <Badge tone={ACTIONS[r.action]?.tone}>{ACTIONS[r.action]?.label ?? r.action}</Badge> },
   { key: 'code', header: 'Code', render: (r) => <strong className="tabular nowrap">{r.code}</strong> },
-  { key: 'name', header: 'Name' },
+  { key: 'name', header: 'Name', wrap: true },
   { key: 'courseType', header: 'Type', render: (r) => typeLabel(r.courseType) },
   { key: 'hours', header: 'Lec / Tut / Lab', render: (r) => <span className="tabular">{`${r.lectureHours} / ${r.tutorialHours} / ${r.labHours}`}</span> },
   { key: 'majors', header: 'Majors', render: (r) => majorsText(r.recommendedFor) },
-  { key: 'prerequisites', header: 'Prerequisites', render: (r) => r.prerequisites.join(', ') || '—' },
+  { key: 'prerequisites', header: 'Prerequisites', wrap: true, render: (r) => r.prerequisites.join(', ') || '—' },
 ];
 
 function Outcome({ result }) {
