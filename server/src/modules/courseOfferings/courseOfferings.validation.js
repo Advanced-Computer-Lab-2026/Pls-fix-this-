@@ -152,6 +152,9 @@ export const slotOptionsQuerySchema = Joi.object({
   type: Joi.string().valid(...SLOT_TYPES).required(),
   groupNumber: Joi.number().integer().min(1).required(),
   lectureGroup: Joi.number().integer().min(1),
+  // tutorials and labs of an offering for several majors: which major's section, so the semester's
+  // groups of that major are checked (left out: the offering's only major)
+  major: Joi.string().valid(...MAJORS),
   room: Joi.string().trim().uppercase().min(1).max(20),
   instructorId: objectId,
   ...proposedHoursFields,

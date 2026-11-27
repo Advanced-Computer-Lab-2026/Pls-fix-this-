@@ -7,6 +7,19 @@ export const MAJORS = ['CSEN', 'DMET'];
 export const SEMESTERS = Array.from({ length: 10 }, (_, index) => index + 1);
 export const SLOT_TYPES = ['Lecture', 'Tutorial', 'Lab'];
 
+// When the server sends the admin to Offerings → Manage groups (a core course can't add or remove a
+// group on its own), the link to that page for the offering's semester; null for any other error.
+//   slot: the meeting being added or deleted ({ type, major }), for the major and a new lecture group
+export function manageGroupsLink(error, offering, slot) {
+  const message = typeof error === 'string' ? error : error?.message ?? '';
+  if (!message.includes('Manage groups') || !offering?.eligibleGroups?.length) return null;
+  const majors = [...new Set(offering.eligibleGroups.map((g) => g.major))];
+  const major = majors.includes(slot?.major) ? slot.major : majors[0];
+  const termId = offering.term?._id ?? offering.term;
+  const newLecture = message.includes('A new lecture group');
+  return `/admin/offerings/add-group?termId=${termId}&major=${major}&semester=${offering.eligibleGroups[0].semester}${newLecture ? '&join=new' : ''}`;
+}
+
 export const STATUSES = {
   draft: { label: 'Draft', tone: 'neutral' },
   published: { label: 'Published', tone: 'success' },

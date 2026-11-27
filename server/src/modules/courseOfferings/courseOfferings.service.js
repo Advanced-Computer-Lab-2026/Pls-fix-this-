@@ -29,7 +29,7 @@ import { groupKey, sharedEligibleGroups, checkEligibleGroups, checkGroupsMatchCo
 // humanities may differ)
 import { isFlexibleCourse, majorPartition, checkMajorGroups, partitionText, sectionMajor } from './courseOfferings.rules.js';
 // Req 25 (add a slot): a core course's new tutorial group must exist in its semester
-import { missingSemesterGroupMessage } from './courseOfferings.rules.js';
+import { missingSemesterGroupMessage, removeSemesterGroupMessage } from './courseOfferings.rules.js';
 // Team 4: which student schedules and group timetables use a slot (delete must not break them).
 // The schedules service also imports this one; that's fine because both only call each other
 // inside functions, never at the top of the file.
@@ -386,7 +386,7 @@ export async function getSemesterGroups({ termId, major, semester }) {
     nextGroupNumber: Math.max(0, ...allGroups) + 1,
     // every group number the semester already uses, so the page can warn before the course steps
     usedGroupNumbers: [...allGroups].sort((a, b) => a - b),
-    // the number a new lecture group gets (Add a tutorial group → "A new lecture group")
+    // the number a new lecture group gets (Manage groups → "A new lecture group")
     nextLectureGroup: Math.max(0, ...lectureNumbers) + 1,
     offerings: withGroups.map((o) => ({
       offeringId: o.offering._id,
@@ -655,8 +655,12 @@ export async function deleteSlot(offeringId, slotId) {
   const problems = checkSlotRemoval(offering.course, slot, remaining);
   if (slot.type !== 'Lecture' && !isFlexibleCourse(offering.course) && !remaining.some((sl) => sl.type !== 'Lecture' && sl.groupNumber === slot.groupNumber)) {
     problems.push(
-      `Cannot delete ${describeSlot(slot)}: it is group ${slot.groupNumber}'s last meeting in ${offering.course.code}, a core course. ` +
-        'A tutorial group is removed from every course of the semester at once (Offerings → Remove a tutorial group)'
+      removeSemesterGroupMessage({
+        courseCode: offering.course.code,
+        major: sectionMajor(slot, majorsOf(offering.eligibleGroups)),
+        semester: offering.eligibleGroups[0]?.semester,
+        groupNumber: slot.groupNumber,
+      })
     );
   }
   const warnings = [];
@@ -856,7 +860,7 @@ export async function getSlotOptions(offeringId, rawQuery) {
       checkedInstructorId: query.instructorId ?? null,
       options: [],
       blocked: problem.message,
-      // where the group is added: Offerings → Add a tutorial group, for this major and semester
+      // where the group is added: Offerings → Manage groups, for this major and semester
       addGroup: { major: problem.major, semester: problem.semester, newLectureGroup: problem.kind === 'lecture' },
       warnings: [],
       notes: [],

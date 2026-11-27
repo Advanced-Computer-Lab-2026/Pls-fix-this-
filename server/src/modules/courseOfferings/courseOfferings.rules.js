@@ -834,7 +834,7 @@ export function majorPartition(slots, major, offeringMajors) {
 }
 
 // Req 25 (add a slot): a core course can't start a tutorial group or a lecture group its semester
-// doesn't have: a new group goes into every core course of the semester at once (Add a tutorial group).
+// doesn't have: a new group goes into every core course of the semester at once (Offerings → Manage groups).
 // Returns the message, or null when groupNumber is one the semester has.
 //   kind: 'tutorial' (tutorials and labs) or 'lecture'; existing: the semester's numbers of that kind
 //   "CHEM 102 is a core course, so a new tutorial group has to be added to every core course of CSEN
@@ -847,11 +847,23 @@ export function missingSemesterGroupMessage({ courseCode, major, semester, group
   const what = kind === 'lecture' ? `lecture group ${groupNumber}` : `group ${groupNumber}`;
   const how =
     kind === 'lecture'
-      ? 'go to Offerings → Add a tutorial group and choose "A new lecture group"'
-      : 'go to Offerings → Add a tutorial group';
+      ? 'go to Offerings → Manage groups and choose "A new lecture group"'
+      : 'go to Offerings → Manage groups';
   return (
     `${courseCode} is a core course, so a new ${kind} group has to be added to every core course of ${who} at once. ` +
     `${who.charAt(0).toUpperCase()}${who.slice(1)} ${has}. To add ${what}, ${how}.`
+  );
+}
+
+// Req 26 (delete a slot): a core course can't lose a tutorial group on its own either; the same
+// wording as missingSemesterGroupMessage, pointing to the same page.
+//   "CHEM 102 is a core course, so a tutorial group has to be removed from every core course of
+//    CSEN semester 1 at once. To remove group 5, go to Offerings → Manage groups → Remove a tutorial group."
+export function removeSemesterGroupMessage({ courseCode, major, semester, groupNumber }) {
+  const who = major ? `${major} semester ${semester}` : `semester ${semester}`;
+  return (
+    `${courseCode} is a core course, so a tutorial group has to be removed from every core course of ${who} at once. ` +
+    `To remove group ${groupNumber}, go to Offerings → Manage groups → Remove a tutorial group.`
   );
 }
 

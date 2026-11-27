@@ -12,16 +12,31 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { useTerms } from '../../components/schedule/TermSelect.jsx';
 import {
-  Button, ConfirmDialog, Dialog, ErrorNotice, Field, Input, Notice, Panel, Select, Skeleton, useToast,
+  Badge, Button, ConfirmDialog, DataTable, Dialog, ErrorNotice, Field, Input, Notice, Panel, Select, Skeleton, useToast,
 } from '../../components/ui';
 import { FormStepper } from '../../components/ui/FormStepper.jsx';
-import { DAYS, MAJORS, PERIODS, SEMESTERS, dayLabel, rangesText } from './offeringFields.js';
+import { DAYS, MAJORS, PERIODS, SEMESTERS, dayLabel } from './offeringFields.js';
 import './offerings.css';
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
 const timeText = (day, startTime) => `${dayLabel(day)} ${startTime}–${PERIODS.find((p) => p.startTime === startTime)?.endTime ?? ''}`;
 // A button that may be disabled, with why on hover (browsers show no tooltip on a disabled button itself)
 const WithReason = ({ reason, children }) => (reason ? <span className="why-disabled" title={reason}>{children}</span> : children);
+
+// [1, 2, 3, 5] -> "1–3, 5"
+const rangesOf = (numbers) => groupRangeText(numbers).replace(/^groups? /, '');
+
+// [1, 2, 3, 5, 6] -> "groups 1–3, 5–6"
+const groupRangeText = (numbers) => {
+  const sorted = [...new Set(numbers.map(Number))].sort((a, b) => a - b);
+  const ranges = [];
+  for (const n of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && n === last[1] + 1) last[1] = n;
+    else ranges.push([n, n]);
+  }
+  return `group${sorted.length === 1 ? '' : 's'} ${ranges.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ')}`;
+};
 
 const sameRoom = (a, b) => Boolean(a?.trim() && b?.trim()) && a.trim().toUpperCase() === b.trim().toUpperCase();
 
@@ -44,6 +59,7 @@ export function AddGroupPage() {
   const [done, setDone] = useState(null);
   const [removing, setRemoving] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removeMode, setRemoveMode] = useState(false); // the panel's switch: add a group, or remove one
 
   // The semester's courses with tutorial groups, and what a new group needs in each
   const { data: semesterData, error: loadError } = useLoad(
@@ -179,8 +195,12 @@ export function AddGroupPage() {
   const current = steps[Math.min(step, steps.length - 1)];
   // A number the semester already uses would be refused on save: warned here, before the course steps
   const numberTaken = Boolean(groupNumber) && (semesterData?.usedGroupNumbers ?? []).includes(Number(groupNumber));
+  // Numbers are shared by the semester's majors: a number missing from this major's groups can still
+  // be another major's (CSEN 1-3, DMET 4-6)
+  const takenByOther = numberTaken && !(semesterData?.partition ?? []).flat().includes(Number(groupNumber));
   const takenText = numberTaken
-    ? `Group ${groupNumber} already exists in semester ${semester}: choose another number (the next free one is ${semesterData.nextGroupNumber}).`
+    ? `Group ${groupNumber} already exists in semester ${semester}${takenByOther ? ' (another major of the semester uses it)' : ''}: ` +
+      `choose another number (the next free one is ${semesterData.nextGroupNumber}).`
     : '';
   // Why the first step's Next is disabled
   const groupReason = !semester
@@ -282,98 +302,60 @@ export function AddGroupPage() {
   return (
     <>
       <PageHeader
-        title="Add a tutorial group"
-        subtitle={`Every core course of a major has the same groups in a semester, so a new group is added to all of them at once${termName ? ` · ${termName}` : ''}.`}
+        title="Manage groups"
+        subtitle={`Add a tutorial or lecture group to every core course of a semester at once, or remove one${termName ? ` · ${termName}` : ''}.`}
         back={back}
       />
-      <FormStepper steps={steps} idPrefix="add-group-step" label="Add a tutorial group steps" current={step} onSelect={(i) => i < step && setStep(i)} />
+      {!removeMode && (
+        <FormStepper steps={steps} idPrefix="add-group-step" label="Manage groups steps" current={step} onSelect={(i) => i < step && setStep(i)} />
+      )}
       <ErrorNotice error={error} title="Not saved" />
 
       {current.id === 'group' && (
-        <Panel title="1 · The group" description="Which semester and major, and the lecture group the new tutorial group joins.">
-          <div className="stack">
-            <div className="form-fields">
-              <Field label="Major">
-                <Select value={major} onChange={(e) => { setMajor(e.target.value); setQuery({ major: e.target.value }); }}>
-                  {MAJORS.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Semester">
-                <Select value={semester} onChange={(e) => { setSemester(e.target.value); setQuery({ semester: e.target.value }); }}>
-                  <option value="">Choose…</option>
-                  {SEMESTERS.map((n) => (
-                    <option key={n} value={n}>
-                      Semester {n}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            {loadError && <ErrorNotice error={loadError} />}
-            {semester && !semesterData && !loadError && <Skeleton width="60%" />}
-            {semesterData && !partition.length && (
-              <Notice tone="info">
-                No course of {major} {semester} has tutorial groups yet this term: the first core course you create sets them.
-              </Notice>
-            )}
-            {semesterData && partition.length > 0 && (
-              <>
-                <p className="text-callout">
-                  {major} {semester} has {partition.length} lecture group{partition.length === 1 ? '' : 's'} with {allGroupNumbers.length} tutorial
-                  groups, set by <strong>{semesterData.setBy}</strong>.
-                </p>
-                <Field
-                  label="The new group joins"
-                  hint={
-                    newLecture
-                      ? `Every course gets a new Lecture ${lectureNumber} too, as many meetings a week as its lecture hours call for.`
-                      : undefined
-                  }
-                >
-                  <Select value={withGroup ?? ''} onChange={(e) => setWithGroup(e.target.value === 'new' ? 'new' : Number(e.target.value))}>
-                    {partition.map((groups, i) => (
-                      <option key={groups[0]} value={groups[0]}>
-                        Lecture group {i + 1} (groups {rangesText(groups)})
-                      </option>
+        <div className="stack">
+          {/* The semester as a picture: one column per lecture group (its lecture, its tutorial groups),
+              plus one for a new lecture group; clicking a column picks what the new group joins.
+              The switch at the top turns the panel into removing a group instead. */}
+          <Panel
+            title={removeMode ? 'Remove a tutorial group' : 'Where does the new group go?'}
+            description={
+              removeMode
+                ? 'Choose the semester and the group: it is removed from every course of the semester at once.'
+                : 'Choose the semester, then click the lecture group the new tutorial group joins.'
+            }
+            actions={
+              <div className="ag-mode" role="group" aria-label="Add or remove a group">
+                <button type="button" aria-pressed={!removeMode} className={`ag-mode-btn${removeMode ? '' : ' is-on'}`} onClick={() => setRemoveMode(false)}>
+                  Add a group
+                </button>
+                <button type="button" aria-pressed={removeMode} className={`ag-mode-btn${removeMode ? ' is-on' : ''}`} onClick={() => setRemoveMode(true)}>
+                  Remove a group
+                </button>
+              </div>
+            }
+          >
+            <div className="stack">
+              <div className="ag-head">
+                <Field label="Major">
+                  <Select value={major} onChange={(e) => { setMajor(e.target.value); setQuery({ major: e.target.value }); }}>
+                    {MAJORS.map((m) => (
+                      <option key={m}>{m}</option>
                     ))}
-                    <option value="new">A new lecture group (lecture group {semesterData.nextLectureGroup})</option>
                   </Select>
                 </Field>
-                <Field label="New group number" hint="The next free number of the semester.">
-                  <Input type="number" min="1" value={groupNumber} onChange={(e) => setGroupNumber(e.target.value)} />
-                </Field>
-                {numberTaken && <Notice tone="warning">{takenText}</Notice>}
-                <div className="stack-sm">
-                  <p className="field-label">Courses that get it</p>
-                  <ul className="add-group-courses">
-                    {semesterData.offerings.map((o) => (
-                      <li key={o.offeringId}>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={o.required || optional.includes(String(o.offeringId))}
-                            disabled={o.required}
-                            onChange={(e) =>
-                              setOptional((list) => (e.target.checked ? [...list, String(o.offeringId)] : list.filter((x) => x !== String(o.offeringId))))
-                            }
-                          />
-                          <strong>{o.course.code}</strong> {o.course.name}
-                        </label>
-                        <span className="text-footnote text-secondary">
-                          {o.required ? 'core: required' : `${o.course.courseType === 'huma' ? 'humanities' : 'elective'}: optional`}
-                          {' · '}
-                          {[o.needs.Tutorial && `${o.needs.Tutorial} tutorial`, o.needs.Lab && `${o.needs.Lab} lab`].filter(Boolean).join(' + ')} a week
-                        </span>
-                      </li>
+                <Field label="Semester">
+                  <Select value={semester} onChange={(e) => { setSemester(e.target.value); setQuery({ semester: e.target.value }); }}>
+                    <option value="">Choose…</option>
+                    {SEMESTERS.map((n) => (
+                      <option key={n} value={n}>
+                        Semester {n}
+                      </option>
                     ))}
-                  </ul>
-                </div>
-                <details className="add-group-remove">
-                  <summary>Remove a tutorial group instead</summary>
-                  <div className="inline">
-                    <Select value={removing} onChange={(e) => setRemoving(e.target.value)} aria-label="Group to remove">
+                  </Select>
+                </Field>
+                {semesterData && partition.length > 0 && removeMode && (
+                  <Field label="Group to remove">
+                    <Select value={removing} onChange={(e) => setRemoving(e.target.value)}>
                       <option value="">Choose a group…</option>
                       {allGroupNumbers.map((n) => (
                         <option key={n} value={n}>
@@ -381,13 +363,191 @@ export function AddGroupPage() {
                         </option>
                       ))}
                     </Select>
+                  </Field>
+                )}
+                {semesterData && partition.length > 0 && !removeMode && (
+                  <Field label="New group number">
+                    <Input
+                      type="number"
+                      min="1"
+                      className={`ag-number${numberTaken ? ' is-taken' : ''}`}
+                      value={groupNumber}
+                      onChange={(e) => setGroupNumber(e.target.value)}
+                    />
+                  </Field>
+                )}
+              </div>
+              {loadError && <ErrorNotice error={loadError} />}
+              {semester && !semesterData && !loadError && <Skeleton width="60%" />}
+              {semesterData && !partition.length && (
+                <Notice tone="info">
+                  No course of {major} {semester} has tutorial groups yet this term: the first core course you create sets them.
+                </Notice>
+              )}
+              {semesterData && partition.length > 0 && removeMode && (
+                <div className="ag-remove">
+                  <p className="text-footnote text-secondary">
+                    {major} semester {semester} has tutorial groups {rangesOf(allGroupNumbers)}. The chosen group&apos;s tutorials and labs are deleted from
+                    every course at once; this is refused if any of them already has students.
+                  </p>
+                  <span>
                     <Button variant="destructive" disabled={!removing} onClick={() => setConfirmRemove(true)}>
-                      Remove from every course
+                      {removing ? `Remove group ${removing} from every course` : 'Remove from every course'}
                     </Button>
+                  </span>
+                </div>
+              )}
+              {semesterData && partition.length > 0 && !removeMode && (
+                <>
+                  <p className="text-footnote text-secondary">
+                    {major} semester {semester} has {partition.length} lecture group{partition.length === 1 ? '' : 's'} with {allGroupNumbers.length} tutorial
+                    groups, set by <strong>{semesterData.setBy}</strong>.
+                  </p>
+                  {/* Why the suggested number isn't simply this major's next one: numbers are shared by the
+                      semester's majors (CSEN 1-3, DMET 4-6), and a template may still name it its own way */}
+                  {(() => {
+                    const others = (semesterData.usedGroupNumbers ?? []).filter((n) => !allGroupNumbers.includes(Number(n)));
+                    if (!others.length) return null;
+                    return (
+                      <details className="ag-why">
+                        <summary>
+                          Why group {semesterData.nextGroupNumber} and not {allGroupNumbers.length + 1}?
+                        </summary>
+                        <p>
+                          All majors of semester {semester} share one set of group numbers: {major} has {groupRangeText(allGroupNumbers)} and the
+                          other major has {groupRangeText(others)}, so the next free number is {semesterData.nextGroupNumber}. This number is only
+                          used in the offerings. In Templates, the {major} group timetable can still call it tutorial group {allGroupNumbers.length + 1}.
+                        </p>
+                      </details>
+                    );
+                  })()}
+                  {numberTaken && <Notice tone="warning">{takenText}</Notice>}
+                  <div className="ag-columns" role="radiogroup" aria-label="The new group joins">
+                    {partition.map((groups, i) => {
+                      const on = withGroup === groups[0];
+                      return (
+                        <button
+                          key={groups[0]}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          className={`ag-column${on ? ' is-on' : ''}`}
+                          onClick={() => setWithGroup(groups[0])}
+                        >
+                          <span className="ag-column-head">
+                            <strong>Lecture group {i + 1}</strong>
+                            <span className="text-footnote text-secondary">
+                              {groups.length} tutorial group{groups.length === 1 ? '' : 's'}
+                            </span>
+                          </span>
+                          <span className="ag-lecture">Its lecture · all these groups attend</span>
+                          <span className="ag-tiles">
+                            {groups.map((g) => (
+                              <span key={g} className="ag-tile">
+                                {g}
+                              </span>
+                            ))}
+                            {on && <span className="ag-tile is-new">{groupNumber || '?'}</span>}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={newLecture}
+                      className={`ag-column${newLecture ? ' is-on' : ''}`}
+                      onClick={() => setWithGroup('new')}
+                    >
+                      <span className="ag-column-head">
+                        <strong>+ A new lecture group</strong>
+                        <span className="text-footnote text-secondary">lecture group {semesterData.nextLectureGroup}</span>
+                      </span>
+                      <span className={`ag-lecture is-new${newLecture ? ' is-on' : ''}`}>
+                        Lecture {semesterData.nextLectureGroup} · new in every course
+                      </span>
+                      <span className="ag-tiles">
+                        {newLecture ? (
+                          <span className="ag-tile is-new">{groupNumber || '?'}</span>
+                        ) : (
+                          <span className="text-footnote text-secondary">Starts with the new group as its only group</span>
+                        )}
+                      </span>
+                    </button>
                   </div>
-                </details>
-              </>
-            )}
+                </>
+              )}
+            </div>
+          </Panel>
+
+          {/* What each course gets: the new group's weekly meetings in each course, from its hours */}
+          {semesterData && partition.length > 0 && !removeMode && (
+            <Panel padded={false} className="ag-courses-panel" title="What each course gets" description={`Weekly meetings for group ${groupNumber || '?'}, from each course's hours.`}>
+              <DataTable
+                label="What each course gets"
+                rows={semesterData.offerings}
+                rowKey={(o) => o.offeringId}
+                columns={(() => {
+                  const count = (n, tone) => <span className={`ag-count${n ? ` ag-count-${tone}` : ''}`}>{n ? `×${n}` : '—'}</span>;
+                  return [
+                    {
+                      key: 'course',
+                      header: 'Course',
+                      render: (o) => (
+                        <span className="cell-two">
+                          <strong className="tabular nowrap">{o.course.code}</strong>
+                          <span>{o.course.name}</span>
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'type',
+                      header: 'Type',
+                      render: (o) => (
+                        <Badge tone={o.required ? 'accent' : 'neutral'}>
+                          {o.required ? 'Core' : o.course.courseType === 'huma' ? 'Humanities' : 'Elective'}
+                        </Badge>
+                      ),
+                    },
+                    { key: 'lecture', header: 'Lecture', render: (o) => count(newLecture ? o.needs.Lecture ?? 0 : 0, 'lecture') },
+                    { key: 'tutorial', header: 'Tutorial', render: (o) => count(o.needs.Tutorial, 'tutorial') },
+                    { key: 'lab', header: 'Lab', render: (o) => count(o.needs.Lab, 'lab') },
+                    {
+                      key: 'takes',
+                      header: 'Takes it',
+                      render: (o) => {
+                        const on = o.required || optional.includes(String(o.offeringId));
+                        return (
+                          <label className={`ag-takes${o.required ? '' : ' is-optional'}`}>
+                            <input
+                              type="checkbox"
+                              checked={on}
+                              disabled={o.required}
+                              onChange={(e) =>
+                                setOptional((list) => (e.target.checked ? [...list, String(o.offeringId)] : list.filter((x) => x !== String(o.offeringId))))
+                              }
+                            />
+                            {o.required ? 'Required' : on ? 'Yes' : 'No'}
+                          </label>
+                        );
+                      },
+                    },
+                  ];
+                })()}
+              />
+            </Panel>
+          )}
+
+          {!removeMode && (
+          <div className="ag-footer">
+            <span className="text-callout text-secondary" aria-live="polite">
+              {semesterData && partition.length > 0 && !numberTaken && groupNumber
+                ? `Group ${groupNumber} ${newLecture ? `with a new Lecture ${lectureNumber}` : 'in its lecture group'}: ${courses.reduce(
+                    (n, o) => n + (newLecture ? o.needs.Lecture ?? 0 : 0) + o.needs.Tutorial + o.needs.Lab,
+                    0
+                  )} meetings to place across ${courses.length} course${courses.length === 1 ? '' : 's'}.`
+                : ''}
+            </span>
             <div className="form-actions-inline">
               <WithReason reason={groupReason}>
                 <Button variant="primary" disabled={!steps[0].done || numberTaken} onClick={() => setStep(1)}>
@@ -396,7 +556,8 @@ export function AddGroupPage() {
               </WithReason>
             </div>
           </div>
-        </Panel>
+          )}
+        </div>
       )}
 
       {currentCourse && (

@@ -534,10 +534,17 @@
   gap: var(--space-1) var(--space-3);
 }
 
+/* Every field on one row when there is room (day and time sits under them); narrower, they wrap */
 .slot-editor-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  align-items: start;
   gap: var(--space-3);
+}
+
+/* "Go to Manage groups" under a message: as wide as its words, not the whole box */
+.slot-editor-goto {
+  display: flex;
 }
 
 .slot-editor-time {
@@ -1619,6 +1626,287 @@
 
 .add-group-remove .inline {
   margin-top: var(--space-2);
+}
+
+/* Step 1 as a picture of the semester: the semester and number on one row, one column per lecture
+   group (its lecture, its tutorial groups as tiles, the new group as a dashed tile), then what each
+   course gets as a table */
+.ag-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.ag-head > .field {
+  flex: 0 1 180px;
+  min-width: 140px;
+}
+
+.ag-number {
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-number.is-taken {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.ag-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-4);
+}
+
+.ag-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 13rem;
+  padding: var(--space-4);
+  border: 2px dashed var(--color-separator-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+
+.ag-column:hover {
+  border-color: var(--color-accent);
+}
+
+.ag-column.is-on {
+  border-style: solid;
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.ag-column:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ag-column-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  font-size: var(--text-body-size);
+}
+
+.ag-lecture {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-callout-size);
+}
+
+.ag-lecture.is-new {
+  border: 1px dashed var(--color-separator-strong);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+.ag-lecture.is-new.is-on {
+  border: 2px dashed var(--color-accent);
+  background: var(--color-surface);
+  color: var(--tone-accent-fg);
+}
+
+.ag-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3.5rem;
+}
+
+.ag-tile {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--radius-md);
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-fg);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-title3-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-tile.is-new {
+  border: 2px dashed var(--color-accent);
+  background: var(--color-surface);
+  color: var(--tone-accent-fg);
+}
+
+/* Add a group / Remove a group: a two-way switch in the panel's header */
+.ag-mode {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+}
+
+.ag-mode-btn {
+  min-height: 2.25rem;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.ag-mode-btn.is-on {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-1);
+}
+
+.ag-mode-btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ag-remove {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+/* The courses table's header sits on the same faint warm band as the search above a list (Toolbar.css) */
+.ag-courses-panel > .panel-header {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-50) 55%, var(--color-surface)), var(--color-surface));
+}
+
+/* An optional course's whole row is its "Takes it" box: the label is stretched over the row, so a
+   click anywhere ticks or unticks it, and only those rows get the clickable look of the other lists
+   (DataTable.css). Core rows can't change: a quiet grey hover, just to follow the row */
+.ag-courses-panel .table tbody tr {
+  position: relative;
+}
+
+.ag-takes.is-optional {
+  cursor: pointer;
+}
+
+.ag-takes.is-optional::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+.ag-courses-panel .table tbody tr:has(.ag-takes.is-optional input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .ag-courses-panel .table tbody tr:has(.ag-takes.is-optional):hover {
+    background: color-mix(in srgb, var(--accent-500) 5%, var(--color-surface));
+    box-shadow: inset 3px 0 0 var(--accent-500);
+  }
+
+  .ag-courses-panel .table tbody tr:has(.ag-takes input:disabled):hover {
+    background: var(--neutral-50);
+  }
+}
+
+/* "Why group 7 and not 4?": a quiet line that opens to the explanation */
+.ag-why {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.ag-why summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--tone-accent-fg);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.ag-why summary:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.ag-why p {
+  max-width: 70ch;
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-separator-strong);
+}
+
+.ag-count {
+  color: var(--color-text-tertiary);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-footnote-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-count-lecture,
+.ag-count-tutorial,
+.ag-count-lab {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.ag-count-lecture {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+.ag-count-tutorial {
+  background: var(--tone-neutral-bg);
+  color: var(--color-text);
+}
+
+.ag-count-lab {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.ag-takes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-footnote-size);
+}
+
+.ag-takes input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--color-accent);
+}
+
+.ag-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .add-group-unplace {

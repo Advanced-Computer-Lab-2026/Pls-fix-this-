@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, ErrorNotice, Field, Input, Notice, Select } from '../../components/ui';
-import { SLOT_TYPES, dayLabel, timeText } from './offeringFields.js';
+import { SLOT_TYPES, dayLabel, manageGroupsLink, timeText } from './offeringFields.js';
 
 export const timeKey = (t) => `${t.day}|${t.startTime}|${t.endTime}`;
 const timeLabel = (t) => `${dayLabel(t.day)} ${timeText(t)}`;
@@ -35,7 +35,8 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
       : {
           type: preset.type ?? 'Lecture',
           groupNumber: String(preset.groupNumber ?? 1),
-          lectureGroup: String(preset.lectureGroup ?? ''),
+          // starts at lecture group 1 (or the preset's), never empty
+          lectureGroup: String(preset.lectureGroup ?? 1),
           room: '',
           instructorId: offering.instructors.length === 1 ? offering.instructors[0]._id : '',
           maxCapacity: '25',
@@ -57,7 +58,7 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
   const isLecture = values.type === 'Lecture';
 
   // The safe times, asked again whenever what they depend on changes (the room once typing pauses)
-  const { type, groupNumber, lectureGroup, room, instructorId } = values;
+  const { type, groupNumber, lectureGroup, room, instructorId, major } = values;
   useEffect(() => {
     const id = ++latest.current;
     setOptions(null);
@@ -72,6 +73,9 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
           type,
           groupNumber,
           lectureGroup: type === 'Lecture' ? undefined : lectureGroup,
+          // which major a tutorial or lab is for (several majors), so a group the semester doesn't
+          // have is caught here, before Add slot
+          major: type !== 'Lecture' && severalMajors && major ? major : undefined,
           room: room.trim(),
           instructorId,
           ...hours,
@@ -95,7 +99,7 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
     }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offering._id, type, groupNumber, lectureGroup, room, instructorId]);
+  }, [offering._id, type, groupNumber, lectureGroup, room, instructorId, major]);
 
   const current = editing ? { day: slot.day, startTime: slot.startTime, endTime: slot.endTime } : null;
   const safe = (options ?? []).filter((t) => !current || timeKey(t) !== timeKey(current));
@@ -167,7 +171,6 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
           </span>
         )}
       </div>
-      <ErrorNotice error={error} />
       <div className="slot-editor-fields">
         {!editing && (
           <>
@@ -234,24 +237,36 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
           </Select>
         </Field>
       </div>
+      {/* What stops this meeting, under the fields: shown as soon as the group number is checked, or
+          (anything else) when saving is refused */}
       {blocked && (
         <Notice tone="warning">
           <div className="stack-sm">
             <span>{blocked}</span>
             {addGroup && (
-              <Button
-                size="sm"
-                variant="primary"
-                to={
-                  `/admin/offerings/add-group?termId=${offering.term?._id ?? offering.term}` +
-                  `&major=${addGroup.major}&semester=${addGroup.semester}${addGroup.newLectureGroup ? '&join=new' : ''}`
-                }
-              >
-                Go to Add a tutorial group
-              </Button>
+              <span className="slot-editor-goto">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  to={
+                    `/admin/offerings/add-group?termId=${offering.term?._id ?? offering.term}` +
+                    `&major=${addGroup.major}&semester=${addGroup.semester}${addGroup.newLectureGroup ? '&join=new' : ''}`
+                  }
+                >
+                  Go to Manage groups
+                </Button>
+              </span>
             )}
           </div>
         </Notice>
+      )}
+      <ErrorNotice error={error} />
+      {manageGroupsLink(error, offering, values) && (
+        <span className="slot-editor-goto">
+          <Button size="sm" variant="primary" to={manageGroupsLink(error, offering, values)}>
+            Go to Manage groups
+          </Button>
+        </span>
       )}
       {chosen?.warnings.length > 0 && <Notice tone="warning">{chosen.warnings.join(' ')}</Notice>}
       <div className="slot-editor-actions">

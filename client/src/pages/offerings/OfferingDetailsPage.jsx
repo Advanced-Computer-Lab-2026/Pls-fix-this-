@@ -11,7 +11,7 @@ import { WeeklySchedule } from '../../components/schedule/WeeklySchedule.jsx';
 import {
   Button, ConfirmDialog, DataTable, DescriptionList, ErrorNotice, Notice, Panel, Skeleton, StatusBadge, Tabs, useToast,
 } from '../../components/ui';
-import { SLOT_TYPES, STATUSES, bySchedule, dayLabel, groupsText, missingText, slotName, termName, timeText } from './offeringFields.js';
+import { SLOT_TYPES, STATUSES, bySchedule, dayLabel, groupsText, manageGroupsLink, missingText, slotName, termName, timeText } from './offeringFields.js';
 import './offerings.css';
 
 // Every type's table has the same columns at the same widths, so the lecture, tutorial and lab tables
@@ -322,6 +322,11 @@ export function OfferingDetailsPage() {
               </p>
             )}
             <ErrorNotice error={dialogError} />
+            {manageGroupsLink(dialogError, offering, dialog?.slot) && (
+              <Button size="sm" variant="primary" to={manageGroupsLink(dialogError, offering, dialog?.slot)}>
+                Go to Manage groups
+              </Button>
+            )}
           </div>
         }
       />

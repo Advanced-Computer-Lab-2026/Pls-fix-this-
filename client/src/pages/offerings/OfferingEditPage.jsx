@@ -17,7 +17,7 @@ import {
   Button, ConfirmDialog, ErrorNotice, Icon, Notice, Panel, Select, Skeleton, useToast,
 } from '../../components/ui';
 import { FormStep, FormStepper, scrollToStep } from '../../components/ui/FormStepper.jsx';
-import { MAJORS, SEMESTERS, dayLabel, newGroupRow, slotName, termName, timeText } from './offeringFields.js';
+import { MAJORS, SEMESTERS, dayLabel, manageGroupsLink, newGroupRow, slotName, termName, timeText } from './offeringFields.js';
 import { SlotEditor, timeKey } from './SlotEditor.jsx';
 import { InstructorPicker } from './InstructorPicker.jsx';
 import './offerings.css';
@@ -477,6 +477,11 @@ export function OfferingEditPage() {
               </p>
             )}
             <ErrorNotice error={deleteError} />
+            {manageGroupsLink(deleteError, offering, toDelete) && (
+              <Button size="sm" variant="primary" to={manageGroupsLink(deleteError, offering, toDelete)}>
+                Go to Manage groups
+              </Button>
+            )}
           </div>
         }
       />

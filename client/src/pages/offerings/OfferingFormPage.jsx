@@ -715,7 +715,7 @@ export function OfferingFormPage() {
                         <p className="text-secondary">
                           {flexibleCourse
                             ? `${courseCode} is ${course?.courseType === 'huma' ? 'a humanities course' : 'an elective'}: not every student takes it, so it may have fewer or different groups (only a warning).`
-                            : `${courseCode} is a core course: these groups are fixed here. A new tutorial group is added to every core course of the semester at once (Offerings → Add a tutorial group).`}
+                            : `${courseCode} is a core course: these groups are fixed here. A new tutorial group is added to every core course of the semester at once (Offerings → Manage groups).`}
                         </p>
                         {differs.length > 0 && (
                           <Notice tone="warning" title="Your groups differ from the semester's">
