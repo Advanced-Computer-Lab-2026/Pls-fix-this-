@@ -406,7 +406,7 @@ function Receipt({ receipt, message, currency, onDone }) {
 
           <div className="pos-paper-viewport">
             {/* Authentic POS receipt slip */}
-            <div className="gateway-receipt-card pos-printed-paper">
+            <div className="gateway-receipt-card pos-printed-paper theme-light">
               {/* Slip Header */}
               <div className="receipt-slip-header">
                 <div className="receipt-slip-title-row">

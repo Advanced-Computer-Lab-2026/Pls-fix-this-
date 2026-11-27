@@ -1,0 +1,76 @@
+/* The light / dark switch. Round like the other icon buttons in the top bar; the two icons sit on
+   top of each other and trade places with a small turn, so the change reads as one motion. */
+.theme-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    transform var(--duration-press) var(--ease-out);
+}
+
+/* A bigger hit area than it looks (§10) */
+.theme-toggle::after {
+  content: '';
+  position: absolute;
+  inset: calc((2.5rem - var(--hit-min)) / 2);
+}
+
+@media (hover: hover) {
+  .theme-toggle:hover {
+    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  }
+}
+
+.theme-toggle:active {
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  transform: scale(0.92);
+  transition-duration: 0s, var(--duration-press);
+}
+
+.theme-toggle-icon {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  transition:
+    opacity var(--duration-base) ease,
+    transform var(--duration-base) var(--ease-out);
+}
+
+/* Light: the sun shows, the moon waits turned away */
+.theme-toggle-icon.is-moon {
+  opacity: 0;
+  transform: rotate(calc(-60deg * var(--motion-on))) scale(var(--motion-scale));
+}
+
+:root[data-theme='dark'] .theme-toggle-icon.is-sun {
+  opacity: 0;
+  transform: rotate(calc(60deg * var(--motion-on))) scale(var(--motion-scale));
+}
+
+:root[data-theme='dark'] .theme-toggle-icon.is-moon {
+  opacity: 1;
+  transform: none;
+}
+
+/* On the sign-in screens it floats in the top-right corner, over the campus photo */
+.theme-toggle.is-floating {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: 1;
+  border: 1px solid var(--color-separator);
+  background: var(--material-regular);
+  -webkit-backdrop-filter: blur(var(--material-blur-thin)) saturate(var(--material-saturate));
+  backdrop-filter: blur(var(--material-blur-thin)) saturate(var(--material-saturate));
+  box-shadow: var(--shadow-1);
+}

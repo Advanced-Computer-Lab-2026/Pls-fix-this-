@@ -78,8 +78,10 @@ export function PaymentHistoryPage() {
             fontSize: '0.8rem',
             padding: '0.2rem 0.5rem',
             borderRadius: '4px',
-            backgroundColor: r.type === 'deferred-charge' ? '#fef3c7' : '#e0e7ff',
-            color: r.type === 'deferred-charge' ? '#92400e' : '#3730a3',
+            // Status tones from tokens.css, so the badge reads in light and dark
+            backgroundColor:
+              r.type === 'deferred-charge' ? 'var(--tone-warning-bg)' : 'color-mix(in srgb, var(--blue-600) 16%, var(--color-surface))',
+            color: r.type === 'deferred-charge' ? 'var(--tone-warning-fg)' : 'var(--blue-600)',
             fontWeight: 500,
           }}
         >

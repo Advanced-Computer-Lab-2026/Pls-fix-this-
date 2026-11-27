@@ -17,6 +17,12 @@
   --word-lit: var(--accent-500);
 }
 
+/* Dark: light words at the same strength would glare, so they start from a mid grey */
+:root[data-theme='dark'] .auth {
+  --word-base: #6a6a73;
+  --word-lit: var(--accent-600);
+}
+
 /* The campus photo behind everything: tinted like the app's banner at the top, washed out to the
    page colour below, so the form sits on a calm surface */
 .auth-photo {
@@ -40,7 +46,7 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgba(245, 245, 247, 0.72) 0%, rgba(245, 245, 247, 0.93) 45%, var(--color-page) 78%),
+    linear-gradient(180deg, color-mix(in srgb, var(--color-page) 72%, transparent) 0%, color-mix(in srgb, var(--color-page) 93%, transparent) 45%, var(--color-page) 78%),
     linear-gradient(90deg, rgba(184, 77, 12, 0.22), rgba(28, 28, 30, 0.12));
 }
 

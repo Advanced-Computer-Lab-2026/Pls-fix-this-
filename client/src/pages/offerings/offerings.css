@@ -300,7 +300,7 @@
   list-style: none;
   border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   box-shadow: var(--shadow-2);
 }
 

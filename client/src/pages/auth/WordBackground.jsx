@@ -285,6 +285,9 @@ export function WordBackground({ words }) {
     });
     io.observe(canvas);
     document.fonts?.ready.then(layout);
+    // The colours come from CSS: redraw when the appearance (light or dark) changes
+    const themeObserver = new MutationObserver(layout);
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     window.addEventListener('pointermove', onMove, { passive: true });
     document.documentElement.addEventListener('pointerleave', onLeave);
     document.addEventListener('visibilitychange', onVisibility);
@@ -294,6 +297,7 @@ export function WordBackground({ words }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
+      themeObserver.disconnect();
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);
       document.removeEventListener('visibilitychange', onVisibility);

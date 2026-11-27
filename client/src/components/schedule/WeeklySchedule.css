@@ -161,7 +161,7 @@
   border: 1px dashed var(--green-600);
   border-radius: var(--radius-sm);
   background: var(--green-50);
-  color: var(--green-600);
+  color: var(--tone-success-fg);
   font: inherit;
   font-size: var(--text-caption-size);
   font-weight: var(--weight-semibold);

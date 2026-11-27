@@ -183,7 +183,7 @@
   top: 0;
   transform: translateX(-50%);
   font-weight: 600;
-  color: var(--red-600);
+  color: var(--tone-danger-fg);
   white-space: nowrap;
 }
 

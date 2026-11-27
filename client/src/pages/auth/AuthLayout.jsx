@@ -1,4 +1,5 @@
 import { WordBackground } from './WordBackground.jsx';
+import { ThemeToggle } from '../../components/ui/ThemeToggle.jsx';
 import { WORDS } from '../../data/words.js';
 import campus from '../../assets/guc-campus.jpg';
 import logo from '../../assets/guc-logo.png';
@@ -16,6 +17,8 @@ export function AuthLayout({ title, subtitle, footer, testId, children }) {
         <img src={campus} alt="" decoding="async" />
       </div>
       <WordBackground words={WORDS} />
+      {/* Signed out there is no account menu, so the switch floats in the corner */}
+      <ThemeToggle className="is-floating" />
       <div className="auth-inner">
         <div className="auth-brand" data-words-quiet>
           <img src={logo} alt="" className="auth-brand-mark" />

@@ -187,3 +187,15 @@ a:active {
     opacity: 0;
   }
 }
+
+/* A piece of paper that stays light in the dark appearance (the printable receipts): tokens.css
+   re-declares the light colours on it, and its text takes them up here */
+.theme-light {
+  color: var(--color-text);
+}
+
+/* Switching appearance: the whole screen cross-fades (lib/theme.js), briefly, instead of cutting */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+}

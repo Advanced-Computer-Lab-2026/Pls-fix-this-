@@ -9,6 +9,7 @@ import { useNotifications } from '../../session/NotificationsContext.jsx';
 import { menuFor, ROLE_LABELS } from '../../session/menu.js';
 import { createSpring, prefersReducedMotion, SPRINGS } from '../../lib/motion.js';
 import { Icon } from '../ui/Icon.jsx';
+import { useTheme } from '../../lib/theme.js';
 import { TableFitContext } from '../ui/DataTable.jsx';
 import logo from '../../assets/guc-logo.png';
 import { rememberReturnTo } from './FocusLayout.jsx';
@@ -381,6 +382,8 @@ function NavGroup({ group, pathname }) {
 // Closing follows the same path back, quicker. Escape or a click outside closes it.
 function AccountMenu({ user, studentType }) {
   const { logout } = useSession();
+  const { theme, toggle: toggleTheme } = useTheme();
+  const dark = theme === 'dark';
   const location = useLocation();
   const [state, setState] = useState('closed'); // closed | open | closing
   const [loggingOut, setLoggingOut] = useState(false);
@@ -454,6 +457,19 @@ function AccountMenu({ user, studentType }) {
             <Icon name="profile" size={18} />
             Profile
           </NavLink>
+          {/* The appearance: a switch, so the menu stays open and the change shows at once */}
+          <button
+            type="button"
+            className="account-menu-item account-menu-theme"
+            role="menuitemcheckbox"
+            aria-checked={dark}
+            onClick={toggleTheme}
+            data-testid="theme-toggle"
+          >
+            <Icon name={dark ? 'moon' : 'sun'} size={18} />
+            Dark mode
+            <span className="account-switch" aria-hidden="true" />
+          </button>
           <button type="button" className="account-menu-item" role="menuitem" onClick={onLogout} disabled={loggingOut}>
             <Icon name="logout" size={18} />
             {loggingOut ? 'Signing out…' : 'Sign out'}

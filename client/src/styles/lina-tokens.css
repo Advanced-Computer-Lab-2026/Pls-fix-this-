@@ -1,7 +1,9 @@
 /* The token names Lina's sign-in, notifications and wallet screens use (from her Lina-ui-trial
    design) that this design system does not define, mapped onto this design's palette. None of these
-   names exist in tokens.css, so nothing else changes; her typefaces apply only inside her screens. */
-:root {
+   names exist in tokens.css, so nothing else changes; her typefaces apply only inside her screens.
+   Re-declared on .theme-light like the colours in tokens.css, so light paper stays light. */
+:root,
+.theme-light {
   /* Lina's names, pointed at this design's palette: neutrals for her greys and inks, the burnt
      orange accent for her mint, so her screens sit in the same colours as the rest of the app */
   --gray-100: var(--neutral-100);
@@ -34,6 +36,14 @@
   --text-lg: 1.375rem;
 
   --font-sans: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Dark appearance: the black wallet card stays a card (a lifted charcoal with a hairline edge,
+   not a hole in the page), and the greys printed on it stay light */
+:root[data-theme='dark'] {
+  --color-brand-surface: #2a2a2f;
+  --color-nav-text: #c4c4ca;
+  --smoke-300: #c4c4ca;
 }
 
 /* Lina's screens keep her typefaces: Public Sans for text, Zilla Slab for headings */

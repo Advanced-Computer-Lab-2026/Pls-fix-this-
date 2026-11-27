@@ -55,7 +55,7 @@ function documentFacts(record) {
     facts.push({
       label: 'Cancellation Reason',
       value: (
-        <span style={{ color: 'var(--color-danger, #b21d27)', fontWeight: 500 }}>
+        <span style={{ color: 'var(--color-danger)', fontWeight: 500 }}>
           {charge.cancelled.reason}
         </span>
       ),
@@ -179,7 +179,7 @@ export function ReceiptPage() {
       ) : (
         <div className="stack">
           <Reversal record={record} />
-          <Panel padded={false} className="invoice-sheet">
+          <Panel padded={false} className="invoice-sheet theme-light">
             <div className="panel-body invoice-head">
               <div className="stack-xs">
                 <span className="invoice-issuer" data-testid="receipt-title">

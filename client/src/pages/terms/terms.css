@@ -281,11 +281,11 @@
 }
 
 .term-legend-mark.is-advising {
-  background: var(--tone-success-fg);
+  background: var(--term-advising);
 }
 
 .term-legend-mark.is-swap {
-  background: var(--accent-700);
+  background: var(--term-swap);
 }
 
 /* The calendar: the term's months, three across */
@@ -358,11 +358,11 @@
 }
 
 .term-cal-day.is-advising {
-  background: var(--tone-success-fg);
+  background: var(--term-advising);
 }
 
 .term-cal-day.is-swap {
-  background: var(--accent-700);
+  background: var(--term-swap);
 }
 
 @media (max-width: 52rem) {
@@ -551,4 +551,16 @@ button.term-view-row.is-focused,
   color: #fff;
   font-weight: var(--weight-semibold);
   text-shadow: 0 0 2px rgb(0 0 0 / 0.45);
+}
+
+/* Filled days with white numbers on them (calendar and legend): the dark appearance keeps the
+   fills deep, so the numbers stay readable */
+:root {
+  --term-advising: var(--tone-success-fg);
+  --term-swap: var(--accent-700);
+}
+
+:root[data-theme='dark'] {
+  --term-advising: var(--green-600);
+  --term-swap: #a8450a;
 }

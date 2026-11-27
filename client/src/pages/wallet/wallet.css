@@ -24,8 +24,11 @@
   padding: var(--space-6);
   border-radius: 1.5rem;
   background: var(--color-brand-surface);
-  color: var(--white);
+  color: var(--static-white);
   box-shadow: 0 24px 44px rgba(20, 20, 22, 0.25);
+  /* A hairline edge: in dark, the card sits on a page almost as dark as itself */
+  outline: 1px solid var(--material-edge);
+  outline-offset: -1px;
 }
 
 /* A large faint ring in the corner, like the pattern on a bank card */
@@ -197,7 +200,7 @@
   height: 2.5rem;
   border-radius: var(--radius-md);
   background: var(--color-brand-surface);
-  color: var(--neutral-0);
+  color: var(--static-white);
   font-size: var(--text-lg);
   font-weight: var(--weight-bold);
 }

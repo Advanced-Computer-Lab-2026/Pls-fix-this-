@@ -30,8 +30,8 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--space-4) var(--space-5);
-  background: var(--neutral-900);
-  color: var(--neutral-0);
+  background: var(--static-ink);
+  color: var(--static-white);
   transition:
     background-color var(--duration-base) ease,
     color var(--duration-base) ease;
@@ -141,7 +141,7 @@
   background:
     linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.72)),
     var(--department-image) center / cover no-repeat,
-    var(--neutral-900);
+    var(--static-ink);
 }
 
 /* Hovering tints the rest of the card, never the picture: it keeps its own colours */
@@ -150,7 +150,7 @@
   background:
     linear-gradient(to bottom, rgb(0 0 0 / 0.15), rgb(0 0 0 / 0.72)),
     var(--department-image) center / cover no-repeat,
-    var(--neutral-900);
+    var(--static-ink);
 }
 
 /* Req 32: the totals above the department cards */

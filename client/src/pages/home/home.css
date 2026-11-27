@@ -19,7 +19,7 @@
   overflow: hidden;
   border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-xl);
-  color: var(--neutral-0);
+  color: var(--static-white);
   animation: rise-in var(--duration-base) var(--ease-out);
 }
 

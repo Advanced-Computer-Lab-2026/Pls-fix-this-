@@ -575,7 +575,7 @@ function AppleQrDialog({ data, onClose }) {
         </div>
 
         {/* Step-by-step instructions */}
-        <div style={{ width: '100%', background: 'var(--color-surface-hover, #f8fafc)', padding: '0.85rem 1rem', borderRadius: '8px', border: '1px solid var(--color-separator, #e2e8f0)' }}>
+        <div style={{ width: '100%', background: 'var(--color-surface-sunken)', padding: '0.85rem 1rem', borderRadius: '8px', border: '1px solid var(--color-separator, #e2e8f0)' }}>
           <ol style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.875rem', lineHeight: 1.6, color: 'var(--color-text-secondary)' }}>
             <li>Open the <strong>Camera app</strong> on your iPhone.</li>
             <li>Point your camera at the QR code above.</li>

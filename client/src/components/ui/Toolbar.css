@@ -246,7 +246,7 @@
   list-style: none;
   border: 1px solid var(--color-separator-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   box-shadow: var(--shadow-2);
   color: var(--color-text);
   font-size: var(--text-callout-size);
@@ -453,7 +453,7 @@
   z-index: var(--z-modal, 100);
   display: flex;
   justify-content: flex-end;
-  background: color-mix(in srgb, var(--neutral-900) 35%, transparent);
+  background: var(--scrim);
   animation: fade-in var(--duration-fast) ease;
 }
 
@@ -462,7 +462,7 @@
   flex-direction: column;
   width: min(44rem, 100vw);
   height: 100%;
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   box-shadow: var(--shadow-3, 0 10px 40px rgb(0 0 0 / 0.2));
   animation: filter-panel-in var(--duration-base) var(--ease-out);
 }

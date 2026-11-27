@@ -2,8 +2,13 @@
    --material-*, ...), never raw values, so the whole look changes from this file.
 
    PLACEHOLDER PALETTE: neutral greys and one accent while the colours are being decided.
-   To retheme, change the "Palette" block; the roles below map onto it. */
-:root {
+   To retheme, change the "Palette" block; the roles below map onto it.
+
+   Two appearances: light (this block) and dark ([data-theme='dark'] on <html>, set by
+   lib/theme.js). The colour block is also re-declared on .theme-light, so a piece of paper such as
+   a printable receipt stays light inside a dark screen. */
+:root,
+.theme-light {
   color-scheme: light;
 
   /* ---------- Palette (placeholder) ---------- */
@@ -98,9 +103,117 @@
   --scrim: rgba(15, 15, 16, 0.32);
 
   /* ---------- Elevation: bigger surfaces read as thicker (deeper shadow) ---------- */
-  --shadow-1: 0 1px 2px rgba(15, 15, 16, 0.06);
-  --shadow-2: 0 4px 14px rgba(15, 15, 16, 0.08), 0 1px 3px rgba(15, 15, 16, 0.06);
-  --shadow-3: 0 18px 48px rgba(15, 15, 16, 0.18), 0 4px 12px rgba(15, 15, 16, 0.08);
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--color-text) 6%, transparent);
+  --shadow-2: 0 4px 14px rgba(15, 15, 16, 0.08), 0 1px 3px color-mix(in srgb, var(--color-text) 6%, transparent);
+  --shadow-3: 0 18px 48px rgba(15, 15, 16, 0.18), 0 4px 12px color-mix(in srgb, var(--color-text) 8%, transparent);
+
+  /* Things that float above the page (menus, dialogs, sheets): the same as a surface in light; a
+     step lighter in dark, where lighter means nearer (shadows barely show on a dark page) */
+  --color-surface-raised: var(--neutral-0);
+}
+
+/* ---------- Dark appearance ----------
+   The palette is re-mapped rather than the roles alone, because some screens reach for a palette
+   step directly: each step keeps its job (the 50s are still the quiet tints, the 700s still the
+   text that sits on them, neutral-0 is still "the surface"), so they read correctly in both.
+   Surfaces are a near-black grey, not pure black: a raised surface is a step lighter, the way
+   things nearer the light look in a dark room. Text is off-white, so it does not glare. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --neutral-0: #1c1c1f;
+  --neutral-50: #111113;
+  --neutral-100: #27272b;
+  --neutral-200: #35353b;
+  --neutral-300: #48484f;
+  --neutral-400: #82828a;
+  --neutral-500: #a4a4ac;
+  --neutral-700: #d4d4da;
+  --neutral-900: #f2f2f5;
+  --neutral-950: #fbfbfd;
+
+  /* The orange, lifted so it reads on a dark page while white text on it stays above 4:1 */
+  --accent-50: #33200f;
+  --accent-100: #4a2c15;
+  --accent-500: #c95c19;
+  --accent-600: #d96c28;
+  --accent-700: #f6a66b;
+
+  --red-50: #3a1d18;
+  --red-500: #cf5440;
+  --red-600: #b8442f;
+  --green-50: #16291c;
+  --green-600: #3f8a57;
+  --amber-50: #33270d;
+  --amber-700: #e9b252;
+  --blue-600: #4f7cd0;
+  --violet-600: #8468d2;
+  --teal-600: #178a80;
+
+  --color-surface-raised: #242428;
+  /* Text on the orange (and on red and green fills) stays white */
+  --color-on-accent: #ffffff;
+  --color-accent-pressed: #b04f12;
+  --color-danger-hover: #b8442f;
+
+  /* Toasts: one step above a raised surface, with a hairline so they stand off the page */
+  --color-toast: #303035;
+  --color-on-toast: #f2f2f5;
+  --color-on-toast-secondary: #a4a4ac;
+
+  /* Status pairs: light text on a deep tint of the same hue */
+  --tone-neutral-fg: #d4d4da;
+  --tone-neutral-bg: #2a2a2f;
+  --tone-accent-fg: #f6a66b;
+  --tone-accent-bg: #3a2413;
+  --tone-success-fg: #7ed49a;
+  --tone-success-bg: #17301f;
+  --tone-warning-fg: #f0c06a;
+  --tone-warning-bg: #3a2c0f;
+  --tone-danger-fg: #ff9a88;
+  --tone-danger-bg: #3d1c17;
+
+  /* Materials: dark glass. The bright top edge becomes a faint one */
+  --material-thick: rgba(30, 30, 34, 0.86);
+  --material-regular: rgba(24, 24, 27, 0.76);
+  --material-thin: rgba(32, 32, 36, 0.62);
+  --material-edge: rgba(255, 255, 255, 0.08);
+
+  --scrim: rgba(0, 0, 0, 0.56);
+
+  /* Shadows need more weight to show on a dark page */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.42);
+  --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.32);
+  --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.6), 0 4px 12px rgba(0, 0, 0, 0.36);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='dark'] {
+    --material-thick: #1e1e22;
+    --material-regular: #18181b;
+    --material-thin: #202024;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme='dark'] {
+    --color-text-secondary: #d4d4da;
+    --color-text-tertiary: #a4a4ac;
+    --color-separator: #6a6a72;
+    --color-separator-strong: #b4b4bc;
+    --material-thick: #1e1e22;
+    --material-regular: #18181b;
+    --material-thin: #202024;
+  }
+}
+
+/* Colours that never change with the appearance: text on photos and on the black wallet card */
+:root {
+  --static-white: #ffffff;
+  --static-ink: #1c1c1e;
+}
+
+:root {
 
   /* ---------- Type (§15) ----------
      The system font first: it already has optical sizing and tracking tables.

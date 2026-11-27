@@ -173,7 +173,7 @@
   border: 2px solid var(--color-separator);
   border-radius: var(--radius-pill);
   background: var(--color-surface);
-  color: var(--neutral-0, #fff);
+  color: var(--static-white);
 }
 
 .fin-step.is-done .fin-step-dot {
@@ -187,8 +187,17 @@
 }
 
 .fin-step.is-reversed .fin-step-dot {
-  border-color: var(--accent-700);
-  background: var(--accent-700);
+  border-color: var(--fin-reversed);
+  background: var(--fin-reversed);
+}
+
+/* A deep orange under the dot's white mark, in both appearances */
+:root {
+  --fin-reversed: var(--accent-700);
+}
+
+:root[data-theme='dark'] {
+  --fin-reversed: #a8450a;
 }
 
 .fin-step-text {

@@ -37,8 +37,8 @@ const POINT_COLORS = {
   term: 'var(--accent-500)',
   teaching: 'var(--term-teaching-strong)',
   registration: 'var(--blue-600)',
-  advising: 'var(--tone-success-fg)',
-  swap: 'var(--accent-700)',
+  advising: 'var(--term-advising)',
+  swap: 'var(--term-swap)',
 };
 
 // The items whose own day this is, e.g. the term and teaching both starting on it
