@@ -71,7 +71,7 @@ export function TermDetailsPage() {
     };
   }, [id]);
 
-  const back = { to: '/', label: 'Home' };
+  const back = { to: '/admin/terms', label: 'Back to terms' };
 
   if (state.loading) {
     return (
