@@ -164,11 +164,8 @@ export function MyPreferencesPage() {
     const f = form;
     if (tool === 'prefer') {
       if (f.preferredDays.includes(day)) return update(() => ({ preferredDays: without(f.preferredDays, day) }));
-      const wasOff = f.daysOff.includes(day);
-      return update(
-        () => ({ preferredDays: [...f.preferredDays, day], avoidedDays: without(f.avoidedDays, day), daysOff: without(f.daysOff, day) }),
-        wasOff ? `${day} is no longer a desired day off: a day cannot be both preferred and a day off.` : ''
-      );
+      // a desired day off stays: the preferred day is the fallback if it can't be off
+      return update(() => ({ preferredDays: [...f.preferredDays, day], avoidedDays: without(f.avoidedDays, day) }));
     }
     if (f.avoidedDays.includes(day)) return update(() => ({ avoidedDays: without(f.avoidedDays, day) }));
     update(() => ({ avoidedDays: [...f.avoidedDays, day], preferredDays: without(f.preferredDays, day) }));
@@ -180,11 +177,8 @@ export function MyPreferencesPage() {
     const f = form;
     if (f.daysOff.includes(day)) return update(() => ({ daysOff: without(f.daysOff, day) }));
     if (f.daysOff.length + 1 >= DAYS.length) return setHint('At least one teaching day must not be a day off.');
-    const wasPreferred = f.preferredDays.includes(day);
-    update(
-      () => ({ daysOff: [...f.daysOff, day], preferredDays: without(f.preferredDays, day) }),
-      wasPreferred ? `${day} is no longer a preferred day: a day cannot be both preferred and a day off.` : ''
-    );
+    // its Prefer / Avoid marks stay, as the fallback if the advisor can't give the day off
+    update(() => ({ daysOff: [...f.daysOff, day] }));
   }
 
   const resetGrid = () => update(() => ({ cells: [], preferredDays: [], avoidedDays: [] }));
@@ -366,13 +360,15 @@ export function MyPreferencesPage() {
                             <th key={day} scope="col">
                               <button
                                 type="button"
-                                className={`pref-day${mark ? ` is-${mark}` : ''}`}
+                                className={`pref-day${mark ? ` is-${mark}` : ''}${form.daysOff.includes(day) ? ' is-dayoff' : ''}`}
                                 onClick={() => paintDay(day)}
                                 disabled={!open}
                                 aria-label={`${day}${mark ? `, ${DAY_MARK_LABEL[mark].toLowerCase()}` : ''}: mark the whole day`}
                               >
                                 {day.slice(0, 3)}
-                                <span className={`pref-day-state${mark ? ` is-${mark}` : ''}`}>{mark ? DAY_MARK_LABEL[mark] : ' '}</span>
+                                <span className={`pref-day-state${mark ? ` is-${mark}` : ''}`}>
+                                  {mark ? DAY_MARK_LABEL[mark] : form.daysOff.includes(day) ? 'Day off' : ' '}
+                                </span>
                               </button>
                             </th>
                           );
@@ -404,7 +400,7 @@ export function MyPreferencesPage() {
                                 <td key={day}>
                                   <button
                                     type="button"
-                                    className={`pref-cell${kind ? ` is-${kind}` : ''}${kind && !own ? ' is-whole-day' : ''}`}
+                                    className={`pref-cell${kind ? ` is-${kind}` : ''}${kind && !own ? ' is-whole-day' : ''}${form.daysOff.includes(day) ? ' is-dayoff' : ''}`}
                                     onClick={() => paint(day, slot)}
                                     disabled={!open}
                                     aria-pressed={Boolean(own)}

@@ -703,7 +703,7 @@
 }
 
 .pref-pill-off.is-on {
-  background: var(--pref-off-bg);
+  background: repeating-linear-gradient(135deg, var(--pref-off-bg) 0 4px, var(--color-surface) 4px 8px);
   color: var(--color-text);
   box-shadow: inset 0 0 0 1px var(--pref-off);
 }
@@ -796,7 +796,8 @@
 .pref-chip.is-off {
   border-color: var(--pref-off);
   border-style: dashed;
-  background: var(--pref-off-bg);
+  /* very light stripes, like the days off in the week grid */
+  background: repeating-linear-gradient(135deg, var(--pref-off-bg) 0 4px, var(--color-surface) 4px 8px);
 }
 
 /* The rank badge: a filled circle in the chip's colour */
@@ -881,4 +882,24 @@
 .pref-disclaimer svg {
   flex: none;
   margin-top: 2px;
+}
+
+/* A desired day off in the week grid: its column (the day's name and every period) gets light grey
+   cross-hatching drawn over whatever is there, so a preferred or avoided day that is also a day
+   off shows both */
+.pref-day.is-dayoff,
+.pref-cell.is-dayoff {
+  position: relative;
+}
+
+.pref-day.is-dayoff::after,
+.pref-cell.is-dayoff::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image:
+    repeating-linear-gradient(45deg, rgb(108 108 114 / 0.16) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, rgb(108 108 114 / 0.16) 0 1px, transparent 1px 8px);
+  pointer-events: none;
 }

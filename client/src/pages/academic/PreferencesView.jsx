@@ -114,12 +114,14 @@ export function PreferencesView({ preferences, message, disclaimer, compact = fa
                     const mark = dayMark(day);
                     return (
                       <th key={day} scope="col">
-                        <span className={`pref-day is-static${mark ? ` is-${mark.kind}` : ''}`}>
+                        <span className={`pref-day is-static${mark ? ` is-${mark.kind}` : ''}${daysOff.has(day) ? ' is-dayoff' : ''}`}>
                           {day.slice(0, 3)}
-                          {mark && (
+                          {mark ? (
                             <span className={`pref-day-state is-${mark.kind}`}>
                               {mark.label} · #{mark.rank}
                             </span>
+                          ) : (
+                            daysOff.has(day) && <span className="pref-day-state is-off">Day off · #{daysOff.get(day)}</span>
                           )}
                         </span>
                       </th>
@@ -142,7 +144,7 @@ export function PreferencesView({ preferences, message, disclaimer, compact = fa
                       return (
                         <td key={day}>
                           <span
-                            className={`pref-cell is-static${kind ? ` is-${kind}` : ''}${kind && !own ? ' is-whole-day' : ''}`}
+                            className={`pref-cell is-static${kind ? ` is-${kind}` : ''}${kind && !own ? ' is-whole-day' : ''}${daysOff.has(day) ? ' is-dayoff' : ''}`}
                             aria-label={`${day} ${ORDINALS[slot - 1]} period: ${kind ? CELL[kind].toLowerCase() : 'no preference'}`}
                           >
                             {kind && CELL[kind]}

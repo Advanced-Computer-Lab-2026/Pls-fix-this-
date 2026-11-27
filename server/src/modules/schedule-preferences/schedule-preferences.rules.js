@@ -152,12 +152,9 @@ export function findPreferenceConflicts(sections) {
     errors.push(`${day} period ${slot} is both preferred and avoided${more}`);
   }
 
-  // An avoided day may also be a desired day off; a preferred one may not
-  const days = (key) => new Set(sections[key].map((i) => i.day));
-  const off = days('daysOff');
-  for (const day of days('preferredDays')) {
-    if (off.has(day)) errors.push(`${day} is both a preferred day and a desired day off`);
-  }
+  // A desired day off is a wish: the same day may also be preferred or avoided (whole day or some
+  // periods), as the fallback if the advisor cannot give the day off
+  const off = new Set(sections.daysOff.map((i) => i.day));
   if (off.size === DAYS.length) errors.push('Every teaching day cannot be a desired day off');
 
   return errors;

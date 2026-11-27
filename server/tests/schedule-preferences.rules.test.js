@@ -82,8 +82,6 @@ test('lets an avoided day also be a desired day off', () => {
   assert.deepEqual(conflicts({ avoidedDays: days('Thursday'), daysOff: days('Thursday') }), []);
 });
 
-test('still refuses a preferred day that is also a desired day off', () => {
-  assert.deepEqual(conflicts({ preferredDays: days('Sunday'), daysOff: days('Sunday') }), [
-    'Sunday is both a preferred day and a desired day off',
-  ]);
+test('lets a preferred day also be a desired day off (the fallback if it cannot be off)', () => {
+  assert.deepEqual(conflicts({ preferredDays: days('Sunday'), daysOff: days('Sunday') }), []);
 });
