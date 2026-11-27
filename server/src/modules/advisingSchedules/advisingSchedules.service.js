@@ -308,6 +308,14 @@ export async function addCourse(studentId, termId, offeringId, user) {
     hours,
   });
   if (problem) throw new AppError(problem.status, problem.message);
+  // Team 5, req 60: the bachelor project only for a student eligible for it (req 59), whether it is
+  // added from the Bachelor project panel or as a course
+  if (isBachelorProject(course.code)) {
+    const { bachelorEligibility } = await getAdvisingSummary(student.studentId);
+    if (!bachelorEligibility.eligible) {
+      throw new AppError(400, `${student.fullName} is not eligible for the bachelor project yet (see the bachelor-project eligibility)`);
+    }
+  }
   // Team 5, req 60: in the bachelor semester at most 2 core courses and 2 humanities go with the project
   if (draftCourses.some((c) => isBachelorProject(c.courseCode))) {
     const tooMany = bachelorLimitProblems({

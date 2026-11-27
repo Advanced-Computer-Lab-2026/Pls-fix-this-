@@ -1655,23 +1655,23 @@
 
 .ag-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-  gap: var(--space-4);
+  /* cards sized to their content, not stretched across the panel */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 18rem));
+  gap: var(--space-3);
 }
 
 .ag-column {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 13rem;
-  padding: var(--space-4);
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 2px dashed var(--color-separator-strong);
   border-radius: var(--radius-lg);
   background: var(--color-surface-sunken);
   color: var(--color-text);
   font: inherit;
-  text-align: center;
+  text-align: left;
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
 }
@@ -1708,8 +1708,9 @@
   border-radius: var(--radius-md);
   background: var(--tone-accent-bg);
   color: var(--tone-accent-fg);
-  font-weight: var(--weight-bold);
-  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-footnote-size);
+  text-align: left;
 }
 
 .ag-lecture.is-new {
@@ -1727,22 +1728,22 @@
 .ag-tiles {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 3.5rem;
+  gap: var(--space-1-5, 6px);
+  min-height: 2.5rem;
 }
 
 .ag-tile {
   display: inline-grid;
   place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: var(--radius-md);
   background: var(--tone-neutral-bg);
   color: var(--tone-neutral-fg);
   font-weight: var(--weight-bold);
-  font-size: var(--text-title3-size);
+  font-size: var(--text-callout-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1976,4 +1977,9 @@
 /* Step 1: "already offered" spans the fields under the course and term */
 .form-fields > .notice {
   grid-column: 1 / -1;
+}
+
+/* "DMET is lecture group 2": the other major's lecture group numbers */
+.ag-lecture-key {
+  margin: 0;
 }

@@ -271,6 +271,11 @@ export function AddGroupPage() {
   const termName = (terms ?? []).find((t) => t._id === termId)?.name ?? '';
   const back = { to: `/admin/offerings${termId ? `?termId=${termId}` : ''}`, label: 'Course offerings' };
   const partition = semesterData?.partition ?? [];
+  // The lecture number of each of the major's lecture groups in the courses (shared with the other major,
+  // so it can differ from its position: DMET's only lecture group may be Lecture 2)
+  const lectureNumbers = partition.map((_, i) => semesterData?.lectureNumbers?.[i] ?? i + 1);
+  // the semester's other major (the one whose lecture group numbers come between)
+  const otherMajor = MAJORS.find((m) => m !== major) ?? 'The other major';
   const allGroupNumbers = partition.flat();
 
   if (done) {
@@ -421,6 +426,15 @@ export function AddGroupPage() {
                       </details>
                     );
                   })()}
+                  {/* Why a new lecture group isn't simply this major's next one: courses shared with the other
+                      major already use the next number for that major's lecture group */}
+                  {/* Lecture group numbers are shared with the other major (CSEN 1, DMET 2): one line says which
+                      number is theirs, so the new one being 3 makes sense */}
+                  {(semesterData.otherLectureNumbers ?? []).length > 0 && (
+                    <p className="ag-lecture-key text-footnote text-secondary">
+                      {otherMajor} is lecture group {semesterData.otherLectureNumbers.join(' and ')}.
+                    </p>
+                  )}
                   {numberTaken && <Notice tone="warning">{takenText}</Notice>}
                   <div className="ag-columns" role="radiogroup" aria-label="The new group joins">
                     {partition.map((groups, i) => {
@@ -435,12 +449,14 @@ export function AddGroupPage() {
                           onClick={() => setWithGroup(groups[0])}
                         >
                           <span className="ag-column-head">
-                            <strong>Lecture group {i + 1}</strong>
+                            <strong>Lecture group {lectureNumbers[i]}</strong>
                             <span className="text-footnote text-secondary">
                               {groups.length} tutorial group{groups.length === 1 ? '' : 's'}
                             </span>
                           </span>
-                          <span className="ag-lecture">Its lecture · all these groups attend</span>
+                          <span className="ag-lecture">
+                            {groups.length === 1 ? 'Its group attends' : `All ${groups.length} groups attend`} its lecture
+                          </span>
                           <span className="ag-tiles">
                             {groups.map((g) => (
                               <span key={g} className="ag-tile">
@@ -460,11 +476,11 @@ export function AddGroupPage() {
                       onClick={() => setWithGroup('new')}
                     >
                       <span className="ag-column-head">
-                        <strong>+ A new lecture group</strong>
-                        <span className="text-footnote text-secondary">lecture group {semesterData.nextLectureGroup}</span>
+                        <strong>+ New: Lecture group {semesterData.nextLectureGroup}</strong>
+                        <span className="text-footnote text-secondary">new</span>
                       </span>
                       <span className={`ag-lecture is-new${newLecture ? ' is-on' : ''}`}>
-                        Lecture {semesterData.nextLectureGroup} · new in every course
+                        The new group gets its own lecture, added to every course
                       </span>
                       <span className="ag-tiles">
                         {newLecture ? (

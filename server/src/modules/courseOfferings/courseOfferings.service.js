@@ -377,10 +377,26 @@ export async function getSemesterGroups({ termId, major, semester }) {
   const lectureNumbers = withGroups.flatMap((o) =>
     o.slots.map((sl) => (sl.type === 'Lecture' ? sl.groupNumber : sl.lectureGroup)).filter((n) => n != null).map(Number)
   );
+  // The lecture number each of this major's lecture groups has in the courses (partition order): with
+  // majors sharing a course the numbers are shared too, so DMET's only lecture group may be Lecture 2
+  // (looked up in every course of the semester: a course without lectures stores none)
+  const lectureOfGroup = (groups) =>
+    Number(
+      withGroups
+        .flatMap((o) => o.slots)
+        .find((sl) => sl.type !== 'Lecture' && groups.includes(Number(sl.groupNumber)) && sl.lectureGroup != null)?.lectureGroup
+    ) || null;
+  const ownLectures = (reference?.partition ?? []).map(lectureOfGroup);
   return {
     major,
     semester: Number(semester),
     partition: reference?.partition ?? [],
+    lectureNumbers: ownLectures,
+    // lecture numbers the other majors' lecture groups use in the shared courses
+    // (only when this major's own numbers are known; otherwise nothing can be told apart)
+    otherLectureNumbers: ownLectures.some((n) => n == null)
+      ? []
+      : [...new Set(lectureNumbers)].filter((n) => !ownLectures.includes(n)).sort((a, b) => a - b),
     setBy: reference ? reference.offering.course.code : null,
     // the next free group number of the semester (numbers are shared by the semester's majors)
     nextGroupNumber: Math.max(0, ...allGroups) + 1,

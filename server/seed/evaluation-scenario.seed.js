@@ -315,6 +315,7 @@ async function buildDraft(student, advisor, winter, { leaveUnassigned = false, m
     .map((c, i) => ({ ...c, i }))
     .sort((a, b) => RANK[a.progression] - RANK[b.progression] || a.i - b.i);
   for (const course of ranked) {
+    if (course.courseCode === 'BACH 800') continue; // added only through the bachelor project (req 60)
     const draft = await getDraft(String(student._id), termId, user);
     if (draft.schedule.courses.length >= maxCourses) break;
     if (draft.schedule.courses.some((c) => c.courseCode === course.courseCode)) continue;
