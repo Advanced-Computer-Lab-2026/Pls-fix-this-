@@ -214,6 +214,16 @@ function BachelorSemester({ semester, limits }) {
         {row('Core courses', semester.core, limits.core)}
         {row('Humanities', semester.huma, limits.huma)}
       </ul>
+      {/* What can still go with the project (requests and the draft refuse anything over it) */}
+      <p className="text-footnote text-secondary" data-testid="bachelor-room">
+        {(() => {
+          const core = Math.max(limits.core - semester.core.length, 0);
+          const huma = Math.max(limits.huma - semester.huma.length, 0);
+          return core || huma
+            ? `Room left: ${core} core course${core === 1 ? '' : 's'} and ${huma} humanit${huma === 1 ? 'y' : 'ies'}, counting courses already requested as extra hours.`
+            : 'No room left: the project already has 2 core courses and 2 humanities with it.';
+        })()}
+      </p>
       {semester.problems.map((p) => (
         <Notice key={p} tone="warning">
           {p}

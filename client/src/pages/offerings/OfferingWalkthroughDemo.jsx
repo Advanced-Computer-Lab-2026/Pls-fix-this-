@@ -3,14 +3,15 @@
 // SlotPlanner, the form-actions bar), filled with a sample offering (CSEN 401 in Spring 2026/2027).
 // Nothing is saved and nothing is fetched. The walkthrough drives it like a person would: real clicks,
 // typing and choices sent to these elements, plus place() for putting a meeting on the week.
-//   scene: 0 course, 1 instructors, 2 groups, 3 slots, 4 create; each starts where the last one ended
-//   ref: { place(match, change), setCreating(bool), setCreated(bool) }
+//   scene: 0 course, 1 instructors, 2 groups, 3 slots (set up and place), 4 slots (edit by hand),
+//   5 create; each starts where the last one ended
+//   ref: { place(type, group, change), openPlace(day, period, type, group), setCreating(bool), setCreated(bool) }
 import { useImperativeHandle, useState } from 'react';
 import { Button, Field, FilterSelect, Icon, Input, Notice, Panel, Select } from '../../components/ui';
 import { FormStep, FormStepper } from '../../components/ui/FormStepper.jsx';
 import { InstructorPicker } from './InstructorPicker.jsx';
 import { SlotPlanner } from './SlotPlanner.jsx';
-import { generateSlotRows, meetingsText, newGroupRow, SEMESTERS, MAJORS } from './offeringFields.js';
+import { DAYS, PERIODS, generateSlotRows, meetingsText, newGroupRow, SEMESTERS, MAJORS } from './offeringFields.js';
 
 export const DEMO_COURSES = [
   { code: 'CSEN 301', name: 'Data Structures', lectureHours: 4, tutorialHours: 2, labHours: 2 },
@@ -60,6 +61,8 @@ export function OfferingWalkthroughDemo({ scene, ref }) {
   const [generate, setGenerate] = useState({ lectureGroup: '1', count: '2' });
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState(false);
+  // The place dialog (clicking an empty time), drawn inside the demo: { day, period, key, instructorId, room, seats }
+  const [placing, setPlacing] = useState(null);
   const { courseCode, termId, instructorIds, groups, rows } = state;
   const set = (patch) => setState((s) => ({ ...s, ...patch }));
   const course = DEMO_COURSES.find((c) => c.code === courseCode);
@@ -76,9 +79,20 @@ export function OfferingWalkthroughDemo({ scene, ref }) {
         next[i] = { ...next[i], ...change };
         return { ...s, rows: next };
       }),
+    // clicking an empty time: the place dialog, with the picked meeting already chosen
+    openPlace: (day, period, type, groupNumber) =>
+      setState((s) => {
+        const row = s.rows.find((r) => r.type === type && String(r.groupNumber) === String(groupNumber) && !r.day) ?? s.rows[0];
+        setPlacing({ day, period: String(period), key: row?.key ?? '', instructorId: '', room: '', seats: row?.maxCapacity ?? '' });
+        return s;
+      }),
     setCreating,
     setCreated,
   }));
+  const placeRow = rows.find((r) => r.key === placing?.key);
+  const placeTime = placing
+    ? `${DAYS.find((d) => d.key === placing.day)?.label} ${PERIODS.find((p) => String(p.number) === placing.period)?.startTime}`
+    : '';
 
   const steps = [
     { id: 'course', title: STEP_TITLES[0], done: Boolean(courseCode && termId) },
@@ -226,11 +240,75 @@ export function OfferingWalkthroughDemo({ scene, ref }) {
                   instructorOf={(row) => row.instructorId}
                   termId={null}
                   onChange={(key, change) => set({ rows: rows.map((r) => (r.key === key ? { ...r, ...change } : r)) })}
-                  onRemove={() => {}}
+                  onRemove={(key) => set({ rows: rows.filter((r) => r.key !== key) })}
                   course={course}
                   onAdd={() => null}
                   canAdd
                 />
+              )}
+
+              {/* The place dialog, as the app shows it after clicking an empty time */}
+              {placing && (
+                <div className="wt-place" data-wt="place" role="dialog" aria-label="Place a meeting">
+                  <h3 className="wt-place-title">Place a meeting · {placeTime}</h3>
+                  <p className="text-footnote text-secondary">Lecture group 1</p>
+                  <Field label="Meeting">
+                    <span data-wt="place-meeting">
+                      <Select value={placing.key} onChange={(e) => setPlacing((p) => ({ ...p, key: e.target.value }))}>
+                        {rows.map((r) => (
+                          <option key={r.key} value={r.key}>
+                            {r.type} {r.groupNumber}
+                          </option>
+                        ))}
+                      </Select>
+                    </span>
+                  </Field>
+                  <Field label="Instructor">
+                    <span data-wt="place-instructor">
+                      <Select value={placing.instructorId} onChange={(e) => setPlacing((p) => ({ ...p, instructorId: e.target.value }))}>
+                        <option value="">Choose…</option>
+                        {chosen.map((i) => (
+                          <option key={i._id} value={i._id}>
+                            {i.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </span>
+                  </Field>
+                  <div className="form-fields">
+                    <Field label="Room">
+                      <span data-wt="place-room">
+                        <Input value={placing.room} onChange={(e) => setPlacing((p) => ({ ...p, room: e.target.value }))} placeholder="e.g. C7.203" />
+                      </span>
+                    </Field>
+                    <Field label="Seats">
+                      <Input value={placing.seats} onChange={() => {}} />
+                    </Field>
+                  </div>
+                  {placing.room && placing.instructorId ? (
+                    <Notice tone="success">No clash with the rooms, the instructors or the same students.</Notice>
+                  ) : (
+                    <p className="text-footnote text-secondary">Choose the instructor and the room; clashes are checked before placing.</p>
+                  )}
+                  <div className="wt-place-actions">
+                    <Button size="sm" variant="secondary" onClick={() => setPlacing(null)}>
+                      Cancel
+                    </Button>
+                    <span data-wt="place-submit" className="wt-inline">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={!placeRow || !placing.room || !placing.instructorId}
+                        onClick={() => {
+                          set({ rows: rows.map((r) => (r.key === placing.key ? { ...r, day: placing.day, period: placing.period, room: placing.room, instructorId: placing.instructorId } : r)) });
+                          setPlacing(null);
+                        }}
+                      >
+                        Place
+                      </Button>
+                    </span>
+                  </div>
+                </div>
               )}
 
               <div className="slots-footer">

@@ -496,8 +496,9 @@
 }
 
 /* ---------- Edit offering, step 3: the week and the slot box under it ---------- */
-.offering-edit-slots {
-  margin-top: var(--space-5);
+/* The save bar of the instructors and groups, between them and the slots (only with a change) */
+.offering-edit-save {
+  border-bottom: 1px solid var(--color-separator-strong);
 }
 
 .offering-edit-slots-bar {
@@ -711,13 +712,23 @@
 }
 
 /* The cards, in a scrolling grid */
+/* Shows whole cards only: every card is one height, the box is exactly 4 rows tall, and scrolling
+   stops on a row (a card cut in half looked broken) */
 .instructor-grid {
+  --instructor-row: 4rem;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-auto-rows: var(--instructor-row);
   gap: var(--space-2);
-  max-height: 22rem;
+  max-height: calc(4 * var(--instructor-row) + 3 * var(--space-2) + 4px);
   overflow-y: auto;
   padding: 2px; /* room for the focus ring */
+  scroll-snap-type: y mandatory;
+  scroll-padding: 2px;
+}
+
+.instructor-grid > * {
+  scroll-snap-align: start;
 }
 
 .instructor-card {
@@ -1168,22 +1179,55 @@
 
 
 
+/* Placing a meeting, kept quiet: an empty time shows only a faint + in its middle; hovering a time
+   (or tabbing to it) shows the dashed box and "Place a meeting". A time that already has classes
+   shows its small + only on hover. */
 .planner-add {
   flex: 1;
-  min-height: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 2.5rem;
+  padding: var(--space-1);
   border: 1px dashed transparent;
   border-radius: var(--radius-sm);
-  background: none;
-  color: transparent;
+  background: transparent;
+  color: var(--color-separator-strong);
   font: inherit;
   font-size: var(--text-caption-size);
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.planner-add-plus {
+  font-size: 1rem;
+  font-weight: var(--weight-regular, 400);
+  line-height: 1;
+}
+
+.planner-add-text {
+  display: none;
+}
+
+.planner-add.is-compact {
+  flex: none;
+  min-height: 1.25rem;
+  opacity: 0;
 }
 
 .planner-cell:hover .planner-add,
 .planner-add:focus-visible {
-  border-color: var(--color-separator-strong);
-  color: var(--color-text-secondary);
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  opacity: 1;
+}
+
+.planner-cell:hover .planner-add-text,
+.planner-add:focus-visible .planner-add-text {
+  display: inline;
+  font-weight: var(--weight-semibold);
 }
 
 /* the picked class, under the week */
@@ -1604,4 +1648,44 @@
 
 .why-disabled > .btn:disabled {
   pointer-events: none;
+}
+
+/* ---------- The picked class: one line under the week (the full editor opens on Edit) ---------- */
+.planner-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-separator-strong);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.planner-picked-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  font-size: var(--text-callout-size);
+}
+
+.planner-picked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* An eligible group that already has this course this term (step 3) */
+.offering-group-row.is-taken .select {
+  border-color: var(--tone-danger-fg, #b42318);
+}
+
+/* Step 1: "already offered" spans the fields under the course and term */
+.form-fields > .notice {
+  grid-column: 1 / -1;
 }

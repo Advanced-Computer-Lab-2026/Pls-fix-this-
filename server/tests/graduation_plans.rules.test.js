@@ -279,11 +279,12 @@ test('the exit-exam candidate is the single unassigned failed course', () => {
 
 // --- Reqs 106, 110: who sees a plan --------------------------------------------------
 
-test('a private draft is visible only to the Advisor who created it', () => {
+test("a private draft is visible only to the student's assigned Advisor", () => {
   const plan = { student: 's1', status: 'Draft', createdBy: 'a1' };
   assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, 'a1'), true);
-  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, plan, 'a2'), false); // even the student's new Advisor
-  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, null), true); // the creator, whoever is assigned now
+  assert.equal(canViewPlan({ id: 'a2', role: 'advisor' }, plan, 'a2'), true); // the student's new Advisor carries it on
+  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, 'a2'), false); // the old Advisor no longer sees it
+  assert.equal(canViewPlan({ id: 'a1', role: 'advisor' }, plan, null), false); // no Advisor assigned: nobody
   assert.equal(canViewPlan({ id: 'c1', role: 'coordinator' }, plan, 'a1'), false);
   assert.equal(canViewPlan({ id: 's1', role: 'student' }, plan, 'a1'), false);
 });

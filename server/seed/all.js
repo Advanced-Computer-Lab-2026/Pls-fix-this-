@@ -33,7 +33,7 @@ const STEPS = [
   'probation-warning.seed.js',
   // Spring 2026/2027, the term being advised: offerings, templates, Hassan Ali's study group
   'spring-term.seed.js',
-  // Summer Round 1 and Round 2 2026/2027: six published retake offerings each
+  // Summer Round 1 and Round 2 2026/2027: a published offering for every core course (not BACH 800)
   'summer-term.seed.js',
   // Per-account data, once every account exists
   'wallet.seed.js',

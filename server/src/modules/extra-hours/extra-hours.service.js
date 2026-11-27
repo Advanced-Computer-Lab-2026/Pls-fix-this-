@@ -10,7 +10,7 @@ import { notifyStudent } from '../notifications/notifications.service.js';
 import { notifyExtraHoursRequested } from '../staff-notifications/staff-notifications.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getCourseOutcomes, findCurriculum } from '../academic-records/academic-records.service.js';
-import { calcAllowance, isGraduatingWithinYear, bachelorCourseProblems } from '../advising/advising.rules.js';
+import { calcAllowance, isGraduatingWithinYear, bachelorLimitProblems } from '../advising/advising.rules.js';
 import { getBachelorSemester, getMandatoryCandidates } from '../advising/advising.service.js';
 import { findOfferings } from '../courseOfferings/courseOfferings.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
@@ -211,6 +211,23 @@ export async function getRequestEligibility(advisor, { studentId, termId }) {
   };
 }
 
+// The courses of a student's pending or approved requests in a term ({ courseCode, courseType }):
+// what is already taken with the bachelor project. A refunded or cancelled one no longer counts.
+async function coursesInOpenRequests(studentId, termId) {
+  const requests = await ExtraHoursRequest.find({
+    student: studentId,
+    term: termId,
+    decision: { $in: ['Pending', 'Approved'] },
+    settlementStatus: { $nin: ['refunded', 'deferred_cancelled'] },
+  })
+    .select('courses')
+    .lean();
+  const ids = requests.flatMap((request) => request.courses.map((course) => course.course));
+  if (!ids.length) return [];
+  const found = await getCoursesByIds(ids);
+  return found.map((course) => ({ courseCode: course.code, courseType: course.courseType }));
+}
+
 // advisor = the logged-in user { id, name, email, role }
 // body = { studentId: '58-1001', termId, courses: [courseId, ...], requestedHours }
 export async function createRequest(advisor, { studentId, termId, courses: courseIds, requestedHours }) {
@@ -239,11 +256,14 @@ export async function createRequest(advisor, { studentId, termId, courses: cours
 
   // Team 5, req 60: in the student's bachelor semester the courses taken with the project are
   // extra hours: at most 2 core courses and 2 humanities
+  // extra hours: at most 2 core courses and 2 humanities over the whole semester, so the courses
+  // already in the draft and in this term's pending or approved requests count too
   const bachelor = await getBachelorSemester(student, term._id, advisor);
+  const taken = bachelor ? [...bachelor.courses, ...(await coursesInOpenRequests(student._id, term._id))] : [];
   const problems = [
     ...findCourseProblems({ courses, passedCodes, currentCodes: new Set(outcomes.currentCodes), requestedHours }),
     ...findOfferingProblems({ courses, offeredCodes, termName: term.name }),
-    ...(bachelor ? bachelorCourseProblems(courses.map((c) => ({ courseCode: c.code, courseType: c.courseType }))) : []),
+    ...(bachelor ? bachelorLimitProblems({ taken, adding: courses.map((c) => ({ courseCode: c.code, courseType: c.courseType })) }) : []),
   ];
   if (problems.length) throw new AppError(400, problems.join('; '));
 

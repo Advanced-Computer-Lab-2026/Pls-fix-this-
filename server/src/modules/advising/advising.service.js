@@ -385,10 +385,15 @@ export async function addBachelorProject(user, studentId, { season }) {
 }
 
 // Used by Team 4 and Team 2 (Shared Contracts): the bachelor semester of a student in a term, or null.
-// { allowedHours } is the term's allowance (the project's hours). student: the user document;
+// { allowedHours } is the term's allowance (the project's hours); courses: the draft's other courses
+// ({ courseCode, courseType }), for the 2 core / 2 humanities limit. student: the user document;
 // user: who is asking (the student's Advisor or a Coordinator, as Team 4's draft requires).
 export async function getBachelorSemester(student, termId, user) {
   const draft = await findDraft(student, termId, user);
   const project = draft?.schedule.courses.find((course) => isBachelorProject(course.courseCode));
-  return project ? { allowedHours: project.creditHours } : null;
+  if (!project) return null;
+  const courses = draft.schedule.courses
+    .filter((course) => !isBachelorProject(course.courseCode))
+    .map(({ courseCode, courseType }) => ({ courseCode, courseType }));
+  return { allowedHours: project.creditHours, courses };
 }

@@ -378,14 +378,15 @@ export const isAssignedAdvisor = (user, assignedAdvisorId) =>
   user.role === 'advisor' && assignedAdvisorId != null && String(assignedAdvisorId) === String(user.id);
 
 // Reqs 106, 110: who may see a plan.
-//   - A private draft: only the Advisor who created it.
+//   - A private draft: only the student's assigned Advisor (the one who may edit it). After a
+//     reassignment the new Advisor carries it on and the old one no longer sees it.
 //   - Once submitted: the Advisor who submitted it, and every Coordinator. The student's current
 //     Advisor too, so a plan the Coordinator rejected can still be corrected after a reassignment.
 //   - Once accepted: the student too (114).
 //   viewer: { id, role }; plan: { student, status, createdBy, submittedBy }; assignedAdvisorId: the student's Advisor now
 export function canViewPlan(viewer, plan, assignedAdvisorId) {
   const isViewer = (id) => id != null && String(id) === String(viewer.id);
-  if (isDraft(plan)) return viewer.role === 'advisor' && isViewer(plan.createdBy);
+  if (isDraft(plan)) return isAssignedAdvisor(viewer, assignedAdvisorId);
   if (viewer.role === 'coordinator') return true;
   if (viewer.role === 'advisor') return isViewer(plan.submittedBy) || isAssignedAdvisor(viewer, assignedAdvisorId);
   return viewer.role === 'student' && plan.status === 'Accepted' && String(plan.student) === String(viewer.id);

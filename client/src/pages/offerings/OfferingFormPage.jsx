@@ -3,7 +3,7 @@
 // students attend which is decided in the schedule templates. A new offering is always a draft.
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
@@ -68,6 +68,12 @@ export function OfferingFormPage() {
   );
   const courses = loaded?.courses;
   const instructors = loaded?.instructors;
+  // The term's offerings: a course can't be offered twice to the same group in a term, so step 1 says
+  // so before anything is filled in (the server still refuses a duplicate)
+  const { data: termOfferings } = useLoad(
+    () => (termId ? api.get('/course-offerings', { termId }).then((d) => d.offerings).catch(() => []) : null),
+    [termId]
+  );
 
   // Start from the draft left last time, if any. Its rows get fresh keys, so rows added later never
   // reuse one of theirs.
@@ -159,21 +165,54 @@ export function OfferingFormPage() {
   const onlyInstructor = chosenInstructors.length === 1 ? chosenInstructors[0]._id : '';
   const instructorOf = (row) => row.instructorId || onlyInstructor;
 
+  // This course's offerings in the term, and the groups they already cover ("CSEN-5")
+  const existingOfferings = (termOfferings ?? []).filter((o) => o.course?.code === courseCode);
+  const takenGroups = new Set(existingOfferings.flatMap((o) => o.eligibleGroups.map((g) => `${g.major}-${g.semester}`)));
+  const isTaken = (g) => takenGroups.has(`${g.major}-${Number(g.semester)}`);
+  const groupText = (g) => `${g.major} ${g.semester}`;
+  // Nothing left to offer: every group the course is recommended for already has it (or, with no
+  // recommendation, it is already offered this term)
+  const suggestedNow = course ? suggestedAllGroups(course) : [];
+  const alreadyOffered =
+    existingOfferings.length > 0 && (suggestedNow.length === 0 || suggestedNow.every(isTaken));
+  const takenChosen = groups.filter(isTaken);
+  // The majors the course is given to (empty: any); a group of another major can't be chosen
+  const courseMajorList = [...new Set((course?.recommendedFor ?? []).map((r) => r.major))];
+  const allowedMajors = courseMajorList.length ? courseMajorList : MAJORS;
+  const wrongMajorGroups = groups.filter((g) => !allowedMajors.includes(g.major));
+  // Groups in a semester the course is not recommended for in that major (e.g. CSEN 9 for a CSEN 3
+  // course): allowed, only a warning
+  const recommendedSemesters = (major) =>
+    (course?.recommendedFor ?? []).filter((r) => r.major === major && r.semester).map((r) => Number(r.semester));
+  const offSemesterGroups = groups.filter(
+    (g) => allowedMajors.includes(g.major) && recommendedSemesters(g.major).length > 0 && !recommendedSemesters(g.major).includes(Number(g.semester))
+  );
+
   function chooseCourse(code) {
     setCourseCode(code);
-    // all the semesters it's recommended for (DMET 502: DMET 5 and CSEN 7)
-    const suggested = suggestedAllGroups(courses.find((c) => c.code === code));
+    // all the semesters it's recommended for (DMET 502: DMET 5 and CSEN 7), except those that already
+    // have this course this term
+    const taken = new Set(
+      (termOfferings ?? []).filter((o) => o.course?.code === code).flatMap((o) => o.eligibleGroups.map((g) => `${g.major}-${g.semester}`))
+    );
+    const suggested = suggestedAllGroups(courses.find((c) => c.code === code)).filter((g) => !taken.has(`${g.major}-${Number(g.semester)}`));
     if (suggested.length) setGroups(suggested);
   }
 
   // Every core course of a major has the same groups in a semester (CSEN 5's lecture groups and tutorial
   // groups; DMET 5's own). The server says what each major has and which course set it; a new offering
   // starts with exactly those groups. Only while the slots are untouched, so nothing typed is lost.
-  async function matchStudyGroup(chosen, forGroups) {
+  //   reset: the course or the term was changed, so the meetings planned so far (for the other
+  //   course or term, its groups and rooms) are dropped even if they were filled in
+  async function matchStudyGroup(chosen, forGroups, { reset = false } = {}) {
     const run = ++matchRun.current;
     setStructure(null);
     setShares({});
-    const untouched = slotsRef.current.every((r) => r.room.trim() === '');
+    if (reset && slots.length > 0) {
+      setSlots([]);
+      slotsRef.current = []; // so the match below sees no rows
+    }
+    const untouched = reset || slotsRef.current.every((r) => r.room.trim() === '');
     if (untouched && slotsRef.current.length > 0) {
       const fresh = [];
       slotsRef.current = fresh;
@@ -208,10 +247,17 @@ export function OfferingFormPage() {
   }
 
   const groupsKey = groups.map((r) => `${r.major}-${r.semester}`).join(',');
+  // The course and term the meetings were planned for: when either changes (not when a draft is
+  // restored, or the first time they are chosen), step 4 starts again from that course's groups
+  const plannedFor = useRef(null);
   useEffect(() => {
     if (!courses) return;
+    const context = { courseCode, termId };
+    const before = plannedFor.current;
+    plannedFor.current = context;
+    const reset = Boolean(before?.courseCode && before?.termId && (before.courseCode !== courseCode || before.termId !== termId));
     // the open semester's groups (with one semester, all of them)
-    matchStudyGroup(courses.find((c) => c.code === courseCode), semGroups);
+    matchStudyGroup(courses.find((c) => c.code === courseCode), semGroups, { reset });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseCode, groupsKey, termId, courses, activeSemester]);
 
@@ -271,6 +317,9 @@ export function OfferingFormPage() {
   const missingInstructor = slots.some((r) => !instructorOf(r));
   // a line with no day or period yet (they start empty)
   const missingTime = slots.some((r) => !r.day || !r.period);
+  // Meetings of a type the course has no hours for (e.g. Lab rows from a draft made for another course)
+  const hoursOf = { Lecture: 'lectureHours', Tutorial: 'tutorialHours', Lab: 'labHours' };
+  const wrongTypes = course ? [...new Set(slots.filter((r) => !(course[hoursOf[r.type]] > 0)).map((r) => r.type))] : [];
   // A line is filled in once it has a day, a period, a room and an instructor
   const rowDone = (r) => Boolean(r.day && r.period && r.room.trim() && instructorOf(r));
   const slotsMissing = slots.filter((r) => !rowDone(r)).length;
@@ -331,7 +380,14 @@ export function OfferingFormPage() {
   // at least one meeting, and with several semesters, meetings in each of them
   const missingMeetings = !slots.length || semesterList.some((s) => !slots.some((r) => semesterOfRow(r) === s));
   const canSave =
-    Boolean(courseCode && termId && instructorIds.length && groups.length) && !missingMeetings && !missingInstructor && !missingTime;
+    Boolean(courseCode && termId && instructorIds.length && groups.length) &&
+    !alreadyOffered &&
+    takenChosen.length === 0 &&
+    wrongMajorGroups.length === 0 &&
+    wrongTypes.length === 0 &&
+    !missingMeetings &&
+    !missingInstructor &&
+    !missingTime;
 
   // What Quick setup's button would do to the open semester's lines, so it says so before it's clicked
   const quick = (() => {
@@ -354,16 +410,19 @@ export function OfferingFormPage() {
 
   // The four steps and when each is filled in (only a guide: the server still checks everything)
   const steps = [
-    { id: 'course', title: 'Course and term', done: Boolean(courseCode && termId) },
+    // not a course the term already offers to every group it is for
+    { id: 'course', title: 'Course and term', done: Boolean(courseCode && termId && termOfferings) && !alreadyOffered },
     { id: 'instructors', title: 'Instructors', done: instructorIds.length > 0 },
     // several semesters are fine now: one offering per semester
-    { id: 'groups', title: 'Eligible groups', done: groups.length > 0 },
+    // and none of them already has this course this term
+    { id: 'groups', title: 'Eligible groups', done: groups.length > 0 && takenChosen.length === 0 && wrongMajorGroups.length === 0 },
     {
       id: 'slots',
       title: 'Slots',
       // and, with several semesters, every semester has meetings
       done:
         slots.length > 0 &&
+        wrongTypes.length === 0 &&
         slots.every(rowDone) &&
         semesterList.every((s) => slots.some((r) => semesterOfRow(r) === s)),
     },
@@ -448,6 +507,35 @@ export function OfferingFormPage() {
                 </Field>
               )}
               <TermSelect terms={terms} />
+            {courseCode && termId && existingOfferings.length > 0 && (
+              <Notice
+                tone={alreadyOffered ? 'danger' : 'info'}
+                title={alreadyOffered ? `${courseCode} is already offered in ${termName ?? 'this term'}` : `${courseCode} already has an offering in ${termName ?? 'this term'}`}
+                action={
+                  existingOfferings.length === 1 && (
+                    <Button size="sm" variant="secondary" onClick={() => navigate(`/admin/offerings/${existingOfferings[0]._id}`)}>
+                      Open offering
+                    </Button>
+                  )
+                }
+              >
+                For{' '}
+                {existingOfferings.map((o, i) => (
+                  <span key={o._id}>
+                    {i > 0 && ', '}
+                    {existingOfferings.length === 1 ? (
+                      <strong>{o.eligibleGroups.map(groupText).join(' + ')}</strong>
+                    ) : (
+                      <Link to={`/admin/offerings/${o._id}`}>{o.eligibleGroups.map(groupText).join(' + ')}</Link>
+                    )}
+                  </span>
+                ))}
+                .{' '}
+                {alreadyOffered
+                  ? 'It can’t be created again: open it to make changes, or choose another course or term.'
+                  : 'This new offering can only be for other groups.'}
+              </Notice>
+            )}
             </div>
           </FormStep>
           )}
@@ -480,11 +568,38 @@ export function OfferingFormPage() {
               {groups.length === 0 && (
                 <p className="text-footnote text-secondary">No group yet. Add who may take it (choosing a course suggests its groups).</p>
               )}
+              {takenChosen.length > 0 && (
+                <Notice tone="danger" title="Already offered to these groups">
+                  {courseCode} already has an offering in {termName ?? 'this term'} for {takenChosen.map(groupText).join(', ')}. Remove{' '}
+                  {takenChosen.length === 1 ? 'it' : 'them'} or choose other groups.
+                </Notice>
+              )}
+              {courseMajorList.length > 0 && (
+                <p className="text-footnote text-secondary">
+                  {courseCode} is given to {courseMajorList.join(' and ')} only.
+                </p>
+              )}
+              {wrongMajorGroups.length > 0 && (
+                <Notice tone="danger" title={`${courseCode} is not given to ${[...new Set(wrongMajorGroups.map((g) => g.major))].join(' or ')}`}>
+                  Remove {wrongMajorGroups.map(groupText).join(', ')}: an offering can only be for {courseMajorList.join(' and ')}.
+                </Notice>
+              )}
+              {offSemesterGroups.length > 0 && (
+                <Notice tone="warning" title="Outside the recommended semester">
+                  {offSemesterGroups
+                    .map((g) => `${groupText(g)}: ${courseCode} is recommended for ${g.major} semester ${recommendedSemesters(g.major).join(' or ')}`)
+                    .join('; ')}
+                  . You can still create it.
+                </Notice>
+              )}
               {groups.map((row) => (
-                <div key={row.key} className="offering-group-row">
+                <div key={row.key} className={`offering-group-row${isTaken(row) || !allowedMajors.includes(row.major) ? ' is-taken' : ''}`}>
                   <Select aria-label="Major" value={row.major} onChange={(e) => setGroup(row.key, { major: e.target.value })}>
-                    {MAJORS.map((m) => (
-                      <option key={m}>{m}</option>
+                    {/* the course's majors (a restored draft's other major stays visible, marked) */}
+                    {[...new Set([...allowedMajors, row.major])].map((m) => (
+                      <option key={m} disabled={!allowedMajors.includes(m)}>
+                        {m}
+                      </option>
                     ))}
                   </Select>
                   <Select aria-label="Semester" value={row.semester} onChange={(e) => setGroup(row.key, { semester: e.target.value })}>
@@ -508,7 +623,16 @@ export function OfferingFormPage() {
                 <Button
                   size="sm"
                   icon="plus"
-                  onClick={() => setGroups((rows) => [...rows, newGroupRow(rows.length ? { major: 'DMET', semester: rows[0].semester } : {})])}
+                  onClick={() =>
+                    setGroups((rows) => [
+                      ...rows,
+                      // the course's next major not chosen yet (else its first), in the first group's semester
+                      newGroupRow({
+                        major: allowedMajors.find((m) => !rows.some((r) => r.major === m)) ?? allowedMajors[0],
+                        ...(rows.length ? { semester: rows[0].semester } : {}),
+                      }),
+                    ])
+                  }
                 >
                   Add a group
                 </Button>
@@ -622,6 +746,20 @@ export function OfferingFormPage() {
 
             {/* Everything below uses the step's full width (under "4 Slots") */}
             <div className="slots-editor slots-wide">
+              {wrongTypes.length > 0 && (
+                <Notice
+                  tone="danger"
+                  title={`${courseCode} has no ${wrongTypes.map((t) => t.toLowerCase()).join(' or ')} hours`}
+                  action={
+                    <Button size="sm" variant="secondary" icon="trash" onClick={() => setSlots((rows) => rows.filter((r) => !wrongTypes.includes(r.type)))}>
+                      Delete them
+                    </Button>
+                  }
+                >
+                  {slots.filter((r) => wrongTypes.includes(r.type)).length} {wrongTypes.join(' and ')} meeting(s) here can&apos;t be part of this
+                  offering (they may come from a draft made for another course).
+                </Notice>
+              )}
               {/* The semester's groups for each major, and where they come from: one chip per major
                   ("CSEN 3 · 1 Lec / 3 Tut (via ELCT 301)"); on the right, which of the host's lectures
                   each other major's lecture group attends */}
@@ -840,6 +978,8 @@ export function OfferingFormPage() {
               <span className="form-actions-note text-footnote text-secondary">
                 {!(courseCode && termId && instructorIds.length && groups.length)
                   ? 'Choose a course, a term, an instructor and an eligible group.'
+                  : wrongTypes.length
+                    ? `Delete the ${wrongTypes.join(' and ')} meetings: ${courseCode} has no hours for them.`
                   : missingMeetings
                     ? severalSemesters
                       ? 'Add meetings for every semester.'

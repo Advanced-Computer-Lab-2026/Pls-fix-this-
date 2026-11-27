@@ -29,7 +29,8 @@ export function nextStepIndex(steps) {
 // steps: [{ id, title, done, failed, optional }]; idPrefix: each step's section has id `${idPrefix}-${id}`
 // One step at a time (like the template wizard): pass current (the index shown) and onSelect(index);
 // a click then switches to that step instead of scrolling to it.
-export function FormStepper({ steps, idPrefix, label = 'Form steps', current, onSelect }) {
+//   onJump(index): called when a step is clicked in the scrolling (not paged) mode, e.g. to unfold it
+export function FormStepper({ steps, idPrefix, label = 'Form steps', current, onSelect, onJump }) {
   const paged = typeof current === 'number' && Boolean(onSelect);
   const next = paged ? current : nextStepIndex(steps);
   return (
@@ -46,7 +47,12 @@ export function FormStepper({ steps, idPrefix, label = 'Form steps', current, on
               <button
                 type="button"
                 aria-current={paged && i === current ? 'step' : undefined}
-                onClick={() => (paged ? onSelect(i) : scrollToStep(`${idPrefix}-${step.id}`))}
+                onClick={() => {
+                  if (paged) return onSelect(i);
+                  onJump?.(i);
+                  // after the step unfolds, so the scroll lands on its new height
+                  return requestAnimationFrame(() => scrollToStep(`${idPrefix}-${step.id}`));
+                }}
               >
                 <span className="form-stepper-dot" aria-hidden="true">
                   {done ? <Icon name="check" size={14} /> : i + 1}
@@ -67,10 +73,38 @@ export function FormStepper({ steps, idPrefix, label = 'Form steps', current, on
 
 // One numbered form section: the badge (number, or an orange check once done; red when failed),
 // the title and hint, then its fields. number may be left out for a section that isn't a step.
-export function FormStep({ id, number, title, hint, done = false, failed = false, optional = false, children }) {
+//   collapsible: the step folds; open / onToggle(open) control it, summary is shown while it is folded
+export function FormStep({
+  id, number, title, hint, done = false, failed = false, optional = false, collapsible = false, open = true, onToggle, summary, children,
+}) {
+  const folded = collapsible && !open;
   return (
-    <fieldset id={id} className={`form-section form-step${failed ? ' has-error' : ''}`}>
-      <div className="form-section-head form-step-head">
+    <fieldset
+      id={id}
+      className={`form-section form-step${failed ? ' has-error' : ''}${collapsible ? ' is-collapsible' : ''}${folded ? ' is-folded' : ''}`}
+      onClick={folded ? () => onToggle?.(true) : undefined}
+    >
+      <div
+        className="form-section-head form-step-head"
+        {...(collapsible
+          ? {
+              role: 'button',
+              tabIndex: 0,
+              'aria-expanded': !folded,
+              'aria-controls': id ? `${id}-body` : undefined,
+              onClick: (e) => {
+                e.stopPropagation(); // the folded step's own click would open it again
+                onToggle?.(folded);
+              },
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggle?.(folded);
+                }
+              },
+            }
+          : {})}
+      >
         {number != null && (
           <span className={`form-step-badge${done && !failed ? ' is-done' : ''}${failed ? ' is-failed' : ''}`} aria-hidden="true">
             {done && !failed ? <Icon name="check" size={16} /> : number}
@@ -79,12 +113,23 @@ export function FormStep({ id, number, title, hint, done = false, failed = false
         <div>
           <legend className="text-title3">
             {title}
+            {collapsible && <Icon name={folded ? 'chevron-down' : 'chevron-up'} size={16} className="form-step-chevron" />}
             {optional && <span className="form-step-optional">Optional</span>}
           </legend>
-          {hint && <p className="text-footnote text-secondary">{hint}</p>}
+          {hint && !folded && <p className="text-footnote text-secondary">{hint}</p>}
         </div>
       </div>
-      {children}
+      {folded ? (
+        <p className="form-step-summary text-callout text-secondary">
+          {summary}
+        </p>
+      ) : collapsible ? (
+        <div id={id ? `${id}-body` : undefined} className="form-step-body">
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </fieldset>
   );
 }

@@ -20,7 +20,7 @@ import { getEligibleCourses } from '../eligible-courses/eligible-courses.service
 import { getOfferingById, releaseSeats } from '../courseOfferings/courseOfferings.service.js';
 import { getCoursesByIds } from '../courses/courses.service.js';
 import { getMandatoryCandidates, getAdvisingSummary } from '../advising/advising.service.js';
-import { termAllowance } from '../advising/advising.rules.js';
+import { termAllowance, isBachelorProject, bachelorCourseProblems, bachelorLimitProblems } from '../advising/advising.rules.js';
 import { getActiveExtraHours } from '../extra-hours/extra-hours.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 
@@ -206,9 +206,14 @@ async function checkReadiness(student, term, schedule, user) {
     getScheduleWeek(schedule._id),
   ]);
   const hours = await loadHours(student, term._id, courses);
+  // Team 5, req 60: a bachelor semester over 2 core courses or 2 humanities can't be marked ready
+  const bachelorIssues = courses.some((c) => isBachelorProject(c.courseCode))
+    ? bachelorCourseProblems(courses).map((message) => ({ type: 'bachelorLimit', severity: 'blocking', courseCode: null, message }))
+    : [];
   const { blocking, warnings } = readinessIssues(validation.issues, [
     ...courseListIssues(courses, slots),
     hoursIssue(hours),
+    ...bachelorIssues,
   ].filter(Boolean), { hasCourses: courses.length > 0 });
   return { blocking, warnings, hours };
 }
@@ -303,6 +308,14 @@ export async function addCourse(studentId, termId, offeringId, user) {
     hours,
   });
   if (problem) throw new AppError(problem.status, problem.message);
+  // Team 5, req 60: in the bachelor semester at most 2 core courses and 2 humanities go with the project
+  if (draftCourses.some((c) => isBachelorProject(c.courseCode))) {
+    const tooMany = bachelorLimitProblems({
+      taken: draftCourses.filter((c) => !isBachelorProject(c.courseCode)),
+      adding: [{ courseCode: course.code, courseType: course.courseType }],
+    });
+    if (tooMany.length) throw new AppError(400, tooMany.join('; '));
+  }
 
   // 5. save it; the unique index catches the same course added twice at the same moment
   try {

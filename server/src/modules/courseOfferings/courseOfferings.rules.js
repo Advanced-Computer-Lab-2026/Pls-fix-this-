@@ -265,6 +265,20 @@ export function sharedEligibleGroups(groupsA, groupsB) {
     .map((g) => `${g.major} semester ${g.semester}`);
 }
 
+// The majors a course is given to (its catalogue's recommendedFor); empty = not limited
+export const courseMajors = (course) => [...new Set((course?.recommendedFor ?? []).map((r) => r.major))];
+
+// An offering is only for the majors its course is given to: a CSEN-only course can't be offered to
+// DMET, and the other way round. A course with no majors listed is not limited.
+export function checkGroupsMatchCourse(course, eligibleGroups) {
+  const allowed = courseMajors(course);
+  if (!allowed.length) return [];
+  const wrong = [...new Set(eligibleGroups.map((g) => g.major).filter((m) => !allowed.includes(m)))];
+  return wrong.length
+    ? [`${course.code} is not given to ${wrong.join(' or ')} (only ${allowed.join(' and ')}), so it can't be offered to ${wrong.length === 1 ? 'it' : 'them'}`]
+    : [];
+}
+
 // One offering serves one semester (group numbers restart each semester); a course taken in
 // different semesters by different majors (DMET 502: DMET 5, CSEN 7) gets one offering per semester
 export function checkEligibleGroups(eligibleGroups) {

@@ -24,7 +24,7 @@ import { checkSlotRemoval, isExtraMeeting } from './courseOfferings.rules.js';
 import { findMeetingChanges, pickMeetingsToRemove, allGucTimes, newSlotProblems } from './courseOfferings.rules.js';
 // Study groups: one offering per course and study group, and which sections the study group's
 // other offerings still lack
-import { groupKey, sharedEligibleGroups, checkEligibleGroups, findMissingGroups, assignSlotMajors } from './courseOfferings.rules.js';
+import { groupKey, sharedEligibleGroups, checkEligibleGroups, checkGroupsMatchCourse, findMissingGroups, assignSlotMajors } from './courseOfferings.rules.js';
 // A semester's groups, per major: every core course of a major has the same ones (electives and
 // humanities may differ)
 import { isFlexibleCourse, majorPartition, checkMajorGroups, partitionText, sectionMajor } from './courseOfferings.rules.js';
@@ -67,6 +67,7 @@ export async function createOffering(data, createdBy) {
   // 2. University rules (pure checks, no database) (400)
   const problems = [
     ...checkEligibleGroups(data.eligibleGroups),
+    ...checkGroupsMatchCourse(course, data.eligibleGroups),
     ...checkNewOffering({ course, instructorIds: data.instructorIds, slots }),
     ...withMajors.problems,
   ];
@@ -1092,7 +1093,7 @@ export async function updateOffering(offeringId, changes) {
   // study group removed (or semester changed) while students or group timetables use the offering
   let groupKeys;
   if (changes.eligibleGroups) {
-    const problems = checkEligibleGroups(changes.eligibleGroups);
+    const problems = [...checkEligibleGroups(changes.eligibleGroups), ...checkGroupsMatchCourse(course, changes.eligibleGroups)];
     if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
     groupKeys = changes.eligibleGroups.map(groupKey);
@@ -1403,7 +1404,7 @@ export async function createMultiSemesterOfferings(data, createdBy) {
   const term = await getTermById(data.termId);
 
   // 2. University rules, per part and between the parts (400)
-  const problems = [...checkSemesterParts(data.parts)];
+  const problems = [...checkSemesterParts(data.parts), ...checkGroupsMatchCourse(course, data.parts.flatMap((part) => part.eligibleGroups))];
   const parts = data.parts.map((part) => {
     const label = describePart(part.eligibleGroups);
     const withMajors = assignSlotMajors(

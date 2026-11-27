@@ -61,6 +61,14 @@ export function OfferingEditPage() {
   const slotParam = query.slot ?? '';
   const selectedSlot = offering?.slots.find((s) => s._id === slotParam) ?? null;
   const adding = slotParam === 'new';
+  // One step open at a time (opening one folds the others); a slot in the address opens Slots
+  const [openStepChoice, setOpenStep] = useState(null);
+  const openStep = openStepChoice ?? (slotParam ? 'slots' : 'instructors');
+  const stepProps = (id) => ({
+    collapsible: true,
+    open: openStep === id,
+    onToggle: (open) => setOpenStep(open ? id : ''),
+  });
   const editorOpen = Boolean(offering && (adding || selectedSlot));
   const [time, setTime] = useState(''); // the chosen slot's time, "day|start|end"
   const [options, setOptions] = useState(null); // its safe times, for the grid's free cells
@@ -230,7 +238,7 @@ export function OfferingEditPage() {
     <>
       <PageHeader
         title={offering ? `Edit ${offering.course.code}` : 'Edit offering'}
-        subtitle="Instructors and eligible groups. Only what you change is saved; slots are changed on the offering’s page."
+        subtitle="Its instructors, eligible groups and slots. Instructors and groups are saved together; each slot is saved on its own."
         back={back}
       />
       {adjust && (
@@ -248,9 +256,10 @@ export function OfferingEditPage() {
         </Notice>
         </div>
       )}
-      <FormStepper steps={steps} idPrefix="offering-edit-step" label="Edit offering steps" />
-      <form onSubmit={submit} noValidate>
-        <Panel padded={false}>
+      <FormStepper steps={steps} idPrefix="offering-edit-step" label="Edit offering steps" onJump={(i) => setOpenStep(steps[i].id)} />
+      {/* One box: steps 1 and 2 are a form saved with Save changes; step 3's slots save one by one */}
+      <Panel padded={false}>
+        <form onSubmit={submit} noValidate>
           {error && (
             <div className="form-errors">
               <ErrorNotice error={error} title="The offering couldn’t be saved" />
@@ -263,6 +272,8 @@ export function OfferingEditPage() {
             title="Instructors"
             hint="At least one. Someone who still teaches a slot can’t be removed until the slot is changed."
             done={steps[0].done}
+            {...stepProps('instructors')}
+            summary={(instructors ?? []).filter((i) => instructorIds.includes(i._id)).map((i) => i.name).join(', ') || 'No instructor yet'}
           >
             <div className="stack-sm">
               {!instructors ? (
@@ -279,6 +290,8 @@ export function OfferingEditPage() {
             title="Eligible groups"
             hint="Who may take it. All groups must be in the same semester; another semester needs its own offering."
             done={steps[1].done}
+            {...stepProps('groups')}
+            summary={groups.map((g) => `${g.major} semester ${g.semester}`).join(', ') || 'No group yet'}
           >
             <div className="stack-sm">
               {!offering ? (
@@ -323,38 +336,47 @@ export function OfferingEditPage() {
             </div>
           </FormStep>
 
-          <div className="form-actions">
-            {/* The offering as it will be saved */}
-            <p className="offering-summary text-footnote" aria-live="polite">
-              {summary.map((part, i) => (
-                <span key={i} className={i === 0 ? 'offering-summary-code tabular' : undefined}>
-                  {part}
-                </span>
-              ))}
-            </p>
-            {offering && (nothingChanged || !instructorIds.length) && (
-              <span className="form-actions-note text-footnote text-secondary">
-                {!instructorIds.length ? 'Add at least one instructor.' : 'No changes yet'}
-              </span>
-            )}
-            <Button variant="secondary" onClick={() => navigate(back.to, { state: backState, replace: true })}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="success" loading={saving} disabled={!offering || nothingChanged || !instructorIds.length}>
-              Save changes
-            </Button>
-          </div>
-        </Panel>
-      </form>
+          {/* Only while the instructors or groups have an unsaved change (the slots save on their own) */}
+          {offering && !nothingChanged && (
+            <div className="form-actions offering-edit-save">
+              {/* The offering as it will be saved */}
+              <p className="offering-summary text-footnote" aria-live="polite">
+                {summary.map((part, i) => (
+                  <span key={i} className={i === 0 ? 'offering-summary-code tabular' : undefined}>
+                    {part}
+                  </span>
+                ))}
+              </p>
+              {!instructorIds.length && (
+                <span className="form-actions-note text-footnote text-secondary">Add at least one instructor.</span>
+              )}
+              <Button variant="secondary" onClick={() => navigate(back.to, { state: backState, replace: true })}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="success" loading={saving} disabled={!instructorIds.length}>
+                Save changes to instructors and groups
+              </Button>
+            </div>
+          )}
+        </form>
 
-      {/* Step 3 sits outside the form above: each slot is saved on its own with Save slot */}
-      <Panel padded={false} className="offering-edit-slots">
+        {/* Step 3 is outside the form: each slot is saved on its own with Save slot */}
         <FormStep
           id="offering-edit-step-slots"
           number={3}
           title="Slots"
-          hint="Click a class to change it, or add one. Each slot is saved on its own with Save slot, not with Save changes above."
+          hint="Click a class to change it, or add one. Each slot is saved on its own with Save slot."
           done={steps[2].done}
+          {...stepProps('slots')}
+          summary={
+            offering
+              ? `${offering.slots.length} slot${offering.slots.length === 1 ? '' : 's'}: ${['Lecture', 'Tutorial', 'Lab']
+                  .map((t) => [t, offering.slots.filter((x) => x.type === t).length])
+                  .filter(([, n]) => n)
+                  .map(([t, n]) => `${n} ${t.toLowerCase()}${n === 1 ? '' : 's'}`)
+                  .join(', ')}`
+              : ''
+          }
         >
           {!offering ? (
             <Skeleton width="100%" height="12rem" />

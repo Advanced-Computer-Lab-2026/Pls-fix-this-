@@ -254,6 +254,34 @@ export function bachelorCourseProblems(courses) {
   return problems;
 }
 
+// The same limit counted over the whole bachelor semester, not one request at a time: the courses
+// already taken with the project (in the draft, or in pending or approved extra-hours requests) plus
+// the ones being added. A course in both lists counts once. [] when everything fits.
+//   taken, adding: [{ courseCode, courseType }] (the project itself is ignored)
+export function bachelorLimitProblems({ taken = [], adding = [] }) {
+  const takenCodes = new Set(taken.map((course) => course.courseCode));
+  const fresh = adding.filter((course, i) => !takenCodes.has(course.courseCode) && adding.findIndex((c) => c.courseCode === course.courseCode) === i);
+  if (!fresh.length) return [];
+  const before = splitBachelorCourses(taken.filter((course, i) => taken.findIndex((c) => c.courseCode === course.courseCode) === i));
+  const now = splitBachelorCourses(fresh);
+  const codes = (list) => list.map((course) => course.courseCode).join(', ');
+  const problems = [];
+  if (now.notAllowed.length) {
+    problems.push(`Only core courses and humanities (German, Seminar, Introduction to Management, Project Management) can be taken with the bachelor project, not ${codes(now.notAllowed)}`);
+  }
+  const over = (kind, label, max) => {
+    if (before[kind].length + now[kind].length <= max) return;
+    problems.push(
+      before[kind].length
+        ? `At most ${max} ${label} can be taken with the bachelor project: ${codes(before[kind])} ${before[kind].length === 1 ? 'is' : 'are'} already taken, so ${codes(now[kind])} can't be added`
+        : `At most ${max} ${label} can be taken with the bachelor project, not ${now[kind].length} (${codes(now[kind])})`
+    );
+  };
+  over('core', 'core courses', BACHELOR_MAX_CORE);
+  over('huma', 'humanities', BACHELOR_MAX_HUMA);
+  return problems;
+}
+
 // The term a season choice means: the earliest term of that season that has not ended, or null.
 //   terms: [{ _id, season, academicYear, startDate, endDate, ... }]
 export function pickBachelorTerm(terms, season, now = new Date()) {

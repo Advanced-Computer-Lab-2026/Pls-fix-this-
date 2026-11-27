@@ -13,6 +13,7 @@ import {
   termAllowance,
   splitBachelorCourses,
   bachelorCourseProblems,
+  bachelorLimitProblems,
   pickBachelorTerm,
   addBachelorProjectBlocker,
 } from '../src/modules/advising/advising.rules.js';
@@ -396,4 +397,20 @@ test('the bachelor project is never a mandatory candidate: req 60 places it', ()
     currentSemester: 9,
   });
   assert.deepEqual(result.map((c) => c.courseCode), ['CSEN 701']);
+});
+
+// Req 60: the 2 core / 2 humanities limit counted over the whole bachelor semester, not per request
+test('bachelorLimitProblems counts what is already taken with the project', () => {
+  const core = (code) => ({ courseCode: code, courseType: 'core' });
+  const huma = (code) => ({ courseCode: code, courseType: 'huma' });
+  const taken = [core('CSEN 501'), core('CSEN 502')];
+  // a third core course, even alone in its request, is over the limit
+  assert.match(bachelorLimitProblems({ taken, adding: [core('CSEN 503')] })[0], /CSEN 501, CSEN 502 are already taken, so CSEN 503/);
+  // humanities still fit
+  assert.deepEqual(bachelorLimitProblems({ taken, adding: [huma('DE 404'), huma('HUMA 1001')] }), []);
+  // a course already taken (requested, then added to the draft) counts once
+  assert.deepEqual(bachelorLimitProblems({ taken, adding: [core('CSEN 502')] }), []);
+  // nothing taken yet: the request alone is checked
+  assert.match(bachelorLimitProblems({ adding: [core('A 1'), core('A 2'), core('A 3')] })[0], /not 3/);
+  assert.match(bachelorLimitProblems({ adding: [{ courseCode: 'CSEN 905', courseType: 'elective' }] })[0], /not CSEN 905/);
 });

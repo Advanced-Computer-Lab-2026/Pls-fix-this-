@@ -89,6 +89,8 @@ export function SlotPlanner({
   const [focusLg, setFocusLg] = useState(1);
   const [focusGroup, setFocusGroup] = useState(null);
   const [selectedKey, setSelectedKey] = useState(null);
+  // The full editor under the week opens only on Edit; a picked class otherwise shows one summary line
+  const [editingKey, setEditingKey] = useState(null);
   const [placing, setPlacing] = useState(null); // { day, period }
   const [adding, setAdding] = useState(false); // the Add a meeting dialog
 
@@ -103,15 +105,23 @@ export function SlotPlanner({
   const lectureGroups = [...new Set(rows.map(lectureGroupOf))].filter(Boolean).sort((a, b) => a - b);
   const lg = lectureGroups.includes(focusLg) ? focusLg : lectureGroups[0];
   const selected = rows.find((r) => r.key === selectedKey) ?? null;
+  // One lecture group and one tutorial group open at a time: opening one folds the others of its kind
   const toggle = (key, isOpen) =>
     setOpen((s) => {
-      const next = new Set(s);
+      const kind = key.slice(0, 2); // 'lg' or 'tg'
+      const next = new Set(isOpen ? [...s].filter((k) => !k.startsWith(kind)) : s);
       if (isOpen) next.add(key);
       else next.delete(key);
       return next;
     });
   const pick = (row) => {
+    if (row.key === selectedKey) {
+      setSelectedKey(null);
+      setEditingKey(null);
+      return;
+    }
     setSelectedKey(row.key);
+    setEditingKey(row.key);
     setFocusLg(lectureGroupOf(row));
     if (row.type !== 'Lecture') setFocusGroup(String(row.groupNumber));
   };
@@ -220,7 +230,7 @@ export function SlotPlanner({
         <div className="planner-week">
           <p className="text-footnote text-secondary">
             {lg
-              ? `Lecture group ${lg}: every group's classes${focusGroup ? `; Group ${focusGroup} stands out` : ''}. Click an empty time to place a meeting, or a class to edit it below.`
+              ? `Lecture group ${lg}: every group's classes${focusGroup ? `; Group ${focusGroup} stands out` : ''}. Click “+ Place a meeting” at a time to put a meeting there; click a class to edit it (click it again to let go).`
               : 'The week fills in as meetings are placed.'}
           </p>
           <div className="week-scroll" role="group" aria-label={`Week of lecture group ${lg ?? ''}`}>
@@ -281,13 +291,16 @@ export function SlotPlanner({
                                 </div>
                               );
                             })}
+                            {/* An empty time says what it does; a busy one keeps a small + for one more class */}
                             <button
                               type="button"
-                              className="planner-add"
+                              className={`planner-add${here.length ? ' is-compact' : ''}`}
                               onClick={() => setPlacing({ day: day.key, period: String(p.number) })}
                               aria-label={`Place a meeting on ${day.label} ${p.startTime}`}
+                              title={`Place a meeting on ${day.label} ${p.startTime}`}
                             >
-                              + Add
+                              <span aria-hidden="true" className="planner-add-plus">+</span>
+                              {!here.length && <span className="planner-add-text">Place a meeting</span>}
                             </button>
                           </div>
                         </td>
@@ -302,7 +315,34 @@ export function SlotPlanner({
         </div>
       </div>
 
-      {/* The picked class, under both the list and the week: the full width of the planner */}
+      {/* The picked class, under both the list and the week: one summary line with Edit and Delete;
+          the full editor only after Edit */}
+      {selected && editingKey !== selected.key ? (
+        <div className="planner-picked" aria-label={`Picked: ${labelOf(selected)}`}>
+          <span className="planner-picked-text">
+            <strong>{meetingLabel(selected)}</strong>
+            <span className="text-secondary">{statusText(selected)}</span>
+          </span>
+          <span className="planner-picked-actions">
+            <Button size="sm" variant="secondary" icon="edit" onClick={() => setEditingKey(selected.key)}>
+              Edit
+            </Button>
+            {!isLocked(selected) && (
+              <Button
+                size="sm"
+                variant="plain"
+                icon="trash"
+                onClick={() => {
+                  onRemove(selected.key);
+                  setSelectedKey(null);
+                }}
+              >
+                Delete meeting
+              </Button>
+            )}
+          </span>
+        </div>
+      ) : (
       <SlotEditor
         row={selected}
         label={selected && labelOf(selected)}
@@ -316,9 +356,14 @@ export function SlotPlanner({
         onRemove={() => {
           onRemove(selected.key);
           setSelectedKey(null);
+          setEditingKey(null);
         }}
-        onDone={() => setSelectedKey(null)}
+        onDone={() => {
+          setEditingKey(null);
+          setSelectedKey(null);
+        }}
       />
+      )}
 
       {/* The dialog has its own form, and this planner sits inside the offering's form: it is rendered
           outside it (a form can't hold a form), and its submit stops here so the offering isn't submitted */}
@@ -353,6 +398,7 @@ export function SlotPlanner({
               majors={addMajors}
               severalMajors={severalMajors}
               lecturesAddable={lecturesAddable}
+              course={course}
               defaultMajor={severalMajors && filter && addMajors.includes(filter) ? filter : addMajors[0] ?? ''}
               defaultLectureGroup={lg ?? 1}
               missing={missingMeetings(rows, course, majors)}
@@ -374,13 +420,15 @@ export function SlotPlanner({
 
 // Add a meeting: first what is missing in which group (from the course's hours), each a one-click
 // choice; or any lecture group, type and group (a new group too). The meeting is then placed on the week.
-function AddMeetingDialog({ rows, majors, severalMajors, lecturesAddable, defaultMajor, defaultLectureGroup, missing: allMissing, onClose, onAdd }) {
+function AddMeetingDialog({ rows, majors, severalMajors, lecturesAddable, course, defaultMajor, defaultLectureGroup, missing: allMissing, onClose, onAdd }) {
+  // Only the meeting types the course has hours for (a course with no lab hours has no Lab meetings)
+  const types = SLOT_TYPES.filter((t) => (t === 'Lecture' ? lecturesAddable : !course || (t === 'Tutorial' ? course.tutorialHours : course.labHours) > 0));
   const missing = allMissing.filter((m) => (m.type === 'Lecture' ? lecturesAddable : majors.includes(m.major)));
   const lectureGroups = [...new Set(rows.map(lectureGroupOf))].filter(Boolean).sort((a, b) => a - b);
   const nextLectureGroup = (lectureGroups[lectureGroups.length - 1] ?? 0) + 1;
   const nextGroup = Math.max(0, ...rows.filter((r) => r.type !== 'Lecture').map((r) => Number(r.groupNumber) || 0)) + 1;
   const [lectureGroup, setLectureGroup] = useState(String(lectureGroups.includes(defaultLectureGroup) ? defaultLectureGroup : nextLectureGroup));
-  const [type, setType] = useState('Tutorial');
+  const [type, setType] = useState(types.includes('Tutorial') ? 'Tutorial' : types[0] ?? 'Lecture');
   const [group, setGroup] = useState('new');
   const [major, setMajor] = useState(defaultMajor);
 
@@ -456,7 +504,7 @@ function AddMeetingDialog({ rows, majors, severalMajors, lecturesAddable, defaul
           </Field>
           <Field label="Type">
             <Select value={type} onChange={(e) => setType(e.target.value)}>
-              {SLOT_TYPES.filter((t) => t !== 'Lecture' || lecturesAddable).map((t) => (
+              {types.map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </Select>
@@ -493,7 +541,7 @@ function AddMeetingDialog({ rows, majors, severalMajors, lecturesAddable, defaul
 // The picked class under the week: every field editable, applied to the form at once, checked live
 function SlotEditor({ row, label, majors, severalMajors, instructors, instructorOf, clashes, locked, onChange, onRemove, onDone }) {
   if (!row) {
-    return <p className="planner-editor-empty text-footnote text-secondary">Pick a class in the week or in the list to edit it here.</p>;
+    return <p className="planner-editor-empty text-footnote text-secondary">Pick a class in the week or in the list to edit it.</p>;
   }
   const lecture = row.type === 'Lecture';
   const placedNow = row.day && row.period;
@@ -571,7 +619,7 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
         <div className="planner-editor-actions">
           {!locked && (
             <Button variant="plain" icon="trash" onClick={onRemove}>
-              Remove
+              Delete meeting
             </Button>
           )}
           <Button variant="primary" onClick={onDone}>

@@ -22,6 +22,8 @@ const cell = (day, period) => {
   const p = PERIODS.find((x) => x.number === period);
   return q(`.planner-add[aria-label="Place a meeting on ${d.label} ${p.startTime}"]`);
 };
+// The n-th select in the class editor under the week (0 day, 1 period, 2 instructor)
+const editorSelect = (n) => (root) => root.querySelectorAll('.planner-editor-row select')[n];
 const COURSE = q('[data-wt="course"] .select');
 const TERM = q('[data-wt="term"] .select');
 const NEXT = q('[data-wt="next"]');
@@ -89,19 +91,56 @@ const SCENES = [
     ],
   },
   {
-    step: 'Slots',
-    title: 'Place the meetings on the week',
-    text: 'Quick setup makes every lecture, tutorial and lab of a lecture group at once. Then click an empty time to place each one with its room and instructor; clashes are checked as you go.',
-    duration: 10400,
+    step: 'Slots: place',
+    stepNumber: 4,
+    title: 'Pick a group and place its meetings on the week',
+    text: 'Quick setup makes every lecture, tutorial and lab of a lecture group. On the left, open a group and pick a meeting; then click an empty time on the week. The dialog asks for the instructor and the room, checks for clashes, and Place puts it on the week.',
+    duration: 15600,
     script: [
-      ...clickAt(1000, q('[data-wt="quick"]')),
-      ...placeAt(1700, 'Sat', 1, 'Lecture', 1, { room: 'H13', instructorId: 'i3' }),
-      ...placeAt(2700, 'Mon', 1, 'Lecture', 1, { room: 'H13', instructorId: 'i3' }),
-      ...placeAt(3700, 'Sun', 2, 'Tutorial', 1, { room: 'C7.203', instructorId: 'i2' }),
-      ...placeAt(4700, 'Sun', 3, 'Lab', 1, { room: 'C6.205', instructorId: 'i2' }),
-      ...clickAt(6100, q('.week-slot', 'C6.205')),
-      { at: 6700, move: q('.planner-editor-check') },
-      { at: 7200, ring: q('.planner-editor-check'), ms: 1600 },
+      // 1. Quick setup makes the meetings; the list on the left shows them by group
+      ...clickAt(900, q('[data-wt="quick"]')),
+      { at: 1500, ring: q('.planner-tray'), ms: 1400 },
+      // 2. Open tutorial group 1 and pick its tutorial
+      ...clickAt(3200, q('.planner-tg summary', 'Group 1')),
+      ...clickAt(4300, q('.planner-tg .planner-meeting', 'Tutorial 1')),
+      // 3. Click an empty time on the week: the place dialog opens with that meeting chosen
+      { at: 5100, move: cell('Sun', 2) },
+      { at: 5500, hover: cell('Sun', 2) },
+      { at: 5800, press: true },
+      { at: 5850, run: (demo) => demo.openPlace('Sun', 2, 'Tutorial', 1) },
+      { at: 6300, ring: q('[data-wt="place-meeting"]'), ms: 1100 },
+      // 4. Instructor and room, the clash check, then Place
+      ...chooseAt(7600, q('[data-wt="place-instructor"]'), [{ value: 'i3', label: 'Dr. Nadia Fouad' }, { value: 'i2', label: 'Eng. Nada Samy' }], 'i2'),
+      { at: 9200, move: q('[data-wt="place-room"] input') },
+      { at: 9600, press: true },
+      ...typeAt(9700, q('[data-wt="place-room"] input'), 'C7.203'),
+      { at: 10700, ring: q('[data-wt="place"] .notice'), ms: 1200 },
+      ...clickAt(12200, q('[data-wt="place-submit"]')),
+      { at: 12500, ring: q('.week-slot', 'C7.203'), ms: 1400 },
+      // 5. The rest the same way
+      { at: 13600, run: (demo) => demo.place('Lecture', 1, { day: 'Sat', period: '1', room: 'H13', instructorId: 'i3' }) },
+      { at: 14000, run: (demo) => demo.place('Lecture', 1, { day: 'Mon', period: '1', room: 'H13', instructorId: 'i3' }) },
+      { at: 14400, run: (demo) => demo.place('Lab', 1, { day: 'Sun', period: '3', room: 'C6.205', instructorId: 'i2' }) },
+    ],
+  },
+  {
+    step: 'Slots: edit',
+    stepNumber: 4,
+    title: 'Change a placed meeting by hand',
+    text: 'Click a class on the week: its day, time, room, instructor and seats open under the week, and the clash check updates as you change them. Done, or clicking the class again, closes it.',
+    duration: 12600,
+    script: [
+      // 1. Click a placed class: its editor opens under the week
+      ...clickAt(900, q('.week-slot', 'C6.205')),
+      { at: 1700, move: q('.planner-editor') },
+      { at: 2000, ring: q('.planner-editor'), ms: 2200 },
+      // 3. Move it to Wednesday: the class moves on the week, the check stays green
+      ...chooseAt(5800, editorSelect(0), DAYS.map((d) => ({ value: d.key, label: d.label })), 'Wed'),
+      { at: 7600, ring: q('.week-slot', 'C6.205'), ms: 1200 },
+      { at: 8900, move: q('.planner-editor-check') },
+      { at: 9200, ring: q('.planner-editor-check'), ms: 1400 },
+      // 4. Done: the editor folds away
+      ...clickAt(11000, q('.planner-editor-actions button', 'Done')),
     ],
   },
   {
@@ -188,7 +227,7 @@ export function OfferingWalkthrough({ open, firstTime = false, onClose }) {
         {/* the form's steps: where this scene is, and a way to jump */}
         <ol className="wt-steps" aria-label="Walkthrough scenes">
           {SCENES.map((s, i) => (
-            <li key={s.step}>
+            <li key={s.title}>
               <button
                 type="button"
                 className={`wt-step${i === index ? ' is-current' : ''}${i < index ? ' is-done' : ''}`}
@@ -210,7 +249,7 @@ export function OfferingWalkthrough({ open, firstTime = false, onClose }) {
           </button>
           <div className="wt-progress" role="presentation">
             {SCENES.map((s, i) => (
-              <span key={s.step} className="wt-progress-seg">
+              <span key={s.title} className="wt-progress-seg">
                 <span
                   key={i === index ? run : 'idle'}
                   className={`wt-progress-fill${i < index || (i === index && ended) ? ' is-full' : ''}${i === index && !ended ? ' is-running' : ''}${i === index && !playing ? ' is-paused' : ''}`}
@@ -226,7 +265,7 @@ export function OfferingWalkthrough({ open, firstTime = false, onClose }) {
 
         <div className="wt-caption" aria-live="polite">
           <p className="wt-caption-step text-footnote">
-            Step {index + 1} · {scene.step}
+            Step {scene.stepNumber ?? Math.min(index + 1, 4)} · {scene.step}
           </p>
           <h3 className="text-title3">{scene.title}</h3>
           <p className="text-callout text-secondary">{scene.text}</p>

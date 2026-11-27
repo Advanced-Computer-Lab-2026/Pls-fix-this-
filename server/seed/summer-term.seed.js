@@ -3,7 +3,7 @@
 // graduation plans that place a course in a summer term (reqs 103-107).
 //   Summer Round 1 2026/2027: 3 to 31 July 2027      Summer Round 2 2026/2027: 7 August to 4 September 2027
 // Every core course except the bachelor project (the catalogue lists them as offered in Summer too,
-// seed/curriculum.csv) is offered once, published, for CSEN and DMET:
+// seed/curriculum.csv) is offered once, published, for the majors it is given to (CSEN, DMET or both):
 //   Round 1 offers the Winter courses, Round 2 the Spring courses (a course already offered in either
 //   round stays where it is). Each course has Lecture 1 for everyone, then Tutorial 1 / Lab 1 for CSEN
 //   and Tutorial 2 / Lab 2 for DMET at the same times (in different rooms).
@@ -135,7 +135,8 @@ async function buildRound({ season, term: termData }, { admin, lecturers, assist
     // Tutorials and labs: one time for both majors' sections, a room and an assistant each
     for (const [type, hours] of [['Tutorial', course.tutorialHours], ['Lab', course.labHours]]) {
       const times = Array.from({ length: meetings(hours) }, () => takeCell(semester));
-      for (const { major, groupNumber } of MAJORS) {
+      // only the majors the course is given to (a CSEN-only course has no DMET section)
+      for (const { major, groupNumber } of MAJORS.filter((m) => eligibleGroups.some((g) => g.major === m.major))) {
         const assistant = assistants[assistantTurn++ % assistants.length];
         if (assistant) staff.add(String(assistant._id));
         for (const cell of times) slot(type, groupNumber, cell, assistant, { lectureGroup: 1, major });
