@@ -28,6 +28,8 @@ import { groupKey, sharedEligibleGroups, checkEligibleGroups, findMissingGroups,
 // A semester's groups, per major: every core course of a major has the same ones (electives and
 // humanities may differ)
 import { isFlexibleCourse, majorPartition, checkMajorGroups, partitionText, sectionMajor } from './courseOfferings.rules.js';
+// Req 25 (add a slot): a core course's new tutorial group must exist in its semester
+import { missingSemesterGroupMessage } from './courseOfferings.rules.js';
 // Team 4: which student schedules and group timetables use a slot (delete must not break them).
 // The schedules service also imports this one; that's fine because both only call each other
 // inside functions, never at the top of the file.
@@ -275,18 +277,62 @@ async function checkGroupStructure({ course, slots, termId, eligibleGroups, labe
   throw new AppError(400, problems.join(' '), problems);
 }
 
-// Whether another course of the same term, semester and major already has this tutorial group (a core
-// course may then catch up with it, e.g. from "Add them"; a brand-new group goes through POST /add-group)
-async function semesterHasGroup(offering, newSlot) {
-  const major = sectionMajor(newSlot, majorsOf(offering.eligibleGroups));
+// The group numbers a section's major and semester already has this term, in this offering (slots)
+// and the other courses of the same term, major and semester. Sorted, no repeats. A core course may
+// catch up with a group another course has (e.g. from "Add them"); a brand-new one goes through
+// POST /add-group.
+//   numbers: tutorial/lab group numbers; lectures: lecture group numbers (lectures, and the lecture
+//   groups tutorials and labs belong to)
+async function semesterGroupNumbers(offering, slots, newSlot) {
+  const majors = majorsOf(offering.eligibleGroups);
+  const major = sectionMajor(newSlot, majors);
   const semester = offering.eligibleGroups[0]?.semester;
   const others = await CourseOffering.find({
     term: offering.term._id ?? offering.term,
     _id: { $ne: offering._id },
     eligibleGroups: { $elemMatch: { major, semester } },
   }).select('_id eligibleGroups').lean();
-  const slots = await Slot.find({ offering: { $in: others.map((o) => o._id) }, type: { $ne: 'Lecture' }, groupNumber: newSlot.groupNumber }).lean();
-  return slots.some((sl) => sectionMajor(sl, majorsOf(others.find((o) => String(o._id) === String(sl.offering)).eligibleGroups)) === major);
+  const otherSlots = await Slot.find({ offering: { $in: others.map((o) => o._id) } }).lean();
+  const numbers = new Set();
+  const lectures = new Set();
+  const add = (sl, slotMajors) => {
+    if (sl.type === 'Lecture') return lectures.add(Number(sl.groupNumber));
+    if (sectionMajor(sl, slotMajors) !== major) return null;
+    numbers.add(Number(sl.groupNumber));
+    if (sl.lectureGroup != null) lectures.add(Number(sl.lectureGroup));
+    return null;
+  };
+  for (const sl of slots) add(sl, majors);
+  for (const sl of otherSlots) add(sl, majorsOf(others.find((o) => String(o._id) === String(sl.offering)).eligibleGroups));
+  const sorted = (set) => [...set].sort((a, b) => a - b);
+  return { major, semester, numbers: sorted(numbers), lectures: sorted(lectures) };
+}
+
+// Req 25 (add a slot): for a core course, why a new meeting can't be added because its group isn't
+// one the semester has (a new group goes into every core course at once), or null. A lecture group is
+// only checked once the semester has lecture groups; skipped while the section's major isn't known.
+async function semesterGroupProblem({ offering, course, slots, type, groupNumber, major }) {
+  if (isFlexibleCourse(course)) return null;
+
+  // A lecture has no major (the offering's majors share it): checked against every one of them
+  if (type === 'Lecture') {
+    const majors = majorsOf(offering.eligibleGroups);
+    const known = await Promise.all(majors.map((m) => semesterGroupNumbers(offering, slots, { major: m })));
+    const existing = [...new Set(known.flatMap((k) => k.lectures))].sort((a, b) => a - b);
+    if (!existing.length) return null;
+    const semester = known[0]?.semester;
+    const message = missingSemesterGroupMessage({
+      courseCode: course.code, major: majors.join(' and '), semester, groupNumber, existing, kind: 'lecture',
+    });
+    return message && { message, major: majors[0], semester, kind: 'lecture' };
+  }
+
+  const known = await semesterGroupNumbers(offering, slots, { major });
+  if (!known.major) return null;
+  const message = missingSemesterGroupMessage({
+    courseCode: course.code, major: known.major, semester: known.semester, groupNumber, existing: known.numbers, kind: 'tutorial',
+  });
+  return message && { message, major: known.major, semester: known.semester, kind: 'tutorial' };
 }
 
 // The core offerings of a major in a semester that have tutorial groups (they must all keep the same
@@ -296,7 +342,7 @@ async function semesterOfferings({ termId, major, semester }) {
     term: termId,
     eligibleGroups: { $elemMatch: { major, semester: Number(semester) } },
   })
-    .populate('course', 'code name courseType tutorialHours labHours')
+    .populate('course', 'code name courseType lectureHours tutorialHours labHours')
     .sort({ createdAt: 1 });
   const slots = await Slot.find({ offering: { $in: offerings.map((o) => o._id) } }).lean();
   return offerings.map((offering) => {
@@ -325,6 +371,11 @@ export async function getSemesterGroups({ termId, major, semester }) {
   const withGroups = list.filter((o) => o.partition.length);
   const reference = withGroups.find((o) => !o.flexible) ?? null;
   const allGroups = await usedGroupNumbers(termId, semester);
+  // The lecture group numbers the courses use (their lectures, and the lecture groups their tutorials
+  // and labs belong to): a new lecture group takes the next one
+  const lectureNumbers = withGroups.flatMap((o) =>
+    o.slots.map((sl) => (sl.type === 'Lecture' ? sl.groupNumber : sl.lectureGroup)).filter((n) => n != null).map(Number)
+  );
   return {
     major,
     semester: Number(semester),
@@ -332,6 +383,10 @@ export async function getSemesterGroups({ termId, major, semester }) {
     setBy: reference ? reference.offering.course.code : null,
     // the next free group number of the semester (numbers are shared by the semester's majors)
     nextGroupNumber: Math.max(0, ...allGroups) + 1,
+    // every group number the semester already uses, so the page can warn before the course steps
+    usedGroupNumbers: [...allGroups].sort((a, b) => a - b),
+    // the number a new lecture group gets (Add a tutorial group → "A new lecture group")
+    nextLectureGroup: Math.max(0, ...lectureNumbers) + 1,
     offerings: withGroups.map((o) => ({
       offeringId: o.offering._id,
       course: { code: o.offering.course.code, name: o.offering.course.name, courseType: o.offering.course.courseType },
@@ -341,6 +396,8 @@ export async function getSemesterGroups({ termId, major, semester }) {
       needs: {
         Tutorial: Math.ceil((o.offering.course.tutorialHours ?? 0) / 2),
         Lab: Math.ceil((o.offering.course.labHours ?? 0) / 2),
+        // only when the new group starts a new lecture group: that lecture's meetings a week
+        Lecture: Math.ceil((o.offering.course.lectureHours ?? 0) / 2),
       },
     })),
   };
@@ -372,28 +429,45 @@ export async function addGroupToSemester(data) {
   }
   if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
-  // 3. Each course's new meetings: the lecture group they attend there, and the create rules
+  // 3. Each course's new meetings: the lecture group they attend there, and the create rules.
+  //    With newLectureGroup the group starts a new lecture group: each course also gets that lecture
+  //    (its lectures are checked first, so the tutorials and labs can belong to it)
+  const newLecture = data.newLectureGroup != null;
   const prepared = [];
   for (const entry of data.offerings) {
     const o = withGroups.find((x) => String(x.offering._id) === String(entry.offeringId));
     const majors = majorsOf(o.offering.eligibleGroups);
-    const anchor = o.slots.find((sl) => sl.type !== 'Lecture' && sl.groupNumber === Number(data.withGroup) && sectionMajor(sl, majors) === data.major);
-    if (!anchor) {
-      problems.push(`${o.offering.course.code} has no group ${data.withGroup} for ${data.major}, so the new group's lecture group can't be found`);
-      continue;
+    let lectureGroup;
+    if (newLecture) {
+      lectureGroup = Number(data.newLectureGroup);
+      const taken = o.slots.some((sl) => (sl.type === 'Lecture' ? sl.groupNumber : sl.lectureGroup) === lectureGroup);
+      if (taken) {
+        problems.push(`${o.offering.course.code} already has lecture group ${lectureGroup}`);
+        continue;
+      }
+    } else {
+      const anchor = o.slots.find((sl) => sl.type !== 'Lecture' && sl.groupNumber === Number(data.withGroup) && sectionMajor(sl, majors) === data.major);
+      if (!anchor) {
+        problems.push(`${o.offering.course.code} has no group ${data.withGroup} for ${data.major}, so the new group's lecture group can't be found`);
+        continue;
+      }
+      lectureGroup = anchor.lectureGroup;
     }
     const instructorIds = (await OfferingInstructor.find({ offering: o.offering._id }).select('instructor').lean()).map((l) => l.instructor);
     const existing = o.slots.map((sl) => ({ ...sl, course: { code: o.offering.course.code } }));
     const added = [];
-    for (const raw of entry.slots) {
+    const lecturesFirst = [...entry.slots].sort((a, b) => (a.type === 'Lecture' ? 0 : 1) - (b.type === 'Lecture' ? 0 : 1));
+    for (const raw of lecturesFirst) {
       const { instructorId, ...fields } = raw;
-      const newSlot = {
-        ...fields,
-        instructor: instructorId,
-        groupNumber: Number(data.groupNumber),
-        lectureGroup: anchor.lectureGroup,
-        major: data.major,
-      };
+      if (fields.type === 'Lecture' && !newLecture) {
+        problems.push(`${o.offering.course.code}: a lecture is only added with a new lecture group`);
+        continue;
+      }
+      // A lecture is shared by the lecture group (no major of its own); tutorials and labs are the major's
+      const newSlot =
+        fields.type === 'Lecture'
+          ? { ...fields, instructor: instructorId, groupNumber: lectureGroup }
+          : { ...fields, instructor: instructorId, groupNumber: Number(data.groupNumber), lectureGroup, major: data.major };
       const slotProblems = newSlotProblems({
         course: o.offering.course,
         instructorIds,
@@ -407,6 +481,9 @@ export async function addGroupToSemester(data) {
     for (const type of ['Tutorial', 'Lab']) {
       const need = type === 'Tutorial' ? o.offering.course.tutorialHours : o.offering.course.labHours;
       if (need > 0 && !types.has(type)) problems.push(`${o.offering.course.code} needs a ${type.toLowerCase()} for group ${data.groupNumber}`);
+    }
+    if (newLecture && o.offering.course.lectureHours > 0 && !types.has('Lecture')) {
+      problems.push(`${o.offering.course.code} needs a lecture for the new lecture group ${lectureGroup}`);
     }
     prepared.push({ o, added });
   }
@@ -436,8 +513,11 @@ export async function addGroupToSemester(data) {
     }
   });
   return {
-    message: `Group ${data.groupNumber} added to ${prepared.length} course${prepared.length === 1 ? '' : 's'} of ${data.major} ${data.semester}`,
+    message:
+      `Group ${data.groupNumber}${newLecture ? ` and lecture group ${data.newLectureGroup}` : ''} added to ` +
+      `${prepared.length} course${prepared.length === 1 ? '' : 's'} of ${data.major} ${data.semester}`,
     groupNumber: Number(data.groupNumber),
+    lectureGroup: newLecture ? Number(data.newLectureGroup) : null,
     offerings: prepared.map(({ o, added }) => ({ offeringId: o.offering._id, code: o.offering.course.code, slots: added.length })),
   };
 }
@@ -763,6 +843,25 @@ export async function getSlotOptions(offeringId, rawQuery) {
   };
   const { offering, course, slots, instructorIds } = await loadOfferingForChanges(offeringId, proposedHours(rawQuery));
   assertCourseHasType(course, query.type);
+
+  // A core course can't start a tutorial or lecture group its semester doesn't have (adding the slot
+  // would be refused with 400): say so now, and which page adds it, and offer no times
+  const problem = await semesterGroupProblem({ offering, course, slots, type: query.type, groupNumber: query.groupNumber, major: query.major });
+  if (problem) {
+    return {
+      offeringId: offering._id,
+      group: { type: query.type, groupNumber: query.groupNumber, lectureGroup: query.lectureGroup ?? null },
+      checkedRoom: query.room ?? null,
+      checkedInstructorId: query.instructorId ?? null,
+      options: [],
+      blocked: problem.message,
+      // where the group is added: Offerings → Add a tutorial group, for this major and semester
+      addGroup: { major: problem.major, semester: problem.semester, newLectureGroup: problem.kind === 'lecture' },
+      warnings: [],
+      notes: [],
+    };
+  }
+
   const draft = newMeetingDraft({ course, slots, ...query });
 
   // The term's other slots, for room and instructor clashes
@@ -821,24 +920,19 @@ export async function addSlot(offeringId, data, hours) {
     majors.problems.push(`${fields.type} ${fields.groupNumber} is a ${sameGroup.major} section: all its meetings are for one major`);
   }
 
-  // 1. The offering with the new meeting still passes the create rules (400). A core course doesn't get
-  //    a new tutorial group on its own: every core course of the major has the same groups, so a group
-  //    is added to all of them at once (POST /add-group)
+  // 1. A core course doesn't get a new tutorial or lecture group on its own: every core course of the
+  //    major has the same groups, so a group is added to all of them at once (POST /add-group). Checked
+  //    first, as the other rules would only describe the missing group's symptoms.
+  const groupProblem = await semesterGroupProblem({
+    offering, course, slots, type: newSlot.type, groupNumber: newSlot.groupNumber, major: newSlot.major,
+  });
+  if (groupProblem) throw new AppError(400, groupProblem.message, [groupProblem.message]);
+
+  // 2. The offering with the new meeting still passes the create rules (400)
   const problems = [
     ...newSlotProblems({ course, instructorIds, slots, newSlot: { ...newSlot, course: { code: course.code } } }),
     ...majors.problems,
   ];
-  if (
-    newSlot.type !== 'Lecture' &&
-    !isFlexibleCourse(course) &&
-    !slots.some((sl) => sl.type !== 'Lecture' && sl.groupNumber === newSlot.groupNumber) &&
-    !(await semesterHasGroup(offering, newSlot))
-  ) {
-    problems.push(
-      `${course.code} is a core course: a new tutorial group is added to every core course of the semester at once ` +
-        '(Offerings → Add a tutorial group), not to one course'
-    );
-  }
   if (problems.length) throw new AppError(400, problems.join(', '), problems);
 
   // 2. Room / instructor free in the term (409)

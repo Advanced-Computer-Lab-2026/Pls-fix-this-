@@ -13,7 +13,9 @@ export function ErrorNotice({ error, title, tone = 'danger' }) {
   const [open, setOpen] = useState(false);
   if (!error) return null;
   const message = typeof error === 'string' ? error : error.message ?? String(error);
-  const details = typeof error === 'string' ? [] : Array.isArray(error.details) ? error.details : [];
+  const allDetails = typeof error === 'string' ? [] : Array.isArray(error.details) ? error.details : [];
+  // A single problem that is the message itself adds nothing: no "View details" repeating it
+  const details = allDetails.length === 1 && String(allDetails[0]).trim() === message.trim() ? [] : allDetails;
 
   const summary =
     details.length > 1 && message.length > LONG_SUMMARY

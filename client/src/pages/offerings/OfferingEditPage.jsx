@@ -90,6 +90,20 @@ export function OfferingEditPage() {
     setTimeout(() => scrollToStep('offering-edit-step-slots'), 50);
   }, [offering, slotParam]);
 
+  // A slot clicked on the week (or Add slot): its edit box opens under the week, so scroll just
+  // enough to show it
+  const editorRef = useRef(null);
+  const revealEditor = useRef(false);
+  const openSlot = (value) => {
+    revealEditor.current = Boolean(value);
+    chooseSlot(value);
+  };
+  useEffect(() => {
+    if (!revealEditor.current || !editorOpen) return;
+    revealEditor.current = false;
+    requestAnimationFrame(() => editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  }, [slotParam, editorOpen]);
+
   // Deleting: the slot dragged onto the bin (or whose Delete slot was pressed) waits for a yes
   const [dragging, setDragging] = useState(false); // a slot is being dragged: the bin lights up
   const [overBin, setOverBin] = useState(false);
@@ -381,7 +395,7 @@ export function OfferingEditPage() {
                     </div>
                   )}
                   {!adding && (
-                    <Button size="sm" icon="plus" onClick={() => chooseSlot('new')}>
+                    <Button size="sm" icon="plus" onClick={() => openSlot('new')}>
                       Add a slot
                     </Button>
                   )}
@@ -392,7 +406,7 @@ export function OfferingEditPage() {
                 emptyText="No slots yet. Add the lecture, tutorial and lab meetings."
                 emptyDayText="No class"
                 showInstructor
-                onSlotClick={(s) => s.slotId !== 'new' && chooseSlot(s.slotId === slotParam ? '' : s.slotId)}
+                onSlotClick={(s) => s.slotId !== 'new' && openSlot(s.slotId === slotParam ? '' : s.slotId)}
                 selected={(s) => (adding ? s.slotId === 'new' : s.slotId === slotParam)}
                 freeTimes={freeTimes}
                 onFreeClick={(t) => setTime(timeKey(t))}
@@ -404,6 +418,7 @@ export function OfferingEditPage() {
                 }}
               />
               {editorOpen && (
+                <div ref={editorRef} style={{ scrollMarginBottom: 'var(--space-6, 24px)' }}>
                 <SlotEditor
                   key={slotParam}
                   offering={offering}
@@ -417,6 +432,7 @@ export function OfferingEditPage() {
                   onCancel={() => (adding && adjust ? backToAdjust() : chooseSlot(''))}
                   onDelete={askDelete}
                 />
+                </div>
               )}
             </div>
           )}

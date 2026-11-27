@@ -44,6 +44,9 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
   );
   const [options, setOptions] = useState(null);
   const [optionsError, setOptionsError] = useState('');
+  // The server's reason no time can work, e.g. a core course's tutorial group its semester doesn't have
+  const [blocked, setBlocked] = useState('');
+  const [addGroup, setAddGroup] = useState(null); // { major, semester, newLectureGroup }: where the group is added
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const latest = useRef(0);
@@ -60,6 +63,8 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
     setOptions(null);
     onOptions?.(null);
     setOptionsError('');
+    setBlocked('');
+    setAddGroup(null);
     if (!(Number(groupNumber) >= 1)) return undefined;
     const timer = setTimeout(() => {
       api
@@ -75,6 +80,8 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
           if (id !== latest.current) return;
           setOptions(d.options);
           onOptions?.(d.options);
+          setBlocked(d.blocked ?? '');
+          setAddGroup(d.addGroup ?? null);
           // a new slot starts at the first safe time (and moves to it if its time stopped being safe)
           const now = timeRef.current;
           if (!editing && d.options.length && !d.options.some((t) => timeKey(t) === now)) onTimeChange(timeKey(d.options[0]));
@@ -145,6 +152,7 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
 
   const timeHint =
     optionsError ||
+    (blocked && 'No time is offered for this group: see below.') ||
     (options === null
       ? 'Checking the offering, the students’ other courses and group timetables…'
       : `${safe.length} time${safe.length === 1 ? '' : 's'} without a clash, marked ✓ in the week above. Click one to move it there.`);
@@ -226,6 +234,25 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
           </Select>
         </Field>
       </div>
+      {blocked && (
+        <Notice tone="warning">
+          <div className="stack-sm">
+            <span>{blocked}</span>
+            {addGroup && (
+              <Button
+                size="sm"
+                variant="primary"
+                to={
+                  `/admin/offerings/add-group?termId=${offering.term?._id ?? offering.term}` +
+                  `&major=${addGroup.major}&semester=${addGroup.semester}${addGroup.newLectureGroup ? '&join=new' : ''}`
+                }
+              >
+                Go to Add a tutorial group
+              </Button>
+            )}
+          </div>
+        </Notice>
+      )}
       {chosen?.warnings.length > 0 && <Notice tone="warning">{chosen.warnings.join(' ')}</Notice>}
       <div className="slot-editor-actions">
         {editing && onDelete && (
@@ -236,7 +263,7 @@ export function SlotEditor({ offering, slot = null, preset = {}, hours, time, on
         <Button variant="secondary" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
-        <Button variant="success" onClick={save} loading={saving} disabled={unchanged || incomplete}>
+        <Button variant="success" onClick={save} loading={saving} disabled={unchanged || incomplete || Boolean(blocked)}>
           {editing ? 'Save slot' : 'Add slot'}
         </Button>
       </div>

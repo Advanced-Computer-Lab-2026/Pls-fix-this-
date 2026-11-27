@@ -96,9 +96,11 @@ const semesterGroupFields = {
 };
 export const semesterGroupsQuerySchema = Joi.object(semesterGroupFields);
 
-// POST /add-group: one new tutorial group for every core course of a major's semester, saved together
+// POST /add-group: one new tutorial group for every core course of a major's semester, saved together.
+// It joins an existing lecture group (withGroup: one of that lecture group's groups) or starts a new
+// one (newLectureGroup: its number; each course then also gets that lecture's meetings)
 const groupMeeting = Joi.object({
-  type: Joi.string().valid('Tutorial', 'Lab').required(),
+  type: Joi.string().valid('Lecture', 'Tutorial', 'Lab').required(),
   day: Joi.string().valid(...DAYS).required(),
   startTime: time.required(),
   endTime: time.required(),
@@ -108,14 +110,20 @@ const groupMeeting = Joi.object({
 });
 export const addGroupSchema = Joi.object({
   ...semesterGroupFields,
-  withGroup: Joi.number().integer().min(1).required(),
+  withGroup: Joi.number().integer().min(1),
+  newLectureGroup: Joi.number().integer().min(1),
   groupNumber: Joi.number().integer().min(1).required(),
   offerings: Joi.array()
     .items(Joi.object({ offeringId: objectId.required(), slots: Joi.array().items(groupMeeting).min(1).required() }))
     .min(1)
     .unique((a, b) => a.offeringId === b.offeringId)
     .required(),
-});
+})
+  .xor('withGroup', 'newLectureGroup')
+  .messages({
+    'object.missing': 'Give withGroup (the lecture group the new group joins) or newLectureGroup (a new lecture group)',
+    'object.xor': 'Give withGroup or newLectureGroup, not both',
+  });
 
 // POST /remove-group: one tutorial group taken out of every course of a major's semester
 export const removeGroupSchema = Joi.object({ ...semesterGroupFields, groupNumber: Joi.number().integer().min(1).required() });

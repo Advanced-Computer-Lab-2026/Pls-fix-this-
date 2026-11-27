@@ -57,7 +57,8 @@ export function AddGroupPage() {
   useEffect(() => {
     if (semesterData) {
       setGroupNumber(String(semesterData.nextGroupNumber));
-      setWithGroup(semesterData.partition[0]?.[0] ?? null);
+      // ?join=new (from the slot box of a core course): start with "A new lecture group"
+      setWithGroup(query.join === 'new' && semesterData.partition.length ? 'new' : semesterData.partition[0]?.[0] ?? null);
       setOptional([]);
       setPlaced({});
       setStep(0);
@@ -76,8 +77,18 @@ export function AddGroupPage() {
   );
   const detailOf = (id) => (details ?? []).find((d) => String(d._id) === String(id));
 
+  // withGroup 'new': the group starts a new lecture group, so each course also gets that lecture
+  const newLecture = withGroup === 'new';
+  const lectureNumber = newLecture ? semesterData?.nextLectureGroup : null;
+  // "Lecture 3" for a new lecture's meeting, "Tutorial 5" / "Lab 5" for the group's
+  const labelOf = (m) => (m.type === 'Lecture' ? `Lecture ${lectureNumber}` : `${m.type} ${groupNumber}`);
+  // An existing meeting of this type to copy the room and instructor from: the sibling group's, or
+  // (new lecture group) any of the course's
+  const siblingOf = (detail, type) => detail?.slots.find((sl) => sl.type === type && (newLecture || sl.groupNumber === withGroup));
+
   // The lecture group the new group joins, in a course: the lecture its sibling group attends there
-  const lectureGroupIn = (detail) => detail?.slots.find((sl) => sl.type !== 'Lecture' && sl.groupNumber === withGroup)?.lectureGroup;
+  const lectureGroupIn = (detail) =>
+    newLecture ? lectureNumber : detail?.slots.find((sl) => sl.type !== 'Lecture' && sl.groupNumber === withGroup)?.lectureGroup;
   // What the new group's students attend in every course of this lecture group (its lectures), and the new meetings
   const studentsBusy = useMemo(() => {
     const busy = [];
@@ -109,8 +120,10 @@ export function AddGroupPage() {
     return [...new Set(out)];
   }
 
-  // The meetings a course needs for the new group (a tutorial and/or lab per its hours)
+  // The meetings a course needs for the new group (a tutorial and/or lab per its hours; with a new
+  // lecture group, that lecture's meetings first)
   const needsOf = (o) => [
+    ...(newLecture ? Array.from({ length: o.needs.Lecture ?? 0 }, (_, i) => ({ type: 'Lecture', key: `${o.offeringId}-Lec${i}` })) : []),
     ...Array.from({ length: o.needs.Tutorial }, (_, i) => ({ type: 'Tutorial', key: `${o.offeringId}-T${i}` })),
     ...Array.from({ length: o.needs.Lab }, (_, i) => ({ type: 'Lab', key: `${o.offeringId}-L${i}` })),
   ];
@@ -127,7 +140,7 @@ export function AddGroupPage() {
     const list = [...(placed[o.offeringId] ?? [])];
     for (const need of needsOf(o)) {
       if (list.some((m) => m.key === need.key)) continue;
-      const sibling = d.slots.find((sl) => sl.type === need.type && sl.groupNumber === withGroup);
+      const sibling = siblingOf(d, need.type);
       const instructorId = sibling?.instructor?._id ?? d.instructors[0]?._id ?? '';
       const room = sibling?.room ?? '';
       let chosen = null;
@@ -164,6 +177,11 @@ export function AddGroupPage() {
     { id: 'review', title: 'Review', done: false },
   ];
   const current = steps[Math.min(step, steps.length - 1)];
+  // A number the semester already uses would be refused on save: warned here, before the course steps
+  const numberTaken = Boolean(groupNumber) && (semesterData?.usedGroupNumbers ?? []).includes(Number(groupNumber));
+  const takenText = numberTaken
+    ? `Group ${groupNumber} already exists in semester ${semester}: choose another number (the next free one is ${semesterData.nextGroupNumber}).`
+    : '';
   // Why the first step's Next is disabled
   const groupReason = !semester
     ? 'Choose the semester first'
@@ -173,7 +191,9 @@ export function AddGroupPage() {
         ? `No course of ${major} ${semester} has tutorial groups yet: create its first core course instead`
         : !groupNumber
           ? 'Enter the new group’s number'
-          : !courses.length
+          : numberTaken
+            ? takenText
+            : !courses.length
             ? 'No course to add the group to'
             : '';
   const currentCourse = courses.find((o) => String(o.offeringId) === current.id);
@@ -187,7 +207,7 @@ export function AddGroupPage() {
         termId,
         major,
         semester: Number(semester),
-        withGroup,
+        ...(newLecture ? { newLectureGroup: lectureNumber } : { withGroup }),
         groupNumber: Number(groupNumber),
         offerings: courses.map((o) => ({
           offeringId: o.offeringId,
@@ -240,7 +260,8 @@ export function AddGroupPage() {
         <Panel>
           <div className="stack">
             <Notice tone="success" title={done.message}>
-              Group {done.groupNumber} now has its tutorial and lab in: {done.offerings.map((o) => o.code).join(', ')}.
+              Group {done.groupNumber} now has its {done.lectureGroup ? `new lecture group ${done.lectureGroup}, ` : ''}tutorial and lab in:{' '}
+              {done.offerings.map((o) => o.code).join(', ')}.
             </Notice>
             <Notice tone="warning" title={`Group ${done.groupNumber} has no students yet`}>
               Its students get these classes from a group timetable: create it in Templates (lecture group with tutorial group{' '}
@@ -303,18 +324,27 @@ export function AddGroupPage() {
                   {major} {semester} has {partition.length} lecture group{partition.length === 1 ? '' : 's'} with {allGroupNumbers.length} tutorial
                   groups, set by <strong>{semesterData.setBy}</strong>.
                 </p>
-                <Field label="The new group joins">
-                  <Select value={withGroup ?? ''} onChange={(e) => setWithGroup(Number(e.target.value))}>
+                <Field
+                  label="The new group joins"
+                  hint={
+                    newLecture
+                      ? `Every course gets a new Lecture ${lectureNumber} too, as many meetings a week as its lecture hours call for.`
+                      : undefined
+                  }
+                >
+                  <Select value={withGroup ?? ''} onChange={(e) => setWithGroup(e.target.value === 'new' ? 'new' : Number(e.target.value))}>
                     {partition.map((groups, i) => (
                       <option key={groups[0]} value={groups[0]}>
                         Lecture group {i + 1} (groups {rangesText(groups)})
                       </option>
                     ))}
+                    <option value="new">A new lecture group (lecture group {semesterData.nextLectureGroup})</option>
                   </Select>
                 </Field>
                 <Field label="New group number" hint="The next free number of the semester.">
                   <Input type="number" min="1" value={groupNumber} onChange={(e) => setGroupNumber(e.target.value)} />
                 </Field>
+                {numberTaken && <Notice tone="warning">{takenText}</Notice>}
                 <div className="stack-sm">
                   <p className="field-label">Courses that get it</p>
                   <ul className="add-group-courses">
@@ -360,7 +390,7 @@ export function AddGroupPage() {
             )}
             <div className="form-actions-inline">
               <WithReason reason={groupReason}>
-                <Button variant="primary" disabled={!steps[0].done} onClick={() => setStep(1)}>
+                <Button variant="primary" disabled={!steps[0].done || numberTaken} onClick={() => setStep(1)}>
                   Next: place it in {courses[0]?.course.code ?? 'each course'}
                 </Button>
               </WithReason>
@@ -378,6 +408,8 @@ export function AddGroupPage() {
           detail={detailOf(currentCourse.offeringId)}
           lectureGroup={lectureGroupIn(detailOf(currentCourse.offeringId))}
           groupNumber={groupNumber}
+          labelOf={labelOf}
+          newLecture={newLecture}
           needs={needsOf(currentCourse)}
           placed={placed[currentCourse.offeringId] ?? []}
           clashesFor={(m) => clashesFor({ ...m, offeringId: currentCourse.offeringId })}
@@ -399,7 +431,7 @@ export function AddGroupPage() {
                 <li key={o.offeringId}>
                   <strong>{o.course.code}</strong> {o.course.name}
                   <span className="text-footnote text-secondary">
-                    {(placed[o.offeringId] ?? []).map((m) => `${m.type} ${groupNumber}: ${timeText(m.day, m.startTime)} · ${m.room}`).join(' · ')}
+                    {(placed[o.offeringId] ?? []).map((m) => `${labelOf(m)}: ${timeText(m.day, m.startTime)} · ${m.room}`).join(' · ')}
                   </span>
                 </li>
               ))}
@@ -422,7 +454,8 @@ export function AddGroupPage() {
             course={courses.find((o) => String(o.offeringId) === String(placing.offeringId))}
             detail={detailOf(placing.offeringId)}
             groupNumber={groupNumber}
-            withGroup={withGroup}
+            labelOf={labelOf}
+            siblingOf={siblingOf}
             needs={needsOf(courses.find((o) => String(o.offeringId) === String(placing.offeringId)))}
             placed={placed[placing.offeringId] ?? []}
             day={placing.day}
@@ -455,19 +488,23 @@ export function AddGroupPage() {
 }
 
 // One course: its week (its lecture for this lecture group, the new group's meetings, empty times)
-function CourseStep({ index, count, offering, detail, lectureGroup, groupNumber, needs, placed, clashesFor, onPlaceAt, onFill, onClear, done, onBack, onNext, nextLabel }) {
+function CourseStep({ index, count, offering, detail, lectureGroup, groupNumber, labelOf, newLecture, needs, placed, clashesFor, onPlaceAt, onFill, onClear, done, onBack, onNext, nextLabel }) {
   const lectures = (detail?.slots ?? []).filter((sl) => sl.type === 'Lecture' && sl.groupNumber === lectureGroup);
   const missing = needs.filter((n) => !placed.some((m) => m.key === n.key));
   // Why Next is still disabled: what is left to place, and each clash with its reason
   const clashing = placed.map((m) => ({ m, clashes: clashesFor(m) })).filter((x) => x.clashes.length);
   const reasons = [
-    ...(missing.length ? [`Still to place: ${missing.map((n) => `${n.type} ${groupNumber}`).join(', ')}`] : []),
-    ...clashing.map(({ m, clashes }) => `${m.type} ${groupNumber} (${timeText(m.day, m.startTime)}) clashes: ${clashes.join('; ')}`),
+    ...(missing.length ? [`Still to place: ${missing.map((n) => labelOf(n)).join(', ')}`] : []),
+    ...clashing.map(({ m, clashes }) => `${labelOf(m)} (${timeText(m.day, m.startTime)}) clashes: ${clashes.join('; ')}`),
   ];
   return (
     <Panel
       title={`Course ${index} of ${count}: ${offering.course.code} ${offering.course.name}`}
-      description={`Place group ${groupNumber}'s ${needs.map((n) => n.type.toLowerCase()).join(' and ')}. Its students also attend Lecture ${lectureGroup ?? '?'} of this course.`}
+      description={
+        newLecture
+          ? `Place the new Lecture ${lectureGroup} and group ${groupNumber}'s ${needs.filter((n) => n.type !== 'Lecture').map((n) => n.type.toLowerCase()).join(' and ')}. Group ${groupNumber}'s students attend that lecture.`
+          : `Place group ${groupNumber}'s ${needs.map((n) => n.type.toLowerCase()).join(' and ')}. Its students also attend Lecture ${lectureGroup ?? '?'} of this course.`
+      }
     >
       <div className="stack">
         <div className="inline-between">
@@ -525,7 +562,7 @@ function CourseStep({ index, count, offering, detail, lectureGroup, groupNumber,
                             <div key={m.key} className={`week-slot week-slot-${m.type.toLowerCase()}${clashesFor(m).length ? ' planner-clash' : ''}`} title={clashesFor(m).join('\n')}>
                               <span className="week-slot-code">{offering.course.code}</span>
                               <span className="week-slot-meta">
-                                {m.type} {groupNumber} · {m.room}
+                                {labelOf(m)} · {m.room}
                               </span>
                               <button type="button" className="add-group-unplace" onClick={() => onClear(m.key)}>
                                 Unplace
@@ -560,11 +597,11 @@ function CourseStep({ index, count, offering, detail, lectureGroup, groupNumber,
 }
 
 // Clicking an empty time in a course: which of the new group's meetings, instructor, room, seats; checked first
-function PlaceNewDialog({ course, detail, groupNumber, withGroup, needs, placed, day, startTime, clashesFor, onClose, onPlace }) {
+function PlaceNewDialog({ course, detail, groupNumber, labelOf, siblingOf, needs, placed, day, startTime, clashesFor, onClose, onPlace }) {
   const open = needs.filter((n) => !placed.some((m) => m.key === n.key));
   const [key, setKey] = useState(open[0]?.key ?? '');
   const need = needs.find((n) => n.key === key);
-  const sibling = detail?.slots.find((sl) => sl.type === need?.type && sl.groupNumber === withGroup);
+  const sibling = siblingOf(detail, need?.type);
   const [instructorId, setInstructorId] = useState(sibling?.instructor?._id ?? detail?.instructors[0]?._id ?? '');
   const [room, setRoom] = useState(sibling?.room ?? '');
   const [seats, setSeats] = useState(String(sibling?.maxCapacity ?? 25));
@@ -585,7 +622,7 @@ function PlaceNewDialog({ course, detail, groupNumber, withGroup, needs, placed,
             <Select value={key} onChange={(e) => setKey(e.target.value)}>
               {open.map((n) => (
                 <option key={n.key} value={n.key}>
-                  {n.type} {groupNumber}
+                  {labelOf(n)}
                 </option>
               ))}
             </Select>

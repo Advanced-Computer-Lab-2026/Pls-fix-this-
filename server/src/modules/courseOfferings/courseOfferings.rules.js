@@ -819,6 +819,28 @@ export function majorPartition(slots, major, offeringMajors) {
     .sort((a, b) => a[0] - b[0]);
 }
 
+// Req 25 (add a slot): a core course can't start a tutorial group or a lecture group its semester
+// doesn't have: a new group goes into every core course of the semester at once (Add a tutorial group).
+// Returns the message, or null when groupNumber is one the semester has.
+//   kind: 'tutorial' (tutorials and labs) or 'lecture'; existing: the semester's numbers of that kind
+//   "CHEM 102 is a core course, so a new tutorial group has to be added to every core course of CSEN
+//    semester 1 at once. CSEN semester 1 has tutorial groups 1-4. To add group 5, go to Offerings → ..."
+export function missingSemesterGroupMessage({ courseCode, major, semester, groupNumber, existing, kind = 'tutorial' }) {
+  if (existing.includes(Number(groupNumber))) return null;
+  const who = major ? `${major} semester ${semester}` : `semester ${semester}`;
+  const plural = existing.length === 1 ? '' : 's';
+  const has = existing.length ? `has ${kind} group${plural} ${formatGroups(existing)}` : `has no ${kind} groups yet`;
+  const what = kind === 'lecture' ? `lecture group ${groupNumber}` : `group ${groupNumber}`;
+  const how =
+    kind === 'lecture'
+      ? 'go to Offerings → Add a tutorial group and choose "A new lecture group"'
+      : 'go to Offerings → Add a tutorial group';
+  return (
+    `${courseCode} is a core course, so a new ${kind} group has to be added to every core course of ${who} at once. ` +
+    `${who.charAt(0).toUpperCase()}${who.slice(1)} ${has}. To add ${what}, ${how}.`
+  );
+}
+
 // "2 lecture groups (groups 1-10 and 11-20)" / "1 lecture group (groups 1-2)" / "no tutorial groups"
 export function partitionText(partition) {
   if (!partition.length) return 'no tutorial groups';
