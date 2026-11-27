@@ -18,7 +18,12 @@ const normalRules = [
 ];
 
 const advisingRules = [
-  { status: ADVISING_STATUS.REOPENED,  when: (c) => c.schedule?.status === 'Reopened' },
+  // Reopening (req 82) puts the schedule back to Draft with a reason; until it is marked ready again it
+  // is Reopened, not a plain Draft
+  {
+    status: ADVISING_STATUS.REOPENED,
+    when: (c) => c.schedule?.status === 'Reopened' || (c.schedule?.status === 'Draft' && Boolean(c.schedule?.reopenedAt)),
+  },
   { status: ADVISING_STATUS.PROCESSED, when: (c) => c.schedule?.status === 'Processed' },
 
   // Extra-hours flow (Sprint 2 data; skipped automatically while no data exists)

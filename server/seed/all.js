@@ -48,6 +48,8 @@ const STEPS = [
   'requests.seed.js',
   // Every requirement's case through the modules' services, then the checklist
   'evaluation-scenario.seed.js',
+  // Fresh accounts (64-70xx) in every pending-work state of the dashboard (req 122), with notifications
+  'pending-work.seed.js',
 ];
 
 const failed = [];

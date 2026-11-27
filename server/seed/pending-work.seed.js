@@ -13,7 +13,7 @@
 //     Change Request Pending    ready, then the student asked to change a tutorial
 //     Reopened                  processed, then reopened with a reason
 //     Not Started + requests    a pending mandatory-course removal; a pending exit exam
-//   Normal students (64-702x, CSEN semester 3)
+//   Normal students (64-702x, in CSEN 3's Spring groups, or another Spring study group if those are gone)
 //     Schedule Not Assigned, Swap Request Open, Swap Expired
 //   Notifications for all of them, their Advisors and the Coordinator (reqs 117, 119, 120)
 //
@@ -286,25 +286,33 @@ async function exitExamCase(student) {
   return 'exit exam for CSEN 702 pending';
 }
 
-// The CSEN 3 Spring tutorial groups (spring-term.seed.js makes them)
-async function csen3Groups(spring) {
-  const lecture = await LectureGroup.findOne({ termId: spring._id, major: 'CSEN', semester: 3 }).lean();
-  if (!lecture) throw new Error('the CSEN 3 Spring groups are missing: run seed/spring-term.seed.js first');
-  return TutorialGroup.find({ lectureGroupId: lecture._id }).sort({ tutorialNum: 1 }).lean();
+// The Spring study group the normal students go in: CSEN 3 (spring-term.seed.js makes it), or else any
+// Spring lecture group with at least two tutorial groups (a database where CSEN 3's were removed)
+async function swapCohort(spring) {
+  const lectures = await LectureGroup.find({ termId: spring._id }).lean();
+  lectures.sort((a, b) => Number(!(b.major === 'CSEN' && b.semester === 3)) - Number(!(a.major === 'CSEN' && a.semester === 3)));
+  for (const lecture of lectures) {
+    const groups = await TutorialGroup.find({ lectureGroupId: lecture._id }).sort({ tutorialNum: 1 }).lean();
+    if (groups.length >= 2) return { major: lecture.major, semester: lecture.semester, groups };
+  }
+  return null;
 }
 
-async function normalCase(student, spring, outcome, coordinator) {
+async function normalCase(student, spring, outcome, coordinator, cohort) {
   if (outcome === 'unassigned') return 'no Spring group: assign one in Schedule templates (req 30)';
-  const groups = await csen3Groups(spring);
-  const [t1, t2, t3] = groups.map((g) => String(g._id));
-  const home = outcome === 'swap-open' ? t1 : t2;
-  await assignStudents({ termId: String(spring._id), tutorialGroupId: home, studentIds: [String(student._id)] }, String(coordinator._id));
-  const request = await submitSwapRequest(asUser(student), { desiredGroupIds: outcome === 'swap-open' ? [t3] : [t1] });
-  if (outcome === 'swap-open') return 'in Spring CSEN 3 T1, open swap request for T3';
+  if (!cohort) throw new Error('Spring has no study group with two tutorial groups: run seed/spring-term.seed.js first');
+  const ids = cohort.groups.map((g) => String(g._id));
+  const name = (i) => `T${cohort.groups[i].tutorialNum}`;
+  const where = `Spring ${cohort.major} ${cohort.semester}`;
+  // open: from the first group to the last; expired: from the second group to the first
+  const [home, wanted] = outcome === 'swap-open' ? [0, ids.length - 1] : [1, 0];
+  await assignStudents({ termId: String(spring._id), tutorialGroupId: ids[home], studentIds: [String(student._id)] }, String(coordinator._id));
+  const request = await submitSwapRequest(asUser(student), { desiredGroupIds: [ids[wanted]] });
+  if (outcome === 'swap-open') return `in ${where} ${name(home)}, open swap request for ${name(wanted)}`;
   // The swap deadline passed with nobody taking it: the request is closed as Expired
   await SwapRequest.updateOne({ _id: idOf(request) }, { $set: { status: 'Expired' } });
   await backdate(SwapRequest, idOf(request), 9);
-  return 'in Spring CSEN 3 T2, a swap request for T1 that expired';
+  return `in ${where} ${name(home)}, a swap request for ${name(wanted)} that expired`;
 }
 
 // --- Notifications (reqs 117, 119, 120) ---------------------------------------------------------------
@@ -384,6 +392,7 @@ async function seed() {
             : scheduleCase(full, spring, outcome));
   }
 
+  const cohort = await swapCohort(spring);
   for (const [fullName, user, studentId, outcome] of NORMAL) {
     if (await User.exists({ studentId })) {
       console.log(`exists   ${studentId} ${fullName}`);
@@ -391,10 +400,10 @@ async function seed() {
     }
     const student = await User.create({
       fullName, gucEmail: `${user}@student.guc.edu.eg`, studentId, password: PASSWORD, role: 'student', studentType: 'normal',
-      faculty: 'MET', major: 'CSEN', currentSemester: 3, academicStanding: 'good_standing', gpa: 2.3, isActive: true,
+      faculty: 'MET', major: cohort?.major ?? 'CSEN', currentSemester: cohort?.semester ?? 3, academicStanding: 'good_standing', gpa: 2.3, isActive: true,
     });
     created.push({ student, outcome });
-    await run(`${studentId} ${fullName} (normal)`, () => normalCase(student, spring, outcome, coordinator));
+    await run(`${studentId} ${fullName} (normal)`, () => normalCase(student, spring, outcome, coordinator, cohort));
   }
 
   await run('notifications', () => notifications(created, coordinator));
