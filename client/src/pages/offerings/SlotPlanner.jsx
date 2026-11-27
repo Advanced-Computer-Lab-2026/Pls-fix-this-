@@ -575,7 +575,7 @@ function SlotEditor({ row, label, majors, severalMajors, instructors, instructor
             </Button>
           )}
           <Button variant="primary" onClick={onDone}>
-            Done →
+            Done
           </Button>
         </div>
       </div>

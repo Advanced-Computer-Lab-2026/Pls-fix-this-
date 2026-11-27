@@ -2,19 +2,37 @@
 import Joi from 'joi';
 import { SEASONS } from './academicTerms.rules.js';
 
+// Plain messages: an empty date box arrives as '' and Joi would call it "not in ISO 8601 date format".
+// Each message starts with the field's key so the form can show it under that field.
+const date = () =>
+  Joi.date().iso().invalid('').messages({
+    'any.invalid': '{{#label}} is required',
+    'any.required': '{{#label}} is required',
+    'date.base': '{{#label}} is required',
+    'date.format': '{{#label}} is not a valid date',
+  })
+    // one problem per field: an empty box is "required", not also "not a valid date"
+    .error((errors) => errors.slice(0, 1));
+
 const fields = {
   academicYear: Joi.string().pattern(/^\d{4}\/\d{4}$/).messages({
+    'any.required': '{{#label}} is required',
+    'string.empty': '{{#label}} is required',
     'string.pattern.base': 'academicYear must look like 2026/2027',
   }),
-  season: Joi.string().valid(...SEASONS),
-  startDate: Joi.date().iso(),
-  endDate: Joi.date().iso(),
-  teachingStartDate: Joi.date().iso(),
-  teachingEndDate: Joi.date().iso(),
-  registrationStartDate: Joi.date().iso(),
-  registrationEndDate: Joi.date().iso(),
-  advisingDeadline: Joi.date().iso(),
-  swapDeadline: Joi.date().iso(),
+  season: Joi.string().empty('').valid(...SEASONS).messages({
+    'any.required': '{{#label}} is required',
+    'string.empty': '{{#label}} is required',
+    'any.only': `{{#label}} must be ${SEASONS.join(', ')}`,
+  }),
+  startDate: date(),
+  endDate: date(),
+  teachingStartDate: date(),
+  teachingEndDate: date(),
+  registrationStartDate: date(),
+  registrationEndDate: date(),
+  advisingDeadline: date(),
+  swapDeadline: date(),
 };
 
 // Creating a term: every field is required

@@ -98,3 +98,457 @@
     display: none;
   }
 }
+
+/* ---------- New / edit / view term: the dates on the left, the whole term on a calendar ---------- */
+.term-editor {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-separator-strong);
+  border-top: 3px solid var(--accent-500);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.term-editor-errors {
+  padding: var(--space-4) var(--space-5) 0;
+}
+
+.term-editor-body {
+  display: grid;
+  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+}
+
+.term-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-right: 1px solid var(--color-separator);
+}
+
+.term-editor-cal {
+  padding: var(--space-5);
+}
+
+.term-editor-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--color-separator);
+  background: var(--color-surface-sunken);
+}
+
+.term-editor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* A group of dates (Term, Teaching, Registration, Deadlines) with its colour mark */
+.term-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.term-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.term-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.term-input {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.term-input-error {
+  color: var(--tone-danger-fg);
+  font-size: var(--text-footnote-size);
+}
+
+.term-deadline {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.term-deadline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-medium);
+}
+
+/* The view: one compact row per group (its dates, then how long and where it stands) */
+.term-view-list {
+  gap: 0;
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.term-view-row {
+  display: grid;
+  grid-template-columns: 0.7rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.term-view-row:last-child {
+  border-bottom: 0;
+}
+
+.term-view-row > .term-legend-mark {
+  margin-top: 0.3rem;
+}
+
+.term-view-row.is-past {
+  opacity: 0.55;
+}
+
+.term-view-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.term-view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.term-view-title {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.term-view-when {
+  font-weight: var(--weight-semibold);
+}
+
+/* The key: what each colour on the calendar means */
+.term-legend-mark {
+  display: inline-block;
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+}
+
+.term-legend-mark.is-term {
+  border: 1.5px solid var(--accent-500);
+  background: var(--accent-50);
+}
+
+.term-legend-mark.is-teaching {
+  background: var(--accent-100);
+}
+
+.term-legend-mark.is-registration {
+  background: var(--blue-600);
+}
+
+.term-legend-mark.is-advising,
+.term-legend-mark.is-swap {
+  border-radius: 50%;
+}
+
+.term-legend-mark.is-advising {
+  background: var(--tone-success-fg);
+}
+
+.term-legend-mark.is-swap {
+  background: var(--accent-700);
+}
+
+/* The calendar: the term's months, three across */
+.term-cal {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-5) var(--space-6);
+}
+
+.term-cal-empty {
+  display: grid;
+  place-items: center;
+  min-height: 16rem;
+  margin: 0;
+  text-align: center;
+}
+
+.term-cal-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+}
+
+.term-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.term-cal-weekday {
+  padding-bottom: 2px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  text-align: center;
+}
+
+.term-cal-day {
+  display: grid;
+  place-items: center;
+  height: 1.75rem;
+  border-radius: 5px;
+  font-size: var(--text-footnote-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.term-cal-day.is-term {
+  background: var(--accent-50);
+}
+
+.term-cal-day.is-teaching {
+  background: var(--accent-100);
+}
+
+.term-cal-day.is-registration {
+  background: color-mix(in srgb, var(--blue-600) 14%, var(--color-surface));
+  color: var(--blue-600);
+}
+
+.term-cal-day.is-edge {
+  background: var(--accent-500);
+  color: #fff;
+  font-weight: var(--weight-semibold);
+}
+
+.term-cal-day.is-advising,
+.term-cal-day.is-swap {
+  border-radius: 50%;
+  color: #fff;
+  font-weight: var(--weight-semibold);
+}
+
+.term-cal-day.is-advising {
+  background: var(--tone-success-fg);
+}
+
+.term-cal-day.is-swap {
+  background: var(--accent-700);
+}
+
+@media (max-width: 52rem) {
+  .term-editor-body {
+    grid-template-columns: 1fr;
+  }
+
+  .term-editor-form {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-separator);
+  }
+}
+
+/* ---------- Compact editor: one line per group ---------- */
+.term-editor-body {
+  grid-template-columns: minmax(20rem, 27rem) minmax(0, 1fr);
+}
+
+.term-editor-form {
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.term-editor-cal {
+  padding: var(--space-4) var(--space-5);
+}
+
+.term-editor-foot {
+  padding: var(--space-3) var(--space-5);
+}
+
+.term-row {
+  display: grid;
+  grid-template-columns: 7.25rem minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2px var(--space-2);
+}
+
+.term-row.is-single {
+  grid-template-columns: 7.25rem minmax(0, 1fr);
+}
+
+.term-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+}
+
+/* the note sits under the dates */
+.term-row-note {
+  grid-column: 2 / -1;
+  min-height: 0;
+}
+
+.term-row-note:empty {
+  display: none;
+}
+
+/* Smaller date boxes */
+.term-editor .input {
+  min-height: 2.125rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: var(--text-callout-size);
+}
+
+.term-editor .field-label {
+  font-size: var(--text-footnote-size);
+}
+
+/* A slightly smaller calendar */
+.term-cal {
+  gap: var(--space-4) var(--space-5);
+}
+
+.term-cal-day {
+  height: 1.5rem;
+}
+
+/* The deadlines stay round: a circle as wide as it is tall, in the middle of its cell */
+.term-cal-day.is-advising,
+.term-cal-day.is-swap {
+  justify-self: center;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* ---------- Picking one item: the left rows are buttons, the calendar shows only it ---------- */
+button.term-view-row {
+  width: 100%;
+  margin: 0;
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--color-separator);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.term-view-row:hover,
+.term-focus:hover {
+  background: var(--color-surface-sunken);
+}
+
+button.term-view-row.is-focused,
+.term-focus.is-focused {
+  background: var(--color-accent-soft);
+  opacity: 1;
+}
+
+.term-focus {
+  justify-content: flex-start;
+  margin: 0 0 0 calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.term-cal-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 1.75rem;
+  margin-bottom: var(--space-3);
+}
+
+.term-cal-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+/* Months far apart: a full-width note between them */
+.term-cal-gap {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-1) 0;
+  border-top: 1px dashed var(--color-separator-strong);
+  text-align: center;
+}
+
+/* ---------- Term vs teaching: the same orange family, teaching clearly stronger ---------- */
+.term-editor,
+.term-cal,
+.term-view-list {
+  --term-teaching-fill: color-mix(in srgb, var(--accent-500) 26%, var(--color-surface));
+  --term-teaching-strong: color-mix(in srgb, var(--accent-500) 62%, var(--color-surface));
+}
+
+/* Term: a pale fill with an orange outline. Teaching: a solid, deeper peach */
+.term-legend-mark.is-term {
+  border: 1.5px solid var(--accent-500);
+  background: var(--accent-50);
+}
+
+.term-legend-mark.is-teaching {
+  border: 0;
+  background: var(--term-teaching-strong);
+}
+
+.term-cal-day.is-teaching {
+  background: var(--term-teaching-fill);
+}
+
+/* A day two items share (e.g. term and teaching start together): both colours, split diagonally */
+.term-cal-day.is-split {
+  color: #fff;
+  font-weight: var(--weight-semibold);
+  text-shadow: 0 0 2px rgb(0 0 0 / 0.45);
+}
