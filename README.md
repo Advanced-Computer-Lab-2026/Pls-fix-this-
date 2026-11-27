@@ -171,7 +171,7 @@ The app has four roles: **student** (normal or advising), **advisor**, **coordin
 - Mandatory courses (failed and unattended), the courses the student is eligible for in a term, and removal requests for mandatory courses.
 - Build a draft schedule: create it, add the mandatory courses, add or remove other courses, see selected, allowed, extra and remaining credit hours, pick lecture, tutorial and lab slots with remaining seats, and save and continue later.
 - See every validation issue (missing slots, time clashes, full slots, missing mandatory courses, prerequisites), then mark the schedule ready for the student, process it, or reopen it with a reason.
-- Add the bachelor project in Winter or Spring for an eligible student.
+- Add the bachelor project in Winter or Spring for an eligible student. With it the student may take at most 2 core courses and 2 humanities, as extra hours (checked across all of the term's requests).
 - Request extra credit hours (and withdraw the request), and request an exit exam for a student with exactly one remaining failed course.
 - Create, update, delete and submit graduation plans that place every remaining course in the next terms.
 - Answer slot-change requests after comparing the current slot with the alternatives (seats and clashes).
@@ -193,6 +193,8 @@ The app has four roles: **student** (normal or advising), **advisor**, **coordin
 - Academic terms with registration, advising and swap deadlines.
 - The course catalogue: create, view, update and delete courses, and import many courses from a CSV file.
 - Course offerings for a term with their lecture, tutorial and lab slots: create, update, delete, publish and unpublish, and copy the offerings of a previous term into a new one.
+- When creating an offering, the app blocks a course that is already offered to the same groups in that term, only allows the majors the course is given to, and warns when a group is outside the course's recommended semester.
+- Manage groups: add a tutorial group (or a new lecture group) to every core course of a semester at once, or remove one from all of them, so a group is always the same students in every course.
 - Activity history and financial records, like the coordinator.
 
 ## Code examples
@@ -299,7 +301,7 @@ export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = 
    - `server/.env` from `server/.env.example`. You need at least `MONGO_URI`, `PORT`, `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`. The Resend, Stripe and Google values are needed only for emails, card payments and calendar sync.
    - `client/.env` from `client/.env.example` (the Stripe publishable test key).
 
-4. Fill the database with the evaluation data (this deletes everything in the database first):
+4. Fill the database with the evaluation data (this deletes everything in the database first, and takes about 25 to 30 minutes):
 
    ```bash
    cd server
@@ -307,7 +309,9 @@ export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = 
    npm run seed:all
    ```
 
-   Every seeded account uses the password `Password1234!`.
+   Every seeded account uses the password `Password1234!`. Check that the output ends with `All seeds finished.` The last step adds fresh accounts (student IDs `64-70xx`) in every state of the pending-work dashboard.
+
+   The data lives in the database, not in the repository: pulling new code does not change it, and you only seed again to reset it or to fill a new, empty database.
 
 5. Start the server (in `server/`). `npm run dev` also starts the Stripe CLI for card payments:
 
@@ -459,6 +463,6 @@ Things that still need work (see [Build status](#build-status)):
 
 ## License
 
-This project is licensed under the **Apache License 2.0**, as required because the project uses Stripe. You may use, change and share the code as long as you keep the license and copyright notices. See the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) for the full text.
+This project is licensed under the **Apache License 2.0**, as required because the project uses Stripe. You may use, change and share the code as long as you keep the license and copyright notices. The full text is in [LICENSE](LICENSE).
 
 The libraries we use keep their own licenses (most of them are MIT).
