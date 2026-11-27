@@ -63,7 +63,7 @@ const ADVISING = [
   ['Karim Wahba', 'karim.wahba', '64-7006', 'DMET', 9, 'advisor@guc.edu.eg', null, 'extra-paid'],
   ['Rana Helmy', 'rana.helmy', '64-7007', 'CSEN', 3, 'nadine.saleh@guc.edu.eg', null, 'draft'],
   ['Omar Fekry', 'omar.fekry', '64-7008', 'DMET', 5, 'sara.mahmoud@guc.edu.eg', null, 'ready'],
-  ['Youssef Adly', 'youssef.adly', '64-7009', 'CSEN', 5, 'advisor2@guc.edu.eg', null, 'change-request'],
+  ['Youssef Adly', 'youssef.adly', '64-7009', 'DMET', 5, 'advisor2@guc.edu.eg', null, 'change-request'],
   ['Salma Ezz', 'salma.ezz', '64-7010', 'CSEN', 3, 'hossam.fawzy@guc.edu.eg', null, 'reopened'],
   ['Habiba Nour', 'habiba.nour', '64-7011', 'CSEN', 5, 'advisor@guc.edu.eg', { 'CSEN 301': [['F', 'Regular']] }, 'removal'],
   ['Tarek Samy', 'tarek.samy', '64-7012', 'CSEN', 9, 'sara.mahmoud@guc.edu.eg', { 'CSEN 702': [['F', 'Regular']] }, 'exit-exam'],
