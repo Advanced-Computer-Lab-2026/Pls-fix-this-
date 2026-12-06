@@ -1,0 +1,377 @@
+/* The Living plan: an accepted plan compared with what happened, and the student's new path.
+   Uses the theme tokens only, so it follows light and dark mode. */
+.lp {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border: 1px solid var(--tone-warning-fg);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.lp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.lp-head h2 {
+  margin: 0;
+  font-size: var(--text-title3-size);
+}
+
+.lp-eyebrow {
+  margin: 0 0 var(--space-1);
+  color: var(--tone-warning-fg);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.lp-sub {
+  margin: var(--space-2) 0 0;
+  max-width: 46rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.lp-muted {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-code {
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+/* On track: one quiet line */
+.lp-ontrack {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-size: var(--text-callout-size);
+}
+
+/* Last semester before -> after */
+.lp-outlook {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 11rem;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  text-align: right;
+}
+
+.lp-outlook.is-good {
+  background: var(--accent-50);
+  color: var(--accent-700);
+}
+
+.lp-outlook.is-bad {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.lp-outlook-label,
+.lp-outlook-note {
+  font-size: var(--text-footnote-size);
+}
+
+.lp-outlook-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  font-size: var(--text-title3-size);
+}
+
+.lp-was {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+/* One card per affected course */
+.lp-issues {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.lp-issue {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.lp-issue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.lp-reco {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--tone-accent-fg);
+  font-size: var(--text-callout-size);
+}
+
+.lp-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+
+.lp-option {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.lp-option:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.lp-option:disabled {
+  cursor: default;
+}
+
+.lp-option:disabled:not(.is-selected) {
+  opacity: 0.65;
+}
+
+.lp-option.is-selected {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.lp-option-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-option-kind {
+  flex: 1;
+}
+
+.lp-option-term {
+  font-weight: var(--weight-semibold);
+}
+
+.lp-option-meta {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-option-meta.is-good {
+  color: var(--accent-700);
+}
+
+.lp-option-meta.is-bad {
+  color: var(--tone-danger-fg);
+}
+
+.lp-option-meta.is-warn {
+  color: var(--tone-warning-fg);
+}
+
+.lp-badge {
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-surface);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.lp-tag.is-good {
+  background: var(--accent-50);
+  color: var(--accent-700);
+}
+
+.lp-tag.is-bad {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.lp-tag.is-warn {
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+}
+
+.lp-tag.is-accent,
+.lp-tag.is-info {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+.lp-warnings {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.lp-savebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+/* Side by side: term | accepted plan | new path */
+.lp-timeline {
+  display: grid;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.lp-row {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 1px solid var(--color-separator);
+}
+
+.lp-row-head {
+  border-top: 0;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-row-head > span {
+  padding: var(--space-2) var(--space-4);
+}
+
+.lp-row.is-ended {
+  background: color-mix(in srgb, var(--color-surface-sunken) 50%, transparent);
+}
+
+.lp-row.is-running .lp-when-name::after {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: var(--space-2);
+  border-radius: 999px;
+  background: var(--color-accent);
+  vertical-align: middle;
+}
+
+.lp-when {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+
+.lp-when-name {
+  font-weight: var(--weight-semibold);
+}
+
+.lp-cell {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 1px solid var(--color-separator);
+  list-style: none;
+}
+
+.lp-cell.is-empty {
+  color: var(--color-text-secondary);
+}
+
+.lp-course {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-callout-size);
+}
+
+.lp-course .lp-name {
+  color: var(--color-text-secondary);
+}
+
+.lp-course.is-struck .lp-code,
+.lp-course.is-struck .lp-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--tone-danger-fg);
+}
+
+.lp-course.is-accent,
+.lp-course.is-warn {
+  margin: 0 calc(var(--space-2) * -1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.lp-course.is-accent {
+  background: var(--tone-accent-bg);
+}
+
+.lp-course.is-warn {
+  background: var(--tone-warning-bg);
+}
+
+@media (max-width: 800px) {
+  .lp-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .lp-when {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+
+  .lp-cell:first-of-type {
+    border-left: 0;
+  }
+
+  .lp-outlook {
+    text-align: left;
+  }
+}
