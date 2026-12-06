@@ -13,6 +13,7 @@ import schedulePreferenceRoutes from './modules/schedule-preferences/schedule-pr
 import mandatoryRemovalRoutes from './modules/mandatory-removals/mandatory-removals.routes.js';
 import studentListRoutes from './modules/student_list/index.js';
 import advisorRoutes from './modules/advisors/routes.js';
+import advisorLeaveRoutes from './modules/advisor-leaves/advisor-leaves.routes.js';
 import userRoutes from './modules/users/users.routes.js';
 import academicTermsRoutes from './modules/academicTerms/academicTerms.routes.js';
 import courseOfferingRoutes from './modules/courseOfferings/courseOfferings.routes.js';
@@ -51,6 +52,7 @@ router.use('/schedule-preferences', schedulePreferenceRoutes);
 router.use('/mandatory-removals', mandatoryRemovalRoutes);
 router.use('/students', studentListRoutes);
 router.use('/advisors', advisorRoutes);
+router.use('/advisor-leaves', advisorLeaveRoutes);
 router.use('/wallets', walletRoutes);
 router.use('/users', userRoutes);
 router.use('/courses', courseRoutes);

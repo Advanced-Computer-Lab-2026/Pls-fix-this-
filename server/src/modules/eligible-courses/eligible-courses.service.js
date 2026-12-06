@@ -40,6 +40,8 @@ import { validateSchedule, mandatoryDueInTerm } from './eligible-courses.rules.j
 // imports this file; that's fine because both only call each other inside functions.
 import { getDraft } from '../advisingSchedules/advisingSchedules.service.js';
 import { touchSchedule } from '../schedules/schedules.service.js';
+// Sprint 3: an advisor on sick leave may still view (never act for) the students covered for them
+import { isOnLeaveAdvisorOf } from '../advisor-leaves/advisor-leaves.rules.js';
 
 // The courses in the student's draft for the term (Team 4's req 71 list, with Team 5's req 63
 // mandatory ones): [{ courseId, courseCode, courseName, creditHours, offeringId, mandatory }].
@@ -68,7 +70,7 @@ export async function getEligibleCourses(user, studentId, termId) {
   // 1. An active advising student (404), the user may plan for them (403), and the term (404)
   const student = await findStudentByStudentId(studentId);
   if (!isPlannableStudent(student)) throw new NotFoundError('Advising student not found');
-  if (!canPlanForStudent(user, student)) {
+  if (!canPlanForStudent(user, student) && !isOnLeaveAdvisorOf(user, student)) {
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
@@ -126,7 +128,7 @@ export async function getCourseSlots(user, studentId, { termId, courseCode }) {
   // 1. The student (404), who may plan for them (403), the term and the course (404)
   const student = await findStudentByStudentId(studentId);
   if (!isPlannableStudent(student)) throw new NotFoundError('Advising student not found');
-  if (!canPlanForStudent(user, student)) {
+  if (!canPlanForStudent(user, student) && !isOnLeaveAdvisorOf(user, student)) {
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);
@@ -409,7 +411,7 @@ export async function getScheduleValidation(user, studentId, termId) {
   // 1. The student (404), who may plan for them (403) and the term (404)
   const student = await findStudentByStudentId(studentId);
   if (!isPlannableStudent(student)) throw new NotFoundError('Advising student not found');
-  if (!canPlanForStudent(user, student)) {
+  if (!canPlanForStudent(user, student) && !isOnLeaveAdvisorOf(user, student)) {
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   const term = await getTermById(termId);

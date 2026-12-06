@@ -28,6 +28,10 @@ import { MyPreferencesPage } from './pages/academic/MyPreferencesPage.jsx';
 import { StudentsPage } from './pages/students/StudentsPage.jsx';
 import { StudentDetailsPage } from './pages/students/StudentDetailsPage.jsx';
 import { AdvisorsPage } from './pages/staff/AdvisorsPage.jsx';
+// Sprint 3: sick leave and the temporary cover of the advisor's students
+import { SickLeavePage } from './pages/leaves/SickLeavePage.jsx';
+import { CoverRequestsPage } from './pages/leaves/CoverRequestsPage.jsx';
+import { AdvisorLeavesPage, AdvisorLeavePage } from './pages/leaves/AdvisorLeavesPage.jsx';
 import { AccountsPage } from './pages/staff/AccountsPage.jsx';
 import { AdvisingStudentsPage } from './pages/advising/AdvisingStudentsPage.jsx';
 import { AdvisingDetailsPage } from './pages/advising/AdvisingDetailsPage.jsx';
@@ -161,6 +165,8 @@ export default function App() {
           {/* Coordinators */}
           <Route element={<ProtectedRoute roles={['coordinator']} />}>
             <Route path="/advisors" element={<AdvisorsPage />} />
+            <Route path="/advisor-leaves" element={<AdvisorLeavesPage />} />
+            <Route path="/advisor-leaves/:id" element={<AdvisorLeavePage />} />
             <Route path="/mandatory-removals" element={<RemovalRequestsPage />} />
             <Route path="/mandatory-removals/:id" element={<RemovalRequestPage />} />
             <Route path="/extra-hours" element={<ExtraHoursRequestsPage />} />
@@ -181,6 +187,8 @@ export default function App() {
           <Route element={<ProtectedRoute roles={['advisor']} />}>
             <Route path="/advising" element={<AdvisingStudentsPage />} />
             <Route path="/advising/:studentId" element={<AdvisingDetailsPage />} />
+            <Route path="/sick-leave" element={<SickLeavePage />} />
+            <Route path="/cover-requests" element={<CoverRequestsPage />} />
           </Route>
 
           {/* Advisors and coordinators: slot-change requests (reqs 43-46) */}

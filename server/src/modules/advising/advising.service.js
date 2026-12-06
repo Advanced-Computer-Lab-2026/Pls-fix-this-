@@ -1,7 +1,7 @@
 // Service: all business logic; reads other modules only through their services
 import { AppError, NotFoundError } from '../../core/errors/AppError.js';
 import { escapeRegex } from '../../core/utils/escapeRegex.js';
-import { findStudents, findStudentByStudentId, findAdvisingAdvisors } from '../users/users.service.js';
+import { findStudents, findStudentByStudentId, findAdvisingAdvisors, findUserById } from '../users/users.service.js';
 import {
   findCurriculum,
   getCourseOutcomes,
@@ -50,20 +50,24 @@ export async function listAdvisingStudents({ search, advisor, major, reason, sta
     const pattern = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [{ studentId: pattern }, { fullName: pattern }, { gucEmail: pattern }];
   }
-  if (advisor) filter.advisorId = advisor;
+  // The advisor's students: assigned to them, or (Sprint 3) covered for them while they are on leave
+  if (advisor) {
+    filter.$and = [{ $or: [{ advisorId: advisor }, { advisorHistory: { $elemMatch: { to: null, temporary: true, coverFor: advisor } } }] }];
+  }
   // Exact major, any case, the same as Team 2's student list
   if (major) filter.major = new RegExp(`^${escapeRegex(major)}$`, 'i');
   if (reason) filter.advisingReasons = reason;
 
   const students = await findStudents(filter);
   const ids = students.map((student) => student._id);
+  const covers = await coversOf(students);
   const [contextByStudent, submittedPlans] = await Promise.all([
     loadContext(ids),
     findStudentsWithSubmittedPlans(ids),
   ]);
   return students
     .map((student) =>
-      toListItem(student, contextByStudent.get(String(student._id)), submittedPlans.has(String(student._id)))
+      toListItem(student, contextByStudent.get(String(student._id)), submittedPlans.has(String(student._id)), covers.get(String(student._id)))
     )
     .filter(
       (student) =>
@@ -87,7 +91,7 @@ export async function getAdvisingStudent(studentId) {
     findStudentsWithSubmittedPlans([student._id]),
   ]);
   return {
-    ...toListItem(student, contextByStudent.get(String(student._id)), submittedPlans.has(String(student._id))),
+    ...toListItem(student, contextByStudent.get(String(student._id)), submittedPlans.has(String(student._id)), (await coversOf([student])).get(String(student._id))),
     faculty: student.faculty,
     gpa,
   };
@@ -242,7 +246,20 @@ function getPendingRequestTypes(context = {}, hasSubmittedPlan = false) {
 }
 
 // Same keys as Team 2's student list, so one student reads the same everywhere
-function toListItem(student, context, hasSubmittedPlan = false) {
+// Sprint 3: students covered while their advisor is on sick leave -> Map of id -> { coverFor, until }
+async function coversOf(students) {
+  const open = students
+    .map((student) => [student, (student.advisorHistory ?? []).find((entry) => !entry.to && entry.temporary)])
+    .filter(([, entry]) => entry);
+  const names = new Map();
+  for (const id of new Set(open.map(([, entry]) => String(entry.coverFor)))) {
+    const advisor = await findUserById(id);
+    if (advisor) names.set(id, { fullName: advisor.fullName, gucEmail: advisor.gucEmail });
+  }
+  return new Map(open.map(([student, entry]) => [String(student._id), { coverFor: names.get(String(entry.coverFor)) ?? null, until: entry.until ?? null }]));
+}
+
+function toListItem(student, context, hasSubmittedPlan = false, cover = null) {
   const { status, blockingStep } = calculateWorkflowStatus(student, context);
   const advisor = student.advisorId;
   return {
@@ -260,6 +277,8 @@ function toListItem(student, context, hasSubmittedPlan = false) {
     blockingStep,
     lastUpdate: calculateLastUpdate(student, context),
     pendingRequestTypes: getPendingRequestTypes(context, hasSubmittedPlan),
+    // Sprint 3: only while the student is covered for an advisor on sick leave
+    ...(cover && { coveringFor: cover }),
   };
 }
 

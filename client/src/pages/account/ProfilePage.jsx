@@ -147,6 +147,14 @@ export function ProfilePage() {
                   <div className="stack-xs">
                     <strong>{profile.assignedAdvisor.fullName}</strong>
                     <a href={`mailto:${profile.assignedAdvisor.gucEmail}`}>{profile.assignedAdvisor.gucEmail}</a>
+                    {/* Sprint 3: a temporary advisor while the student's own advisor is on sick leave */}
+                    {profile.advisorCover && (
+                      <span className="text-footnote text-secondary">
+                        Temporary advisor
+                        {profile.advisorCover.coverFor ? `, covering for ${profile.advisorCover.coverFor.fullName}` : ''}
+                        {profile.advisorCover.until ? ` until ${new Date(profile.advisorCover.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <p className="text-callout text-secondary">No advisor assigned yet.</p>

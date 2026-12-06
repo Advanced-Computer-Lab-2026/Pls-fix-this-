@@ -5,6 +5,7 @@ import app from './src/app.js';
 import { connectDB } from './src/config/db.js';
 import { assertAuthConfig } from './src/config/auth.js';
 import { startScheduledJobs, DAY, HOUR } from './src/shared/services/scheduler.service.js';
+import { endDueLeaves } from './src/modules/advisor-leaves/advisor-leaves.service.js';
 import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
 import { deadlineReminderJob } from './src/modules/deadline-reminders/deadline-reminders.service.js';
 
@@ -24,6 +25,8 @@ async function bootstrap() {
   startScheduledJobs([
     { name: 'probation-warnings', everyMs: DAY, run: probationWarningJob },
     { name: 'deadline-reminders', everyMs: 6 * HOUR, run: deadlineReminderJob },
+    // Sprint 3: sick leaves whose return date has come end, and their students go back to their advisor
+    { name: 'advisor-leaves', everyMs: HOUR, run: () => endDueLeaves() },
   ]);
 }
 bootstrap();

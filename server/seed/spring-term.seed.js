@@ -15,6 +15,8 @@
 // Builds the term once: when it already has offerings (other than the bachelor project's) it does
 // nothing, so the shared seed can run again. Run from server/ after winter-schedules.seed.js and
 // bachelor.seed.js:  node seed/spring-term.seed.js
+import dotenv from 'dotenv';
+dotenv.config();
 import mongoose from 'mongoose';
 import { connectDB } from '../src/config/db.js';
 import User from '../src/modules/users/user.model.js';

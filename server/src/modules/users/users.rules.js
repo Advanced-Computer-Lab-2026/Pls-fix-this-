@@ -27,6 +27,18 @@ export function buildProfile(user, scheduleStatus) {
     currentSemester: user.currentSemester,
     academicStanding: user.academicStanding,
     assignedAdvisor: advisor ? { fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null,
+    // Sprint 3: only while the advisor is on sick leave: who the temporary advisor covers for, until when
+    ...(advisor && coverOf(user.advisorHistory) && { advisorCover: coverOf(user.advisorHistory) }),
     scheduleStatus,
+  };
+}
+
+// The open temporary entry of an advisor history (a sick-leave cover), or null
+export function coverOf(history = []) {
+  const open = (history ?? []).find((entry) => !entry.to && entry.temporary);
+  if (!open) return null;
+  return {
+    coverFor: open.coverFor?.fullName ? { fullName: open.coverFor.fullName, gucEmail: open.coverFor.gucEmail } : null,
+    until: open.until ?? null,
   };
 }

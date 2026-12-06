@@ -50,6 +50,8 @@ const STEPS = [
   'evaluation-scenario.seed.js',
   // Fresh accounts (64-70xx) in every pending-work state of the dashboard (req 122), with notifications
   'pending-work.seed.js',
+  // Sprint 3: sick leaves (one covered, one waiting for cover, one ended)
+  'advisor-leave.seed.js',
 ];
 
 const failed = [];

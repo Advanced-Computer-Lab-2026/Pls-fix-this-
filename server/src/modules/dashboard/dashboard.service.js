@@ -31,9 +31,9 @@ const advisorOf = (student) => {
   return advisor?._id ? { id: advisor._id, fullName: advisor.fullName, gucEmail: advisor.gucEmail } : null;
 };
 
-// One row per active student
-async function loadRows() {
-  const students = await findStudents({ isActive: true });
+// One row per active student (or per student of `filter`)
+async function loadRows(filter = { isActive: true }) {
+  const students = await findStudents(filter);
   const ids = students.map((s) => s._id);
   const [contexts, ...pendingSets] = await Promise.all([
     loadWorkflowContext(ids),
@@ -79,4 +79,11 @@ export async function getDashboard({ page, limit, pendingOnly, ...filters } = {}
     students: chosen.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
     pagination: { page: pageNumber, limit: pageSize, total: chosen.length, totalPages: Math.ceil(chosen.length / pageSize) },
   };
+}
+
+// Sprint 3 (sick-leave handover report): the same row as the dashboard, for some students only:
+// workflow status, blocking step and the requests waiting on a decision. → Map of id -> row
+export async function getStudentsWork(studentIds) {
+  const rows = await loadRows({ _id: { $in: studentIds } });
+  return new Map(rows.map((row) => [String(row.id), row]));
 }

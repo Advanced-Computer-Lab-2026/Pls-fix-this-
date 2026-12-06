@@ -3,6 +3,7 @@ import User from '../users/user.model.js';
 import { AdvisorError, parseEmail } from './validation.js';
 import { notifyAdvisorAdded, notifyAdvisorRemoved } from './advisorNotification.service.js';
 import { notifyAdvisorAssigned } from '../staff-notifications/staff-notifications.service.js';
+import { isAdvisorOnLeave } from '../advisor-leaves/advisor-leaves.service.js';
 
 const FIELDS = 'fullName gucEmail isActive inAdvisingSystem';
 
@@ -127,6 +128,10 @@ export async function assignAdvisor(rawStudentId, rawAdvisorId, assignedBy) {
   if (advisor.inAdvisingSystem !== true) {
     throw new AdvisorError(400, 'This advisor is not in the advising system');
   }
+  // Sprint 3: an advisor on sick leave gets no new students (their students are covered meanwhile)
+  if (await isAdvisorOnLeave(advisor._id)) {
+    throw new AdvisorError(409, 'This advisor is on sick leave; choose another advisor');
+  }
 
   // One atomic update: switch the advisor, close the open history entry at the moment the new one
   // starts, and log the new one. Nothing else on the student is touched, so schedule, requests and
@@ -181,6 +186,79 @@ export async function assignAdvisor(rawStudentId, rawAdvisorId, assignedBy) {
     throw new AdvisorError(400, 'Only advising students can be assigned an advisor');
   }
   throw new AdvisorError(409, 'This advisor is already assigned to this student');
+}
+
+// --- Sprint 3: sick-leave cover ------------------------------------------------------------------
+// While an advisor is on sick leave, the cover becomes the student's advisor (a temporary entry in the
+// history), so every existing check of "the student's own advisor" works for the cover; when the leave
+// ends the original advisor is put back. Both are one atomic update, like assignAdvisor above, and
+// only switch a student who is still with the expected advisor (fromAdvisorId).
+
+// The history update: close the open entry at `now`, and append `entry`
+const switchPipeline = (advisorId, entry, now) => [
+  {
+    $set: {
+      advisorId,
+      advisorHistory: {
+        $concatArrays: [
+          {
+            $map: {
+              input: { $ifNull: ['$advisorHistory', []] },
+              as: 'previous',
+              in: {
+                $cond: [{ $ifNull: ['$$previous.to', false] }, '$$previous', { $mergeObjects: ['$$previous', { to: now }] }],
+              },
+            },
+          },
+          [entry],
+        ],
+      },
+    },
+  },
+];
+const oid = (value) => new mongoose.Types.ObjectId(String(value?._id ?? value));
+
+// Moves each student who is still with `fromAdvisorId` to `toAdvisorId`. → the students moved
+async function switchStudents(studentIds, fromAdvisorId, toAdvisorId, assignedBy, extra = {}) {
+  const now = new Date();
+  const moved = [];
+  for (const studentId of studentIds) {
+    const entry = { advisor: oid(toAdvisorId), assignedAt: now, to: null, ...(assignedBy && { assignedBy: oid(assignedBy) }), ...extra };
+    const updated = await User.findOneAndUpdate(
+      { _id: oid(studentId), role: 'student', studentType: 'advising', advisorId: oid(fromAdvisorId) },
+      switchPipeline(oid(toAdvisorId), entry, now),
+      { returnDocument: 'after', updatePipeline: true }
+    ).select(STUDENT_OUT).lean();
+    if (updated) moved.push(updated);
+  }
+  return moved;
+}
+
+// The cover takes the students of the advisor on leave until `until`. → the students moved
+export function setTemporaryAdvisor(studentIds, { coverId, originalId, leaveId, until, assignedBy }) {
+  return switchStudents(studentIds, originalId, coverId, assignedBy, {
+    temporary: true, coverFor: oid(originalId), leave: oid(leaveId), until: new Date(until),
+  });
+}
+
+// The leave ended: students still with the cover go back to the original advisor. → the students moved
+export function restoreAdvisor(studentIds, { coverId, originalId, assignedBy }) {
+  return switchStudents(studentIds, coverId, originalId, assignedBy);
+}
+
+// The leave was extended: the covered students' open entries get the new end date
+export async function extendCover(studentIds, { leaveId, until }) {
+  await User.updateMany(
+    { _id: { $in: studentIds.map(oid) }, advisorHistory: { $elemMatch: { leave: oid(leaveId), to: null } } },
+    { $set: { 'advisorHistory.$[open].until': new Date(until) } },
+    { arrayFilters: [{ 'open.leave': oid(leaveId), 'open.to': null }] }
+  );
+}
+
+// The ids of the advising students an advisor has now
+export async function findAdviseeIds(advisorId) {
+  const students = await User.find({ role: 'student', studentType: 'advising', isActive: true, advisorId: oid(advisorId) }).select('_id').lean();
+  return students.map((s) => s._id);
 }
 
 // Req 15: an advising student sees the name and email of their own assigned advisor

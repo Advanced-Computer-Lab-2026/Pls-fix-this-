@@ -77,6 +77,11 @@ const userSchema = new mongoose.Schema(
           assignedAt: { type: Date, default: Date.now },
           assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
           to: { type: Date, default: null },
+          // Sprint 3, sick leave: a temporary cover of another advisor's student until `until`
+          temporary: { type: Boolean },
+          coverFor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          leave: { type: mongoose.Schema.Types.ObjectId, ref: 'AdvisorLeave' },
+          until: { type: Date },
           _id: false,
         },
       ],

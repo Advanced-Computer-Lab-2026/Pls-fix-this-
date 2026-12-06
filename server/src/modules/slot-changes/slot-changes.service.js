@@ -31,6 +31,8 @@ import { checkDecision, decisionNotification } from './slot-changes.rules.js';
 import { reserveSeats, releaseSeats } from '../courseOfferings/courseOfferings.service.js';
 import { replaceScheduleSlots } from '../schedules/schedules.service.js';
 import { AppError } from '../../core/errors/AppError.js';
+// Sprint 3: an advisor on sick leave may still view (never act for) the students covered for them
+import { isOnLeaveAdvisorOf } from '../advisor-leaves/advisor-leaves.rules.js';
 
 // A slot as the student sees it (or just its id, if Team 3 has deleted it since)
 function slotView(slot, slotId) {
@@ -260,7 +262,7 @@ export async function getSlotChangeRequest(user, requestId) {
   // 2. The student (Team 2's users service) and whether this user may open it (403): the same
   //    people who see it in the list
   const [student] = await findStudents({ _id: request.student });
-  if (!canViewSlotChange(user, student)) {
+  if (!canViewSlotChange(user, student) && !isOnLeaveAdvisorOf(user, student)) {
     throw new ForbiddenError(`This request is from a student who is not one of your advising students`);
   }
 

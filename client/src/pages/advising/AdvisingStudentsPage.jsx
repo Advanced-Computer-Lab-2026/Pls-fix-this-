@@ -26,7 +26,22 @@ const COLUMNS = [
     ),
   },
   { key: 'program', header: 'Major', render: (s) => <span className="nowrap">{`${s.major} · semester ${s.currentSemester}`}</span> },
-  { key: 'advisor', header: 'Assigned advisor', render: (s) => s.assignedAdvisor?.fullName ?? '—' },
+  {
+    key: 'advisor',
+    header: 'Assigned advisor',
+    // Sprint 3: a cover for an advisor on sick leave says so
+    render: (s) => (
+      <span className="cell-two">
+        <span>{s.assignedAdvisor?.fullName ?? '—'}</span>
+        {s.coveringFor && (
+          <span className="text-footnote text-secondary">
+            Covering for {s.coveringFor.coverFor?.fullName ?? 'an advisor'}
+            {s.coveringFor.until ? ` until ${new Date(s.coveringFor.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}
+          </span>
+        )}
+      </span>
+    ),
+  },
   { key: 'workflowStatus', header: 'Workflow status', render: (s) => <StatusBadge status={s.workflowStatus} /> },
   { key: 'blockingStep', header: 'Blocking step', render: (s) => (!s.blockingStep || s.blockingStep === 'None' ? '—' : s.blockingStep) },
   {

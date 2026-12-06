@@ -58,7 +58,10 @@ export async function setPassword(userId, password) {
 // every call by the student list module's workflow rules; it is never stored on the user.
 export async function getProfile(userId) {
   // advisorId points at another account in this same collection
-  const user = await User.findById(userId).populate('advisorId', 'fullName gucEmail').lean();
+  const user = await User.findById(userId)
+    .populate('advisorId', 'fullName gucEmail')
+    .populate('advisorHistory.coverFor', 'fullName gucEmail') // Sprint 3: a temporary advisor's cover
+    .lean();
   if (!user) throw new NotFoundError('User not found');
   if (user.role !== 'student') return buildProfile(user);
 

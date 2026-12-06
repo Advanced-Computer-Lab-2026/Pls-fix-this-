@@ -23,13 +23,15 @@ import { getMandatoryCandidates, getAdvisingSummary } from '../advising/advising
 import { termAllowance, isBachelorProject, bachelorCourseProblems, bachelorLimitProblems } from '../advising/advising.rules.js';
 import { getActiveExtraHours } from '../extra-hours/extra-hours.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
+// Sprint 3: an advisor on sick leave may still view (never act for) the students covered for them
+import { isOnLeaveAdvisorOf } from '../advisor-leaves/advisor-leaves.rules.js';
 
 // The student (404), who may plan for them (403), and that they can have a draft at all (400).
 // Shared by every draft action.
-async function loadPlannableStudent(studentId, user) {
+async function loadPlannableStudent(studentId, user, { view = false } = {}) {
   const student = await findUserById(studentId);
   if (!student) throw new NotFoundError('Student not found');
-  if (!canOpenDraft(user, student)) {
+  if (!canOpenDraft(user, student) && !(view && isOnLeaveAdvisorOf(user, student))) {
     throw new ForbiddenError(`${student.fullName} is not one of your advising students`);
   }
   return student;
@@ -115,7 +117,7 @@ async function loadHours(student, termId, draftCourses) {
 // (negative, with a warning, when over the limit). Read-only: works in any status, changes nothing.
 export async function getCreditHours(studentId, termId, user) {
   // 1. the student (404 / 403 / 400) and the term (404)
-  const student = await loadPlannableStudent(studentId, user);
+  const student = await loadPlannableStudent(studentId, user, { view: true });
   const blocked = draftBlocker(student, null);
   if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
   const term = await getTermById(termId);
@@ -134,8 +136,8 @@ export async function getCreditHours(studentId, termId, user) {
 }
 
 // req 74 — the student, the term and their draft, shared by Save and Resume (404 / 403 / 400)
-async function loadDraft(studentId, termId, user) {
-  const student = await loadPlannableStudent(studentId, user);
+async function loadDraft(studentId, termId, user, options = {}) {
+  const student = await loadPlannableStudent(studentId, user, options);
   const blocked = draftBlocker(student, null);
   if (blocked) throw new AppError(400, `${student.fullName} ${blocked}`);
   const term = await getTermById(termId);
@@ -176,7 +178,7 @@ export async function saveDraft(studentId, termId, user) {
 // slots assigned to it), the weekly calendar, the hours summary (req 73) and the student's
 // preferences (Team 5). Read-only, works in any status.
 export async function getDraft(studentId, termId, user) {
-  const { student, term, schedule } = await loadDraft(studentId, termId, user);
+  const { student, term, schedule } = await loadDraft(studentId, termId, user, { view: true });
   if (!schedule) throw new NotFoundError('The student has no draft schedule for this term; create the draft first');
 
   const [courses, { slots, week, daysOff }, preferences, saved] = await Promise.all([
@@ -221,7 +223,7 @@ async function checkReadiness(student, term, schedule, user) {
 // req 80 — the issues Mark ready would find, as a list, without changing anything (the UI's issues
 // panel). Read-only: works in any status. ready is true when nothing blocks.
 export async function getReadiness(studentId, termId, user) {
-  const { student, term, schedule } = await loadDraft(studentId, termId, user);
+  const { student, term, schedule } = await loadDraft(studentId, termId, user, { view: true });
   if (!schedule) throw new NotFoundError('The student has no draft schedule for this term; create the draft first');
   const { blocking, warnings, hours } = await checkReadiness(student, term, schedule, user);
   return { scheduleId: schedule._id, status: schedule.status, ready: blocking.length === 0, blocking, warnings, hours };

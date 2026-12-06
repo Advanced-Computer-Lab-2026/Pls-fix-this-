@@ -24,6 +24,9 @@ export const STUDENT_NOTIFICATION_TYPES = Object.freeze({
   // Graduation plans (req 113) and exit exams (req 109)
   graduation_plan_decision: ['advising'],
   exit_exam_decision: ['advising'],
+  // Sprint 3: a temporary advisor while the student's advisor is on sick leave, and their return
+  advisor_cover_started: ['advising'],
+  advisor_cover_ended: ['advising'],
 });
 
 // Anything not sent through the typed student path (staff notifications, reminders)

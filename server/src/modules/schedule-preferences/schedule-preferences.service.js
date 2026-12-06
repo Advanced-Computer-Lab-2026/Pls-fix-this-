@@ -5,6 +5,8 @@ import { getTermById, assertBeforeDeadline } from '../academicTerms/academicTerm
 import { isBeforeDeadline } from '../academicTerms/academicTerms.rules.js';
 import { listTemplates } from '../schedules/schedules.service.js';
 import { AppError } from '../../core/errors/AppError.js';
+// Sprint 3: an advisor on sick leave may still view (never act for) the students covered for them
+import { isOnLeaveAdvisorOf } from '../advisor-leaves/advisor-leaves.rules.js';
 import {
   DISCLAIMER,
   NO_PREFERENCES_MESSAGE,
@@ -150,7 +152,7 @@ export async function getStudentPreferences(user, studentId, termId) {
   // Advisor comes populated; a deactivated student is not found, as in reqs 50-56
   const [student] = await findStudents({ studentId, isActive: true });
   if (!student) throw new AppError(404, `Student ${studentId} not found`);
-  if (!canViewStudentPreferences(user, student)) {
+  if (!canViewStudentPreferences(user, student) && !isOnLeaveAdvisorOf(user, student)) {
     throw new AppError(403, "You are not allowed to view this student's scheduling preferences");
   }
 

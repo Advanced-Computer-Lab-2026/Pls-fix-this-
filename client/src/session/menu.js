@@ -6,6 +6,13 @@ const ITEMS = {
   home: { to: '/', label: 'Home', icon: 'home' },
   students: { to: '/students', label: 'Students', icon: 'students' },
   advisors: { to: '/advisors', label: 'Advisors', icon: 'advisors' },
+  // Sprint 3: sick leave and cover
+  advisorLeaves: { to: '/advisor-leaves', label: 'Advisor leaves', icon: 'clock' },
+  sickLeave: { to: '/sick-leave', label: 'My sick leave', icon: 'clock' },
+  coverRequests: { to: '/cover-requests', label: 'Cover requests', icon: 'requests' },
+  // Groups: the coordinator's advisors with their leaves; the advisor's sick leave with the cover requests
+  advisorsGroup: { label: 'Advisors', icon: 'advisors', children: ['advisors', 'advisorLeaves'] },
+  sickLeaveGroup: { label: 'Sick leave', icon: 'clock', children: ['sickLeave', 'coverRequests'] },
   accounts: { to: '/admin/accounts', label: 'Accounts', icon: 'accounts' },
   profile: { to: '/profile', label: 'Profile', icon: 'profile' },
   notifications: { to: '/notifications', label: 'Notifications', icon: 'notifications' },
@@ -60,9 +67,9 @@ const MENUS = {
     'myRequests',
     'myGraduationPlan',
   ],
-  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisors', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
 };
 

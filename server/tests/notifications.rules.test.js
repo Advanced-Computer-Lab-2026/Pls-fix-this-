@@ -19,6 +19,9 @@ const advising = { role: 'student', studentType: 'advising' };
 describe('req 117: the student notification types', () => {
   it('cover every event the requirement lists', () => {
     assert.deepEqual(Object.keys(STUDENT_NOTIFICATION_TYPES).sort(), [
+      // Sprint 3: a temporary advisor while the advisor is on sick leave, and their return
+      'advisor_cover_ended',
+      'advisor_cover_started',
       'deferred_charge_cancelled',
       'deferred_charge_created',
       'exit_exam_decision',
