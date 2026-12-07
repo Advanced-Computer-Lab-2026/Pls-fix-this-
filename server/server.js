@@ -8,6 +8,7 @@ import { startScheduledJobs, DAY, HOUR } from './src/shared/services/scheduler.s
 import { endDueLeaves } from './src/modules/advisor-leaves/advisor-leaves.service.js';
 import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
 import { deadlineReminderJob } from './src/modules/deadline-reminders/deadline-reminders.service.js';
+import { roomBookingJob } from './src/modules/room-bookings/room-bookings.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -27,6 +28,8 @@ async function bootstrap() {
     { name: 'deadline-reminders', everyMs: 6 * HOUR, run: deadlineReminderJob },
     // Sprint 3: sick leaves whose return date has come end, and their students go back to their advisor
     { name: 'advisor-leaves', everyMs: HOUR, run: () => endDueLeaves() },
+    // Study-room bookings: reminders about an hour before, and bookings a new class now uses are cancelled
+    { name: 'room-bookings', everyMs: HOUR / 4, run: roomBookingJob },
   ]);
 }
 bootstrap();

@@ -53,6 +53,8 @@ const PATHS = {
   preferences: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
   // A graduation cap: the board, the cap under it and the tassel
   graduation: 'M2 9l10-5 10 5-10 5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6',
+  // A door: study rooms
+  room: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12.5v.5',
 };
 
 export function Icon({ name, size = 20, label, className, strokeWidth = 1.75 }) {

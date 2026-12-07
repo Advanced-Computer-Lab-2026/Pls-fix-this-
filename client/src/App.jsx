@@ -75,6 +75,10 @@ import { GraduationPlanDetailsPage } from './pages/graduation-plans/GraduationPl
 import { MyGraduationPlanPage } from './pages/graduation-plans/MyGraduationPlanPage.jsx';
 import { PaymentRequestsPage } from './pages/payments/PaymentRequestsPage.jsx';
 import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
+// Study rooms: students book an empty room of buildings C and D; administrators manage the rooms
+import { BookRoomPage } from './pages/rooms/BookRoomPage.jsx';
+import { MyRoomBookingsPage } from './pages/rooms/MyRoomBookingsPage.jsx';
+import { RoomsAdminPage } from './pages/rooms/RoomsAdminPage.jsx';
 
 // The design system on one page; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -130,6 +134,11 @@ export default function App() {
             <Route path="/schedule/courses" element={<MyCoursesPage />} />
             <Route path="/schedule/courses/:courseCode" element={<MyCourseDetailsPage />} />
             <Route path="/schedule/swap-groups" element={<SwapGroupsPage />} />
+            <Route path="/study-rooms" element={<BookRoomPage />} />
+            <Route path="/study-rooms/mine" element={<MyRoomBookingsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['administrator']} />}>
+            <Route path="/admin/study-rooms" element={<RoomsAdminPage />} />
           </Route>
           {/* Advising students (reqs 15, 54-57) */}
           <Route element={<ProtectedRoute roles={['student']} advisingOnly />}>

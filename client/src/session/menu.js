@@ -50,11 +50,16 @@ const ITEMS = {
   // Team 5: graduation plans (reqs 110-114)
   graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'graduation' },
   myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'graduation' },
+  // Study rooms: any student books an empty room; the administrator manages rooms and bookings
+  bookRoom: { to: '/study-rooms', label: 'Book a room', icon: 'room' },
+  myRoomBookings: { to: '/study-rooms/mine', label: 'My bookings', icon: 'terms' },
+  studyRooms: { label: 'Study rooms', icon: 'room', children: ['bookRoom', 'myRoomBookings'] },
+  roomsAdmin: { to: '/admin/study-rooms', label: 'Study rooms', icon: 'room' },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
 const MENUS = {
-  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups'],
+  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups', 'studyRooms'],
   advisingStudent: [
     'home',
     'profile',
@@ -66,11 +71,12 @@ const MENUS = {
     'finances',
     'myRequests',
     'myGraduationPlan',
+    'studyRooms',
   ],
   advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
   coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
-  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'roomsAdmin', 'profile'],
 };
 
 const toItem = (id) => {
