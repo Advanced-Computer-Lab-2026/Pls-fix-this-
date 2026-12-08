@@ -104,8 +104,25 @@ const TERM_DATE_FIELDS = [
   'endDate',
 ];
 
-// A term as the assistant sees it: its Cairo calendar dates, where it is now, and which
-// deadline-guarded actions are still open (true / false; null when the term has no such date)
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+// The teaching week the home page shows ("Week 12 of 15"), worked out exactly as teachingProgress in
+// client/src/pages/home/homeRules.js (a test checks they agree): the weeks from teaching start to
+// teaching end, rounded up. The assistant is given these numbers so it never counts weeks from the
+// dates itself (counting both end dates gave 16 where the home page says 15). Null without the dates
+export function teachingWeeks(term, now = new Date()) {
+  if (!term?.teachingStartDate || !term?.teachingEndDate) return null;
+  const start = time(term.teachingStartDate);
+  const end = time(term.teachingEndDate);
+  const totalWeeks = Math.max(1, Math.ceil((end - start) / WEEK_MS));
+  const at = now.getTime();
+  if (at < start) return { status: 'not started', totalWeeks };
+  if (at > end) return { status: 'finished', totalWeeks };
+  return { status: 'teaching', week: Math.min(totalWeeks, Math.floor((at - start) / WEEK_MS) + 1), totalWeeks };
+}
+
+// A term as the assistant sees it: its Cairo calendar dates, where it is now, its teaching week, and
+// which deadline-guarded actions are still open (true / false; null when the term has no such date)
 export function describeTerm(term, now = new Date()) {
   if (!term) return null;
   const dates = Object.fromEntries(
@@ -119,6 +136,7 @@ export function describeTerm(term, now = new Date()) {
     season: term.season,
     academicYear: term.academicYear,
     phase: getTermPhase(term, now),
+    teaching: teachingWeeks(term, now),
     dates,
     stillOpen,
   };

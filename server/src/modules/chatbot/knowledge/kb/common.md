@@ -61,8 +61,8 @@ The bell icon at the top right opens {{page:notifications}}; the number on it co
 
 audience: both
 pages: home, coming-up
-questions: when is the deadline; what are the term dates; what week is it; what do I have today; when does the term start; emta akher ma3ad; emta el deadline; متى الموعد النهائي; important dates this term; el ma3ad el gay emta; التواريخ المهمة; الديدلاين الجاي امتى
-{{page:home}} is where you land after signing in. It shows the current term with its teaching week ("Week 8 of 16"), Today's schedule (your classes today) and Coming up, the next important dates: registration, the advising deadline, the swap deadline, the start and end of teaching and the end of the term. "View all" opens {{page:coming-up}}, a timeline of every date still ahead in this term and the next; the term's name opens a page with all of its dates. Each term's deadlines are set by the administration.
+questions: when is the deadline; what are the term dates; what week is it; what do I have today; when does the term start; emta akher ma3ad; emta el deadline; متى الموعد النهائي; important dates this term; el ma3ad el gay emta; التواريخ المهمة; الديدلاين الجاي امتى; how many weeks does the semester have; el term kam esbo3; الترم كام أسبوع
+{{page:home}} is where you land after signing in. It shows the current term and where teaching is: the current teaching week out of the term's teaching weeks, or when teaching starts. Below are Today's schedule (your classes today) and Coming up, the next important dates: registration, the advising deadline, the swap deadline, the start and end of teaching and the end of the term. "View all" opens {{page:coming-up}}, a timeline of every date still ahead in this term and the next; the term's name opens a page with all of its dates. Each term's deadlines are set by the administration.
 
 ## Dark mode
 

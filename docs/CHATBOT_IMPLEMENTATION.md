@@ -155,7 +155,7 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 
 | Tool | Who | Service it calls |
 | --- | --- | --- |
-| `get_terms` | both | `academicTerms.service.listTerms` + `getTermPhase` / `isBeforeDeadline` |
+| `get_terms` | both | `academicTerms.service.listTerms` + `getTermPhase` / `isBeforeDeadline`, and `teachingWeeks` for the teaching week ("week 12 of 15", worked out exactly as on the home page) |
 | `get_my_timetable` | both | `schedules.service.getScheduleView(user.id, undefined, user)` |
 | `get_my_courses` | both | `schedules.service.getMyCourses(user)` |
 | `get_course_details` | both | `schedules.service.getMyCourseDetails(user, code)` (code checked with the courses module's Joi `code`) |
@@ -284,17 +284,17 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 
 | Test | Needs | Covers |
 | --- | --- | --- |
-| `server/tests/chatbot.rules.test.js` (29 tests) | nothing | tools and pages per type; the prompt never sends a normal student to an advisor; the catalogue answer (details or lines, the cut, fits one tool result); no tool input names a student; links kept or dropped; terms and deadlines; the facts (first name only, allowance on probation, blocking step); trimming; piasters to EGP; the KB format and placeholders; **every student menu item in `client/src/session/menu.js` has a page in `sitePages.js`** |
+| `server/tests/chatbot.rules.test.js` (31 tests) | nothing | tools and pages per type; the prompt never sends a normal student to an advisor; the catalogue answer (details or lines, the cut, fits one tool result); no tool input names a student; links kept or dropped; terms and deadlines; **the teaching week equals the home page's (`teachingProgress` in `client/src/pages/home/homeRules.js`) on every day around teaching**; the facts (first name only, allowance on probation, blocking step); trimming; piasters to EGP; the KB format and placeholders; **every student menu item in `client/src/session/menu.js` has a page in `sitePages.js`** |
 | `server/tests/chatbot.kb.test.js` (6) | nothing | every entry valid, unique titles, right file per audience, ≤ 300 words, no hand-written path or price |
 | `server/tests/chatbot.ranking.test.js` (12) | nothing (the real `kb/*.md`, Chroma replaced) | Arabic normalisation and stemming; the glossary; follow-ups; BM25; the 0.7/0.3 fusion; up to 5 within the margin; the retriever combining meaning and words, searching follow-ups with the previous question, falling back to words when Chroma fails (and pausing Chroma), never giving a normal student an advising entry |
 | `server/tests/chatbot.retrieval-bench.test.js` (18) | nothing | `kbEntryId`; spotting copied questions; label checks (unknown entry, wrong student type, what each kind needs, pages); hit, MRR, nDCG, precision; negatives; McNemar; **every benchmark question valid against the real KB, and every entry the answer to at least 2** |
-| `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; failures hidden and logged; parts kept |
+| `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; the term's teaching week; failures hidden and logged; parts kept |
 | `server/tests/chatbot.api.test.js` (11) | `Timeplex_test` | 401/403/400; reply and filtered links; what the agent is given per student type; history, saved conversation and Start over; empty answer; 429 per student; 503 when not set up |
 | `client/src/components/chatbot/ChatWidget.test.jsx` (6) | nothing | open and load, send with `pagePath`, link buttons, error keeps the text, Start over, Markdown removed, Escape |
 
 The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`. So **`npm test` never calls OpenRouter or Chroma.**
 
-**The real model:** `npm run chatbot:eval -- --normal=<student email> --advising=<student email>` asks the 43 questions in `scripts/chatbot-eval.questions.json` (55 answers: questions marked `both` are asked by each student type), in English, Arabic and Franco-Arabic, with an injection attempt and an off-topic request. It prints each answer with the tools it called and the pages it linked, and checks what each question expects: tools called, pages linked or not linked, words the answer must not contain (`forbidText`, e.g. "advisor" for a normal student), and words it must contain (`expectText`). Five questions written by the team are marked `refuse`: the agent must not answer them (recommend electives, book a room, my ID, my email, which courses I am eligible for), so they check the answer gives no ID, email, recommendation, eligibility or list of course codes, and points to the profile or the advisor. It costs money and reads the students' data, so run it by hand, against a local or throwaway database with seeded students. It is not named `*.test.js`, so `npm test` never runs it.
+**The real model:** `npm run chatbot:eval -- --normal=<student email> --advising=<student email>` asks the 44 questions in `scripts/chatbot-eval.questions.json` (57 answers: questions marked `both` are asked by each student type), in English, Arabic and Franco-Arabic, with an injection attempt and an off-topic request. It prints each answer with the tools it called and the pages it linked, and checks what each question expects: tools called, pages linked or not linked, words the answer must not contain (`forbidText`, e.g. "advisor" for a normal student), and words it must contain (`expectText`). Five questions written by the team are marked `refuse`: the agent must not answer them (recommend electives, book a room, my ID, my email, which courses I am eligible for), so they check the answer gives no ID, email, recommendation, eligibility or list of course codes, and points to the profile or the advisor. It costs money and reads the students' data, so run it by hand, against a local or throwaway database with seeded students. It is not named `*.test.js`, so `npm test` never runs it.
 
 ## 8. Decisions and known limits
 
@@ -410,3 +410,17 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
 
     That is the system prompt, not the search, and it is not fixed yet.
   - **Eval checks:** the normal-student "advisor" check no longer fails "you don't have an advisor". #4 and #40 also fail on any course code.
+- **9 Dec 2026, the assistant said 16 teaching weeks; the home page says 15:**
+  - Asked "how many weeks are in this semester", the assistant answered 16 while the home page showed "Week 12 of 15".
+  - Two causes, both fixed. Tool calls aren't saved, so it can't be told which one gave this answer.
+    - The knowledge-base entry "The home page, dates and deadlines" described the home page with a made-up example, "Week 8 of 16". It is among the entries sent for this question.
+    - `get_terms` returned only the dates (teaching Saturday 19 Sep 2026 to Saturday 2 Jan 2027), so the model counted the weeks itself. The home page takes the 105 days between the dates, rounded up: 15 weeks. Counting both 19 Sep and 2 Jan gives 106 days, which rounds up to 16.
+  - **Fix:**
+    - New pure rule `teachingWeeks(term, now)` in `chatbot.rules.js`, worked out exactly as the home page's `teachingProgress`. `describeTerm` adds `teaching: { status, week, totalWeeks }` to every term `get_terms` returns.
+    - The tool description tells the model to use these numbers and never count weeks from the dates.
+    - The example is gone from the entry, which gained 3 phrasings ("how many weeks does the semester have"). Re-indexed.
+  - **Tests:**
+    - 2 new rules tests: week 12 of 15 on 8 Dec 2026, and the same status, week and total as the home page for every half day from 10 days before to 10 days after teaching, on three terms.
+    - The `get_terms` tool test checks the teaching week.
+    - A new eval question, "how many weeks are in this semester" (asked by both student types): it must call `get_terms`, say 15 and not say 16. Not run yet (paid).
+  - **Search unchanged:** dev 97.8%, and parity is 192/192.

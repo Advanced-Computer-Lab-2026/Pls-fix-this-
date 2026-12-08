@@ -22,6 +22,7 @@ import {
   recommendedInSemester,
   resolvePlaceholders,
   studentFacts,
+  teachingWeeks,
   toolNamesFor,
   toolResultText,
   trimHistory,
@@ -31,6 +32,8 @@ import { ALL_TOOLS, toolsFor } from '../src/modules/chatbot/tools/index.js';
 import { buildSystemPrompt } from '../src/modules/chatbot/agent/systemPrompt.js';
 // The client's menu is plain JavaScript with no imports, so the server's tests can read it
 import { menuFor } from '../../client/src/session/menu.js';
+// Likewise the home page's date rules: the assistant's teaching week must match "Week N of M" there
+import { teachingProgress } from '../../client/src/pages/home/homeRules.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-12-07T10:00:00Z');
@@ -173,6 +176,39 @@ describe('terms', () => {
     assert.deepEqual(described.stillOpen, { registration: false, advising: true, swap: false });
     assert.equal(describeTerm(spring, NOW).stillOpen.advising, null);
     assert.match(described.dates.advisingDeadline, /^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  // The seeded Winter 2026/2027 (seed/terms.seed.js): teaching Saturday 19 Sep 2026 to Saturday 2 Jan 2027
+  const seededWinter = { ...winter, teachingStartDate: '2026-09-19', teachingEndDate: '2027-01-02' };
+
+  it('gives the teaching week the home page shows: week 12 of 15 on 8 Dec 2026, not 16 weeks', () => {
+    assert.deepEqual(teachingWeeks(seededWinter, new Date('2026-12-08T10:00:00Z')), { status: 'teaching', week: 12, totalWeeks: 15 });
+    assert.deepEqual(teachingWeeks(seededWinter, new Date('2026-09-10T10:00:00Z')), { status: 'not started', totalWeeks: 15 });
+    assert.deepEqual(teachingWeeks(seededWinter, new Date('2027-01-10T10:00:00Z')), { status: 'finished', totalWeeks: 15 });
+    assert.deepEqual(describeTerm(seededWinter, new Date('2026-12-08T10:00:00Z')).teaching, { status: 'teaching', week: 12, totalWeeks: 15 });
+    assert.equal(teachingWeeks(winter, NOW), null);
+    assert.equal(describeTerm(winter, NOW).teaching, null);
+  });
+
+  it("agrees with the home page's teachingProgress on every day around teaching", () => {
+    const STATUS = { before: 'not started', teaching: 'teaching', after: 'finished' };
+    const terms = [
+      seededWinter,
+      { teachingStartDate: '2027-02-13', teachingEndDate: '2027-05-29' }, // the seeded Spring
+      { teachingStartDate: '2027-07-04', teachingEndDate: '2027-07-29' }, // a summer term, not whole weeks
+    ];
+    for (const term of terms) {
+      const first = new Date(term.teachingStartDate).getTime() - 10 * DAY;
+      const last = new Date(term.teachingEndDate).getTime() + 10 * DAY;
+      for (let t = first; t <= last; t += DAY / 2) {
+        const now = new Date(t);
+        const home = teachingProgress(term, now);
+        const ours = teachingWeeks(term, now);
+        assert.equal(ours.status, STATUS[home.state], now.toISOString());
+        assert.equal(ours.totalWeeks, home.totalWeeks, now.toISOString());
+        assert.equal(ours.week, home.week, now.toISOString());
+      }
+    }
   });
 });
 

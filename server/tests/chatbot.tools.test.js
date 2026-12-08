@@ -91,6 +91,10 @@ describe('tools for an advising student', () => {
     assert.equal(terms.currentTerm.name, world.term.name);
     assert.equal(terms.currentTerm.stillOpen.advising, true);
     assert.match(terms.today, /^\d{4}-\d{2}-\d{2}$/);
+    // The fixture's teaching started 25 days ago and ends in 50: the week the home page shows
+    const { status, week, totalWeeks } = terms.currentTerm.teaching;
+    assert.equal(status, 'teaching');
+    assert.ok(week >= 1 && week <= totalWeeks, `week ${week} of ${totalWeeks}`);
   });
 
   it('reads the wallet in pounds, never in piasters', SLOW, async () => {

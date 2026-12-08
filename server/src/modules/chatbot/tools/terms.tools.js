@@ -13,7 +13,7 @@ export const termsTools = [
   {
     name: 'get_terms',
     description:
-      "Today's date and the current (or next) academic term plus the term after it: their dates (registration, advising deadline, swap deadline, teaching start and end, term end), where the term is now, and which deadline-guarded actions (registration, advising, swap) are still open. Use it for any question about dates, deadlines, the teaching week or 'can I still...'.",
+      "Today's date and the current (or next) academic term plus the term after it: their dates (registration, advising deadline, swap deadline, teaching start and end, term end), where the term is now, its teaching weeks, and which deadline-guarded actions (registration, advising, swap) are still open. Use it for any question about dates, deadlines, the teaching week or 'can I still...'. teaching.week and teaching.totalWeeks are exactly what the home page shows ('Week 12 of 15'): use them for 'what week is it' and 'how many weeks does the term have', and never count weeks from the dates yourself.",
     schema: NO_INPUT,
     async run() {
       const terms = await listTerms();
