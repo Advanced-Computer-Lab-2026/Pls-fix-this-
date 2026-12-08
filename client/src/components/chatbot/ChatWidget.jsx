@@ -1,0 +1,181 @@
+// The students' help assistant: a round button in the bottom-right corner of every student page that
+// opens a chat panel. The assistant answers how-to questions and reads the student's own data; it
+// never changes anything (it links to the page instead). Server side: /api/chatbot, see
+// docs/CHATBOT_IMPLEMENTATION.md. Mounted by AppShell for students only.
+import { useEffect, useRef, useState } from 'react';
+import { Button, Icon, Spinner } from '../ui';
+import { ChatMessage } from './ChatMessage.jsx';
+import { useChat } from './useChat.js';
+import './chatbot.css';
+
+// The server refuses longer questions (MAX_MESSAGE_LENGTH in chatbot.rules.js)
+const MAX_LENGTH = 1000;
+
+// First questions to try, by student type
+const SUGGESTIONS = {
+  advising: ["What's my next step?", 'What do I owe?', 'How do I change a tutorial?'],
+  normal: ['What do I have tomorrow?', 'How do I swap groups?', 'When is the swap deadline?'],
+};
+
+// On a phone the panel covers the page, so following a link closes it
+const isNarrow = () => Boolean(window.matchMedia?.('(max-width: 600px)')?.matches);
+
+export function ChatWidget({ studentType }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const { messages, status, error, load, send, reset } = useChat();
+  const launcherRef = useRef(null);
+  const inputRef = useRef(null);
+  const endRef = useRef(null);
+  const sending = status === 'sending';
+
+  useEffect(() => {
+    if (!open) return;
+    load();
+    inputRef.current?.focus();
+  }, [open, load]);
+
+  // Keep the newest message in view
+  useEffect(() => {
+    if (open) endRef.current?.scrollIntoView?.({ block: 'end' });
+  }, [open, messages, sending]);
+
+  const close = () => {
+    setOpen(false);
+    launcherRef.current?.focus();
+  };
+
+  async function submit(text = draft) {
+    if (sending || !text.trim()) return;
+    setDraft('');
+    const sent = await send(text);
+    if (!sent) setDraft(text);
+    inputRef.current?.focus();
+  }
+
+  // Enter sends, Shift+Enter starts a new line
+  function onInputKeyDown(event) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  }
+
+  return (
+    <>
+      {open && (
+        <section
+          className="chat-panel"
+          role="dialog"
+          aria-label="Advisely assistant"
+          onKeyDown={(event) => event.key === 'Escape' && close()}
+          data-testid="chat-panel"
+        >
+          <header className="chat-header">
+            <div>
+              <h2 className="text-title3">Assistant</h2>
+              <p className="text-footnote text-secondary">
+                Answers about Advisely and your studies. It can&rsquo;t make changes for you.
+              </p>
+            </div>
+            <div className="chat-header-actions">
+              {messages.length > 0 && (
+                <Button size="sm" variant="plain" onClick={reset} disabled={sending} data-testid="chat-reset">
+                  Start over
+                </Button>
+              )}
+              <Button size="sm" variant="plain" icon="close" iconOnly label="Close the assistant" onClick={close} />
+            </div>
+          </header>
+
+          <ol className="chat-messages" aria-live="polite" aria-busy={sending || status === 'loading'}>
+            {status === 'loading' && (
+              <li className="chat-status">
+                <Spinner size={16} label="Loading" /> Loading your conversation…
+              </li>
+            )}
+            {status !== 'loading' && messages.length === 0 && (
+              <li className="chat-empty">
+                <p>
+                  Hi! Ask me how to do something on Advisely, or about your schedule, courses and{' '}
+                  {studentType === 'advising' ? 'grades, requests and payments' : 'group swaps'}.
+                </p>
+                <div className="chat-suggestions">
+                  {(SUGGESTIONS[studentType] ?? SUGGESTIONS.normal).map((question) => (
+                    <Button key={question} size="sm" onClick={() => submit(question)} data-testid="chat-suggestion">
+                      {question}
+                    </Button>
+                  ))}
+                </div>
+              </li>
+            )}
+            {messages.map((message, index) => (
+              <ChatMessage key={index} message={message} onNavigate={() => isNarrow() && close()} />
+            ))}
+            {sending && (
+              <li className="chat-message is-assistant">
+                <p className="chat-bubble chat-thinking">
+                  <Spinner size={16} label="Thinking" /> Thinking…
+                </p>
+              </li>
+            )}
+            <li ref={endRef} className="chat-end" aria-hidden="true" />
+          </ol>
+
+          {error && (
+            <p className="chat-error" role="alert" data-testid="chat-error">
+              <Icon name="alert" size={16} />
+              {error}
+            </p>
+          )}
+
+          <form
+            className="chat-input"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
+            <label htmlFor="chat-question" className="visually-hidden">
+              Your question
+            </label>
+            <textarea
+              id="chat-question"
+              ref={inputRef}
+              className="input chat-textarea"
+              rows={2}
+              value={draft}
+              maxLength={MAX_LENGTH}
+              placeholder="Ask a question…"
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={onInputKeyDown}
+              data-testid="chat-input"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              icon="send"
+              iconOnly
+              label="Send"
+              loading={sending}
+              disabled={!draft.trim()}
+              data-testid="chat-send"
+            />
+          </form>
+        </section>
+      )}
+
+      <button
+        ref={launcherRef}
+        type="button"
+        className={`chat-launcher${open ? ' is-open' : ''}`}
+        aria-expanded={open}
+        aria-label={open ? 'Close the assistant' : 'Ask the assistant'}
+        onClick={() => (open ? close() : setOpen(true))}
+        data-testid="chat-launcher"
+      >
+        <Icon name={open ? 'close' : 'chat'} size={24} />
+      </button>
+    </>
+  );
+}

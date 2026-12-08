@@ -1,0 +1,56 @@
+// The student's tools: read-only functions over the services students already use, built for one
+// signed-in student, filtered by student type (TOOL_AUDIENCE in chatbot.rules.js), and wrapped as
+// LangChain tools. The wrapping is the only LangChain part; the tools themselves are plain objects.
+import { AppError } from '../../../core/errors/AppError.js';
+import { loadPackage } from '../../../config/chatbot.js';
+import { toolNamesFor, toolResultText } from '../chatbot.rules.js';
+import { termsTools } from './terms.tools.js';
+import { scheduleTools } from './schedule.tools.js';
+import { swapsTools } from './swaps.tools.js';
+import { requestsTools } from './requests.tools.js';
+import { financesTools } from './finances.tools.js';
+import { academicTools } from './academic.tools.js';
+import { accountTools } from './account.tools.js';
+
+export const ALL_TOOLS = [
+  ...termsTools,
+  ...scheduleTools,
+  ...swapsTools,
+  ...requestsTools,
+  ...financesTools,
+  ...academicTools,
+  ...accountTools,
+];
+
+// The tool definitions this student type gets
+export function toolsFor(studentType) {
+  const names = toolNamesFor(studentType);
+  return ALL_TOOLS.filter((definition) => names.includes(definition.name));
+}
+
+// Runs one tool for this student and returns what the model reads: the result as JSON text, or
+// { error } when the service refused (the assistant then explains it, e.g. "your schedule isn't
+// ready yet"). An unexpected error is logged and hidden from the model.
+export async function runTool(definition, ctx, input) {
+  try {
+    const result = await definition.run(ctx, input ?? {});
+    return toolResultText(result, { maxItems: definition.maxItems });
+  } catch (err) {
+    if (err instanceof AppError) return JSON.stringify({ error: err.message });
+    console.error(`[chatbot] The ${definition.name} tool failed:`, err);
+    return JSON.stringify({ error: 'This information could not be loaded right now.' });
+  }
+}
+
+// The definitions as LangChain tools bound to one student: ctx = { user (req.user), profile
+// (users.service getProfile) }. Called by agent/agent.js only, so nothing else needs LangChain.
+export async function toLangChainTools(definitions, ctx) {
+  const { tool } = await loadPackage('@langchain/core/tools');
+  return definitions.map((definition) =>
+    tool((input) => runTool(definition, ctx, input), {
+      name: definition.name,
+      description: definition.description,
+      schema: definition.schema,
+    })
+  );
+}

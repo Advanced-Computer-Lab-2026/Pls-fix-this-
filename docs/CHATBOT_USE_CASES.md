@@ -7,7 +7,7 @@ The use cases come in two groups:
 - **A. No student data needed.** The bot answers from text we give it: the site map and the university rules.
 - **B. The student's own data.** The bot calls *tools*: fixed functions that read data through endpoints students can already use today.
 
-**Not in this document:** answers that need new backend functions (for example a student's own workflow status, credit-hour allowance or bachelor eligibility), and anything that changes data (paying, swapping, withdrawing, submitting preferences).
+**Not in this document:** a student's own bachelor eligibility (it needs a new backend function), and anything that changes data (paying, swapping, withdrawing, submitting preferences). A student's own workflow status and credit-hour allowance need no new function after all: the profile (`users.service.getProfile`) already returns the status, semester and standing, so the assistant gets them with every question (see `docs/CHATBOT_IMPLEMENTATION.md`).
 
 ## How the tools work
 

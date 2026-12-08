@@ -13,6 +13,7 @@ import { useTheme } from '../../lib/theme.js';
 import { TableFitContext } from '../ui/DataTable.jsx';
 import logo from '../../assets/guc-logo.png';
 import { rememberReturnTo } from './FocusLayout.jsx';
+import { ChatWidget } from '../chatbot/ChatWidget.jsx';
 import './AppShell.css';
 
 export function AppShell() {
@@ -100,6 +101,9 @@ export function AppShell() {
           <Outlet />
         </TableFitContext.Provider>
       </main>
+
+      {/* The students' help assistant, on every page of the menu (docs/CHATBOT_IMPLEMENTATION.md) */}
+      {user.role === 'student' && <ChatWidget studentType={studentType} />}
     </div>
   );
 }

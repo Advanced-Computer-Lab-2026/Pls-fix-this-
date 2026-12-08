@@ -31,6 +31,7 @@ import exitExamRoutes from './modules/exit-exams/exit-exams.routes.js';
 import probationWarningRoutes from './modules/probation-warnings/probation-warnings.routes.js';
 import deadlineReminderRoutes from './modules/deadline-reminders/deadline-reminders.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
+import chatbotRoutes from './modules/chatbot/chatbot.routes.js';
 
 const router = Router();
 
@@ -70,5 +71,7 @@ router.use('/exit-exam-requests', exitExamRoutes);
 router.use('/probation-warnings', probationWarningRoutes);
 router.use('/deadline-reminders', deadlineReminderRoutes);
 router.use('/dashboard', dashboardRoutes);
+// The students' help assistant (docs/CHATBOT_IMPLEMENTATION.md)
+router.use('/chatbot', chatbotRoutes);
 
 export default router;

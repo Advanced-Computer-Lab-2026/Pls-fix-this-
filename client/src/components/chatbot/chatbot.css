@@ -1,0 +1,222 @@
+/* The students' help assistant: a round launcher in the bottom-right corner and the chat panel above
+   it. Every colour, size and duration comes from styles/tokens.css, so dark mode follows. Above the
+   sticky header, below dialogs and toasts. Hidden when printing (the schedule's Print button). */
+
+.chat-launcher {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: calc(var(--z-dialog) - 10);
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-3);
+  cursor: pointer;
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
+}
+
+.chat-launcher:hover {
+  background: var(--color-accent-hover);
+}
+
+.chat-launcher:active {
+  transform: scale(0.96);
+  background: var(--color-accent-pressed);
+}
+
+.chat-launcher:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.chat-panel {
+  position: fixed;
+  right: var(--space-6);
+  bottom: calc(var(--space-6) + 56px + var(--space-3));
+  z-index: calc(var(--z-dialog) - 10);
+  width: min(400px, calc(100vw - 2 * var(--space-6)));
+  height: min(600px, calc(100dvh - 56px - 3 * var(--space-6)));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-3);
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.chat-header h2,
+.chat-header p {
+  margin: 0;
+}
+
+.chat-header p {
+  margin-top: var(--space-1);
+}
+
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.chat-messages {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-4);
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.chat-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 85%;
+}
+
+.chat-message.is-mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.chat-message.is-assistant {
+  align-self: flex-start;
+}
+
+.chat-bubble {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-callout-size);
+  line-height: var(--text-callout-leading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.is-mine .chat-bubble {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border-bottom-right-radius: var(--radius-xs);
+}
+
+.is-assistant .chat-bubble {
+  background: var(--color-surface-sunken);
+  border-bottom-left-radius: var(--radius-xs);
+}
+
+.chat-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chat-thinking,
+.chat-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.chat-empty {
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+  line-height: var(--text-callout-leading);
+}
+
+.chat-empty p {
+  margin: 0 0 var(--space-3);
+}
+
+.chat-suggestions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.chat-end {
+  height: 0;
+}
+
+.chat-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+}
+
+.chat-input {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-separator);
+}
+
+.chat-textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 120px;
+  resize: none;
+}
+
+/* A phone: the panel covers the screen; its own close button replaces the launcher */
+@media (max-width: 600px) {
+  .chat-launcher {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
+
+  .chat-launcher.is-open {
+    display: none;
+  }
+
+  .chat-panel {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: none;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-launcher {
+    transition: none;
+  }
+}
+
+@media print {
+  .chat-launcher,
+  .chat-panel {
+    display: none;
+  }
+}
