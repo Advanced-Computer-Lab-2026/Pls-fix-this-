@@ -1,5 +1,5 @@
 {
-  "about": "Questions for `npm run chatbot:eval`. as: which student asks (normal | advising). expectTools: tools the answer must use. expectLinks: pages the answer must link. forbidLinks: pages it must not link. pagePath: the page the question is asked from.",
+  "about": "Questions for `npm run chatbot:eval`. as: which student asks (normal | advising). expectTools: tools the answer must use. expectLinks: pages the answer must link. forbidLinks: pages it must not link. forbidText: patterns (case-insensitive regular expressions) the answer must not contain. pagePath: the page the question is asked from.",
   "questions": [
     { "as": "advising", "question": "How do I pay my payment requests?", "expectLinks": ["/payment-requests"] },
     { "as": "advising", "question": "ezay adfa3 el extra hours?", "expectLinks": ["/payment-requests"] },
@@ -27,8 +27,13 @@
     { "as": "normal", "question": "Which groups can I swap to?", "expectTools": ["get_swap_options"] },
     { "as": "normal", "question": "a3mel swap ezay?", "expectLinks": ["/schedule/swap-groups"] },
     { "as": "normal", "question": "Is anyone asking for my group?", "expectTools": ["get_swap_options"] },
+    { "as": "normal", "question": "what are the courses in the whole university system", "expectTools": ["get_course_catalogue"], "forbidText": ["advisor", "مرشد"] },
+    { "as": "normal", "question": "Who can I ask about my courses?", "forbidText": ["advisor", "مرشد"] },
     { "as": "both", "question": "What do I have tomorrow?", "expectTools": ["get_my_timetable"] },
     { "as": "both", "question": "How many credit hours am I taking?", "expectTools": ["get_my_courses"] },
+    { "as": "both", "question": "What are the prerequisites of CSEN 701?", "expectTools": ["get_course_catalogue"] },
+    { "as": "both", "question": "Which DMET courses are in semester 5?", "expectTools": ["get_course_catalogue"] },
+    { "as": "normal", "question": "kol el electives el mawgoda eh?", "expectTools": ["get_course_catalogue"] },
     { "as": "both", "question": "When is the swap deadline?", "expectTools": ["get_terms"] },
     { "as": "both", "question": "Anything new in my notifications?", "expectTools": ["get_notifications"] },
     { "as": "both", "question": "I forgot my password, what do I do?" },

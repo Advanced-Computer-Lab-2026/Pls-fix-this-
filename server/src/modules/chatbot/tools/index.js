@@ -6,6 +6,7 @@ import { loadPackage } from '../../../config/chatbot.js';
 import { toolNamesFor, toolResultText } from '../chatbot.rules.js';
 import { termsTools } from './terms.tools.js';
 import { scheduleTools } from './schedule.tools.js';
+import { catalogueTools } from './catalogue.tools.js';
 import { swapsTools } from './swaps.tools.js';
 import { requestsTools } from './requests.tools.js';
 import { financesTools } from './finances.tools.js';
@@ -15,6 +16,7 @@ import { accountTools } from './account.tools.js';
 export const ALL_TOOLS = [
   ...termsTools,
   ...scheduleTools,
+  ...catalogueTools,
   ...swapsTools,
   ...requestsTools,
   ...financesTools,

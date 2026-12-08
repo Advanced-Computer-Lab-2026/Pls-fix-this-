@@ -20,7 +20,7 @@ Advisely is the scheduling and advising website of the GUC Faculty of Media Engi
 audience: both
 pages: home
 questions: what can you do; can you pay for me; can you change my schedule; who are you; are you a real person; momken t3melly; هل يمكنك مساعدتي
-This assistant answers questions about Advisely and your own studies. It can read your schedule, courses, requests, deadlines and (for advising students) your grades, bills and wallet, and it explains how things work and where to find them. It only reads: it cannot pay, swap, submit, withdraw or change anything for you, and it cannot make requests to your advisor or the coordinator. It tells you which page and button to use instead. Answers can be wrong: check important things on the page itself, and ask your advisor or the faculty administration when in doubt.
+This assistant answers questions about Advisely and your own studies. It can read your schedule, courses, requests, deadlines, the faculty's course catalogue and (for advising students) your grades, bills and wallet, and it explains how things work and where to find them. It only reads: it cannot pay, swap, submit, withdraw or change anything for you, and it cannot send requests to an advisor or the coordinator. It tells you which page and button to use instead. Answers can be wrong: check important things on the page itself, and when in doubt ask the faculty administration (or your advisor, if you are an advising student).
 
 ## Logging in
 
@@ -91,6 +91,13 @@ audience: both
 pages: my-courses, schedule
 questions: how many credit hours am I taking; which courses am I registered in; what is my tutorial group for a course; course details; kam credit hour; المواد المسجلة
 Open {{page:my-courses}} from the menu bar. It lists every course you are registered in with its credit hours, and your total at the top. Pick a course to see its lecture, tutorial and lab with their days, times, rooms and groups.
+
+## The course catalogue
+
+audience: both
+pages: my-courses
+questions: what are all the courses in the university; list every course; course catalogue; which courses does the faculty offer; show me all courses; what are the prerequisites of a course; which electives are there; kol el courses eh; ايه كل المواد اللي في الجامعة; ما هي كل المقررات
+Advisely has no catalogue page for students, but this assistant can look up the faculty's course catalogue for you: every course with its credit hours, its type (core, elective or humanities), the majors and semesters it is recommended for, the seasons it is offered in and its prerequisites. Ask, for example, "Which DMET courses are in semester 5?" or "What are the prerequisites of CSEN 701?". The catalogue doesn't say whether a course runs this term or has free seats. {{page:my-courses}} lists the courses you are registered in this term. Advising students also see the courses they still have to take on Academic history.
 
 ## Downloading or printing your schedule
 

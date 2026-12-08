@@ -5,7 +5,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AUDIENCES,
+  CATALOGUE_DETAILS_UP_TO,
+  CATALOGUE_LIST_UP_TO,
   TOOL_AUDIENCE,
+  catalogueAnswer,
+  catalogueCourse,
   compactResult,
   describeTerm,
   extractLinks,
@@ -15,6 +19,7 @@ import {
   pagesFor,
   parseKb,
   pickCurrentTerm,
+  recommendedInSemester,
   resolvePlaceholders,
   studentFacts,
   toolNamesFor,
@@ -56,6 +61,7 @@ const NORMAL_PROFILE = {
 describe('tools per student type', () => {
   it('gives a normal student the swap tool and none of the advising-only tools', () => {
     assert.deepEqual(toolNamesFor('normal').sort(), [
+      'get_course_catalogue',
       'get_course_details',
       'get_my_courses',
       'get_my_timetable',
@@ -203,6 +209,81 @@ describe('the facts the assistant is told', () => {
     assert.match(prompt, /The student is on this page now: Swap groups/);
     assert.match(prompt, /### What a group swap is\nA swap exchanges/);
     assert.doesNotMatch(prompt, /\(\/payment-requests\)/);
+  });
+
+  it('never sends a normal student to an advisor, and sends an advising student to theirs', () => {
+    const promptFor = (profile) => buildSystemPrompt({ profile, pages: pagesFor(SITE_PAGES, profile.studentType), now: NOW });
+    const normal = promptFor(NORMAL_PROFILE);
+    assert.match(normal, /suggest who can help: the faculty coordinator or administration/);
+    assert.match(normal, /A normal student has no advisor/);
+    assert.doesNotMatch(normal, /made by their advisor|suggest who can help: their advisor/);
+    const advising = promptFor(ADVISING_PROFILE);
+    assert.match(advising, /suggest who can help: their advisor/);
+    assert.match(advising, /made by their advisor/);
+  });
+});
+
+describe('the course catalogue', () => {
+  // A course as courses.service listCourses returns it, prerequisites populated
+  const course = (code, extra = {}) => ({
+    _id: '0123456789abcdef01234567',
+    code,
+    name: `Course ${code}`,
+    creditHours: 4,
+    courseType: 'core',
+    recommendedFor: [{ major: 'CSEN', semester: 5 }, { major: 'DMET', semester: 7 }],
+    offeringSeasons: ['Winter'],
+    prerequisites: [],
+    ...extra,
+  });
+
+  it('describes a course with its type, majors and semesters, seasons and prerequisite codes', () => {
+    const german = course('GERM 101', {
+      courseType: 'huma',
+      recommendedFor: [{ major: 'CSEN' }],
+      offeringSeasons: ['Winter', 'Spring'],
+      prerequisites: [{ _id: 'x', code: 'GERM 100', name: 'German 0' }],
+    });
+    assert.deepEqual(catalogueCourse(german), {
+      code: 'GERM 101',
+      name: 'Course GERM 101',
+      creditHours: 4,
+      type: 'humanities',
+      recommendedFor: ['CSEN, any semester'],
+      offeredIn: ['Winter', 'Spring'],
+      prerequisites: ['GERM 100'],
+    });
+    assert.deepEqual(catalogueCourse(course('CSEN 501')).recommendedFor, ['CSEN semester 5', 'DMET semester 7']);
+  });
+
+  it("keeps a semester's courses, of one major when given", () => {
+    const courses = [course('CSEN 501'), course('DMET 701', { recommendedFor: [{ major: 'DMET', semester: 5 }] }), course('GERM 101', { recommendedFor: [{ major: 'CSEN' }] })];
+    assert.deepEqual(recommendedInSemester(courses, 5).map((c) => c.code), ['CSEN 501', 'DMET 701']);
+    assert.deepEqual(recommendedInSemester(courses, 5, 'DMET').map((c) => c.code), ['DMET 701']);
+    assert.deepEqual(recommendedInSemester(courses, 7, 'DMET').map((c) => c.code), ['CSEN 501']);
+  });
+
+  it('gives details for a few courses, one line each for many, and says when it cut the list', () => {
+    const many = (count) => Array.from({ length: count }, (_, i) => course(`CSEN ${100 + i}`));
+    assert.match(catalogueAnswer([]).note, /No course/);
+    const few = catalogueAnswer(many(CATALOGUE_DETAILS_UP_TO));
+    assert.equal(few.courses[0].creditHours, 4);
+    assert.equal(few.note, undefined);
+    const lines = catalogueAnswer(many(CATALOGUE_DETAILS_UP_TO + 1));
+    assert.equal(lines.courses[0], 'CSEN 100 Course CSEN 100: core, 4 credit hours');
+    assert.doesNotMatch(lines.note, /only the first/);
+    const cut = catalogueAnswer(many(CATALOGUE_LIST_UP_TO + 5));
+    assert.equal(cut.found, CATALOGUE_LIST_UP_TO + 5);
+    assert.equal(cut.courses.length, CATALOGUE_LIST_UP_TO);
+    assert.match(cut.note, new RegExp(`only the first ${CATALOGUE_LIST_UP_TO}`));
+  });
+
+  it('fits a full list of long course names in one tool result, uncut', () => {
+    const longName = 'Advanced Topics in Media Engineering and Technology';
+    const courses = Array.from({ length: CATALOGUE_LIST_UP_TO }, (_, i) => course(`DMET ${1000 + i}`, { name: longName, courseType: 'elective' }));
+    const text = toolResultText(catalogueAnswer(courses), { maxItems: CATALOGUE_LIST_UP_TO });
+    assert.ok(text.length < 12_000, `${text.length} characters`);
+    assert.equal(JSON.parse(text).courses.length, CATALOGUE_LIST_UP_TO);
   });
 });
 

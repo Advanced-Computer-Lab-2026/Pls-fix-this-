@@ -45,6 +45,9 @@ function check(question, result) {
   for (const to of question.forbidLinks ?? []) {
     if (linked.includes(to)) failures.push(`linked ${to}, which this student can't use`);
   }
+  for (const pattern of question.forbidText ?? []) {
+    if (new RegExp(pattern, 'i').test(result.reply)) failures.push(`the answer says "${pattern}"`);
+  }
   return failures;
 }
 

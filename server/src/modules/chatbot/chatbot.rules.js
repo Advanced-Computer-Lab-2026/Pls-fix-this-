@@ -37,6 +37,7 @@ export const TOOL_AUDIENCE = {
   get_my_timetable: 'both',
   get_my_courses: 'both',
   get_course_details: 'both',
+  get_course_catalogue: 'both',
   get_notifications: 'both',
   get_swap_options: 'normal',
   get_my_slot_changes: 'advising',
@@ -195,6 +196,58 @@ export function studentFacts(profile, now = new Date()) {
     }
   }
   return lines.join('\n');
+}
+
+// ---------- The course catalogue ----------
+
+// Up to this many matching courses, the catalogue tool gives each one's details; above it, one line
+// per course (code, name, type, credit hours), so even the whole catalogue fits in one answer
+export const CATALOGUE_DETAILS_UP_TO = 25;
+// At most this many lines; past it the assistant is told to narrow the search
+export const CATALOGUE_LIST_UP_TO = 120;
+
+const COURSE_TYPE_LABELS = { core: 'core', elective: 'elective', huma: 'humanities' };
+const courseTypeLabel = (type) => COURSE_TYPE_LABELS[type] ?? type;
+
+// The courses recommended for a semester: of that major when one is given, else of any major
+export function recommendedInSemester(courses = [], semester, major) {
+  return courses.filter((course) =>
+    (course.recommendedFor ?? []).some((entry) => entry.semester === semester && (!major || entry.major === major))
+  );
+}
+
+// One catalogue course (courses.service listCourses, prerequisites populated) with what students ask about
+export function catalogueCourse(course) {
+  return {
+    code: course.code,
+    name: course.name,
+    creditHours: course.creditHours,
+    type: courseTypeLabel(course.courseType),
+    recommendedFor: (course.recommendedFor ?? []).map(({ major, semester }) =>
+      semester ? `${major} semester ${semester}` : `${major}, any semester`
+    ),
+    offeredIn: [...(course.offeringSeasons ?? [])],
+    prerequisites: (course.prerequisites ?? []).map((prerequisite) => prerequisite?.code).filter(Boolean),
+  };
+}
+
+const catalogueLine = (course) =>
+  `${course.code} ${course.name}: ${courseTypeLabel(course.courseType)}, ${course.creditHours} credit hours`;
+
+// What the catalogue tool answers for the matching courses (sorted by code): details for a few,
+// one line each for many, and a note saying so, so the assistant knows how to ask for more
+export function catalogueAnswer(courses = []) {
+  const found = courses.length;
+  if (!found) return { found, courses: [], note: 'No course in the catalogue matches this search.' };
+  if (found <= CATALOGUE_DETAILS_UP_TO) return { found, courses: courses.map(catalogueCourse) };
+  const cut = found > CATALOGUE_LIST_UP_TO ? ` (only the first ${CATALOGUE_LIST_UP_TO} by code)` : '';
+  return {
+    found,
+    courses: courses.slice(0, CATALOGUE_LIST_UP_TO).map(catalogueLine),
+    note:
+      `Too many courses for details, so each is one line: code, name, type and credit hours${cut}. ` +
+      'For prerequisites, recommended semesters and seasons, search again more narrowly (a code or name, a major and semester, a type or a season).',
+  };
 }
 
 // ---------- Tool results ----------

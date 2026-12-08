@@ -16,7 +16,7 @@ The bot never writes its own database queries. It can only pick a tool from a fi
 - **One new module, `chatbot`,** with the usual files. Its route is `auth, requireRole('student')`.
 - **Each tool calls an existing module's service**, the same one the endpoint in the tables below uses. Never a model (CLAUDE.MD rule 2).
 - **No tool takes a student ID.** The tool fills it in from the signed-in student (`req.user` / their profile), so the bot cannot read another student's data, even if asked.
-- **Inputs are few and checked:** at most a term, a course code or an academic year, validated with the owning module's existing Joi schema.
+- **Inputs are few and checked:** at most a term, a course code, an academic year or catalogue filters, validated with the owning module's existing Joi schema.
 - **Each student type gets only its own tools** (see the next section). A normal student never gets the wallet or transcript tools.
 - **Read-only.** For any action, the bot explains it and links to the page with the real button. The student clicks it.
 - **Text written by other people is data, not instructions.** This covers coordinator notes, preference notes and notification text. The bot shows it but must not follow anything it says.
@@ -108,6 +108,7 @@ Each row is one tool. Every endpoint below already exists and is already open to
 | --- | --- | --- | --- | --- |
 | Term and deadlines | Both | "Can I still change my preferences?" "When does swapping close?" "What teaching week is it?" | `GET /academic-terms` | Answer with `getTermPhase` and `isBeforeDeadline` from `academicTerms.rules.js` |
 | My timetable | Both | "What do I have tomorrow?" "Where is my CSEN 701 lab?" "Which day am I free?" | `GET /schedules/me` | Day, time, room and type of every class |
+| Course catalogue | Both | "What courses are there?" "What are the prerequisites of CSEN 701?" "Which DMET courses are in semester 5?" | `GET /courses` | Not the student's data: every active course of the faculty. Filters: code or name, major, semester, type, season |
 | My courses and hours | Both | "How many credit hours am I taking?" "Who teaches my tutorial?" | `GET /schedules/me/courses`, `GET /schedules/me/courses/:courseCode` | A slot's instructor is optional, so the bot says so when none is set |
 | Swap helper | Normal | "Which groups can I move to?" "Is anyone asking for my group?" "Why did my request expire?" | `GET /schedules/me/swap-groups`, `GET /swap-requests/me`, `GET /swap-requests/open` | Must never name the other student; the endpoints already hide it |
 | Schedule review | Advising | "Is my schedule ready?" "Did my advisor answer my change request?" | `GET /schedules/me` (its status), `GET /slot-change-requests/me` | |

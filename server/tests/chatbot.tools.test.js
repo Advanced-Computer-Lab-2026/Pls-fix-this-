@@ -128,6 +128,50 @@ describe('tools for a normal student', () => {
   });
 });
 
+describe('the course catalogue tool (both student types)', () => {
+  const codes = (answer) => answer.courses.map((course) => course.code);
+
+  it('lists the whole catalogue with details, without deleted courses', SLOW, async () => {
+    const all = await ask('laila', 'get_course_catalogue');
+    assert.equal(all.searchedFor, 'the whole catalogue');
+    assert.equal(all.found, 9);
+    assert.ok(codes(all).includes('NETW 501'));
+    assert.ok(!codes(all).includes('CSEN 199'), 'a deleted course is not in the catalogue');
+  });
+
+  it("filters by a major's semester, by type and by a code in any form", SLOW, async () => {
+    assert.deepEqual(codes(await ask('omar', 'get_course_catalogue', { major: 'DMET', semester: 5 })), ['DMET 501', 'NETW 501']);
+    assert.deepEqual(codes(await ask('laila', 'get_course_catalogue', { semester: 1, major: 'DMET' })), [
+      'CSEN 102',
+      'DMET 101',
+      'MATH 101',
+      'PHYS 101',
+    ]);
+    const huma = await ask('laila', 'get_course_catalogue', { courseType: 'huma' });
+    assert.deepEqual(huma.courses, [
+      {
+        code: 'GERM 101',
+        name: 'German I',
+        creditHours: 4,
+        type: 'humanities',
+        recommendedFor: ['CSEN, any semester', 'DMET, any semester'],
+        offeredIn: ['Winter', 'Spring'],
+        prerequisites: [],
+      },
+    ]);
+    assert.deepEqual(codes(await ask('laila', 'get_course_catalogue', { search: 'csen201' })), ['CSEN 201']);
+    assert.deepEqual(codes(await ask('laila', 'get_course_catalogue', { search: 'networks', major: '' })), ['NETW 501']);
+  });
+
+  it('says when nothing matches, and refuses a major that does not exist', SLOW, async () => {
+    const none = await ask('laila', 'get_course_catalogue', { search: 'astrophysics' });
+    assert.equal(none.found, 0);
+    assert.match(none.note, /No course/);
+    const wrong = await ask('laila', 'get_course_catalogue', { major: 'LAW' });
+    assert.match(wrong.error, /"major" must be one of/);
+  });
+});
+
 describe('running a tool', () => {
   it('hides an unexpected failure from the model and logs it', async () => {
     const logged = mock.method(console, 'error', () => {});

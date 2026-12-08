@@ -93,6 +93,6 @@ export function rulesSummary() {
     `- Group swaps are for normal students only: into a group with exactly the same courses, never their own group, one open request at a time, before the term's swap deadline (open requests expire then).`,
     `- Slot changes are for advising students only: while the schedule is "Ready for Student Review", before the advising deadline, one pending request per class. The advisor picks the replacement.`,
     `- Scheduling preferences (advising students): current term only, before the advising deadline; they help the advisor but are never guaranteed.`,
-    `- Students cannot build or edit their schedule, request extra hours, removals or exit exams themselves: for those they contact their advisor.`,
+    `- Students cannot build or edit their schedule themselves. Advising students contact their advisor for that and for extra hours, removals or exit exams. Normal students have no advisor: they get their group's standard schedule and can change it only by a group swap.`,
   ].join('\n');
 }
