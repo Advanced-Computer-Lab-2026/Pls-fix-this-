@@ -1,8 +1,13 @@
-// Service: the assistant's manager. For one question it loads the student and their conversation,
-// gathers what the assistant needs (facts, pages, rules, knowledge-base entries), runs the assistant
-// with the student's own read-only tools, keeps only links to pages the student may open, and saves
-// the turn. It never writes anything else: the tools only read through other modules' services.
-import Conversation from './chatbot.model.js';
+// Service: the assistant's manager. For one question it loads the student and the chat it was asked
+// in, gathers what the assistant needs (facts, pages, rules, knowledge-base entries), runs the
+// assistant with the student's own read-only tools, keeps only links to pages the student may open,
+// and saves the turn in that chat. It never writes anything else: the tools only read through other
+// modules' services.
+//
+// A chat is one browser tab's conversation (chatbot.model.js): the assistant only remembers the
+// questions asked in the same chat, never those of another tab or device of the same student.
+import Chat from './chatbot.model.js';
+import { NotFoundError } from '../../core/errors/AppError.js';
 import { getProfile } from '../users/users.service.js';
 import {
   CONVERSATION_DAYS,
@@ -43,36 +48,40 @@ export async function answerQuestion(user, { message, pagePath }, history = []) 
   return { reply: reply || NO_ANSWER, links, toolCalls, guardrail };
 }
 
-// POST /chatbot/messages -> { reply, links }
-export async function sendMessage(user, { message, pagePath }) {
-  const conversation = await Conversation.findOne({ student: user.id }).select('messages').lean();
-  const { reply, links } = await answerQuestion(user, { message, pagePath }, trimHistory(conversation?.messages ?? []));
+// One of this student's chats, or null (none given, expired, deleted, or another student's)
+const findChat = (user, chatId) => Chat.findOne({ _id: chatId, student: user.id }).select('messages').lean();
+
+// POST /chatbot/messages -> { reply, links, chatId }
+// Without a chatId (the tab's first question, or after "New chat") a new chat starts. An unknown
+// chatId also starts one, so a tab left open past the chat's expiry keeps working, and a chatId of
+// another student's chat is never read.
+export async function sendMessage(user, { message, pagePath, chatId }) {
+  const chat = chatId ? await findChat(user, chatId) : null;
+  const { reply, links } = await answerQuestion(user, { message, pagePath }, trimHistory(chat?.messages ?? []));
 
   const now = new Date();
-  await Conversation.updateOne(
-    { student: user.id },
-    {
-      $push: {
-        messages: {
-          $each: [
-            { role: 'user', content: message, createdAt: now },
-            { role: 'assistant', content: reply, links, createdAt: now },
-          ],
-          $slice: -MAX_STORED_MESSAGES,
-        },
-      },
-      $set: { expiresAt: new Date(now.getTime() + CONVERSATION_DAYS * DAY_MS) },
-    },
-    { upsert: true }
-  );
-  return { reply, links };
+  const turn = [
+    { role: 'user', content: message, createdAt: now },
+    { role: 'assistant', content: reply, links, createdAt: now },
+  ];
+  const expiresAt = new Date(now.getTime() + CONVERSATION_DAYS * DAY_MS);
+  if (chat) {
+    await Chat.updateOne(
+      { _id: chat._id, student: user.id },
+      { $push: { messages: { $each: turn, $slice: -MAX_STORED_MESSAGES } }, $set: { expiresAt } }
+    );
+    return { reply, links, chatId: String(chat._id) };
+  }
+  const created = await Chat.create({ student: user.id, messages: turn, expiresAt });
+  return { reply, links, chatId: String(created._id) };
 }
 
-// GET /chatbot/conversation -> { messages: [{ role, content, links, createdAt }] }
-export async function getConversation(user) {
-  const conversation = await Conversation.findOne({ student: user.id }).select('messages').lean();
+// GET /chatbot/chats/:chatId -> { messages: [{ role, content, links, createdAt }] }
+export async function getChat(user, chatId) {
+  const chat = await findChat(user, chatId);
+  if (!chat) throw new NotFoundError('Chat not found');
   return {
-    messages: (conversation?.messages ?? []).map(({ role, content, links, createdAt }) => ({
+    messages: chat.messages.map(({ role, content, links, createdAt }) => ({
       role,
       content,
       links: links ?? [],
@@ -81,7 +90,7 @@ export async function getConversation(user) {
   };
 }
 
-// DELETE /chatbot/conversation
-export async function resetConversation(user) {
-  await Conversation.deleteOne({ student: user.id });
+// DELETE /chatbot/chats/:chatId ("New chat"). A chat already gone is fine: the result is the same
+export async function deleteChat(user, chatId) {
+  await Chat.deleteOne({ _id: chatId, student: user.id });
 }

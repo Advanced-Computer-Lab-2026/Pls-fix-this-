@@ -23,7 +23,7 @@ const isNarrow = () => Boolean(window.matchMedia?.('(max-width: 600px)')?.matche
 export function ChatWidget({ studentType }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const { messages, status, error, load, send, reset } = useChat();
+  const { messages, status, error, load, send, newChat } = useChat();
   const launcherRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
@@ -80,8 +80,8 @@ export function ChatWidget({ studentType }) {
             </div>
             <div className="chat-header-actions">
               {messages.length > 0 && (
-                <Button size="sm" variant="plain" onClick={reset} disabled={sending} data-testid="chat-reset">
-                  Start over
+                <Button size="sm" variant="plain" onClick={newChat} disabled={sending} data-testid="chat-new">
+                  New chat
                 </Button>
               )}
               <Button size="sm" variant="plain" icon="close" iconOnly label="Close the assistant" onClick={close} />

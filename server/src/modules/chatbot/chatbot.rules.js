@@ -13,11 +13,12 @@ export const AUDIENCES = [...STUDENT_TYPES, 'both'];
 
 export const MAX_MESSAGE_LENGTH = 1000;
 export const MAX_PAGE_PATH_LENGTH = 200;
-// Earlier messages sent to the model with each question (the rest stay stored, not sent)
+// Earlier messages of the same chat sent to the model with each question (the rest stay stored, not
+// sent). Only that chat's: another tab's or device's questions never reach the model
 export const HISTORY_FOR_MODEL = 10;
-// Messages kept per conversation; older ones are dropped
+// Messages kept per chat; older ones are dropped
 export const MAX_STORED_MESSAGES = 50;
-// A conversation is deleted this many days after its last message
+// A chat is deleted this many days after its last message
 export const CONVERSATION_DAYS = 30;
 // Questions a student may ask per minute (each one costs a model call)
 export const MESSAGES_PER_MINUTE = 10;
@@ -155,7 +156,7 @@ export function cairoToday(now = new Date()) {
 
 // ---------- The conversation ----------
 
-// The last messages, only what the model needs
+// The chat's last messages, only what the model needs
 export const trimHistory = (messages = [], limit = HISTORY_FOR_MODEL) =>
   messages.slice(-limit).map(({ role, content }) => ({ role, content }));
 

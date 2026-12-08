@@ -30,13 +30,13 @@ The chatbot is a normal feature module (`server/src/modules/chatbot/`) inside th
 
 ```text
 ChatWidget (client, students only)
-  │  POST /api/chatbot/messages  { message, pagePath }
+  │  POST /api/chatbot/messages  { message, pagePath, chatId? }   (chatId: this tab's chat, 4.6)
   ▼
 chatbot.routes   auth → requireRole('student') → rate limit (10/min per student) → validate
   ▼
 chatbot.controller → chatbot.service.sendMessage
    1. users.service.getProfile          → student type, semester, standing, schedule status, advisor
-   2. the saved conversation            → the last 10 messages go to the model
+   2. the tab's chat (chatId)           → its last 10 messages go to the model; no chatId → a new chat
    3. knowledge/retriever               → up to 5 knowledge-base entries for this student type (Chroma + BM25, see 4.4)
    4. agent/systemPrompt                → instructions + student facts + their pages + rules + entries
    5. agent/agent.runAgent              → LangChain createAgent with the guardrail middleware (4.8):
@@ -90,11 +90,11 @@ server/
     ├── routes.js                        + router.use('/chatbot', chatbotRoutes)
     └── modules/chatbot/
         ├── chatbot.routes.js            auth, student only, rate limit, validate
-        ├── chatbot.validation.js        message (1–1000 chars), pagePath
-        ├── chatbot.controller.js        thin: sendMessage, getConversation, resetConversation
+        ├── chatbot.validation.js        message (1–1000 chars), pagePath, chatId; the :chatId param
+        ├── chatbot.controller.js        thin: sendMessage, getChat, deleteChat
         ├── chatbot.service.js           the manager: steps 1–7 above
         ├── chatbot.rules.js             pure logic: tools/pages per type, links, terms, facts, guard rules and refusals, trimming, KB format
-        ├── chatbot.model.js             ChatConversation: one per student, 50 messages, deleted 30 days after the last
+        ├── chatbot.model.js             ChatbotChat: one per browser tab, 50 messages, deleted 30 days after the last
         ├── agent/
         │   ├── agent.js                 runs LangChain's createAgent with limits and the guardrails; setAgentForTests
         │   ├── guardrails.js            the middlewares: topic guard (+ its prompt), email guard (piiMiddleware), answer guard
@@ -140,12 +140,12 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
-| `POST /api/chatbot/messages` | `{ message, pagePath? }` | `{ reply, links: [{ label, to }] }` |
-| `GET /api/chatbot/conversation` | none | `{ messages: [{ role, content, links, createdAt }] }` |
-| `DELETE /api/chatbot/conversation` | none | 204 ("Start over") |
+| `POST /api/chatbot/messages` | `{ message, pagePath?, chatId? }` | `{ reply, links: [{ label, to }], chatId }` |
+| `GET /api/chatbot/chats/:chatId` | none | `{ messages: [{ role, content, links, createdAt }] }`; 404 when the chat is gone or not the student's |
+| `DELETE /api/chatbot/chats/:chatId` | none | 204 ("New chat"), also when the chat is already gone |
 
 - Students only (`auth`, `requireRole('student')`); 401 without a token, 403 for staff.
-- `message` is 1–1000 characters. `pagePath` must start with `/`; it only tells the assistant which page is on screen and grants nothing.
+- `message` is 1–1000 characters. `pagePath` must start with `/`; it only tells the assistant which page is on screen and grants nothing. `chatId` (body or path) must be an id (24 hex characters), else 400.
 - **Rate limit:** 10 questions a minute per student (`MESSAGES_PER_MINUTE`), counted per account (not per IP, so students behind the campus network don't share it). Over it: 429. The count is kept in memory, like the other rate limits.
 
 ### 4.2 Knowledge in the prompt (use cases A1–A4)
@@ -204,17 +204,29 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 
 The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a link only if its path is one of the student's linkable pages (exact path, or a pattern like `/schedule/courses/:courseCode`). Pages that need an id the assistant never sees (a bill, a receipt, a term) are never linked. Kept links become buttons; every other link becomes plain text.
 
-### 4.6 Conversation history
+### 4.6 Chats and history
 
-One `ChatConversation` per student: up to 50 stored messages, the last 10 sent to the model, deleted by a TTL index 30 days after the last message. "Start over" deletes it. A question that fails (429, 503…) saves nothing.
+**A chat belongs to one browser tab.** The assistant only remembers the questions of the same chat: never those of another tab, another device, or a teammate signed in as the same student.
+
+- **Stored:** one `ChatbotChat` (collection `chatbotchats`) per chat. It holds up to 50 messages, sends the last 10 to the model, and is deleted by a TTL index 30 days after its last message.
+- **Starting and continuing:**
+  - A question without `chatId` starts a new chat, and the answer carries its `chatId`.
+  - A question with the `chatId` continues that chat, with its last 10 messages as history. The knowledge-base search gets that chat's previous question.
+  - An unknown `chatId` (expired, deleted, or another student's) also starts a new chat. A tab left open keeps working, and nobody reads someone else's chat.
+- **"New chat"** deletes the tab's chat; the next question starts a new one.
+- A question that fails (429, 503…) saves nothing.
+- **Why:** until 9 Dec 2026 there was one conversation per student. A question asked in another tab went into the history and changed answers ("where can i find this info" was answered about a graduation-plan question that never appeared in the student's widget).
+- The older `chatconversations` collection had a unique index on `student`, which would refuse a second chat. It is no longer read, and its documents expire through their own TTL. No migration was needed.
 
 ### 4.7 The widget
 
 `ChatWidget` is mounted by `AppShell` for students only:
 
 - A round button in the bottom-right corner opens the panel. On a phone the panel is full screen.
-- The earlier conversation loads once, when the panel first opens. A question sent while it loads is kept.
-- An empty conversation shows three suggested questions for the student's type.
+- The tab's chat id is kept in `sessionStorage` (`advisely.chatbot.chatId`). A reload brings the chat back; a new tab starts empty.
+- The chat loads once, when the panel first opens, and only if the tab already has one. A question sent while it loads is kept. If the chat is gone (404), the panel starts empty, with no error.
+- "New chat" (top right, once there are messages) empties the panel and forgets the id at once. The server copy is deleted in the background.
+- An empty chat shows three suggested questions for the student's type.
 - Enter sends, Shift+Enter starts a new line, Escape closes.
 - A failed question shows the server's message, and the text goes back into the box.
 - Answers show buttons to the linked pages. On a phone, following one closes the panel.
@@ -354,8 +366,8 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | `server/tests/chatbot.retrieval-bench.test.js` (18) | nothing | `kbEntryId`; spotting copied questions; label checks (unknown entry, wrong student type, what each kind needs, pages); hit, MRR, nDCG, precision; negatives; McNemar; **every benchmark question valid against the real KB, and every entry the answer to at least 2** |
 | `server/tests/chatbot.guardrails.test.js` (16) | nothing (LangChain's `fakeModel`, no network) | the rules refuse clear code and math in English, Franco and Arabic and never an Advisely question (OTP code, GPA math, course codes, dates, times); verdict parsing; refusal language and wording per type; spotting code in answers; email keys dropped; the topic check (rules skip the model, ALLOW/BLOCK followed, failures let through); and in a real `createAgent`: a refused question never reaches either model, a follow-up is judged with the previous turn, an allowed one is answered, a code answer is replaced, email addresses are hidden from tool results and answers except the advisor's, and 5 tool rounds fit the step limit with the middleware while a 6th is stopped |
 | `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; the term's teaching week; failures hidden and logged; parts kept |
-| `server/tests/chatbot.api.test.js` (11) | `Timeplex_test` | 401/403/400; reply and filtered links; what the agent is given per student type; history, saved conversation and Start over; empty answer; 429 per student; 503 when not set up |
-| `client/src/components/chatbot/ChatWidget.test.jsx` (6) | nothing | open and load, send with `pagePath`, link buttons, error keeps the text, Start over, Markdown removed, Escape |
+| `server/tests/chatbot.api.test.js` (14) | `Timeplex_test` | 401/403/400; reply, filtered links and the chat id; what the agent is given per student type; **history only from the same chat** (a question without a chat id gets none); another student's chat never read or deleted; New chat and a deleted chat; a malformed chat id; empty answer; 429 per student; 503 when not set up, saving nothing |
+| `client/src/components/chatbot/ChatWidget.test.jsx` (8) | nothing | open without a chat loads nothing; send with `pagePath`, link buttons; the next question carries the chat id; a reload restores the tab's chat; New chat deletes it and the next question starts a new one; a gone chat starts empty; error keeps the text; Markdown removed; Escape |
 
 The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`; the guardrail tests run the real `createAgent` with fake models through `setChatModelForTests` and `setGuardModelForTests`. So **`npm test` never calls OpenRouter or Chroma.**
 
@@ -387,7 +399,7 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
   - The model gets the student's first name only (no full name, email or student ID). Tool results drop ids and every key containing "email".
   - The email guard (`piiMiddleware`) hides any address left in tool results or answers, except the student's assigned advisor's, which the facts give on purpose.
   - Grades and payments do go to the OpenRouter provider; set OpenRouter's privacy options.
-  - Conversations are deleted after 30 days.
+  - Chats are deleted 30 days after their last message.
 - **`getMyPaymentRequests` isn't purely a read.** It first turns newly approved extra-hours requests into bills (`syncApprovedBills`), exactly as opening the Payment requests page does. It is idempotent.
 - **The original `docs/advising_student_knowledge_base.md` was left untouched.** It isn't in git, so replacing it would have lost it. `server/src/modules/chatbot/knowledge/kb/` is now the source of truth; the old file can be deleted.
 
@@ -529,3 +541,13 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
   - **Other changes:**
     - New `tests/chatbot.guardrails.test.js` (16): the real `createAgent` with LangChain's `fakeModel`, no network.
     - `chatbot-eval.js`: new `blocked` check, a list of the guardrail refusals, and `--only=<regex>`. Seven questions were added and 3 existing ones marked `blocked`: 51 questions, 67 answers.
+- **9 Dec 2026, one chat per browser tab (section 4.6):**
+  - **Why:** the history came from one conversation per student, shared by every tab, device and teammate signed in as that student. A real answer to "where can i find this info in the site" was about a graduation-plan question asked elsewhere, which the student's widget never showed.
+  - **Server:**
+    - New model `ChatbotChat` (collection `chatbotchats`): one document per chat.
+    - `POST /messages` takes and returns `chatId`.
+    - `GET` and `DELETE /chats/:chatId` replace `GET` and `DELETE /conversation`.
+    - An unknown or foreign `chatId` starts a new chat.
+    - The history window is unchanged (10 messages), now from the same chat only.
+  - **Client:** `useChat` keeps the chat id per tab in `sessionStorage`. "Start over" became "New chat".
+  - **Tests:** the API tests went from 11 to 14 and the widget tests from 6 to 8, all passing.

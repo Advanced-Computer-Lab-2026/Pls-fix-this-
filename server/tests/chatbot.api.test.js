@@ -1,8 +1,11 @@
 // API tests for /api/chatbot against Timeplex_test, with no model and no Chroma: the agent and the
 // knowledge-base search are replaced by fakes (setAgentForTests, setRetrieverForTests), so these
 // tests check our side: who may ask, input checks, the rate limit, what the assistant is given for
-// each student, which links reach the student, the saved conversation, and the 503 when the
-// assistant isn't set up. Students: Omar and Nour (advising), Laila (normal), from Team 5's fixture.
+// each student, which links reach the student, the saved chats (one per browser tab: the assistant
+// only remembers the questions of the same chat), and the 503 when the assistant isn't set up.
+// Students: Omar and Nour (advising), Laila (normal), from Team 5's fixture. Each may ask
+// MESSAGES_PER_MINUTE questions a minute, refused ones included, and the whole file runs within a
+// minute: Nour is kept for the rate-limit test, and the chats of other students are made directly.
 import 'dotenv/config';
 import { describe, it, before, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +16,7 @@ import { buildTeam5World } from './helpers/team5Fixtures.js';
 import { setAgentForTests } from '../src/modules/chatbot/agent/agent.js';
 import { setRetrieverForTests } from '../src/modules/chatbot/knowledge/retriever.js';
 import { MESSAGES_PER_MINUTE } from '../src/modules/chatbot/chatbot.rules.js';
+import Chat from '../src/modules/chatbot/chatbot.model.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -28,8 +32,16 @@ let answer = 'Open [Payment requests](/payment-requests). Staff use [Students](/
 
 const as = (request, who) => (who ? request.set('Authorization', `Bearer ${world.tokens[who]}`) : request);
 const ask = (body, who) => as(api().post(`${CHATBOT}/messages`), who).send(body);
-const conversation = (who) => as(api().get(`${CHATBOT}/conversation`), who);
-const startOver = (who) => as(api().delete(`${CHATBOT}/conversation`), who);
+const getChat = (chatId, who) => as(api().get(`${CHATBOT}/chats/${chatId}`), who);
+const deleteChat = (chatId, who) => as(api().delete(`${CHATBOT}/chats/${chatId}`), who);
+const OBJECT_ID = /^[a-f0-9]{24}$/;
+const REPLY = 'Open Payment requests. Staff use Students.';
+const REPLY_LINKS = [{ label: 'Payment requests', to: '/payment-requests' }];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// A saved chat of this student, made directly (no question asked, so no rate limit used)
+const makeChat = (who, messages) =>
+  Chat.create({ student: world.users[who]._id, messages, expiresAt: new Date(Date.now() + DAY_MS) });
 
 function assertOk(res, status = 200) {
   assert.equal(res.status, status, `expected ${status} but got ${res.status}: ${res.text}`);
@@ -90,10 +102,10 @@ describe('answering an advising student', () => {
   it('answers with the reply and only the links this student may open', SLOW, async () => {
     const res = await ask({ message: 'How do I pay?', pagePath: '/payment-requests' }, 'omar');
     assertOk(res);
-    assert.deepEqual(res.body, {
-      reply: 'Open Payment requests. Staff use Students.',
-      links: [{ label: 'Payment requests', to: '/payment-requests' }],
-    });
+    assert.deepEqual(Object.keys(res.body).sort(), ['chatId', 'links', 'reply']);
+    assert.equal(res.body.reply, REPLY);
+    assert.deepEqual(res.body.links, REPLY_LINKS);
+    assert.match(res.body.chatId, OBJECT_ID);
   });
 
   it("gives the assistant the student's facts, pages, page on screen, rules and knowledge", SLOW, async () => {
@@ -118,40 +130,104 @@ describe('answering an advising student', () => {
     assert.equal(lastRun.ctx.profile.studentId, world.users.omar.studentId);
   });
 
-  it('keeps the conversation, sends the earlier messages along, and forgets it on Start over', SLOW, async () => {
-    assertOk(await startOver('omar'), 204);
-    await ask({ message: 'First question' }, 'omar');
-    assert.deepEqual(lastSearch.options, { previousQuestion: undefined });
-    await ask({ message: 'Second question' }, 'omar');
-    // The knowledge-base search gets the student's previous question, for short follow-ups
-    assert.deepEqual(lastSearch, { question: 'Second question', studentType: 'advising', options: { previousQuestion: 'First question' } });
-    assert.deepEqual(lastRun.history, [
-      { role: 'user', content: 'First question' },
-      { role: 'assistant', content: 'Open Payment requests. Staff use Students.' },
-    ]);
-
-    const saved = await conversation('omar');
-    assertOk(saved);
-    assert.deepEqual(
-      saved.body.messages.map(({ role, content, links }) => ({ role, content, links })),
-      [
-        { role: 'user', content: 'First question', links: [] },
-        { role: 'assistant', content: 'Open Payment requests. Staff use Students.', links: [{ label: 'Payment requests', to: '/payment-requests' }] },
-        { role: 'user', content: 'Second question', links: [] },
-        { role: 'assistant', content: 'Open Payment requests. Staff use Students.', links: [{ label: 'Payment requests', to: '/payment-requests' }] },
-      ]
-    );
-
-    assertOk(await startOver('omar'), 204);
-    assert.deepEqual((await conversation('omar')).body, { messages: [] });
-  });
-
   it('answers something even when the model returns nothing', SLOW, async () => {
     answer = '';
     const res = await ask({ message: 'Hmm' }, 'omar');
     answer = 'Open [Payment requests](/payment-requests). Staff use [Students](/students).';
     assertOk(res);
     assert.match(res.body.reply, /ask it another way/);
+  });
+});
+
+describe('chats: one per browser tab', () => {
+  it('remembers only the questions asked in the same chat', SLOW, async () => {
+    const first = await ask({ message: 'First question' }, 'omar');
+    assertOk(first);
+    const chatA = first.body.chatId;
+    assert.match(chatA, OBJECT_ID);
+    assert.deepEqual(lastRun.history, []);
+    assert.deepEqual(lastSearch.options, { previousQuestion: undefined });
+
+    const second = await ask({ message: 'Second question', chatId: chatA }, 'omar');
+    assertOk(second);
+    assert.equal(second.body.chatId, chatA);
+    // The knowledge-base search gets the previous question of this chat, for short follow-ups
+    assert.deepEqual(lastSearch, { question: 'Second question', studentType: 'advising', options: { previousQuestion: 'First question' } });
+    assert.deepEqual(lastRun.history, [
+      { role: 'user', content: 'First question' },
+      { role: 'assistant', content: REPLY },
+    ]);
+
+    // Another tab (or "New chat") asks without a chat id: a new chat, with nothing from chat A
+    const other = await ask({ message: 'Other tab question' }, 'omar');
+    assertOk(other);
+    const chatB = other.body.chatId;
+    assert.match(chatB, OBJECT_ID);
+    assert.notEqual(chatB, chatA);
+    assert.deepEqual(lastRun.history, []);
+    assert.deepEqual(lastSearch.options, { previousQuestion: undefined });
+
+    const savedA = await getChat(chatA, 'omar');
+    assertOk(savedA);
+    assert.deepEqual(
+      savedA.body.messages.map(({ role, content, links }) => ({ role, content, links })),
+      [
+        { role: 'user', content: 'First question', links: [] },
+        { role: 'assistant', content: REPLY, links: REPLY_LINKS },
+        { role: 'user', content: 'Second question', links: [] },
+        { role: 'assistant', content: REPLY, links: REPLY_LINKS },
+      ]
+    );
+    const savedB = await getChat(chatB, 'omar');
+    assertOk(savedB);
+    assert.deepEqual(savedB.body.messages.map(({ content }) => content), ['Other tab question', REPLY]);
+  });
+
+  it("never reads or deletes another student's chat", SLOW, async () => {
+    const omarChat = await makeChat('omar', [
+      { role: 'user', content: 'Omar private question' },
+      { role: 'assistant', content: 'Omar private answer' },
+    ]);
+    const omarChatId = String(omarChat._id);
+
+    assertError(await getChat(omarChatId, 'laila'), 404, /Chat not found/);
+
+    // Asking with it starts a new chat of Laila's own, without Omar's messages
+    const res = await ask({ message: 'Whose chat is this?', chatId: omarChatId }, 'laila');
+    assertOk(res);
+    assert.notEqual(res.body.chatId, omarChatId);
+    assert.deepEqual(lastRun.history, []);
+
+    assertOk(await deleteChat(omarChatId, 'laila'), 204);
+    const kept = await Chat.findById(omarChatId).lean();
+    assert.deepEqual(kept.messages.map(({ content }) => content), ['Omar private question', 'Omar private answer']);
+  });
+
+  it('forgets a chat on New chat; asking in it again starts a new one', SLOW, async () => {
+    const chat = await makeChat('laila', [
+      { role: 'user', content: 'Old question' },
+      { role: 'assistant', content: 'Old answer' },
+    ]);
+    const chatId = String(chat._id);
+    assertOk(await getChat(chatId, 'laila'));
+
+    assertOk(await deleteChat(chatId, 'laila'), 204);
+    assertError(await getChat(chatId, 'laila'), 404, /Chat not found/);
+    // Deleting it again changes nothing
+    assertOk(await deleteChat(chatId, 'laila'), 204);
+
+    // A tab that still holds the deleted id gets a new chat, without the old messages
+    const res = await ask({ message: 'After New chat' }, 'laila');
+    assertOk(res);
+    assert.notEqual(res.body.chatId, chatId);
+    assert.deepEqual(lastRun.history, []);
+  });
+
+  it('refuses a chat id that is not an id', SLOW, async () => {
+    assertError(await getChat('not-an-id', 'laila'), 400, /chatId/);
+    assertError(await deleteChat('not-an-id', 'laila'), 400, /chatId/);
+    assertError(await ask({ message: 'Hi', chatId: 'not-an-id' }, 'laila'), 400, /chatId/);
+    assert.equal(lastRun, null, 'the assistant must not run for a refused question');
   });
 });
 
@@ -183,9 +259,14 @@ describe('limits and failures', () => {
     delete process.env.CHATBOT_MODEL;
     setAgentForTests(null); // the real agent: no model is configured (or LangChain isn't installed)
     try {
-      const before = (await conversation('laila')).body.messages.length;
-      assertError(await ask({ message: 'Hello?' }, 'laila'), 503);
-      assert.equal((await conversation('laila')).body.messages.length, before);
+      const chat = await makeChat('laila', [
+        { role: 'user', content: 'Earlier question' },
+        { role: 'assistant', content: 'Earlier answer' },
+      ]);
+      const chatsBefore = await Chat.countDocuments({ student: world.users.laila._id });
+      assertError(await ask({ message: 'Hello?', chatId: String(chat._id) }, 'laila'), 503);
+      assert.equal((await getChat(String(chat._id), 'laila')).body.messages.length, 2);
+      assert.equal(await Chat.countDocuments({ student: world.users.laila._id }), chatsBefore);
     } finally {
       if (saved.key !== undefined) process.env.OPENROUTER_API_KEY = saved.key;
       if (saved.model !== undefined) process.env.CHATBOT_MODEL = saved.model;

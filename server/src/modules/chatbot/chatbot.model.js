@@ -1,5 +1,11 @@
-// Model: one student's conversation with the assistant. Kept so the widget shows the earlier
-// messages and the assistant remembers the last few; deleted 30 days after the last message.
+// Model: one chat with the assistant. A chat belongs to one browser tab (the widget keeps its id in
+// sessionStorage), so the assistant's memory is that tab's questions only, never another tab's,
+// device's or person's signed in as the same student. "New chat" deletes it; a chat no tab uses any
+// more is deleted 30 days after its last message.
+//
+// Collection chatbotchats. The older chatconversations collection held one conversation per student
+// (a unique index on student, which would refuse a second chat); it is no longer read, and its
+// documents expire through their own TTL index.
 import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema(
@@ -16,10 +22,10 @@ const messageSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const conversationSchema = new mongoose.Schema(
+const chatSchema = new mongoose.Schema(
   {
-    // One conversation per student; "Start over" deletes it
-    student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+    // A student has as many chats as tabs they asked from; every read is by { _id, student }
+    student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     messages: { type: [messageSchema], default: [] },
     // Moved 30 days ahead on every message (CONVERSATION_DAYS)
     expiresAt: { type: Date, required: true },
@@ -27,7 +33,7 @@ const conversationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// MongoDB deletes expired conversations about once a minute
-conversationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+// MongoDB deletes expired chats about once a minute
+chatSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export default mongoose.model('ChatConversation', conversationSchema);
+export default mongoose.model('ChatbotChat', chatSchema);

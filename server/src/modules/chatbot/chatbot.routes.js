@@ -3,8 +3,8 @@ import { Router } from 'express';
 import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';
 import { rateLimit } from '../../core/middleware/rateLimit.js';
-import { sendMessage, getConversation, resetConversation } from './chatbot.controller.js';
-import { sendMessageSchema } from './chatbot.validation.js';
+import { sendMessage, getChat, deleteChat } from './chatbot.controller.js';
+import { chatParamsSchema, sendMessageSchema } from './chatbot.validation.js';
 import { MESSAGES_PER_MINUTE } from './chatbot.rules.js';
 
 const router = Router();
@@ -22,9 +22,9 @@ const questionsPerStudent = rateLimit({
 });
 
 router.post('/messages', questionsPerStudent, validate(sendMessageSchema), sendMessage);
-// The widget's earlier messages, when it opens (no input)
-router.get('/conversation', getConversation);
-// "Start over": forget the conversation (no input)
-router.delete('/conversation', resetConversation);
+// The chat's earlier messages, when the widget opens in a tab that already has a chat
+router.get('/chats/:chatId', validate(chatParamsSchema, 'params'), getChat);
+// "New chat": forget the tab's current chat
+router.delete('/chats/:chatId', validate(chatParamsSchema, 'params'), deleteChat);
 
 export default router;
