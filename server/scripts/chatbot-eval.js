@@ -48,6 +48,9 @@ function check(question, result) {
   for (const pattern of question.forbidText ?? []) {
     if (new RegExp(pattern, 'i').test(result.reply)) failures.push(`the answer says "${pattern}"`);
   }
+  for (const pattern of question.expectText ?? []) {
+    if (!new RegExp(pattern, 'i').test(result.reply)) failures.push(`the answer doesn't say "${pattern}"`);
+  }
   return failures;
 }
 

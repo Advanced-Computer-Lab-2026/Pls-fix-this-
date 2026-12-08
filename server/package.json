@@ -11,6 +11,7 @@
     "chroma": "node scripts/chroma.js",
     "chatbot:index": "node scripts/chatbot-index.js",
     "chatbot:eval": "node scripts/chatbot-eval.js",
+    "chatbot:bench": "node scripts/retrieval-bench.js",
     "seed:advising": "node seed/advising.seed.js",
     "seed:teams12": "node seed/teams12.seed.js",
     "seed:wallet": "node seed/wallet.seed.js",

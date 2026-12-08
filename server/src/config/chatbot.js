@@ -9,7 +9,7 @@ import { AppError } from '../core/errors/AppError.js';
 // e5 models need "query: " / "passage: " in front of the text (see embedQuery / embedPassages)
 export const DEFAULT_EMBEDDING_MODEL = 'Xenova/multilingual-e5-small';
 // The quantized model file (about 113 MB instead of 448 MB); the vectors are good enough for search
-const EMBEDDING_DTYPE = 'q8';
+export const EMBEDDING_DTYPE = 'q8';
 export const KB_COLLECTION = 'advisely-kb';
 const DEFAULT_CHROMA_URL = 'http://localhost:8000';
 
@@ -79,11 +79,18 @@ function getExtractor() {
   return extractor;
 }
 
-// Mean pooling + normalized vectors: what e5 was trained with, and what cosine distance expects
+// Mean pooling + normalized vectors: what e5 was trained with, and what cosine distance expects.
+// One text at a time: the quantized model's numbers for a text shift slightly (cosine ~0.998) with
+// the other texts in its batch, so a batched entry's vector would depend on its neighbours, and
+// editing one entry would move them all. Entries are few, so this costs about a second per index.
 async function embed(texts) {
   const run = await getExtractor();
-  const output = await run(texts, { pooling: 'mean', normalize: true });
-  return output.tolist();
+  const vectors = [];
+  for (const text of texts) {
+    const output = await run([text], { pooling: 'mean', normalize: true });
+    vectors.push(output.tolist()[0]);
+  }
+  return vectors;
 }
 
 // Knowledge-base entries, when the index is built

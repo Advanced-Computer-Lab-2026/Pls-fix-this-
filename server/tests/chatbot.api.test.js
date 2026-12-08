@@ -21,6 +21,8 @@ const CHATBOT = '/api/chatbot';
 let world;
 // What the fake agent received on its last call
 let lastRun = null;
+// What the knowledge-base search was last asked: { question, studentType, options }
+let lastSearch = null;
 // What the fake agent answers
 let answer = 'Open [Payment requests](/payment-requests). Staff use [Students](/students).';
 
@@ -39,9 +41,10 @@ before(async () => {
   await clearTestDb();
   await buildIndexes();
   world = await buildTeam5World();
-  setRetrieverForTests(async (question, studentType) => [
-    { title: `Entry for ${studentType}`, text: `Knowledge about: ${question}`, source: 'test.md' },
-  ]);
+  setRetrieverForTests(async (question, studentType, options) => {
+    lastSearch = { question, studentType, options };
+    return [{ title: `Entry for ${studentType}`, text: `Knowledge about: ${question}`, source: 'test.md' }];
+  });
 }, VERY_SLOW);
 
 after(async () => {
@@ -118,7 +121,10 @@ describe('answering an advising student', () => {
   it('keeps the conversation, sends the earlier messages along, and forgets it on Start over', SLOW, async () => {
     assertOk(await startOver('omar'), 204);
     await ask({ message: 'First question' }, 'omar');
+    assert.deepEqual(lastSearch.options, { previousQuestion: undefined });
     await ask({ message: 'Second question' }, 'omar');
+    // The knowledge-base search gets the student's previous question, for short follow-ups
+    assert.deepEqual(lastSearch, { question: 'Second question', studentType: 'advising', options: { previousQuestion: 'First question' } });
     assert.deepEqual(lastRun.history, [
       { role: 'user', content: 'First question' },
       { role: 'assistant', content: 'Open Payment requests. Staff use Students.' },

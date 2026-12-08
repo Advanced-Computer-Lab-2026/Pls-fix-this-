@@ -8,6 +8,7 @@ import {
   CONVERSATION_DAYS,
   MAX_STORED_MESSAGES,
   extractLinks,
+  lastUserMessage,
   pagesFor,
   trimHistory,
 } from './chatbot.rules.js';
@@ -26,7 +27,8 @@ const NO_ANSWER = "Sorry, I couldn't put an answer together for that. Could you 
 export async function answerQuestion(user, { message, pagePath }, history = []) {
   const profile = await getProfile(user.id);
   const pages = pagesFor(SITE_PAGES, profile.studentType);
-  const knowledge = await retrieveKnowledge(message, profile.studentType);
+  // A short follow-up ("can I download it?") is searched together with the student's last question
+  const knowledge = await retrieveKnowledge(message, profile.studentType, { previousQuestion: lastUserMessage(history) });
   const systemPrompt = buildSystemPrompt({ profile, pages, pagePath, knowledge });
   // The student is bound into the tools here; the model only ever picks a tool and its small input
   const { text, toolCalls } = await runAgent({

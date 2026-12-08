@@ -21,12 +21,22 @@ export const MAX_STORED_MESSAGES = 50;
 export const CONVERSATION_DAYS = 30;
 // Questions a student may ask per minute (each one costs a model call)
 export const MESSAGES_PER_MINUTE = 10;
-// Knowledge-base entries added to the prompt for each question
-export const KB_RESULTS = 3;
+// The knowledge-base search (knowledge/retriever.js), as measured in docs/CHATBOT_RETRIEVAL_EVAL.md:
+// at most this many entries reach the prompt, and only those within KB_MARGIN cosine of the best
+// one (a clear best match goes alone, close ones go together)
+export const KB_MAX_RESULTS = 5;
+export const KB_MARGIN = 0.04;
+// Share of the meaning (dense) score in the final score; the rest is the words (BM25) score
+export const KB_DENSE_WEIGHT = 0.7;
+// Without Chroma the search uses the words alone, and sends this many entries
+export const KB_WORDS_ONLY_RESULTS = 3;
+// A question shorter than this many words is searched together with the student's previous message
+export const FOLLOW_UP_MAX_WORDS = 6;
 // An entry must fit the embedding model's 512-token input, with room for the title and questions
 export const MAX_KB_ENTRY_WORDS = 300;
 
-const forAudience = (audience, studentType) => audience === 'both' || audience === studentType;
+// Whether something for this audience (a page, a tool, a knowledge-base entry) is for this student type
+export const forAudience = (audience, studentType) => audience === 'both' || audience === studentType;
 
 // ---------- Tools and pages per student type ----------
 
@@ -130,6 +140,9 @@ export function cairoToday(now = new Date()) {
 // The last messages, only what the model needs
 export const trimHistory = (messages = [], limit = HISTORY_FOR_MODEL) =>
   messages.slice(-limit).map(({ role, content }) => ({ role, content }));
+
+// The student's previous question (their last message in the history), or undefined
+export const lastUserMessage = (history = []) => [...history].reverse().find((message) => message.role === 'user')?.content;
 
 // A page path that may hold parameters ("/schedule/courses/:courseCode") as an exact-match pattern
 function pathPattern(path) {
@@ -385,6 +398,16 @@ export const countWords = (text = '') => String(text).split(/\s+/).filter(Boolea
 
 // The text embedded for an entry: title and questions first, so they always fit the model's input
 export const kbEntryText = (entry) => `${entry.title}\nQuestions: ${entry.questions.join('; ')}\n${entry.body}`;
+
+// An entry's id in the index (and in the retrieval benchmark's labels): its file and its title,
+// "advising.md" + "Your credit-hour allowance" -> "advising:your-credit-hour-allowance"
+export function kbEntryId({ source = '', title = '' }) {
+  const slug = String(title)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `${String(source).replace(/\.md$/, '')}:${slug}`;
+}
 
 // Why an entry can't go into the index; [] when it is fine. Used by the indexer and the tests.
 export function kbEntryProblems(entry, { pages = [], constants = {} } = {}) {

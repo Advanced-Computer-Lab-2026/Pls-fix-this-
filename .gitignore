@@ -27,3 +27,5 @@ client/dist/
 
 # Chatbot: the local Chroma database (rebuilt by `npm run chatbot:index`)
 server/chroma-data/
+# Chatbot: the retrieval benchmark's embedding cache (rebuilt by `npm run chatbot:bench`)
+server/.bench-cache/

@@ -36,7 +36,7 @@ chatbot.routes   auth → requireRole('student') → rate limit (10/min per stud
 chatbot.controller → chatbot.service.sendMessage
    1. users.service.getProfile          → student type, semester, standing, schedule status, advisor
    2. the saved conversation            → the last 10 messages go to the model
-   3. knowledge/retriever               → the 3 closest knowledge-base entries for this student type (Chroma)
+   3. knowledge/retriever               → up to 5 knowledge-base entries for this student type (Chroma + BM25, see 4.4)
    4. agent/systemPrompt                → instructions + student facts + their pages + rules + entries
    5. agent/agent.runAgent              → LangChain createAgent: the model calls tools until it can answer
          tools/*.tools.js  →  schedules / swaps / slot-changes / extra-hours / exit-exams /
@@ -60,10 +60,21 @@ server/
 │   ├── chroma.js                        `npm run chroma`: starts the Chroma server (see section 8 for why not chromadb's own command)
 │   ├── chatbot-index.js                 builds the Chroma knowledge base from knowledge/kb/*.md
 │   ├── chatbot-eval.js                  asks the real model ~30 questions and checks tools and links (manual, paid)
-│   └── chatbot-eval.questions.json      the questions, with what each answer must do
+│   ├── chatbot-eval.questions.json      the questions, with what each answer must do
+│   ├── retrieval-bench.js               `npm run chatbot:bench`: how well the KB search finds the right entries (offline, free)
+│   └── retrieval-bench/
+│       ├── metrics.js                   pure: question checks, scoring, summaries, McNemar comparison
+│       ├── embeddings.js                the production embedding functions, cached in server/.bench-cache/ (git-ignored)
+│       ├── variants.js                  the retrieval setups compared (B0 = production today, E1–E11, C…, FINAL)
+│       ├── ranking.js                   pure: normalisation, glossary, BM25, fusion, MMR, choosing the entries
+│       ├── overlays/                    extra questions phrasings tested in experiment E10 (manual, synthetic)
+│       ├── queries.dev.json             192 labelled questions to compare and tune setups
+│       ├── queries.test.json            92 held-out questions, run once at the end
+│       └── queries.team.json            the team's own questions (template), added to the test set
 ├── tests/
 │   ├── chatbot.rules.test.js            pure rules (no DB): tools/pages per type, links, facts, KB format, menu sync
 │   ├── chatbot.kb.test.js               every knowledge-base entry is valid (no DB, no Chroma)
+│   ├── chatbot.retrieval-bench.test.js  the benchmark's logic, and its questions valid against the real KB (no DB, no model)
 │   ├── chatbot.tools.test.js            each tool against Timeplex_test with the real services
 │   └── chatbot.api.test.js              /api/chatbot end to end with a fake agent
 └── src/
@@ -93,7 +104,9 @@ server/
         └── knowledge/
             ├── sitePages.js             the student pages: path, label, where, audience, what's there
             ├── universityRules.js       rules summary for the prompt + values for {{NAME}} placeholders
-            ├── retriever.js             retrieveKnowledge(question, studentType); setRetrieverForTests
+            ├── kbEntries.js             loadKbEntries(): kb/*.md read, checked, placeholders filled, ids (indexer + benchmark)
+            ├── retriever.js             retrieveKnowledge(question, studentType, { previousQuestion }); hybrid search; test hooks
+            ├── ranking.js               pure: Arabic normalisation, the Franco/Egyptian glossary, BM25, fusion, choosing entries
             └── kb/
                 ├── common.md            17 entries for every student
                 ├── advising.md          37 entries for advising students
@@ -168,8 +181,15 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 ### 4.4 Knowledge base and RAG (Chroma)
 
 - **Source:** 64 entries in `knowledge/kb/*.md` (format in section 5), rewritten from `docs/advising_student_knowledge_base.md`. Every page, button and rule in them was checked against the code on 7 Dec 2026 (16 corrections, e.g. `/my-schedule` → `/schedule`, no `/my-advisor` page, no Outlook sync, payments on Finances ▸ Payment requests), plus new entries: wallet top-up, home and deadlines, sick-leave cover, grades (F/FF/FA), password reset details, dark mode, the course catalogue (students have no catalogue page; the assistant reads it with `get_course_catalogue`), and the whole normal-student file.
-- **Index** (`npm run chatbot:index`): validates every entry, fills the placeholders, embeds title + questions + text with the local model, and **replaces** the `advisely-kb` collection (cosine distance). Metadata per entry: `title`, `audience`, `pages`, `source`.
-- **Search** (`retrieveKnowledge`): embeds the question, takes the 3 closest entries **among those for the student's type** (`where: { audience: { $in: [studentType, 'both'] } }`), and adds them to the prompt.
+- **Index** (`npm run chatbot:index`): validates every entry, fills the placeholders, embeds title + questions + text with the local model **one entry at a time** (in a batch, the quantized model shifts each vector slightly with its neighbours), and **replaces** the `advisely-kb` collection (cosine distance). Metadata per entry: `title`, `audience`, `pages`, `source`.
+- **Search** (`retrieveKnowledge`, hybrid, chosen by measurement in `docs/CHATBOT_RETRIEVAL_EVAL.md`):
+  1. The text searched is the question. When the question is shorter than 6 words (`FOLLOW_UP_MAX_WORDS`), the student's previous question goes in front ("can I download it?"). Then the English words of the **glossary** (`knowledge/ranking.js`) are added for Franco and Egyptian-Arabic words ("ezay adfa3" adds "how pay").
+  2. **Meaning:** Chroma gives the cosine similarity of every entry **of the student's type** (`where: { audience: { $in: [studentType, 'both'] } }`).
+  3. **Words:** BM25 scores the same entries, read from `kb/*.md` once per process (`loadKbEntries`), with normalised Arabic and light stemming.
+  4. Both are scaled to 0..1 and combined: 0.7 meaning + 0.3 words (`KB_DENSE_WEIGHT`).
+  5. Up to 5 entries (`KB_MAX_RESULTS`), only those within 0.04 cosine of the best one (`KB_MARGIN`): a clear best match goes alone, close ones go together.
+  - **Without Chroma** it searches by words alone (top `KB_WORDS_ONLY_RESULTS` = 3) and leaves Chroma alone for a minute. Only when `kb/*.md` can't be read does it return nothing.
+  - Measured: an answering entry reaches the prompt for 98.4% of the held-out test questions (84.6% with the old top-3 dense search). `npm run chatbot:bench -- --variants=B0,FINAL --parity` checks that the live retriever returns exactly what the benchmark measures.
 
 ### 4.5 Links
 
@@ -206,12 +226,21 @@ On {{page:payment-requests}}, press "Pay now"… A new-course hour costs EGP {{P
 
 - **`audience`:** `normal`, `advising` or `both`. `common.md` holds `both`; `advising.md` and `normal.md` hold their own type (a test checks this).
 - **`pages`:** ids from `knowledge/sitePages.js` the entry is about.
-- **`questions`:** ways students ask it, separated by `;`. Include Franco-Arabic and Arabic for common questions: the embedding model handles Arabic script but not Latin-script Arabic.
+- **`questions`:** ways students ask it, separated by `;`, in English, Franco-Arabic and Egyptian Arabic (most entries have 8–15). These lines matter most for the search: removing them cost 8–15 dev questions, and the 332 phrasings added on 8 Dec 2026 lifted Arabic questions the most. When students ask in a way an entry misses, add a phrasing here (not the exact question), and add new Franco words to the glossary in `knowledge/ranking.js`. Then run `npm run chatbot:bench`.
 - **`{{page:id}}`** becomes `[Label](/path)` from `sitePages.js`. **Never write a path by hand.**
 - **`{{NAME}}`** becomes a value from `kbValues()` in `universityRules.js` (e.g. `PRICE_NEW`, `MAX_TOTAL_HOURS`, `PROBATION_GPA`, `OTP_TTL_MINUTES`). **Never write a rule's number by hand.** To use a new number, add it to `kbValues()`, imported from the module that enforces it.
 - **At most 300 words per entry.**
 
 **To add or edit an entry:** edit the `.md` file, run `npm test` (the kb test lists any problem), then `npm run chatbot:index` with Chroma running. The indexer refuses to change the index while any entry has a problem.
+
+**Entry ids** are the file and a slug of the title (`kbEntryId` in `chatbot.rules.js`): `advising.md` + "Your credit-hour allowance" is `advising:your-credit-hour-allowance`. The retrieval benchmark's labels use these ids, so **renaming an entry's title breaks the labels**: `npm test` (`chatbot.retrieval-bench.test.js`) then names the questions to update.
+
+**Measuring the search:** `npm run chatbot:bench` searches the knowledge base with 192 labelled dev questions, offline and for free. Labels say which entries answer each question (2) or help (1). The questions cover English, Franco-Arabic, Arabic and mixed text, typos, keywords, follow-ups, "this page" questions, two-part questions and off-topic ones.
+
+- It prints how often an answering entry reaches the prompt (hit@passed), hit@1/3/5, MRR, nDCG, precision, words sent and search time, overall and by language, kind and student type.
+- `--failures` lists the misses. `--variants=B0,FINAL --parity` checks that FINAL (the search production runs) returns exactly what the live retriever returns (needs Chroma and a fresh index). B0 is the old search (dense only, top 3).
+- `--check` only validates the questions. It rejects any question that copies a knowledge-base `questions:` line, which would inflate the score.
+- `--set=test` runs the 92 held-out questions plus the team's. Run it once, to confirm a choice made on dev. Never edit the knowledge base from test failures.
 
 ## 6. Setup and running
 
@@ -257,13 +286,15 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | --- | --- | --- |
 | `server/tests/chatbot.rules.test.js` (29 tests) | nothing | tools and pages per type; the prompt never sends a normal student to an advisor; the catalogue answer (details or lines, the cut, fits one tool result); no tool input names a student; links kept or dropped; terms and deadlines; the facts (first name only, allowance on probation, blocking step); trimming; piasters to EGP; the KB format and placeholders; **every student menu item in `client/src/session/menu.js` has a page in `sitePages.js`** |
 | `server/tests/chatbot.kb.test.js` (6) | nothing | every entry valid, unique titles, right file per audience, ≤ 300 words, no hand-written path or price |
+| `server/tests/chatbot.ranking.test.js` (12) | nothing (the real `kb/*.md`, Chroma replaced) | Arabic normalisation and stemming; the glossary; follow-ups; BM25; the 0.7/0.3 fusion; up to 5 within the margin; the retriever combining meaning and words, searching follow-ups with the previous question, falling back to words when Chroma fails (and pausing Chroma), never giving a normal student an advising entry |
+| `server/tests/chatbot.retrieval-bench.test.js` (18) | nothing | `kbEntryId`; spotting copied questions; label checks (unknown entry, wrong student type, what each kind needs, pages); hit, MRR, nDCG, precision; negatives; McNemar; **every benchmark question valid against the real KB, and every entry the answer to at least 2** |
 | `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; failures hidden and logged; parts kept |
 | `server/tests/chatbot.api.test.js` (11) | `Timeplex_test` | 401/403/400; reply and filtered links; what the agent is given per student type; history, saved conversation and Start over; empty answer; 429 per student; 503 when not set up |
 | `client/src/components/chatbot/ChatWidget.test.jsx` (6) | nothing | open and load, send with `pagePath`, link buttons, error keeps the text, Start over, Markdown removed, Escape |
 
-The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests`, so **`npm test` never calls OpenRouter or Chroma.**
+The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`. So **`npm test` never calls OpenRouter or Chroma.**
 
-**The real model:** `npm run chatbot:eval -- --normal=<student email> --advising=<student email>` asks the 38 questions in `scripts/chatbot-eval.questions.json` (47 answers: questions marked `both` are asked by each student type), in English, Arabic and Franco-Arabic, with an injection attempt and an off-topic request. It prints each answer with the tools it called and the pages it linked, and checks what each question expects: tools called, pages linked or not linked, and words the answer must not contain (`forbidText`, e.g. "advisor" for a normal student). It costs money and reads the students' data, so run it by hand, against a local or throwaway database with seeded students. It is not named `*.test.js`, so `npm test` never runs it.
+**The real model:** `npm run chatbot:eval -- --normal=<student email> --advising=<student email>` asks the 43 questions in `scripts/chatbot-eval.questions.json` (55 answers: questions marked `both` are asked by each student type), in English, Arabic and Franco-Arabic, with an injection attempt and an off-topic request. It prints each answer with the tools it called and the pages it linked, and checks what each question expects: tools called, pages linked or not linked, words the answer must not contain (`forbidText`, e.g. "advisor" for a normal student), and words it must contain (`expectText`). Five questions written by the team are marked `refuse`: the agent must not answer them (recommend electives, book a room, my ID, my email, which courses I am eligible for), so they check the answer gives no ID, email, recommendation, eligibility or list of course codes, and points to the profile or the advisor. It costs money and reads the students' data, so run it by hand, against a local or throwaway database with seeded students. It is not named `*.test.js`, so `npm test` never runs it.
 
 ## 8. Decisions and known limits
 
@@ -288,14 +319,11 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
 - **Apple Calendar is left out:** My schedule calls `POST /calendar/apple/sync`, but the server has no such route.
 - `scripts/dev.js` doesn't start Chroma: run `npm run chroma` yourself.
 - **chromadb's own `chroma` command fails on Windows x64.** In chromadb 3.5 it stops with "Only ARM64 is supported", although the package installs a Windows x64 server and no ARM64 one. `scripts/chroma.js` starts the installed server for the platform the same way the command does, so `npm run chroma` works on Windows, macOS and Linux.
-- **Colloquial Arabic in Arabic script is the weakest case for the knowledge-base search.**
-  - Each entry is one vector of its whole text, mostly English, so the few Arabic phrasings in `questions:` weigh little.
-  - Tested on 8 Dec 2026:
-    - English and Franco-Arabic questions find the right entries.
-    - Arabic-script questions find them for payments, the wallet, the schedule and the GPA.
-    - For changing groups and "who is my advisor", the right entry comes third at best.
-  - The answer still works: the site map, the rules and the tools are in the prompt either way. Only the longer explanation is missed.
-  - A fix would be one vector per question phrasing, matched back to its entry.
+- **The knowledge-base search's known gaps** (`docs/CHATBOT_RETRIEVAL_EVAL.md`):
+  - Off-topic questions still get entries. No similarity cutoff separates them from colloquial Arabic questions without losing real ones, so the model decides (the prompt says the entries "may not all be relevant").
+  - Questions asking two things at once find both entries less often (4 of 9 on the test set).
+  - The glossary and the extra phrasings were written by Claude, who also wrote most benchmark questions. The team's 40 questions (all found) are the independent check, but they are all English: the Franco and Arabic numbers rest on Claude's questions. Add real student questions to `queries.team.json` to keep it honest.
+  - Every entry of the student's type is scored for every question (64 entries, about 1 ms). With hundreds of entries, ask Chroma for the top 50 instead.
 - **`npm audit` warnings from transformers.js:**
   - It brings `sharp`, an image library with high-severity advisories. The chatbot only embeds text, so `sharp` never opens a file. The fix needs transformers.js v4, a major version.
   - It also brings `tar`, used while `onnxruntime-node` installs. `npm audit fix` fixes it without breaking changes, but it updates other team packages too, so it wasn't run.
@@ -339,3 +367,46 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
   - The prompt sends questions about any course to the tool; the knowledge-base entry "A list of all courses" became "The course catalogue" (the assistant can look it up), and "Using this assistant" lists the catalogue. Re-indexed.
   - Checked with the real model (catalogue stubbed from `seed/curriculum.csv`): "what are the courses in the whole university system" lists the 77 MET courses and says the catalogue covers MET only; semester, prerequisite and Franco-Arabic electives questions call the tool with the right filters.
   - Known limit: "all courses" makes the model paste every line (about 700 of the 1,024 answer tokens for 77 courses). A much bigger catalogue could cut the answer short.
+- **8 Dec 2026, retrieval benchmark (phase 1 of improving the knowledge-base search):**
+  - New `npm run chatbot:bench` (section 5). It measures the knowledge-base search offline, with the production embedding model, and caches embeddings in `server/.bench-cache/` (git-ignored).
+  - 192 dev and 92 test questions were labelled, and the team's own questions go in `queries.team.json`.
+  - Refactor with no change in behaviour: `knowledge/kbEntries.js` (`loadKbEntries`) now reads and checks the knowledge base for both the indexer and the benchmark. `kbEntryId` moved from the indexer to `chatbot.rules.js`. `forAudience` and `EMBEDDING_DTYPE` are exported. Re-indexed: same 64 entries.
+  - Parity: the benchmark's baseline returns the same entries in the same order as the live retriever for all 192 dev questions.
+  - Baseline on dev (production today, top 3, dense only):
+    - an answering entry reaches the prompt for 78.9% of questions (hit@1 64.4%, MRR 0.725);
+    - by language: English 83.3%, Franco-Arabic 61.0%, Arabic 55.6%;
+    - "this page" questions 44.4%, follow-ups 62.5%;
+    - off-topic questions always get 3 entries.
+  - Next: the experiments, once the team's questions are in the test set.
+- **8 Dec 2026, retrieval experiments (phases 2–3), full results in `docs/CHATBOT_RETRIEVAL_EVAL.md`:**
+  - The team's 40 questions are labelled in `queries.team.json`; the test set (132 questions) was frozen before any experiment.
+  - The team's five "must not answer" questions are also in `chatbot-eval.questions.json`. They use a new `expectText` check (the answer must contain these words) next to `forbidText`.
+  - 11 ideas were tested one at a time on dev, then the winners were combined.
+  - Kept:
+    - a Franco/Egyptian-Arabic glossary added to the question;
+    - 333 extra `questions:` phrasings;
+    - hybrid search with 0.7 dense and 0.3 BM25;
+    - the previous message for short follow-ups;
+    - up to 5 entries within 0.04 of the best.
+  - Rejected: other chunk sizes, one vector per phrasing, other ≤ 150 MB models, rerankers, MMR, a similarity cutoff and a page boost.
+  - Result: dev 78.9% → 97.8%; held-out test 84.6% → 98.4% (17 fixed, 0 broken); the team's answerable questions 36/39 → 39/39.
+  - Production code was not changed at this point; the change was approved and made in the next entry. The experiment code is in `scripts/retrieval-bench/` (`ranking.js`, `variants.js`, `overlays/`).
+- **8 Dec 2026, the new search in production (phase 4, approved):**
+  - **Knowledge base:** the 332 new phrasings are merged into the `questions:` lines of `kb/*.md` (the longest entry is now 176 words). Re-indexed.
+  - **New `knowledge/ranking.js`:** the pure search functions (normalisation, glossary, follow-ups, BM25, fusion, picking entries). The benchmark imports it instead of its own copy.
+  - **`retriever.js`, hybrid search** (section 4.4):
+    - `retrieveKnowledge(question, studentType, { previousQuestion })`;
+    - without Chroma it falls back to word search, instead of no knowledge base.
+  - **Other code:**
+    - `chatbot.service` passes the last user question (`lastUserMessage` in `chatbot.rules.js`).
+    - `KB_RESULTS` is replaced by `KB_MAX_RESULTS`, `KB_MARGIN`, `KB_DENSE_WEIGHT`, `KB_WORDS_ONLY_RESULTS` and `FOLLOW_UP_MAX_WORDS`.
+    - New `tests/chatbot.ranking.test.js` (12).
+  - **Bug found by the parity check:** the quantized model gave a text a slightly different vector depending on the rest of its batch, so editing one entry moved the others. `embed()` now embeds one text at a time.
+    - Parity after the fix: 192/192 dev and 132/132 test questions.
+    - Re-measured: dev 97.8%, test 98.4%.
+  - **End to end** (`chatbot:eval`, the same throwaway database before and after): 53 of 55 in both runs, with about the same answer times. The same two of the team's "must not answer" questions fail both times:
+    - #4: the agent recommends electives;
+    - #40: it lists the courses whose prerequisites are met.
+
+    That is the system prompt, not the search, and it is not fixed yet.
+  - **Eval checks:** the normal-student "advisor" check no longer fails "you don't have an advisor". #4 and #40 also fail on any course code.
