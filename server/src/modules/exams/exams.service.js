@@ -79,6 +79,9 @@ async function getExam(id) {
   return exam;
 }
 
+// Only advising students have exam clashes: normal students sort out their own exams
+const advisingOnly = (registrations) => registrations.filter((r) => r.studentType === 'advising');
+
 const studentBrief = (s) => s && ({
   id: s._id, fullName: s.fullName, studentId: s.studentId, studentType: s.studentType,
   advisor: s.advisorId?.fullName ? { id: s.advisorId._id, fullName: s.advisorId.fullName } : null,
@@ -156,7 +159,7 @@ async function afterPublishedChange(termId, kind, changes, now = new Date()) {
 async function syncClashCases(termId, kind, now) {
   const term = await getTermById(termId);
   const [exams, registrations, existing] = await Promise.all([loadExams(termId, kind), listTermRegistrations(termId), ClashCase.find({ term: termId, kind }).lean()]);
-  const live = new Set(studentClashes(registrations.filter((r) => r.studentType === 'advising'), exams).map((c) => `${c.student}|${groupKey(c.exams)}`));
+  const live = new Set(studentClashes(advisingOnly(registrations), exams).map((c) => `${c.student}|${groupKey(c.exams)}`));
   const examOf = new Map(exams.map((e) => [String(e.id), e]));
   const people = await studentsById(existing.map((c) => c.student));
   let casesResolved = 0;
@@ -305,10 +308,10 @@ export async function deleteExam(id) {
 }
 
 // Every clash of a term's midterms or finals: inside a curriculum cohort (the schedule is wrong for
-// a whole major and semester) and of real registered students (advising and normal)
+// a whole major and semester) and of registered advising students
 export async function getClashReport({ termId, kind }) {
   const term = await getTermById(termId);
-  const [exams, registrations, periods] = await Promise.all([loadExams(termId, kind), listTermRegistrations(termId), publishedKinds(termId)]);
+  const [exams, registrations, periods] = await Promise.all([loadExams(termId, kind), listTermRegistrations(termId).then(advisingOnly), publishedKinds(termId)]);
   const cohorts = cohortClashes(exams);
   const students = studentClashes(registrations, exams);
   const people = await studentsById(students.map((c) => c.student));
@@ -327,7 +330,7 @@ export async function getClashReport({ termId, kind }) {
   };
 }
 
-// What swapping two exams' times would do, for every major and every registered student: the
+// What swapping two exams' times would do, for every major and every registered advising student: the
 // clashes it creates and fixes, who is affected, and the arranged alternate midterms it would break.
 // The swap is allowed only when it creates nothing new.
 export async function checkSwap({ firstId, secondId }) {
@@ -340,7 +343,7 @@ export async function checkSwap({ firstId, secondId }) {
   }
   const termId = firstDoc.term;
 
-  const [exams, registrations] = await Promise.all([loadExams(termId, first.kind), listTermRegistrations(termId)]);
+  const [exams, registrations] = await Promise.all([loadExams(termId, first.kind), listTermRegistrations(termId).then(advisingOnly)]);
   const swapped = swapTimes(exams, first.id, second.id);
   const cohort = clashDiff(cohortClashes(exams), cohortClashes(swapped));
   const student = clashDiff(studentClashes(registrations, exams), studentClashes(registrations, swapped));
@@ -407,7 +410,7 @@ export async function publishSchedule(user, { termId, kind }, now = new Date()) 
 
 async function openClashCases(term, kind, now) {
   const [exams, registrations] = await Promise.all([loadExams(term._id, kind), listTermRegistrations(term._id)]);
-  const clashes = studentClashes(registrations.filter((r) => r.studentType === 'advising'), exams);
+  const clashes = studentClashes(advisingOnly(registrations), exams);
   const people = await studentsById(clashes.map((c) => c.student));
   let opened = 0;
   for (const clash of clashes) {

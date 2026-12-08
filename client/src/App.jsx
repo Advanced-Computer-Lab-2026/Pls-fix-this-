@@ -144,9 +144,12 @@ export default function App() {
             <Route path="/study-rooms/mine" element={<MyRoomBookingsPage />} />
             <Route path="/my-exams" element={<ExamTimetablePage key="mine" />} />
           </Route>
-          {/* Exam clashes: a student's own (advising students only have them), an advisor's students', all for staff */}
-          <Route path="/exam-clashes" element={<ExamClashesPage />} />
-          <Route path="/exam-clashes/:id" element={<ExamClashDetailsPage />} />
+          {/* Exam clashes: an advising student's own, an advisor's students', all for the coordinator.
+              Normal students have no exam clashes, and the administrator only builds the schedule. */}
+          <Route element={<ProtectedRoute roles={['student', 'advisor', 'coordinator']} advisingStudentsOnly />}>
+            <Route path="/exam-clashes" element={<ExamClashesPage />} />
+            <Route path="/exam-clashes/:id" element={<ExamClashDetailsPage />} />
+          </Route>
           <Route element={<ProtectedRoute roles={['advisor', ...STAFF]} />}>
             <Route path="/exam-timetable/:studentId" element={<ExamTimetablePage key="student" />} />
           </Route>

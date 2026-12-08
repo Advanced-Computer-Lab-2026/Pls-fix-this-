@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
+import { useSession } from '../../session/SessionContext.jsx';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
@@ -14,6 +15,10 @@ import './exams.css';
 
 export function ExamTimetablePage() {
   const { studentId } = useParams();
+  const { user } = useSession();
+  // The administrator builds the schedule but doesn't handle clash cases. Staff come from Student clashes.
+  const isAdmin = user?.role === 'administrator';
+  const isStaff = isAdmin || user?.role === 'coordinator';
   const toast = useToast();
   const { data: terms } = useTerms();
   const [query] = useQueryState();
@@ -33,7 +38,7 @@ export function ExamTimetablePage() {
     }
   }
 
-  const caseLink = (row) => (row.caseId ? <Link to={`/exam-clashes/${row.caseId}`}>{row.note}</Link> : row.note);
+  const caseLink = (row) => (row.caseId && !isAdmin ? <Link to={`/exam-clashes/${row.caseId}`}>{row.note}</Link> : row.note);
   const columns = [
     { key: 'date', header: 'Day', render: (r) => <strong>{formatDay(r.date, true)}</strong> },
     { key: 'time', header: 'Time', render: (r) => examTime(r) || <span className="text-secondary">Set with its final</span> },
@@ -55,7 +60,7 @@ export function ExamTimetablePage() {
       <PageHeader
         title={title}
         subtitle={studentId && data ? data.student.studentId : 'Your midterms and finals, with any clash arrangement.'}
-        back={studentId ? { to: '/exam-clashes', label: 'Exam clashes' } : undefined}
+        back={studentId ? (isStaff ? { to: termId ? `/exam-student-clashes?termId=${termId}` : '/exam-student-clashes', label: 'Student clashes' } : { to: '/exam-clashes', label: 'Exam clashes' }) : undefined}
         actions={data?.rows.length > 0 && <Button icon="download" onClick={download} loading={downloading}>Download PDF</Button>}
       />
       <Toolbar>

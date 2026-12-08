@@ -4,7 +4,9 @@ import { useSession } from './SessionContext.jsx';
 import { homeFor } from './menu.js';
 import { Spinner } from '../components/ui/Spinner.jsx';
 
-export function ProtectedRoute({ roles, advisingOnly = false, children }) {
+// advisingOnly: only advising students may enter. advisingStudentsOnly: other roles may enter too,
+// but a student must be an advising student.
+export function ProtectedRoute({ roles, advisingOnly = false, advisingStudentsOnly = false, children }) {
   const { status, user, studentType, isAdvisingStudent } = useSession();
   const location = useLocation();
 
@@ -12,7 +14,8 @@ export function ProtectedRoute({ roles, advisingOnly = false, children }) {
   if (status === 'guest') return <Navigate to="/login" replace state={{ from: location }} />;
 
   const roleAllowed = !roles || roles.includes(user.role);
-  if (!roleAllowed || (advisingOnly && !isAdvisingStudent)) {
+  const normalStudentBlocked = advisingStudentsOnly && user.role === 'student' && !isAdvisingStudent;
+  if (!roleAllowed || (advisingOnly && !isAdvisingStudent) || normalStudentBlocked) {
     return <Navigate to={homeFor(user.role, studentType)} replace />;
   }
 

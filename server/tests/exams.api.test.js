@@ -177,11 +177,12 @@ describe('exam schedule: entering and checking', () => {
   });
 
   it('a safe swap shows what it fixes (checked, not applied here)', SLOW, async () => {
-    // CSEN 301 <-> PHYS 301: Mona's clash disappears, and nobody gets a new one
+    // CSEN 301 <-> PHYS 301: Mona's clash disappears, and nobody gets a new one. Nour (a normal
+    // student) takes both exams too, but normal students have no exam clashes, so she isn't counted.
     const check = await api().get(`${URL}/swap-check`).query({ firstId: exams.mCsen301, secondId: exams.mPhys }).set(as('admin'));
     assert.equal(check.body.data.allowed, true);
     assert.equal(check.body.data.fixed.student.length, 1);
-    assert.equal(check.body.data.affectedStudents, 2);
+    assert.equal(check.body.data.affectedStudents, 1);
   });
 });
 

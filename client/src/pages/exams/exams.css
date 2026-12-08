@@ -1,10 +1,18 @@
 /* Exams: the schedule page (report, swap), the clash cases (plans, history), the timetable */
 
-.exam-row-actions,
 .exam-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Move, Swap and Remove stay on one line, so each exam row stays short */
+.exam-row-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
 }
 
 .exam-actions {

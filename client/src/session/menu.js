@@ -62,6 +62,7 @@ const ITEMS = {
   myExams: { to: '/my-exams', label: 'My exams', icon: 'exam' },
   examsGroup: { label: 'Exams', icon: 'exam', children: ['myExams', 'examClashes'] },
   staffExams: { label: 'Exams', icon: 'exam', children: ['examSchedule', 'studentClashes', 'examClashes'] },
+  adminExams: { label: 'Exams', icon: 'exam', children: ['examSchedule', 'studentClashes'] },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
@@ -84,7 +85,7 @@ const MENUS = {
   advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'examClashes', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
   coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'staffExams', 'activity', 'profile'],
-  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'staffExams', 'roomsAdmin', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'adminExams', 'roomsAdmin', 'profile'],
 };
 
 const toItem = (id) => {
