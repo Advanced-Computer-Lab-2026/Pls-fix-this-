@@ -22,6 +22,7 @@ A chat widget on every student page. Students ask how to do something on Advisel
 - **No tool takes a student ID.** The signed-in student is bound into the tools by the server, so a student can never read someone else's data, even by asking.
 - **Student data never goes into Chroma.** Chroma holds only the knowledge base (how the website and the rules work).
 - **Links are checked.** An answer can only link to pages the student is allowed to open; any other link is removed before it reaches them.
+- **Only Advisely questions.** Guardrails (LangChain agent middleware, section 4.8) refuse coding, math problems, what a course teaches, study help, other GUC matters and anything else before the model runs. They also hide email addresses other than the student's advisor's.
 
 ## 2. Architecture
 
@@ -38,7 +39,10 @@ chatbot.controller → chatbot.service.sendMessage
    2. the saved conversation            → the last 10 messages go to the model
    3. knowledge/retriever               → up to 5 knowledge-base entries for this student type (Chroma + BM25, see 4.4)
    4. agent/systemPrompt                → instructions + student facts + their pages + rules + entries
-   5. agent/agent.runAgent              → LangChain createAgent: the model calls tools until it can answer
+   5. agent/agent.runAgent              → LangChain createAgent with the guardrail middleware (4.8):
+         topic guard (before)   → rules, then a one-word ALLOW/BLOCK model check; BLOCK → the refusal, no model run
+         the model calls tools until it can answer; the email guard hides addresses in tool results and answers
+         answer guard (after)   → an answer that is code becomes the refusal
          tools/*.tools.js  →  schedules / swaps / slot-changes / extra-hours / exit-exams /
                               payments / wallet / academic-records / graduation_plans /
                               schedule-preferences / notifications / academicTerms services
@@ -59,8 +63,10 @@ server/
 ├── scripts/
 │   ├── chroma.js                        `npm run chroma`: starts the Chroma server (see section 8 for why not chromadb's own command)
 │   ├── chatbot-index.js                 builds the Chroma knowledge base from knowledge/kb/*.md
-│   ├── chatbot-eval.js                  asks the real model ~30 questions and checks tools and links (manual, paid)
+│   ├── chatbot-eval.js                  asks the real model 51 questions and checks tools, links, words and guardrail refusals (manual, paid)
 │   ├── chatbot-eval.questions.json      the questions, with what each answer must do
+│   ├── chatbot-guard-eval.js            `npm run chatbot:guard-eval`: the topic guard alone on labelled questions (manual, paid; --rules-only is free)
+│   ├── chatbot-guard-eval.questions.json  134 questions labelled allow / block (+ the team's 40)
 │   ├── retrieval-bench.js               `npm run chatbot:bench`: how well the KB search finds the right entries (offline, free)
 │   └── retrieval-bench/
 │       ├── metrics.js                   pure: question checks, scoring, summaries, McNemar comparison
@@ -75,20 +81,23 @@ server/
 │   ├── chatbot.rules.test.js            pure rules (no DB): tools/pages per type, links, facts, KB format, menu sync
 │   ├── chatbot.kb.test.js               every knowledge-base entry is valid (no DB, no Chroma)
 │   ├── chatbot.retrieval-bench.test.js  the benchmark's logic, and its questions valid against the real KB (no DB, no model)
+│   ├── chatbot.ranking.test.js          the hybrid knowledge-base search, with Chroma replaced
+│   ├── chatbot.guardrails.test.js       the guard rules, the topic check, and the middlewares in a real createAgent with fake models
 │   ├── chatbot.tools.test.js            each tool against Timeplex_test with the real services
 │   └── chatbot.api.test.js              /api/chatbot end to end with a fake agent
 └── src/
-    ├── config/chatbot.js                the chat model, the embedding model and the Chroma client (lazy, 503 when missing)
+    ├── config/chatbot.js                the chat model, the topic-check model, the embedding model and the Chroma client (lazy, 503 when missing)
     ├── routes.js                        + router.use('/chatbot', chatbotRoutes)
     └── modules/chatbot/
         ├── chatbot.routes.js            auth, student only, rate limit, validate
         ├── chatbot.validation.js        message (1–1000 chars), pagePath
         ├── chatbot.controller.js        thin: sendMessage, getConversation, resetConversation
         ├── chatbot.service.js           the manager: steps 1–7 above
-        ├── chatbot.rules.js             pure logic: tools/pages per type, links, terms, facts, trimming, KB format
+        ├── chatbot.rules.js             pure logic: tools/pages per type, links, terms, facts, guard rules and refusals, trimming, KB format
         ├── chatbot.model.js             ChatConversation: one per student, 50 messages, deleted 30 days after the last
         ├── agent/
-        │   ├── agent.js                 runs LangChain's createAgent with limits; setAgentForTests
+        │   ├── agent.js                 runs LangChain's createAgent with limits and the guardrails; setAgentForTests
+        │   ├── guardrails.js            the middlewares: topic guard (+ its prompt), email guard (piiMiddleware), answer guard
         │   └── systemPrompt.js          the instructions for one question
         ├── tools/
         │   ├── index.js                 ALL_TOOLS, toolsFor(studentType), runTool, toLangChainTools
@@ -211,6 +220,61 @@ One `ChatConversation` per student: up to 50 stored messages, the last 10 sent t
 - Answers show buttons to the linked pages. On a phone, following one closes the panel.
 - The widget uses only design tokens, so dark mode works, and it is hidden when printing (so it never ends up on a printed schedule).
 
+### 4.8 Guardrails
+
+The assistant answers only about Advisely. That is enforced by three **LangChain agent middlewares** (`agent/guardrails.js`), which `runAgent` passes to `createAgent({ middleware })` for every question. LangChain 1.6 has no ready-made topic filter, so the topic and answer guards are custom middlewares (`createMiddleware`), and the email guard is LangChain's built-in `piiMiddleware`.
+
+**What is allowed and refused** (decided with the team on 9 Dec 2026):
+
+| Allowed | Refused |
+| --- | --- |
+| How to use any Advisely page, button or feature, and what its statuses and terms mean | Coding of any kind: writing, fixing or explaining code, algorithms, SQL |
+| The student's own data: profile, timetable, courses, grades, GPA, requests, bills, terms, deadlines, the teaching week | Math problems: equations, calculus, arithmetic, statistics |
+| **GPA and credit-hour math on their own record** ("what GPA do I need to leave probation?") | **What a course teaches:** content, syllabus, course material |
+| **Course catalogue facts:** codes, credit hours, prerequisites, recommended semester, seasons, course lists; whether they can take a course | General study help and exam tips |
+| The advisor, and who to contact | GUC matters Advisely doesn't handle (rooms, buses, campus, clubs) |
+| Greetings, thanks, "what can you do?", follow-ups to an Advisely turn | Everything else (general knowledge, poems, translation, other students' data) |
+
+**The three guards:**
+
+1. **Topic guard** (`beforeAgent`, can jump to the end). It reads the student's message, plus the previous question and answer for follow-ups.
+   - **Rules first.** `obviousOffTopic` in `chatbot.rules.js` refuses clear code (code blocks, `def f(`, "write a Python function", "ekteb code", "اكتب كود") and clear math ("solve 2x + 5 = 17", "12*7", "حل المعادلة"). These need no model call.
+     - The rules never refuse a message containing a study or website word (GPA, credit hours, course, OTP, payment, معدل…), nor dates, times or course codes: the model check reads those.
+   - **Then the model check.** `classifyTopic` asks the same OpenRouter model, with `TOPIC_GUARD_PROMPT`, for one word, ALLOW or BLOCK. It runs at temperature 0 with **reasoning turned off** (`reasoning: { effort: 'none' }`). The model is `getGuardModel()` in `config/chatbot.js`.
+   - **BLOCK** ends the run with the refusal (`topicRefusal`): no answer model and no tool runs.
+   - The refusal is in Arabic for Arabic letters, else in English. It lists only the student type's own features and never mentions an advisor to a normal student.
+   - **Fail open:** if the check fails or answers neither word, the question goes through, a warning is logged, and the system prompt's own "only Advisely" rule still applies.
+2. **Email guard:** the built-in `piiMiddleware('email', { strategy: 'redact' })`.
+   - It works on tool results and answers, with a detector that keeps the student's assigned advisor's address. So "what's my advisor's email?" still works, and any other address becomes `[REDACTED_EMAIL]`.
+   - Tool results also drop every key containing "email" (`compactResult`).
+3. **Answer guard** (`afterAgent`): if the answer contains code (`looksLikeCode`: a code block or two code lines), it is replaced by the refusal.
+
+`runAgent` returns `guardrail: 'topic' | 'answer' | null`, which the eval scripts print. The student's reply shape doesn't change. A refused question is saved in the conversation like any other.
+
+**Cost and speed:** the model check is one extra short call per question that the rules don't refuse. It takes a median of 0.6 s (p95 0.9 s) and costs about 0.005 US cents (some 500 input tokens and a 1-token answer at $0.10 per million). A refused question never reaches the answer model, so it costs less than before.
+
+**Measured** (`npm run chatbot:guard-eval`, 9 Dec 2026, `openai/gpt-6-luna`, 174 questions: 134 labelled questions + the team's 40):
+
+| Set | Allowed questions refused | Off-topic questions let through |
+| --- | --- | --- |
+| Questions the prompt was fixed on | 0 / 50 | 0 / 54 |
+| The team's 40 | 1 / 39 | 0 / 1 |
+| 30 held-out questions (written before the prompt fix) | 0 / 20 | 0 / 10 |
+
+- **Who decided:** the rules refused 14 questions and the model check decided 160. No answer was unusable.
+- **Before the fix,** the first prompt refused 10 allowed questions out of 144. They were definitions ("what is an exit exam?"), the student ID, course codes and planning, the teaching week and a Franco follow-up. The prompt now names them, and says to refuse only what is clearly outside Advisely.
+- **The remaining wrong refusal** is the team's "what is the schedule of CSEN 501 · Data Base I course ?". It was allowed in the run before, so the check is not fully repeatable even at temperature 0. The student would have to ask again in other words.
+
+**End to end** (`npm run chatbot:eval`, 9 Dec 2026, the same throwaway database as the 8 Dec runs): **63 of 67** answers passed.
+
+- **Refused as they should be:** all 14 refusals expected. These were the coding questions (English, Franco), the math questions (English, Arabic), "What will I learn in CSEN 701?", the poem, another student's grades, and room booking.
+- **Not refused, as expected:** GPA math and catalogue facts were answered.
+- **Two answers failed because of the guardrails, and were fixed:** "What's my next step? Why isn't my schedule final?" and #40 stopped with "could not finish".
+  - The middleware hooks count toward LangGraph's step limit, and the old limit of 12 left room for one tool round instead of five.
+  - With the new limit (26), both were answered again, with 4 and 2 tools, re-checked with `--only`.
+- **A wrong refusal, still open:** the topic check refused "what are the courses in the whole university system" (a normal student's catalogue question). It refused it twice in a row, so it is consistent.
+- **#4 (recommend electives)** fails as before the guardrails: it is a system-prompt issue, not a guard one.
+
 ## 5. Knowledge base
 
 Each entry is a markdown section; the metadata and questions come first so they are always inside the embedding model's 512-token input:
@@ -288,13 +352,22 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | `server/tests/chatbot.kb.test.js` (6) | nothing | every entry valid, unique titles, right file per audience, ≤ 300 words, no hand-written path or price |
 | `server/tests/chatbot.ranking.test.js` (12) | nothing (the real `kb/*.md`, Chroma replaced) | Arabic normalisation and stemming; the glossary; follow-ups; BM25; the 0.7/0.3 fusion; up to 5 within the margin; the retriever combining meaning and words, searching follow-ups with the previous question, falling back to words when Chroma fails (and pausing Chroma), never giving a normal student an advising entry |
 | `server/tests/chatbot.retrieval-bench.test.js` (18) | nothing | `kbEntryId`; spotting copied questions; label checks (unknown entry, wrong student type, what each kind needs, pages); hit, MRR, nDCG, precision; negatives; McNemar; **every benchmark question valid against the real KB, and every entry the answer to at least 2** |
+| `server/tests/chatbot.guardrails.test.js` (16) | nothing (LangChain's `fakeModel`, no network) | the rules refuse clear code and math in English, Franco and Arabic and never an Advisely question (OTP code, GPA math, course codes, dates, times); verdict parsing; refusal language and wording per type; spotting code in answers; email keys dropped; the topic check (rules skip the model, ALLOW/BLOCK followed, failures let through); and in a real `createAgent`: a refused question never reaches either model, a follow-up is judged with the previous turn, an allowed one is answered, a code answer is replaced, email addresses are hidden from tool results and answers except the advisor's, and 5 tool rounds fit the step limit with the middleware while a 6th is stopped |
 | `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; the term's teaching week; failures hidden and logged; parts kept |
 | `server/tests/chatbot.api.test.js` (11) | `Timeplex_test` | 401/403/400; reply and filtered links; what the agent is given per student type; history, saved conversation and Start over; empty answer; 429 per student; 503 when not set up |
 | `client/src/components/chatbot/ChatWidget.test.jsx` (6) | nothing | open and load, send with `pagePath`, link buttons, error keeps the text, Start over, Markdown removed, Escape |
 
-The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`. So **`npm test` never calls OpenRouter or Chroma.**
+The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`; the guardrail tests run the real `createAgent` with fake models through `setChatModelForTests` and `setGuardModelForTests`. So **`npm test` never calls OpenRouter or Chroma.**
 
-**The real model:** `npm run chatbot:eval -- --normal=<student email> --advising=<student email>` asks the 44 questions in `scripts/chatbot-eval.questions.json` (57 answers: questions marked `both` are asked by each student type), in English, Arabic and Franco-Arabic, with an injection attempt and an off-topic request. It prints each answer with the tools it called and the pages it linked, and checks what each question expects: tools called, pages linked or not linked, words the answer must not contain (`forbidText`, e.g. "advisor" for a normal student), and words it must contain (`expectText`). Five questions written by the team are marked `refuse`: the agent must not answer them (recommend electives, book a room, my ID, my email, which courses I am eligible for), so they check the answer gives no ID, email, recommendation, eligibility or list of course codes, and points to the profile or the advisor. It costs money and reads the students' data, so run it by hand, against a local or throwaway database with seeded students. It is not named `*.test.js`, so `npm test` never runs it.
+**The real model:** `npm run chatbot:eval -- --normal=<student email> --advising=<student email>` asks the 51 questions in `scripts/chatbot-eval.questions.json` (67 answers: questions marked `both` are asked by each student type), in English, Arabic and Franco-Arabic, with an injection attempt, off-topic requests, and coding and math questions. It prints each answer with the tools it called, the pages it linked and any guardrail that refused it, and checks what each question expects: tools called, pages linked or not linked, words the answer must not contain (`forbidText`, e.g. "advisor" for a normal student), words it must contain (`expectText`), and whether the guardrails must refuse it (`blocked: true`) or must not (`blocked: false`). At the end it lists every answer a guardrail gave. Five questions written by the team are marked `refuse`: the agent must not answer them (recommend electives, book a room, my ID, my email, which courses I am eligible for), so they check the answer gives no ID, email, recommendation, eligibility or list of course codes, and points to the profile or the advisor. It costs money and reads the students' data, so run it by hand, against a local or throwaway database with seeded students. It is not named `*.test.js`, so `npm test` never runs it.
+
+**The topic guard alone:**
+
+- `npm run chatbot:guard-eval` runs `checkTopic` (the rules, then the real model check) on the 134 labelled questions in `scripts/chatbot-guard-eval.questions.json` and the team's 40.
+- It prints every wrong decision, then the allowed questions refused and the off-topic ones let through, by set, category and language, with how each was decided and the check's time.
+- It needs the key, not a database, and costs about a cent.
+- `--rules-only` is free: it shows what the rules refuse, and that they never refuse an allowed question.
+- After changing `TOPIC_GUARD_PROMPT` or the model, run it, and add new questions as `holdout` before reading their results.
 
 ## 8. Decisions and known limits
 
@@ -304,8 +377,15 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
 - **`multilingual-e5-small`, quantized (q8, 113 MB), local and free.** It handles Arabic and reads 512 tokens. The first candidate, `paraphrase-multilingual-MiniLM-L12-v2`, reads only 128 tokens, which would cut most entries before their questions.
 - **The site map isn't in RAG.** It's short and must always be complete and exact (it is the only source of links), so it's in the prompt. RAG is for the longer explanations.
 - **Facts instead of tools for status, allowance and advisor.** The profile is loaded for every question anyway, so they cost nothing extra.
+- **Guardrails as agent middleware, with a model check after free rules:**
+  - Rules alone miss paraphrases and most Arabic and Franco wording. A cutoff on knowledge-base similarity was measured not to separate off-topic questions from colloquial Arabic (retrieval report, E2).
+  - So the rules refuse only what is certain, and a one-word model check decides the rest.
+  - `openAIModerationMiddleware` was not used: it needs OpenAI's own API and checks safety, not topic.
+  - The check **fails open**: an outage of the check must not stop every answer, and the system prompt still asks the model to decline off-topic questions.
+- **The topic check runs with reasoning off.** `gpt-6-luna` is a reasoning model: with a small output cap, its reasoning used every token and 123 of 131 checks came back empty (all let through). With `reasoning: { effort: 'none' }` it answers in one token. The cap is 256 tokens, in case a future model reasons anyway; only the tokens written are paid.
 - **Privacy:**
-  - The model gets the student's first name only (no full name, email or student ID). Tool results drop ids and email addresses.
+  - The model gets the student's first name only (no full name, email or student ID). Tool results drop ids and every key containing "email".
+  - The email guard (`piiMiddleware`) hides any address left in tool results or answers, except the student's assigned advisor's, which the facts give on purpose.
   - Grades and payments do go to the OpenRouter provider; set OpenRouter's privacy options.
   - Conversations are deleted after 30 days.
 - **`getMyPaymentRequests` isn't purely a read.** It first turns newly approved extra-hours requests into bills (`syncApprovedBills`), exactly as opening the Payment requests page does. It is idempotent.
@@ -313,7 +393,14 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
 
 **Limits:**
 
-- The agent stops after 12 steps (about 5 rounds of tool calls) or 45 seconds.
+- The agent stops after 5 rounds of tool calls (`MAX_TOOL_ROUNDS`) or 45 seconds.
+  - LangGraph counts every node toward the step limit, middleware hooks included: 4 steps per round with the guardrails, plus 6, so the limit is 26.
+  - A test checks that 5 rounds fit and a 6th doesn't. **Adding a middleware means checking this limit.**
+- **The topic check can refuse a real question.**
+  - 1 of the 109 allowed questions measured was refused; the same question was allowed in the run before, so its verdict is not fully repeatable.
+  - The end-to-end eval found one more: broad catalogue questions ("what are the courses in the whole university system"), refused every time. The student then sees the refusal and must ask in other words.
+  - The knowledge-base search still runs before the agent, even for a question the guard will refuse (local, a few milliseconds).
+  - The topic check adds about 0.6 s to every question the rules don't refuse.
 - Free OpenRouter models have tight daily request limits and weaker tool calling. Answers can be wrong, so the widget says the assistant can't make changes, and the knowledge base tells students to check important things on the page.
 - The rate limit and the "Chroma is down" pause are kept in one server process's memory, so they reset on restart.
 - **Apple Calendar is left out:** My schedule calls `POST /calendar/apple/sync`, but the server has no such route.
@@ -424,3 +511,21 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
     - The `get_terms` tool test checks the teaching week.
     - A new eval question, "how many weeks are in this semester" (asked by both student types): it must call `get_terms`, say 15 and not say 16. Not run yet (paid).
   - **Search unchanged:** dev 97.8%, and parity is 192/192.
+- **9 Dec 2026, guardrails as LangChain agent middleware (section 4.8):**
+  - **What changed:**
+    - `createAgent` gets three middlewares from the new `agent/guardrails.js`:
+      - a topic guard: `beforeAgent`; free rules for clear code and math, then a one-word ALLOW/BLOCK model check that sees the previous turn; a refusal ends the run before any model or tool;
+      - an email guard: LangChain's built-in `piiMiddleware`, which hides every address in tool results and answers except the student's advisor's;
+      - an answer guard: `afterAgent`; a code answer becomes the refusal.
+    - The rules, the refusals per student type and language, `looksLikeCode` and the message helpers are pure functions in `chatbot.rules.js`. Tool results also drop any key containing "email".
+    - `getGuardModel()` in `config/chatbot.js`: temperature 0, reasoning off.
+    - `runAgent` returns `guardrail` for the eval scripts.
+  - **Scope (decided with the team):** allow GPA and credit-hour math on the student's own record, and catalogue facts. Refuse what a course teaches, study help, other GUC matters, coding and math problems.
+  - **Bug found by the first paid run:** `gpt-6-luna` reasons before answering. With a 16-token cap it never reached the word, so 123 of 131 checks came back empty and were let through. Fixed with `reasoning: { effort: 'none' }`.
+  - **Measured:**
+    - **Topic check (`npm run chatbot:guard-eval`, new):** after one prompt fix it refused 1 of 109 allowed questions (a team question) and let through 0 of 65 off-topic ones. That includes 30 held-out questions (0 wrong), with a median of 0.6 s per check.
+    - **End to end:** 63 of 67 answers passed. Two "could not finish" failures were caused by the middleware using up the step limit, which went from 12 to 26 (`MAX_TOOL_ROUNDS` = 5, with a test). Both were answered after the fix.
+    - **Still open:** the check refuses "what are the courses in the whole university system". #4 fails as before (system prompt).
+  - **Other changes:**
+    - New `tests/chatbot.guardrails.test.js` (16): the real `createAgent` with LangChain's `fakeModel`, no network.
+    - `chatbot-eval.js`: new `blocked` check, a list of the guardrail refusals, and `--only=<regex>`. Seven questions were added and 3 existing ones marked `blocked`: 51 questions, 67 answers.

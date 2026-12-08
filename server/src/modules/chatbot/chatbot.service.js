@@ -23,7 +23,8 @@ const NO_ANSWER = "Sorry, I couldn't put an answer together for that. Could you 
 
 // Answers one question for this student without saving anything (the eval script uses it too).
 // user: req.user; history: earlier messages [{ role, content }]
-// Returns { reply, links, toolCalls }
+// Returns { reply, links, toolCalls, guardrail } (the last two for the eval scripts, never sent to the
+// student: guardrail says which guard refused instead of the model, or null)
 export async function answerQuestion(user, { message, pagePath }, history = []) {
   const profile = await getProfile(user.id);
   const pages = pagesFor(SITE_PAGES, profile.studentType);
@@ -31,7 +32,7 @@ export async function answerQuestion(user, { message, pagePath }, history = []) 
   const knowledge = await retrieveKnowledge(message, profile.studentType, { previousQuestion: lastUserMessage(history) });
   const systemPrompt = buildSystemPrompt({ profile, pages, pagePath, knowledge });
   // The student is bound into the tools here; the model only ever picks a tool and its small input
-  const { text, toolCalls } = await runAgent({
+  const { text, toolCalls, guardrail = null } = await runAgent({
     systemPrompt,
     history,
     message,
@@ -39,7 +40,7 @@ export async function answerQuestion(user, { message, pagePath }, history = []) 
     ctx: { user, profile },
   });
   const { reply, links } = extractLinks(text, linkablePages(pages));
-  return { reply: reply || NO_ANSWER, links, toolCalls };
+  return { reply: reply || NO_ANSWER, links, toolCalls, guardrail };
 }
 
 // POST /chatbot/messages -> { reply, links }

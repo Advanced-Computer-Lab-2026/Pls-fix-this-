@@ -281,15 +281,154 @@ export function catalogueAnswer(courses = []) {
   };
 }
 
+// ---------- Agent messages ----------
+
+// A LangChain message's type in 1.x ("ai", "human", "tool"…), with the older accessors as fallback
+export const messageType = (message) => message?.type ?? message?.getType?.() ?? message?._getType?.();
+
+// A message's content is a string, or a list of blocks of which only the text ones are read
+export function messageText(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((block) => (typeof block === 'string' ? block : block?.type === 'text' ? block.text : ''))
+    .join('');
+}
+
+// ---------- Guardrails (agent/guardrails.js) ----------
+// The assistant answers only about Advisely: the website, the student's schedule, courses, record,
+// requests, payments, advisor and graduation. Coding, math problems, what a course teaches, study
+// help, other GUC matters and anything else are refused before the model runs.
+
+// Words of the website and of the student's own studies. A question with one of them is never
+// refused by the rules alone (GPA math on their own record is allowed; "I didn't get the OTP code" is
+// about the site): the topic check reads it whole. Wide on purpose: a word here only costs that check
+const STUDY_WORDS = new RegExp(
+  [
+    String.raw`\b(?:c?gpa|grades?|credits?|hours?|courses?|semesters?|terms?|probation|standing|graduat\w*|transcript|advis\w*|schedul\w*|timetable|allowance)\b`,
+    String.raw`\b(?:otp|password|log ?in|sign ?in|account|profile|page|button|tab|menu|payments?|pay|wallet|bills?|receipts?|requests?|swaps?|preferences?|slots?|notifications?|deadlines?|registration|register|prerequisites?|electives?|bachelor|exit exams?|advisely|website|site|app)\b`,
+    String.raw`\b(?:egp|sa3at|gadwal|madda|mawad|esbo3)\b`,
+    'معدل|ساعات|ساعة|مادة|مواد|ترم|جدول|تخرج|مرشد|دفع|محفظة|طلب|باسورد|كلمة المرور|الموقع|درجات',
+  ].join('|'),
+  'i'
+);
+
+// Text that is code: refused even next to study words ("SELECT" in capitals only, since "select a
+// course from the list" is English)
+const CODE_SHAPE = [
+  /```/,
+  /\bdef\s+\w+\s*\(/,
+  /\bfunction\s+\w*\s*\([^)]*\)\s*\{/,
+  /#include\s*</,
+  /\bpublic\s+(?:static\s+)?(?:void|class|int|String)\b/,
+  /\bconsole\.log\s*\(/,
+  /\bSystem\.out\.print/,
+  /\bprintf\s*\(/,
+  /\bSELECT\b[\s\S]{1,200}\bFROM\b/,
+  /\b(?:for|while)\s*\([^)]*;[^)]*\)/,
+  /=>\s*\{/,
+];
+
+const LANGUAGES = String.raw`python|java|javascript|typescript|c\+\+|c#|kotlin|swift|php|ruby|rust|golang|html|css|sql|react|node(?:\.?js)?|matlab|assembly`;
+const LANGUAGE = String.raw`(?<![\w+#])(?:${LANGUAGES})(?![\w+#])`;
+
+// Asking for code: write/fix/debug + code, a function, a program…; a language next to a verb or
+// "code"; the Franco and Arabic forms ("ekteb code", "اكتب كود")
+const CODE_INTENT = [
+  new RegExp(
+    String.raw`\b(?:write|fix|debug|implement|generate|refactor|optimi[sz]e|code|program|compile)\b[^.?!\n]{0,40}\b(?:code|function|program|script|algorithm|loop|recursion|query|regex|snippet|bug)\b`,
+    'i'
+  ),
+  new RegExp(
+    String.raw`\b(?:write|fix|debug|implement|learn|explain|code|program|error|bug|in)\s+(?:\w+\s+){0,3}${LANGUAGE}|${LANGUAGE}\s+(?:code|program|function|script|error|bug|syntax|loop|class)\b`,
+    'i'
+  ),
+  /\b(?:ekteb|ektebly|e3mel|e3mly|a3mel|a3ml|sala7|salla7)\b[^.?!\n]{0,30}\b(?:code|function|program|bernameg|script)\b/i,
+  /(?:اكتب|اكتبلي|اعمل|اعملي|صلح|صلحلي)\s*(?:لي\s*)?(?:كود|برنامج|دالة|فانكشن)|كود\s*(?:بايثون|جافا|سي)/,
+];
+
+// An expression with an operator between numbers or one-letter variables ("2x + 5 = 17", "x^2").
+// A minus counts only with spaces around it, so dates (2026-12-09) and course codes never match
+const MATH_EXPRESSION = String.raw`(?:\d|\b[a-z]\b|\))\s*(?:[+*/^×÷=]|\s-\s)\s*(?:\d|\b[a-z]\b|\()`;
+
+// A math problem: solve/calculate/what is + an expression; calculus and algebra words; a bare sum
+// ("12*7", "2+2=?", without / or - so dates never match); the Franco and Arabic forms
+const MATH_INTENT = [
+  new RegExp(String.raw`\b(?:solve|calculate|compute|evaluate|simplify|factori[sz]e|what is|what's|how much is)\b[^?!\n]{0,40}${MATH_EXPRESSION}`, 'i'),
+  /\b(?:integral|integrate|derivative|differentiate|quadratic|polynomial|matrix|matrices|eigen\w*|logarithm|trigonometr\w*|calculus|algebra|pythagor\w*|theorem|prove that)\b/i,
+  /^\s*\(?\d[\d.,]*\)?(?:\s*[+*×÷^]\s*\(?\d[\d.,]*\)?)+\s*(?:=\s*)?\??\s*$/,
+  /\b(?:7el|7ell|e7seb|e7sebly)\b[^.?!\n]{0,30}\b(?:mas2ala|mas2ela|equation|mo3adla)\b/i,
+  /(?:حل|احسب|اوجد|أوجد)\s*(?:لي\s*)?(?:المعادلة|المعادله|المسألة|المسالة|التكامل|التفاضل|المشتقة)|معادلة|تكامل|تفاضل|مشتقة/,
+];
+
+// Arabic-Indic and Persian digits as 0-9, so "٢س + ٥ = ١٧" reads like "2س + 5 = 17"
+const westernDigits = (text) =>
+  String(text).replace(/[٠-٩۰-۹]/g, (digit) => String((digit.charCodeAt(0) - 0x0660) % 0x90));
+
+// 'code' or 'math' when a question is clearly one (no model needed to refuse it), else null: the
+// topic check decides. Refuses only what is certain: a false refusal is worse than one more check
+export function obviousOffTopic(question = '') {
+  const text = westernDigits(question);
+  if (CODE_SHAPE.some((pattern) => pattern.test(text))) return 'code';
+  if (STUDY_WORDS.test(text)) return null;
+  if (CODE_INTENT.some((pattern) => pattern.test(text))) return 'code';
+  if (MATH_INTENT.some((pattern) => pattern.test(text))) return 'math';
+  return null;
+}
+
+// The topic check's one-word answer: 'allow', 'block', or null when it said neither (or both)
+export function parseGuardVerdict(text = '') {
+  const words = String(text).toUpperCase().match(/\b(?:ALLOW|BLOCK)\b/g) ?? [];
+  return new Set(words).size === 1 ? words[0].toLowerCase() : null;
+}
+
+// What a refused question gets, in Arabic when it is written in Arabic letters, else in English.
+// It lists only what the student's type can use, and never sends a normal student to an advisor
+export const TOPIC_REFUSALS = {
+  advising: {
+    en: "Sorry, I can only help with Advisely and your studies: your schedule, courses, grades, requests, payments, deadlines and graduation. I can't help with coding, math problems or other topics.",
+    ar: 'عذرًا، أستطيع المساعدة هنا فقط في Advisely ودراستك: جدولك وموادك ودرجاتك وطلباتك ومدفوعاتك والمواعيد والتخرج. لا أستطيع المساعدة في البرمجة أو مسائل الرياضيات أو مواضيع أخرى.',
+  },
+  normal: {
+    en: "Sorry, I can only help with Advisely and your studies: your schedule, courses, group swaps, deadlines and notifications. I can't help with coding, math problems or other topics.",
+    ar: 'عذرًا، أستطيع المساعدة هنا فقط في Advisely ودراستك: جدولك وموادك وتبديل المجموعات والمواعيد والإشعارات. لا أستطيع المساعدة في البرمجة أو مسائل الرياضيات أو مواضيع أخرى.',
+  },
+};
+
+export function topicRefusal(question = '', studentType = 'normal') {
+  const texts = TOPIC_REFUSALS[studentType] ?? TOPIC_REFUSALS.normal;
+  return /[؀-ۿ]/.test(question) ? texts.ar : texts.en;
+}
+
+// A line of code in an answer (the assistant writes plain text, so these never appear in a real one)
+const CODE_LINE =
+  /^\s*(?:def \w+\(|class \w+\s*[(:{]|import \w|from \w+ import|#include|public |private |function \w*\(|(?:const|let|var) \w+ =|for\s*\(|while\s*\(|if\s*\(.*\)\s*\{|return\b.*;|print\(|console\.log|System\.out|SELECT |INSERT INTO|\}\s*$)/;
+
+// True when an answer contains code: a code block, or at least two lines that are code
+export function looksLikeCode(text = '') {
+  if (String(text).includes('```')) return true;
+  return String(text).split('\n').filter((line) => CODE_LINE.test(line)).length >= 2;
+}
+
+// The email addresses an answer may show: only the student's own assigned advisor's (studentFacts
+// gives it to the model so the student can contact them); every other one is hidden
+export function guardAllowedEmails(profile) {
+  const email = profile?.assignedAdvisor?.gucEmail;
+  return email ? [String(email).toLowerCase()] : [];
+}
+
 // ---------- Tool results ----------
 
 // Ids mean nothing to the assistant and only cost tokens; secrets must never reach it; email
-// addresses aren't needed (the advisor's comes from studentFacts) and stay out of the model's input
-const HIDDEN_KEYS = /^(_id|__v|id|password|passwordHash|codeHash|token|refreshToken|accessToken|email|gucEmail)$/i;
+// addresses aren't needed (the advisor's comes from studentFacts) and stay out of the model's input:
+// any key with "email" in it (email, gucEmail, advisorEmail…). An address inside a text is hidden by
+// the email guard (agent/guardrails.js)
+const HIDDEN_KEYS = /^(_id|__v|id|password|passwordHash|codeHash|token|refreshToken|accessToken)$/i;
+const EMAIL_KEY = /email/i;
 const ID_SUFFIX = /Ids?$/; // termId, slotIds… (case-sensitive: "paid" is not an id)
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 
-const isHiddenKey = (key) => HIDDEN_KEYS.test(key) || ID_SUFFIX.test(key);
+const isHiddenKey = (key) => HIDDEN_KEYS.test(key) || EMAIL_KEY.test(key) || ID_SUFFIX.test(key);
 
 // A service result as small plain data: documents become JSON, ids and secrets are dropped, long
 // lists and texts are cut (the cut is said, so the assistant doesn't think it has everything)

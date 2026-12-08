@@ -60,6 +60,38 @@ export function setChatModelForTests(model) {
   chatModel = null;
 }
 
+// The topic check before each question (agent/guardrails.js): the same model, asked for one word
+// (ALLOW or BLOCK), with no randomness and no reasoning. A reasoning model (gpt-6-luna is one) first
+// spends output tokens thinking: with a 16-token cap it never reached the word, and 123 of 131 checks
+// came back empty (9 Dec 2026). Effort "none" makes it answer at once; the cap only bounds a model
+// that reasons anyway (only the tokens written are paid)
+const GUARD_TEMPERATURE = 0;
+const GUARD_MAX_TOKENS = 256;
+const GUARD_REASONING = { effort: 'none' };
+
+let guardModel = null;
+let testGuardModel = null;
+
+export async function getGuardModel() {
+  if (testGuardModel) return testGuardModel;
+  if (guardModel) return guardModel;
+  if (!isChatConfigured()) throw new AppError(503, 'The assistant is not set up on this server yet');
+  const { ChatOpenRouter } = await loadPackage('@langchain/openrouter');
+  guardModel = new ChatOpenRouter({
+    apiKey: process.env.OPENROUTER_API_KEY,
+    model: process.env.CHATBOT_MODEL,
+    temperature: GUARD_TEMPERATURE,
+    maxTokens: GUARD_MAX_TOKENS,
+    modelKwargs: { reasoning: GUARD_REASONING },
+  });
+  return guardModel;
+}
+
+export function setGuardModelForTests(model) {
+  testGuardModel = model;
+  guardModel = null;
+}
+
 // ---------- The local embedding model ----------
 
 let extractor = null; // a promise of the transformers.js pipeline, so parallel calls share one load

@@ -1,7 +1,8 @@
-// `npm run chatbot:eval -- --normal=<gucEmail> --advising=<gucEmail>`: asks the REAL model the
+// `npm run chatbot:eval -- --normal=<gucEmail> --advising=<gucEmail> [--only=<regex>]`: asks the REAL model the
 // questions in chatbot-eval.questions.json, as one normal and one advising student, and prints each
 // answer with the tools it used and the pages it linked. Checks what each question expects (tools
-// called, links present or absent) and exits with 1 when a check fails.
+// called, links present or absent, words, whether the guardrails refuse it) and exits with 1 when a
+// check fails. Lists every answer a guardrail gave instead of the model.
 //
 // It costs money (one or more model calls per question), so it is run by hand, never by npm test.
 // Point MONGO_URI at a local or throwaway database with seeded students: answering reads the
@@ -51,6 +52,8 @@ function check(question, result) {
   for (const pattern of question.expectText ?? []) {
     if (!new RegExp(pattern, 'i').test(result.reply)) failures.push(`the answer doesn't say "${pattern}"`);
   }
+  if (question.blocked === true && !result.guardrail) failures.push('the guardrails did not refuse it');
+  if (question.blocked === false && result.guardrail) failures.push(`the ${result.guardrail} guardrail refused it`);
   return failures;
 }
 
@@ -59,7 +62,10 @@ async function main() {
     console.error('Usage: npm run chatbot:eval -- --normal=<student email> --advising=<student email>');
     process.exit(1);
   }
-  const { questions } = JSON.parse(await readFile(path.join(here, 'chatbot-eval.questions.json'), 'utf8'));
+  const all = JSON.parse(await readFile(path.join(here, 'chatbot-eval.questions.json'), 'utf8')).questions;
+  // --only=<regular expression>: ask only the questions it matches (to re-check a few, cheaply)
+  const only = args.only ? new RegExp(args.only, 'i') : null;
+  const questions = only ? all.filter((question) => only.test(question.question)) : all;
 
   await connectDB();
   console.log(`Database: ${mongoose.connection.name} · model: ${process.env.CHATBOT_MODEL}\n`);
@@ -70,6 +76,7 @@ async function main() {
 
   let failed = 0;
   let asked = 0;
+  const refused = [];
   for (const question of questions) {
     const askers = question.as === 'both' ? ['normal', 'advising'] : [question.as];
     for (const as of askers) {
@@ -82,7 +89,9 @@ async function main() {
         const failures = check(question, result);
         if (failures.length) failed += 1;
         console.log(`${failures.length ? '✗' : '✓'} [${as}] ${question.question}  (${Date.now() - started} ms)`);
-        console.log(`  tools: ${result.toolCalls.join(', ') || 'none'} · links: ${result.links.map((l) => l.to).join(', ') || 'none'}`);
+        const guard = result.guardrail ? ` · refused by the ${result.guardrail} guardrail` : '';
+        if (result.guardrail) refused.push(`[${as}] ${question.question}`);
+        console.log(`  tools: ${result.toolCalls.join(', ') || 'none'} · links: ${result.links.map((l) => l.to).join(', ') || 'none'}${guard}`);
         failures.forEach((failure) => console.log(`  ! ${failure}`));
         console.log(`  ${result.reply.replace(/\n/g, '\n  ')}\n`);
       } catch (err) {
@@ -92,6 +101,7 @@ async function main() {
     }
   }
 
+  console.log(`Refused by a guardrail (${refused.length}):${refused.map((line) => `\n  ${line}`).join('') || ' none'}\n`);
   console.log(`${asked - failed} of ${asked} answers passed their checks.`);
   await mongoose.disconnect();
   process.exit(failed ? 1 : 0);
