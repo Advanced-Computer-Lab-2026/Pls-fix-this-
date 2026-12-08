@@ -55,6 +55,8 @@ const PATHS = {
   graduation: 'M2 9l10-5 10 5-10 5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6',
   // A door: study rooms
   room: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12.5v.5',
+  // An exam paper: a sheet with a check mark and two lines
+  exam: 'M6 3h12v18H6zM9 9l2 2 4-4M9 15h6M9 18h4',
 };
 
 export function Icon({ name, size = 20, label, className, strokeWidth = 1.75 }) {

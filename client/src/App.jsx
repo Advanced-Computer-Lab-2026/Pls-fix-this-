@@ -79,6 +79,12 @@ import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
 import { BookRoomPage } from './pages/rooms/BookRoomPage.jsx';
 import { MyRoomBookingsPage } from './pages/rooms/MyRoomBookingsPage.jsx';
 import { RoomsAdminPage } from './pages/rooms/RoomsAdminPage.jsx';
+// Exams: staff enter and publish the exam schedules; advising students' clashes are solved by choice
+import { ExamSchedulePage } from './pages/exams/ExamSchedulePage.jsx';
+import { ExamClashesPage } from './pages/exams/ExamClashesPage.jsx';
+import { ExamClashDetailsPage } from './pages/exams/ExamClashDetailsPage.jsx';
+import { ExamTimetablePage } from './pages/exams/ExamTimetablePage.jsx';
+import { StudentClashesPage } from './pages/exams/StudentClashesPage.jsx';
 
 // The design system on one page; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -136,6 +142,13 @@ export default function App() {
             <Route path="/schedule/swap-groups" element={<SwapGroupsPage />} />
             <Route path="/study-rooms" element={<BookRoomPage />} />
             <Route path="/study-rooms/mine" element={<MyRoomBookingsPage />} />
+            <Route path="/my-exams" element={<ExamTimetablePage key="mine" />} />
+          </Route>
+          {/* Exam clashes: a student's own (advising students only have them), an advisor's students', all for staff */}
+          <Route path="/exam-clashes" element={<ExamClashesPage />} />
+          <Route path="/exam-clashes/:id" element={<ExamClashDetailsPage />} />
+          <Route element={<ProtectedRoute roles={['advisor', ...STAFF]} />}>
+            <Route path="/exam-timetable/:studentId" element={<ExamTimetablePage key="student" />} />
           </Route>
           <Route element={<ProtectedRoute roles={['administrator']} />}>
             <Route path="/admin/study-rooms" element={<RoomsAdminPage />} />
@@ -169,6 +182,8 @@ export default function App() {
             <Route path="/activity-history" element={<ActivityHistoryPage />} />
             {/* Team 1: Financial records (reqs 98-100, 127) */}
             <Route path="/financial-records" element={<FinancialRecordsPage />} />
+            <Route path="/exam-schedule" element={<ExamSchedulePage />} />
+            <Route path="/exam-student-clashes" element={<StudentClashesPage />} />
           </Route>
 
           {/* Coordinators */}

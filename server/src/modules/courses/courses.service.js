@@ -431,6 +431,12 @@ export async function findCourseIdsByCode(codeOrPattern) {
   return Course.distinct('_id', { code: codeOrPattern });
 }
 
+// Used by the exams module: the active courses that list any of these courses as a prerequisite
+// -> [{ _id, code, name, prerequisites }]
+export async function findCoursesRequiring(courseIds) {
+  return Course.find({ prerequisites: { $in: courseIds }, ...ACTIVE }).select('code name prerequisites').sort({ code: 1 }).lean();
+}
+
 // Several courses by id, sorted by code. Ids that don't exist are simply not returned,
 // so callers can compare lengths to detect missing ones.
 // Deleted courses are included: callers use this for history (e.g. past offerings)

@@ -331,6 +331,22 @@ export async function getProcessedCourses(studentId, termId) {
   return schedule ? loadScheduleCourses(schedule._id) : [];
 }
 
+// Used by the exams module (exam clashes): every Processed schedule of a term with the ids of its
+// courses -> [{ student, studentType, courseIds: ['...'] }]. Read-only, no viewer check.
+export async function listTermRegistrations(termId) {
+  const schedules = await Schedule.find({ termId, status: 'Processed' }).select('student studentType').lean();
+  if (!schedules.length) return [];
+  const links = await ScheduleSlot.find({ scheduleId: { $in: schedules.map((s) => s._id) } }).select('scheduleId slotId').lean();
+  const slots = await findSlotsByIds([...new Set(links.map((l) => String(l.slotId)))]);
+  const courseOfSlot = new Map(slots.filter((s) => s.course).map((s) => [String(s._id), String(s.course._id)]));
+  const coursesOf = new Map(schedules.map((s) => [String(s._id), new Set()]));
+  for (const link of links) {
+    const course = courseOfSlot.get(String(link.slotId));
+    if (course) coursesOf.get(String(link.scheduleId)).add(course);
+  }
+  return schedules.map((s) => ({ student: s.student, studentType: s.studentType, courseIds: [...coursesOf.get(String(s._id))] }));
+}
+
 // req 32 — my registered courses + total credit hours
 export async function getMyCourses(user, termId) {
   const schedule = await findVisibleSchedule(user.id, termId, user);

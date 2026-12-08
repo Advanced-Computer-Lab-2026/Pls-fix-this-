@@ -9,6 +9,7 @@ import { endDueLeaves } from './src/modules/advisor-leaves/advisor-leaves.servic
 import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
 import { deadlineReminderJob } from './src/modules/deadline-reminders/deadline-reminders.service.js';
 import { roomBookingJob } from './src/modules/room-bookings/room-bookings.service.js';
+import { clashReminderJob } from './src/modules/exams/exams.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -30,6 +31,8 @@ async function bootstrap() {
     { name: 'advisor-leaves', everyMs: HOUR, run: () => endDueLeaves() },
     // Study-room bookings: reminders about an hour before, and bookings a new class now uses are cancelled
     { name: 'room-bookings', everyMs: HOUR / 4, run: roomBookingJob },
+    // Exam clashes: open cases close to their deadline remind the student and the advisor (once)
+    { name: 'exam-clash-reminders', everyMs: 6 * HOUR, run: clashReminderJob },
   ]);
 }
 bootstrap();

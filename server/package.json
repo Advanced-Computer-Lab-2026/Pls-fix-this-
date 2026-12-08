@@ -22,6 +22,7 @@
     "seed:requests": "node seed/requests.seed.js",
     "seed:probation": "node seed/probation-warning.seed.js",
     "seed:rooms": "node seed/rooms.seed.js",
+    "seed:exams": "node seed/exams.seed.js",
     "seed:all": "node seed/all.js",
     "migrate:payment-indexes": "node seed/migratePaymentIndexes.js",
     "migrate:awaiting-payment": "node seed/migrateAwaitingPayment.js",

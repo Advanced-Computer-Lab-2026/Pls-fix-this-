@@ -55,11 +55,18 @@ const ITEMS = {
   myRoomBookings: { to: '/study-rooms/mine', label: 'My bookings', icon: 'terms' },
   studyRooms: { label: 'Study rooms', icon: 'room', children: ['bookRoom', 'myRoomBookings'] },
   roomsAdmin: { to: '/admin/study-rooms', label: 'Study rooms', icon: 'room' },
+  // Exams: staff enter and publish the schedules; advising students choose how to sit clashing exams
+  examSchedule: { to: '/exam-schedule', label: 'Exam schedule', icon: 'exam' },
+  examClashes: { to: '/exam-clashes', label: 'Exam clashes', icon: 'exam' },
+  studentClashes: { to: '/exam-student-clashes', label: 'Student clashes', icon: 'students' },
+  myExams: { to: '/my-exams', label: 'My exams', icon: 'exam' },
+  examsGroup: { label: 'Exams', icon: 'exam', children: ['myExams', 'examClashes'] },
+  staffExams: { label: 'Exams', icon: 'exam', children: ['examSchedule', 'studentClashes', 'examClashes'] },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
 const MENUS = {
-  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups', 'studyRooms'],
+  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups', 'myExams', 'studyRooms'],
   advisingStudent: [
     'home',
     'profile',
@@ -71,12 +78,13 @@ const MENUS = {
     'finances',
     'myRequests',
     'myGraduationPlan',
+    'examsGroup',
     'studyRooms',
   ],
-  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'examClashes', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
-  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'roomsAdmin', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'staffExams', 'activity', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'staffExams', 'roomsAdmin', 'profile'],
 };
 
 const toItem = (id) => {

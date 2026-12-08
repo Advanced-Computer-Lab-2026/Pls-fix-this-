@@ -1,0 +1,313 @@
+/* Exams: the schedule page (report, swap), the clash cases (plans, history), the timetable */
+
+.exam-row-actions,
+.exam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.exam-actions {
+  margin-top: var(--space-4);
+}
+
+.exam-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+}
+
+.exam-clash-exams,
+.exam-swap-moves,
+.exam-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-clash-exams {
+  margin-bottom: var(--space-3);
+}
+
+.exam-clash-exams li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.exam-swap-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.exam-problems {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.exam-plans {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.exam-plan {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.exam-plan input {
+  margin-top: 0.3rem;
+  accent-color: var(--color-accent);
+}
+
+.exam-plan:hover:not(.is-blocked) {
+  border-color: var(--color-border-strong);
+}
+
+.exam-plan.is-chosen {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.exam-plan.is-blocked {
+  cursor: not-allowed;
+  background: var(--color-surface-sunken);
+}
+
+.exam-plan-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.exam-plan-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.exam-plan-blocker,
+.exam-plan-warning {
+  font-size: var(--text-footnote, 0.8125rem);
+}
+
+.exam-plan-blocker {
+  color: var(--color-danger);
+}
+
+.exam-plan-blocker::before {
+  content: '✕ ';
+}
+
+.exam-plan-warning {
+  color: var(--color-text-secondary);
+}
+
+.exam-plan-warning::before {
+  content: '! ';
+  font-weight: 700;
+}
+
+.exam-history li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.exam-history li > span:first-child {
+  min-width: 8rem;
+}
+
+/* The schedule, one collapsible section per day; the header lists the day's courses */
+.exam-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.exam-days-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.exam-day {
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.exam-day-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exam-day-title:hover {
+  background: var(--color-surface-sunken);
+}
+
+.exam-day-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+
+.exam-day.is-open .exam-day-chevron {
+  transform: rotate(90deg);
+}
+
+.exam-day-count {
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exam-day-body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+/* Back-to-back requests: a card per request with the exams in order, then Approve / Don't approve */
+.b2b-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: var(--space-3);
+}
+
+.b2b-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--tone-warning-fg, var(--color-accent));
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.b2b-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.b2b-student {
+  margin: 0 0 var(--space-1);
+}
+
+.b2b-sequence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.b2b-sequence li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.b2b-step {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.b2b-course {
+  display: flex;
+  flex-direction: column;
+}
+
+.b2b-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.b2b-note {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-separator-strong);
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+.b2b-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.b2b-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+.b2b-order legend {
+  margin-bottom: var(--space-2);
+}
+
+.b2b-order-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.b2b-order-option.is-chosen {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.b2b-order-option input {
+  accent-color: var(--color-accent);
+}
