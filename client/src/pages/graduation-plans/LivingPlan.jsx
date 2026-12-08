@@ -32,6 +32,9 @@ const CHANGE = {
   pushed: { label: 'Pushed', tone: 'warn' },
   swapped: { label: 'Swapped elective', tone: 'accent' },
 };
+// Students graduate after semester 10 (graduation_plans.rules GRADUATION_SEMESTER)
+const GRADUATION_SEMESTER = 10;
+
 const PHASE = { ended: 'Done', running: 'Now', ahead: '' };
 
 function reasonText(issue) {
@@ -53,6 +56,8 @@ export function LivingPlan({ studentId, testId = 'living-plan' }) {
   const [savedKey, setSavedKey] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [openCode, setOpenCode] = useState(null); // the course whose options are open
+  const [showFull, setShowFull] = useState(false); // the full plans side by side
 
   useEffect(() => {
     let cancelled = false;
@@ -130,28 +135,50 @@ export function LivingPlan({ studentId, testId = 'living-plan' }) {
     );
   }
 
+  const issues = recovery.issues;
+  const editable = isStudent && recovery.canChoose;
   const dirty = selectionKey(recovery) !== savedKey;
+  const changedTerms = changedTermsOf(recovery);
+  const before = recovery.original.lastSemester;
+  const after = recovery.projected.lastSemester;
+  const headline =
+    `${issues.length} course${issues.length === 1 ? '' : 's'} changed. ` +
+    (after === before ? "Graduation didn't." : `Graduation moves to semester ${after}.`);
+
   return (
     <section className="lp" data-testid={testId} aria-label="Living plan">
       <header className="lp-head">
         <div>
           <p className="lp-eyebrow">Living plan</p>
-          <h2>{isStudent ? 'Your plan is off track: choose how to get back' : 'This plan is off track'}</h2>
+          <h2>{headline}</h2>
           <p className="lp-sub">
-            The accepted plan stays exactly as it was. {isStudent ? 'Pick' : 'The student picks'} where each affected course
-            goes now; the new path is shown next to the accepted one.
+            Only what changes is shown here. The accepted plan stays exactly as it was
+            {editable ? '; use Change to pick another option for a course.' : '.'}
           </p>
         </div>
-        <Outlook recovery={recovery} testId={testId} />
       </header>
+
+      <Summary recovery={recovery} changedTerms={changedTerms} testId={testId} />
 
       {error && <Notice tone="danger">{error}</Notice>}
 
-      <div className="lp-issues">
-        {recovery.issues.map((issue) => (
-          <IssueCard key={issue.courseCode} issue={issue} editable={isStudent && recovery.canChoose} busy={busy} onPick={pick} testId={testId} />
+      <div className="lp-diffs">
+        {issues.map((issue) => (
+          <DiffRow
+            key={issue.courseCode}
+            issue={issue}
+            recovery={recovery}
+            open={openCode === issue.courseCode}
+            onToggle={() => setOpenCode(openCode === issue.courseCode ? null : issue.courseCode)}
+            editable={editable}
+            busy={busy}
+            onPick={pick}
+            testId={testId}
+          />
         ))}
       </div>
+
+      {changedTerms.length > 0 && <ChangedTerms terms={changedTerms} testId={testId} />}
 
       {recovery.projected.warnings.length > 0 && (
         <Notice tone="warning" title="Check with your Advisor">
@@ -163,111 +190,265 @@ export function LivingPlan({ studentId, testId = 'living-plan' }) {
         </Notice>
       )}
 
-      {isStudent && recovery.canChoose && (
-        <div className="lp-savebar">
+      <div className="lp-foot">
+        <button type="button" className="lp-link" aria-expanded={showFull} onClick={() => setShowFull(!showFull)} data-testid={`${testId}-full-toggle`}>
+          {showFull ? 'Hide the full plan' : 'Show the full plan side by side'}
+          <Icon name={showFull ? 'chevron-up' : 'chevron-down'} size={16} />
+        </button>
+        <div className="lp-foot-actions">
           <span className="text-footnote text-secondary">
-            {recovery.savedAt && !dirty
-              ? `Saved ${new Date(recovery.savedAt).toLocaleString()}`
+            {isStudent
+              ? recovery.savedAt && !dirty
+                ? `Saved ${new Date(recovery.savedAt).toLocaleString()}`
+                : recovery.savedAt
+                  ? 'You changed your path since you last saved it'
+                  : 'Nothing saved yet: the recommended options are shown'
               : recovery.savedAt
-                ? 'You changed your path since you last saved it'
-                : 'Nothing chosen yet: the recommended options are shown'}
+                ? `Path chosen by the student on ${new Date(recovery.savedAt).toLocaleString()}`
+                : 'The student has not chosen a path yet: the recommended options are shown'}
           </span>
-          <Button variant="primary" icon="check" onClick={save} loading={busy} disabled={busy || !dirty} data-testid={`${testId}-save`}>
-            Continue with this path
-          </Button>
+          {editable && (
+            <Button variant="primary" icon="check" onClick={save} loading={busy} disabled={busy || !dirty} data-testid={`${testId}-save`}>
+              Continue with this path
+            </Button>
+          )}
         </div>
-      )}
-      {!isStudent && (
-        <p className="text-footnote text-secondary">
-          {recovery.savedAt
-            ? `Path chosen by the student on ${new Date(recovery.savedAt).toLocaleString()}.`
-            : 'The student has not chosen a path yet: the recommended options are shown.'}
-        </p>
-      )}
+      </div>
 
-      <Timeline recovery={recovery} testId={testId} />
+      {showFull && <Timeline recovery={recovery} testId={testId} />}
     </section>
   );
 }
 
-// "Graduating: semester 10 → 11"
-function Outlook({ recovery, testId }) {
-  const before = recovery.original;
-  const after = recovery.projected;
+// The terms of the new path that differ from the accepted plan: courses added (retaken, moved,
+// pushed or swapped in) and courses that left them. Terms that have ended never change.
+function changedTermsOf(recovery) {
+  const originalByName = new Map(recovery.original.terms.map((t) => [t.name, t]));
+  const projectedByName = new Map(recovery.projected.terms.map((t) => [t.name, t]));
+  const names = [...new Set([...originalByName.keys(), ...projectedByName.keys()])];
+  return names
+    .map((name) => {
+      const before = originalByName.get(name);
+      const after = projectedByName.get(name);
+      const phase = after?.phase ?? before?.phase;
+      if (phase === 'ended') return null;
+      const afterCodes = new Set((after?.courses ?? []).map((c) => c.courseCode));
+      const added = (after?.courses ?? []).filter((c) => c.change);
+      const removed = (before?.courses ?? []).filter((c) => !afterCodes.has(c.courseCode));
+      if (!added.length && !removed.length) return null;
+      return {
+        name,
+        order: (after ?? before).order,
+        semester: after?.semester ?? before?.semester ?? null,
+        isBachelor: Boolean(after?.isBachelor),
+        added: after?.added ?? false,
+        kept: (after?.courses ?? []).filter((c) => !c.change),
+        addedCourses: added,
+        removedCourses: removed,
+        creditHours: after?.creditHours ?? 0,
+        maxHours: after?.maxHours ?? null,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.order - b.order);
+}
+
+// The accepted plan's bachelor semester (where BACH 800 was planned), or null
+const bachelorTermOf = (terms) => terms.find((t) => t.courses.some((c) => c.courseCode === 'BACH 800'))?.name ?? null;
+
+// Graduation, the bachelor semester and how many terms change, each before -> after
+function Summary({ recovery, changedTerms, testId }) {
+  const before = recovery.original.lastSemester;
+  const after = recovery.projected.lastSemester;
+  const bachelorBefore = bachelorTermOf(recovery.original.terms);
+  const bachelor = recovery.projected.bachelor;
+  const openTerms = recovery.projected.terms.filter((t) => t.phase !== 'ended').length;
   return (
-    <div className={`lp-outlook${after.graduatesOnTime ? ' is-good' : ' is-bad'}`} data-testid={`${testId}-outlook`}>
-      <span className="lp-outlook-label">Last semester</span>
-      <span className="lp-outlook-value">
-        <span className="lp-was">{before.lastSemester ?? '—'}</span>
-        <Icon name="chevron-right" size={16} />
-        <strong>{after.lastSemester ?? '—'}</strong>
+    <dl className="lp-summary" data-testid={`${testId}-summary`}>
+      <div className={`lp-summary-item ${recovery.projected.graduatesOnTime ? 'is-good' : 'is-bad'}`}>
+        <dt>Graduation</dt>
+        <dd>Semester {after ?? '—'}</dd>
+        <dd className="lp-summary-note">
+          {after === before ? 'Same as the accepted plan' : `Was semester ${before}`}
+          {recovery.projected.graduatesOnTime ? ' · on time' : ' · late'}
+        </dd>
+      </div>
+      <div className="lp-summary-item">
+        <dt>Bachelor</dt>
+        <dd>{bachelor ? bachelor.term.name : bachelorBefore ? '—' : 'Done'}</dd>
+        <dd className="lp-summary-note">
+          {!bachelor
+            ? 'Nothing to place'
+            : bachelor.term.name === bachelorBefore
+              ? `Unchanged${bachelor.eligible ? ' · eligible' : ' · not eligible'}`
+              : `Moved from ${bachelorBefore}${bachelor.eligible ? ' · eligible' : ' · not eligible'}`}
+        </dd>
+      </div>
+      <div className="lp-summary-item">
+        <dt>Terms touched</dt>
+        <dd>
+          {changedTerms.length} of {openTerms}
+        </dd>
+        <dd className="lp-summary-note">{changedTerms.map((t) => t.name).join(' · ') || 'None'}</dd>
+      </div>
+    </dl>
+  );
+}
+
+// One affected course: where the accepted plan had it, where it goes now, and its options on demand
+function DiffRow({ issue, recovery, open, onToggle, editable, busy, onPick, testId }) {
+  const planned = issue.plannedTerm ? `${issue.plannedTerm.season} ${issue.plannedTerm.academicYear}` : null;
+  const plannedSemester = planned ? recovery.original.terms.find((t) => t.name === planned)?.semester : null;
+  const optionsId = `${testId}-options-${issue.courseCode.replace(/\s+/g, '-')}`;
+  return (
+    <article className={`lp-diff${open ? ' is-open' : ''}`} data-testid={`${testId}-issue`}>
+      <div className="lp-diff-row">
+        <div className="lp-diff-course">
+          <span className="lp-diff-code">{issue.courseCode}</span>
+          <span className="lp-muted">{issue.courseName}</span>
+          <span className={`lp-tag is-${issue.reason === 'blocked' ? 'warn' : 'bad'}`}>
+            {issue.reason === 'failed' ? `Failed${issue.grade ? ` ${issue.grade}` : ''}` : issue.reason === 'notTaken' ? 'Not taken' : `Needs ${issue.because}`}
+          </span>
+        </div>
+        <div className="lp-diff-box is-was">
+          <span className="lp-diff-label">Was</span>
+          <span className="lp-diff-term">{planned ? `${planned}${plannedSemester ? ` · sem ${plannedSemester}` : ''}` : 'Not in the plan'}</span>
+        </div>
+        <Icon name="chevron-right" size={22} className="lp-diff-arrow" />
+        <div className="lp-diff-box is-now">
+          <span className="lp-diff-label">Now</span>
+          <span className="lp-diff-term">
+            {issue.selected ? `${issue.selected.name}` : 'No place found'}
+          </span>
+          {issue.selected && <span className="lp-diff-kind">{KIND_LABEL[issue.selected.kind]}</span>}
+        </div>
+        <Button
+          variant="secondary"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={optionsId}
+          disabled={!issue.options.length}
+          data-testid={`${testId}-change`}
+        >
+          {editable ? 'Change' : 'Options'} ({issue.options.length})
+        </Button>
+      </div>
+      {open && (
+        <div className="lp-diff-options" id={optionsId}>
+          {issue.recommendation && (
+            <p className="lp-pick">
+              <strong>Our pick:</strong> {issue.options.find((o) => o.recommended)?.name}.{' '}
+              {issue.recommendation.replace(/^Recommended: /, '').replace(/^./, (c) => c.toUpperCase())}
+            </p>
+          )}
+          <ChoiceGrid issue={issue} currentSemester={recovery.student.currentSemester} editable={editable} busy={busy} onPick={onPick} testId={testId} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+// "Graduate sem 10 · on time" as a bar: one block per semester from now, late ones red
+function GraduationBar({ from, to, onTime }) {
+  if (to == null) return null;
+  const blocks = Array.from({ length: Math.max(to - from + 1, 1) }, (_, i) => from + i);
+  const late = Math.max(to - GRADUATION_SEMESTER, 0);
+  return (
+    <span className={`lp-gradbar ${onTime ? 'is-good' : 'is-bad'}`}>
+      <span className="lp-gradbar-blocks" aria-hidden="true">
+        {blocks.map((semester) => (
+          <span key={semester} className={semester > GRADUATION_SEMESTER ? 'is-late' : ''} />
+        ))}
       </span>
-      <span className="lp-outlook-note">{after.graduatesOnTime ? 'Still graduating on time' : 'Graduating late'}</span>
+      {onTime ? `Graduate sem ${to} · on time` : `Graduate sem ${to} · ${late} late`}
+    </span>
+  );
+}
+
+// What else an option changes, in a few words
+function consequence(option) {
+  const parts = [];
+  if (option.pushedCourses.length) parts.push(`Moves ${option.pushedCourses.join(', ')}`);
+  if (option.swappedElectives?.length) parts.push(`Swaps ${option.swappedElectives.map((s) => `${s.from} → ${s.to}`).join(', ')}`);
+  if (!option.bachelorEligible) parts.push('Bachelor not eligible');
+  else if (option.warnings.length) parts.push(`${option.warnings.length} thing${option.warnings.length === 1 ? '' : 's'} to check with your Advisor`);
+  return parts.length ? parts.join(' · ') : 'Nothing else moves';
+}
+
+function ChoiceGrid({ issue, currentSemester, editable, busy, onPick, testId }) {
+  return (
+    <div className="lp-choices" role="radiogroup" aria-label={`Where to take ${issue.courseCode}`}>
+      {issue.options.map((option) => {
+        const selected = issue.selected?.name === option.name;
+        return (
+          <button
+            key={option.kind}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            className={`lp-choice${selected ? ' is-selected' : ''}`}
+            disabled={!editable || busy}
+            onClick={() => !selected && onPick(issue.courseCode, option)}
+            data-testid={`${testId}-option`}
+          >
+            <span className="lp-choice-top">
+              <span className="lp-choice-kind">
+                <Icon name={KIND_ICON[option.kind]} size={16} />
+                {KIND_LABEL[option.kind]}
+              </span>
+              {option.recommended && <span className="lp-badge">Recommended</span>}
+            </span>
+            <span className="lp-choice-term">{option.name}</span>
+            <GraduationBar from={currentSemester} to={option.graduationSemester} onTime={option.graduatesOnTime} />
+            <span className="lp-muted">{consequence(option)}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function IssueCard({ issue, editable, busy, onPick, testId }) {
-  const recommended = issue.options.find((o) => o.recommended);
+// Each changed term in one line: what it keeps, what it gains and what leaves it
+function ChangedTerms({ terms, testId }) {
   return (
-    <article className="lp-issue" data-testid={`${testId}-issue`}>
-      <div className="lp-issue-head">
-        <div>
-          <span className="lp-code">{issue.courseCode}</span> <span>{issue.courseName}</span>
-          {issue.creditHours != null && <span className="lp-muted"> · {issue.creditHours} h</span>}
-        </div>
-        <span className={`lp-tag is-${issue.reason === 'blocked' ? 'warn' : 'bad'}`}>{reasonText(issue)}</span>
+    <div className="lp-glance" data-testid={`${testId}-changed-terms`}>
+      <p className="lp-glance-title">Changed terms, at a glance</p>
+      <div className="lp-glance-grid">
+        {terms.map((term) => (
+          <div key={term.name} className="lp-glance-term">
+            <span className="lp-glance-name">
+              {term.name}
+              {term.semester != null ? ` · sem ${term.semester}` : ''}
+              {term.isBachelor ? ' · Bachelor' : ''}
+              {term.added ? ' · added term' : ''}
+            </span>
+            <span className="lp-glance-courses">
+              {term.kept.map((c) => c.courseCode).join(' · ')}
+              {term.kept.length > 0 && (term.addedCourses.length > 0 || term.removedCourses.length > 0) ? ' · ' : ''}
+              {term.addedCourses.map((c, i) => (
+                <span key={c.courseCode} className="lp-plus" title={c.from ? `From ${c.from}` : undefined}>
+                  {i > 0 ? ' · ' : ''}+ {c.courseCode}
+                  {c.replaces ? ` (instead of ${c.replaces})` : ''}
+                </span>
+              ))}
+              {term.removedCourses.map((c, i) => (
+                <span key={c.courseCode} className="lp-minus">
+                  {i > 0 || term.addedCourses.length ? ' · ' : ''}− {c.courseCode}
+                </span>
+              ))}
+              {!term.kept.length && !term.removedCourses.length ? ' (was empty)' : ''}
+            </span>
+            <span className="lp-muted">
+              {term.isBachelor
+                ? 'Bachelor semester: up to 2 core and 2 humanities'
+                : term.maxHours != null
+                  ? `${term.creditHours} of ${term.maxHours} credit hours`
+                  : `${term.creditHours} credit hours`}
+            </span>
+          </div>
+        ))}
       </div>
-      {issue.recommendation && recommended && (
-        <p className="lp-reco">
-          <Icon name="info" size={16} /> {recommended.name}. {issue.recommendation.replace(/^Recommended: /, '')}
-        </p>
-      )}
-      {issue.options.length === 0 ? (
-        <p className="lp-muted">No term in the plan can take this course. Talk to your Advisor (an exit exam may apply).</p>
-      ) : (
-        <div className="lp-options" role="radiogroup" aria-label={`Where to take ${issue.courseCode}`}>
-          {issue.options.map((option) => {
-            const selected = issue.selected?.name === option.name;
-            return (
-              <button
-                key={option.kind}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                className={`lp-option${selected ? ' is-selected' : ''}${option.recommended ? ' is-recommended' : ''}`}
-                disabled={!editable || busy}
-                onClick={() => !selected && onPick(issue.courseCode, option)}
-                data-testid={`${testId}-option`}
-              >
-                <span className="lp-option-top">
-                  <Icon name={KIND_ICON[option.kind]} size={16} />
-                  <span className="lp-option-kind">{KIND_LABEL[option.kind]}</span>
-                  {option.recommended && <span className="lp-badge">Best</span>}
-                </span>
-                <span className="lp-option-term">{option.name}</span>
-                <span className="lp-option-meta">
-                  Semester {option.semester} · ends semester {option.graduationSemester ?? '—'}
-                </span>
-                <span className={`lp-option-meta ${option.graduatesOnTime ? 'is-good' : 'is-bad'}`}>
-                  {option.graduatesOnTime ? 'On time' : 'Late graduation'}
-                  {option.pushedCourses.length > 0 && ` · moves ${option.pushedCourses.join(', ')}`}
-                </span>
-                {option.swappedElectives?.length > 0 && (
-                  <span className="lp-option-meta">
-                    Swaps {option.swappedElectives.map((s) => `${s.from} → ${s.to}`).join(', ')}
-                  </span>
-                )}
-                {!option.bachelorEligible && <span className="lp-option-meta is-bad">Bachelor not eligible</span>}
-                {option.warnings.length > 0 && option.bachelorEligible && (
-                  <span className="lp-option-meta is-warn">{option.warnings.length} thing{option.warnings.length === 1 ? '' : 's'} to check</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </article>
+    </div>
   );
 }
 

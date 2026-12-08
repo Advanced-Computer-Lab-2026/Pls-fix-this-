@@ -60,148 +60,6 @@
   font-size: var(--text-callout-size);
 }
 
-/* Last semester before -> after */
-.lp-outlook {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 11rem;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  text-align: right;
-}
-
-.lp-outlook.is-good {
-  background: var(--accent-50);
-  color: var(--accent-700);
-}
-
-.lp-outlook.is-bad {
-  background: var(--tone-danger-bg);
-  color: var(--tone-danger-fg);
-}
-
-.lp-outlook-label,
-.lp-outlook-note {
-  font-size: var(--text-footnote-size);
-}
-
-.lp-outlook-value {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  font-size: var(--text-title3-size);
-}
-
-.lp-was {
-  opacity: 0.6;
-  text-decoration: line-through;
-}
-
-/* One card per affected course */
-.lp-issues {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.lp-issue {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-separator);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-sunken);
-}
-
-.lp-issue-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.lp-reco {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--tone-accent-fg);
-  font-size: var(--text-callout-size);
-}
-
-.lp-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--space-3);
-}
-
-.lp-option {
-  position: relative;
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.lp-option:hover:not(:disabled) {
-  border-color: var(--color-accent);
-}
-
-.lp-option:disabled {
-  cursor: default;
-}
-
-.lp-option:disabled:not(.is-selected) {
-  opacity: 0.65;
-}
-
-.lp-option.is-selected {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent);
-}
-
-.lp-option-top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--text-footnote-size);
-  font-weight: var(--weight-semibold);
-}
-
-.lp-option-kind {
-  flex: 1;
-}
-
-.lp-option-term {
-  font-weight: var(--weight-semibold);
-}
-
-.lp-option-meta {
-  color: var(--color-text-secondary);
-  font-size: var(--text-footnote-size);
-}
-
-.lp-option-meta.is-good {
-  color: var(--accent-700);
-}
-
-.lp-option-meta.is-bad {
-  color: var(--tone-danger-fg);
-}
-
-.lp-option-meta.is-warn {
-  color: var(--tone-warning-fg);
-}
-
 .lp-badge {
   padding: 0 var(--space-2);
   border-radius: 999px;
@@ -247,14 +105,6 @@
 .lp-warnings {
   margin: 0;
   padding-left: var(--space-5);
-}
-
-.lp-savebar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-4);
 }
 
 /* Side by side: term | accepted plan | new path */
@@ -370,8 +220,362 @@
   .lp-cell:first-of-type {
     border-left: 0;
   }
+}
 
-  .lp-outlook {
-    text-align: left;
+.lp-pick {
+  max-width: 22rem;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+  font-size: var(--text-callout-size);
+  line-height: 1.45;
+}
+
+.lp-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.lp-choice {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.lp-choice:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.lp-choice:disabled {
+  cursor: default;
+}
+
+.lp-choice:disabled:not(.is-selected) {
+  opacity: 0.7;
+}
+
+.lp-choice.is-selected {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+  background: var(--tone-accent-bg);
+}
+
+.lp-choice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.lp-choice-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-choice.is-selected .lp-choice-kind {
+  color: var(--tone-accent-fg);
+}
+
+.lp-choice-term {
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-semibold);
+}
+
+/* One block per semester until graduation; late semesters red */
+.lp-gradbar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-gradbar.is-good {
+  color: var(--tone-success-fg);
+}
+
+.lp-gradbar.is-bad {
+  color: var(--tone-danger-fg);
+}
+
+.lp-gradbar-blocks {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.lp-gradbar-blocks > span {
+  width: 1.1rem;
+  height: 0.5rem;
+  border-radius: 3px;
+  background: var(--tone-success-fg);
+}
+
+.lp-gradbar-blocks > span.is-late {
+  background: var(--tone-danger-fg);
+}
+
+.lp-link {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+@media (max-width: 800px) {
+  .lp-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Only what changes: graduation, bachelor and terms touched */
+.lp-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.lp-summary-item {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+}
+
+.lp-summary-item dt {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-summary-item dd {
+  margin: 0;
+  font-size: var(--text-title2-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-summary-item dd.lp-summary-note {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: normal;
+}
+
+.lp-summary-item.is-good {
+  border-color: transparent;
+  background: var(--tone-success-bg);
+}
+
+.lp-summary-item.is-bad {
+  border-color: transparent;
+  background: var(--tone-danger-bg);
+}
+
+.lp-summary-item.is-good dt,
+.lp-summary-item.is-good dd,
+.lp-summary-item.is-good dd.lp-summary-note {
+  color: var(--tone-success-fg);
+}
+
+.lp-summary-item.is-bad dt,
+.lp-summary-item.is-bad dd,
+.lp-summary-item.is-bad dd.lp-summary-note {
+  color: var(--tone-danger-fg);
+}
+
+/* One row per affected course: was -> now */
+.lp-diffs {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lp-diff {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+}
+
+.lp-diff.is-open {
+  border-color: var(--color-accent);
+}
+
+.lp-diff-row {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.lp-diff-course {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.lp-diff-code {
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-diff-box {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.lp-diff-box.is-was .lp-diff-term {
+  color: var(--color-text-secondary);
+  text-decoration: line-through;
+}
+
+.lp-diff-box.is-now {
+  border: 1px solid var(--color-accent);
+  background: var(--tone-accent-bg);
+}
+
+.lp-diff-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-diff-box.is-now .lp-diff-label,
+.lp-diff-kind {
+  color: var(--tone-accent-fg);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-diff-term {
+  font-weight: var(--weight-semibold);
+}
+
+.lp-diff-arrow {
+  color: var(--tone-accent-fg);
+}
+
+.lp-diff-options {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-separator);
+}
+
+.lp-diff-options .lp-pick {
+  max-width: none;
+}
+
+/* Changed terms: kept courses, + added, - removed */
+.lp-glance {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+}
+
+.lp-glance-title {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-glance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+.lp-glance-term {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.lp-glance-name {
+  font-weight: var(--weight-semibold);
+}
+
+.lp-glance-courses {
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.lp-plus {
+  color: var(--tone-accent-fg);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-minus {
+  color: var(--tone-danger-fg);
+  text-decoration: line-through;
+}
+
+.lp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.lp-foot .lp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: 0;
+  padding: 0;
+}
+
+.lp-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .lp-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp-diff-row {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .lp-diff-course {
+    grid-column: 1 / -1;
+  }
+
+  .lp-diff-row > .btn {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
