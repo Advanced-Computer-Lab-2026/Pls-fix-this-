@@ -28,3 +28,13 @@ export const completeSwapRequest = asyncHandler(async (req, res) => {
 export const listOpenSwapRequests = asyncHandler(async (req, res) => {
   res.json(await service.listOpenSwapRequests(req.user));
 });
+
+// Double swap: every direct and double path the student can take now
+export const listSwapPaths = asyncHandler(async (req, res) => {
+  res.json(await service.listSwapPaths(req.user));
+});
+
+// Double swap: complete a two-step path
+export const completeDoubleSwap = asyncHandler(async (req, res) => {
+  res.json(await service.completeDoubleSwap(req.user, req.body));
+});

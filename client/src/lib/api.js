@@ -196,8 +196,61 @@ async function download(path, filename, query) {
   URL.revokeObjectURL(url);
 }
 
+// Posts body to a route that answers NDJSON: one JSON object per line, written while the server works
+// (e.g. the assistant's steps). Each line goes to onEvent as it arrives; the last one settles the call:
+// { type: 'done', ...result } returns the result, { type: 'error', status, message } throws an
+// ApiError. A refusal before the stream starts (429, 400, a 401 refreshed once like every call) is the
+// usual JSON error. A stream cut before its last line throws too.
+async function stream(path, body, onEvent = () => {}) {
+  const options = { method: 'POST', body, headers: { Accept: 'application/x-ndjson, application/json' } };
+  let res = await open(path, options);
+
+  if (res.status === 401) {
+    try {
+      await refreshSession();
+    } catch {
+      setAccessToken(null);
+      onAuthFailure();
+      throw toError(res, await readBody(res));
+    }
+    res = await open(path, options);
+  }
+  if (!res.ok) throw toError(res, await readBody(res));
+
+  const lost = () => new ApiError(0, 'The connection was lost before the answer arrived. Please try again.');
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      pending += decoder.decode(value, { stream: !done });
+      const lines = pending.split('\n');
+      pending = done ? '' : lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const { type, ...event } = JSON.parse(line);
+        if (type === 'done') return event;
+        if (type === 'error') {
+          const status = event.status ?? 500;
+          const message = serverMessage(event) || STATUS_MESSAGES[status] || `Something went wrong (error ${status}). Please try again.`;
+          throw new ApiError(status, message, { body: event });
+        }
+        onEvent({ type, ...event });
+      }
+      if (done) throw lost();
+    }
+  } catch (err) {
+    // A dropped connection or a garbled line
+    throw err instanceof ApiError ? err : lost();
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
 export const api = {
   download,
+  stream,
   get: (path, query) => request(path, { query }),
   post: (path, body) => request(path, { method: 'POST', body }),
   put: (path, body) => request(path, { method: 'PUT', body }),

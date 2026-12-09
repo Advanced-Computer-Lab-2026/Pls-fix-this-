@@ -13,6 +13,8 @@ import { HomePage } from './pages/home/HomePage.jsx';
 import { ProfilePage } from './pages/account/ProfilePage.jsx';
 // Lina's notifications and wallet screens (Lina-ui-trial)
 import { NotificationsPage } from './pages/notifications/NotificationsPage.jsx';
+import { MessagesProvider } from './session/MessagesContext.jsx';
+import { MessagesPage } from './pages/messages/MessagesPage.jsx';
 import { NotificationDetailsPage } from './pages/notifications/NotificationDetailsPage.jsx';
 import { TermDetailsPage } from './pages/terms/TermDetailsPage.jsx';
 import { ComingUpPage } from './pages/terms/ComingUpPage.jsx';
@@ -106,7 +108,9 @@ export default function App() {
         element={
           <ProtectedRoute>
             <NotificationsProvider>
-              <Outlet />
+              <MessagesProvider>
+                <Outlet />
+              </MessagesProvider>
             </NotificationsProvider>
           </ProtectedRoute>
         }
@@ -132,6 +136,11 @@ export default function App() {
           <Route path="/terms/:id" element={<TermDetailsPage />} />
           <Route path="/coming-up" element={<ComingUpPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+
+          {/* Advisor chat: advisors and advising students (the page sends normal students home) */}
+          <Route element={<ProtectedRoute roles={['advisor', 'student']} />}>
+            <Route path="/messages" element={<MessagesPage />} />
+          </Route>
 
           {/* Students (reqs 13, 31-42, 49). Normal students see why there's no wallet. */}
           <Route element={<ProtectedRoute roles={['student']} />}>

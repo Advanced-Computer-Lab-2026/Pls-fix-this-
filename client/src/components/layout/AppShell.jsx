@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from '../../session/SessionContext.jsx';
 import { useNotifications } from '../../session/NotificationsContext.jsx';
+import { useMessages } from '../../session/MessagesContext.jsx';
 import { menuFor, ROLE_LABELS } from '../../session/menu.js';
 import { createSpring, prefersReducedMotion, SPRINGS } from '../../lib/motion.js';
 import { Icon } from '../ui/Icon.jsx';
@@ -13,6 +14,7 @@ import { useTheme } from '../../lib/theme.js';
 import { TableFitContext } from '../ui/DataTable.jsx';
 import logo from '../../assets/guc-logo.png';
 import { rememberReturnTo } from './FocusLayout.jsx';
+import { ChatWidget } from '../chatbot/ChatWidget.jsx';
 import './AppShell.css';
 
 export function AppShell() {
@@ -100,6 +102,9 @@ export function AppShell() {
           <Outlet />
         </TableFitContext.Provider>
       </main>
+
+      {/* The students' help assistant, on every page of the menu (docs/CHATBOT_IMPLEMENTATION.md) */}
+      {user.role === 'student' && <ChatWidget studentType={studentType} userName={user.name} />}
     </div>
   );
 }
@@ -109,6 +114,9 @@ export function AppShell() {
 // its position and width are two independent springs, so a quick second click redirects it smoothly.
 // On narrow screens the bar scrolls sideways; its edges fade where more items continue (§12).
 function MainNav({ menu, pathname }) {
+  // Advisor chat: the Messages item shows how many conversations have unread messages
+  const { unreadConversations = 0 } = useMessages() ?? {};
+  const counts = { messages: unreadConversations };
   const listRef = useRef(null);
   const indicatorRef = useRef(null);
   const springs = useRef(null);
@@ -204,6 +212,11 @@ function MainNav({ menu, pathname }) {
               <NavLink key={item.id} to={item.to} className="shell-nav-link" data-testid={item.testId} end={item.to === '/' || item.to === '/schedule'}>
                 <Icon name={item.icon} size={17} />
                 <span>{item.label}</span>
+                {counts[item.count] > 0 && (
+                  <span className="shell-nav-count" aria-label={`${counts[item.count]} unread`}>
+                    {counts[item.count] > 9 ? '9+' : counts[item.count]}
+                  </span>
+                )}
               </NavLink>
             )
           )}

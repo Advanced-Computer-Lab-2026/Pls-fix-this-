@@ -13,6 +13,7 @@ import { ROLE_LABELS } from '../../session/menu.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, DescriptionList, Icon, Notice, Panel, Skeleton, StatusBadge } from '../../components/ui';
 import { standingLabel, studentTypeLabel } from '../students/studentFormat.js';
+import { MessageButton } from '../messages/MessageButton.jsx';
 import './account.css';
 
 const initials = (name = '') =>
@@ -147,6 +148,10 @@ export function ProfilePage() {
                   <div className="stack-xs">
                     <strong>{profile.assignedAdvisor.fullName}</strong>
                     <a href={`mailto:${profile.assignedAdvisor.gucEmail}`}>{profile.assignedAdvisor.gucEmail}</a>
+                    {/* Advisor chat: opens the conversation with the current advisor */}
+                    <span>
+                      <MessageButton />
+                    </span>
                     {/* Sprint 3: a temporary advisor while the student's own advisor is on sick leave */}
                     {profile.advisorCover && (
                       <span className="text-footnote text-secondary">
