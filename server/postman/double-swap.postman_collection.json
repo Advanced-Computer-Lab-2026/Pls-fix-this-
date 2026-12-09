@@ -1,0 +1,1484 @@
+{
+  "info": {
+    "_postman_id": "60069a2f-7176-4e49-82db-44984d3c6a5e",
+    "name": "ACL Team 4 - Double swap (extra feature)",
+    "description": "Tests the double swap: GET /swap-requests/paths (every direct and two-step path) and POST /swap-requests/double.\n\nTest data: run `node seed/doubleSwap.seed.js` (or `npm run seed:double-swap`) from server/. It puts three normal CSEN semester 4 students of Winter 2026/2027 in L1/T1 (dswap.me), L1/T2 (dswap.first) and L1/T3 (dswap.second), and deletes their swap requests. Password Password1234!\n\nRun the folders in order (or the whole collection in the Runner). Folder 2 makes the two open requests: first wants me's group, second wants first's group, so me has a direct path (T1 -> T2) and a double path (T1 -> T2 -> T3).\n\nTo run it again: run the seed again (it puts everyone back and deletes the requests).\n\nbaseUrl defaults to http://localhost:5000/api; the \"ACL Team 4 local\" environment overrides it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Login",
+      "item": [
+        {
+          "name": "Login me (L1/T1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"meToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{meEmail}}\",\n  \"password\": \"{{dswapPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login first (L1/T2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"firstToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{firstEmail}}\",\n  \"password\": \"{{dswapPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login second (L1/T3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"secondToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{secondEmail}}\",\n  \"password\": \"{{dswapPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Setup: find the three groups",
+      "item": [
+        {
+          "name": "Me: my schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const { schedule } = pm.response.json();",
+                  "pm.test(\"has a group and slots\", () => { pm.expect(schedule.group).to.be.a(\"string\"); pm.expect(schedule.slots.length).to.be.above(0); });",
+                  "pm.collectionVariables.set(\"meSlots\", slotsKey(schedule.slots));",
+                  "pm.collectionVariables.set(\"meGroup\", schedule.group);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "First: my schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const { schedule } = pm.response.json();",
+                  "pm.test(\"has a group and slots\", () => { pm.expect(schedule.group).to.be.a(\"string\"); pm.expect(schedule.slots.length).to.be.above(0); });",
+                  "pm.collectionVariables.set(\"firstSlots\", slotsKey(schedule.slots));",
+                  "pm.collectionVariables.set(\"firstGroup\", schedule.group);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firstToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Second: my schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const { schedule } = pm.response.json();",
+                  "pm.test(\"has a group and slots\", () => { pm.expect(schedule.group).to.be.a(\"string\"); pm.expect(schedule.slots.length).to.be.above(0); });",
+                  "pm.collectionVariables.set(\"secondSlots\", slotsKey(schedule.slots));",
+                  "pm.collectionVariables.set(\"secondGroup\", schedule.group);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "First: swap groups (finds me's group id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const wanted = pm.collectionVariables.get(\"meSlots\");",
+                  "const group = pm.response.json().groups.find((g) => slotsKey(g.slots) === wanted);",
+                  "pm.test(\"finds that student's group among my swap groups (same slots)\", () => pm.expect(group).to.be.an(\"object\"));",
+                  "if (group) pm.collectionVariables.set(\"meGroupId\", group.tutorialGroupId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me/swap-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me",
+                "swap-groups"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firstToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Second: swap groups (finds first's group id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const wanted = pm.collectionVariables.get(\"firstSlots\");",
+                  "const group = pm.response.json().groups.find((g) => slotsKey(g.slots) === wanted);",
+                  "pm.test(\"finds that student's group among my swap groups (same slots)\", () => pm.expect(group).to.be.an(\"object\"));",
+                  "if (group) pm.collectionVariables.set(\"firstGroupId\", group.tutorialGroupId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me/swap-groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me",
+                "swap-groups"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Me: no paths yet -> 200, empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"no open requests, so no paths\", () => pm.expect(pm.response.json().paths).to.eql([]));",
+                  "pm.test(\"shows my current group\", () => pm.expect(pm.response.json().currentGroup).to.eql(pm.collectionVariables.get(\"meGroup\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/paths",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "paths"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. The open requests (req 35)",
+      "item": [
+        {
+          "name": "First asks for me's group -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"firstRequestId\", pm.response.json().request.requestId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firstToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\"{{meGroupId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Second asks for first's group -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"secondRequestId\", pm.response.json().request.requestId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desiredGroupIds\": [\"{{firstGroupId}}\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Swap paths (GET /swap-requests/paths)",
+      "item": [
+        {
+          "name": "Me: a direct and a double path -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const { currentGroup, paths } = pm.response.json();",
+                  "const v = (k) => pm.collectionVariables.get(k);",
+                  "const direct = paths.find((p) => p.kind === \"direct\" && p.steps[0].requestId === v(\"firstRequestId\"));",
+                  "const double = paths.find((p) => p.kind === \"double\" && p.steps.map((s) => s.requestId).join() === [v(\"firstRequestId\"), v(\"secondRequestId\")].join());",
+                  "pm.test(\"direct path: me -> first's group\", () => { pm.expect(direct).to.be.an(\"object\"); pm.expect(direct.groups).to.eql([v(\"meGroup\"), v(\"firstGroup\")]); });",
+                  "pm.test(\"double path: me -> first's group -> second's group\", () => { pm.expect(double).to.be.an(\"object\"); pm.expect(double.groups).to.eql([v(\"meGroup\"), v(\"firstGroup\"), v(\"secondGroup\")]); });",
+                  "pm.test(\"each path ends in a group with its full week\", () => paths.forEach((p) => pm.expect(p.finalGroup.slots.length).to.be.above(0)));",
+                  "pm.test(\"no path ends in my own group\", () => paths.forEach((p) => pm.expect(p.finalGroup.group).to.not.eql(currentGroup)));",
+                  "pm.test(\"never says who the requesters are\", () => { const text = pm.response.text(); pm.expect(text).to.not.include(\"\\\"student\\\"\"); pm.expect(text).to.not.include(\"dswap.\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/paths",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "paths"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "First: never offered its own request -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const own = pm.collectionVariables.get(\"firstRequestId\");",
+                  "pm.test(\"no step uses my own request\", () => pm.response.json().paths.forEach((p) => p.steps.forEach((s) => pm.expect(s.requestId).to.not.eql(own))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/paths",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "paths"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firstToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/paths",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "paths"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Double swap refused",
+      "item": [
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"{{firstRequestId}}\",\n  \"secondRequestId\": \"{{secondRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Missing secondRequestId -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"{{firstRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Invalid id -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"abc\",\n  \"secondRequestId\": \"{{secondRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Requests that don't exist -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"000000000000000000000000\",\n  \"secondRequestId\": \"000000000000000000000001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Steps in the wrong order -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"{{secondRequestId}}\",\n  \"secondRequestId\": \"{{firstRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "The same request twice -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"{{firstRequestId}}\",\n  \"secondRequestId\": \"{{firstRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Second can't use its own request -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"{{firstRequestId}}\",\n  \"secondRequestId\": \"{{secondRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Nothing changed: still a double path -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"the double path is still there\", () => pm.expect(pm.response.json().paths.some((p) => p.kind === \"double\")).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/paths",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "paths"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Take the double path",
+      "item": [
+        {
+          "name": "Me: take T1 -> T2 -> T3 -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const v = (k) => pm.collectionVariables.get(k);",
+                  "pm.test(\"went through first's group into second's\", () => { pm.expect(body.path).to.eql([v(\"meGroup\"), v(\"firstGroup\"), v(\"secondGroup\")]); pm.expect(body.via).to.eql(v(\"firstGroup\")); });",
+                  "pm.test(\"my schedule is now second's old group\", () => pm.expect(body.schedule.group).to.eql(v(\"secondGroup\")));",
+                  "pm.test(\"I had no own request to close\", () => pm.expect(body.ownRequestClosed).to.eql(false));",
+                  "pm.test(\"never says who the requesters are\", () => pm.expect(pm.response.text()).to.not.include(\"dswap.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"{{firstRequestId}}\",\n  \"secondRequestId\": \"{{secondRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Again -> 404 (I'm no longer in that group)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/double",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "double"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstRequestId\": \"{{firstRequestId}}\",\n  \"secondRequestId\": \"{{secondRequestId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Check everyone moved (all or nothing)",
+      "item": [
+        {
+          "name": "Me: now has second's old schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const { schedule } = pm.response.json();",
+                  "pm.test(\"group and every slot are second's old ones\", () => { pm.expect(schedule.group).to.eql(pm.collectionVariables.get(\"secondGroup\")); pm.expect(slotsKey(schedule.slots)).to.eql(pm.collectionVariables.get(\"secondSlots\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "First: now has my old schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const { schedule } = pm.response.json();",
+                  "pm.test(\"group and every slot are my old ones\", () => { pm.expect(schedule.group).to.eql(pm.collectionVariables.get(\"meGroup\")); pm.expect(slotsKey(schedule.slots)).to.eql(pm.collectionVariables.get(\"meSlots\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firstToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Second: now has first's old schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const slotsKey = (slots) => slots.map((s) => String(s.slotId)).sort().join(\",\");",
+                  "const { schedule } = pm.response.json();",
+                  "pm.test(\"group and every slot are first's old ones\", () => { pm.expect(schedule.group).to.eql(pm.collectionVariables.get(\"firstGroup\")); pm.expect(slotsKey(schedule.slots)).to.eql(pm.collectionVariables.get(\"firstSlots\")); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/schedules/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "schedules",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "First: its request is Completed (req 38)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json().requests.find((x) => x.requestId === pm.collectionVariables.get(\"firstRequestId\"));",
+                  "pm.test(\"Completed, with a completion time\", () => { pm.expect(r.status).to.eql(\"Completed\"); pm.expect(r.completedAt).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{firstToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Second: its request is Completed (req 38)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json().requests.find((x) => x.requestId === pm.collectionVariables.get(\"secondRequestId\"));",
+                  "pm.test(\"Completed, with a completion time\", () => { pm.expect(r.status).to.eql(\"Completed\"); pm.expect(r.completedAt).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Me: no paths left -> 200, empty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"returns 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"both requests are used up\", () => pm.expect(pm.response.json().paths).to.eql([]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/swap-requests/paths",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "swap-requests",
+                "paths"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{meToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "dswapPassword",
+      "value": "Password1234!"
+    },
+    {
+      "key": "meEmail",
+      "value": "dswap.me@student.guc.edu.eg"
+    },
+    {
+      "key": "firstEmail",
+      "value": "dswap.first@student.guc.edu.eg"
+    },
+    {
+      "key": "secondEmail",
+      "value": "dswap.second@student.guc.edu.eg"
+    },
+    {
+      "key": "meToken",
+      "value": ""
+    },
+    {
+      "key": "firstToken",
+      "value": ""
+    },
+    {
+      "key": "secondToken",
+      "value": ""
+    },
+    {
+      "key": "meSlots",
+      "value": ""
+    },
+    {
+      "key": "firstSlots",
+      "value": ""
+    },
+    {
+      "key": "secondSlots",
+      "value": ""
+    },
+    {
+      "key": "meGroup",
+      "value": ""
+    },
+    {
+      "key": "firstGroup",
+      "value": ""
+    },
+    {
+      "key": "secondGroup",
+      "value": ""
+    },
+    {
+      "key": "meGroupId",
+      "value": ""
+    },
+    {
+      "key": "firstGroupId",
+      "value": ""
+    },
+    {
+      "key": "firstRequestId",
+      "value": ""
+    },
+    {
+      "key": "secondRequestId",
+      "value": ""
+    }
+  ]
+}

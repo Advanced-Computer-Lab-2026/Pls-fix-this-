@@ -187,7 +187,7 @@ async function loadGroupTimetables(tutorialGroups) {
 }
 
 // Helper (reqs 34, 35, 36): a normal student's current group label, and the other published groups of
-// the same term whose course-code set is exactly theirs (no extra, no missing course)
+// the same term and major whose course-code set is exactly theirs (no extra, no missing course)
 async function findSwapOptions(schedule) {
   const myCourses = courseCodeSet(await loadScheduleSlots(schedule._id));
   const lectureGroups = await LectureGroup.find({ termId: schedule.termId }).lean();
@@ -202,7 +202,12 @@ async function findSwapOptions(schedule) {
     ?? await LectureGroup.findById(mine.lectureGroupId).lean());
   const currentGroup = myLectureGroup ? groupLabel(myLectureGroup.lectureGroupNum, mine.tutorialNum) : null;
 
-  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId));
+  // only groups of the student's own major: another major's group can have the same courses and label
+  const myMajorLectureIds = new Set(lectureGroups
+    .filter((group) => myLectureGroup && group.major === myLectureGroup.major)
+    .map((group) => String(group._id)));
+  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId)
+    && myMajorLectureIds.has(String(group.lectureGroupId)));
   const groups = (await loadGroupTimetables(candidates))
     .filter((timetable) => sameCourseSet(myCourses, courseCodeSet(timetable.slots)));
   return { currentGroup, groups };
