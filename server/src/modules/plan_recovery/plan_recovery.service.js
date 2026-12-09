@@ -240,19 +240,21 @@ function toListRow(data, result, record) {
   };
 }
 
-// Most urgent first: a path to review, then off track and late, then off track, then on track
-const urgency = (row) =>
-  (row.needsReview ? 0 : 4) + (row.status === 'offTrack' ? 0 : 2) + (row.graduatesOnTime ? 1 : 0);
+// Most urgent first: a path to review, then graduating later, then the rest
+const urgency = (row) => (row.needsReview ? 0 : 2) + (row.graduatesOnTime ? 1 : 0);
 
-// The students with an accepted plan this viewer may see (an Advisor: the plans they may view, a
-// Coordinator: all), each with their Living plan in one line
+// The students who went off their accepted plan, among those this viewer may see (an Advisor: the
+// plans they may view, a Coordinator: all), each with their Living plan in one line. Students still
+// on track are left out: there is nothing for the Advisor to do for them.
 export async function listRecoveries(viewer) {
   const rows = [];
   for (const studentId of await listStudentsWithAcceptedPlans()) {
     const data = await getAcceptedPlanForRecovery(viewer, studentId);
     if (!data) continue;
     const record = await savedRecord(data);
-    rows.push(toListRow(data, run(data, record?.choices ?? []), record));
+    const result = run(data, record?.choices ?? []);
+    if (result.onTrack) continue;
+    rows.push(toListRow(data, result, record));
   }
   return rows.sort(
     (a, b) => urgency(a) - urgency(b) || (b.lastSemester ?? 0) - (a.lastSemester ?? 0) || a.studentId.localeCompare(b.studentId)

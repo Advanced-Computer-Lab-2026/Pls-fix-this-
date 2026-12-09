@@ -320,30 +320,48 @@
   margin: var(--space-1) 0 0;
 }
 
-.lp-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
-  gap: var(--space-4);
+/* Title on the left, the "what if" button on the right */
+.lp-section-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
+/* One course per row, stacked */
+.lp-cards {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* A soft, rounded card: what happened on the left, where it goes now on the right */
 .lp-card {
   display: grid;
-  align-content: start;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-separator);
-  border-radius: var(--radius-lg);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  border-radius: 1.5rem;
   background: var(--color-surface-raised, var(--color-surface));
-  transition: border-color var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out);
+  transition: box-shadow var(--duration-base) var(--ease-out);
 }
 
 .lp-card:hover,
 .lp-card.is-open {
-  border-color: var(--color-separator-strong);
   box-shadow: var(--shadow-1);
 }
 
-.lp-card.is-open {
+.lp-card-main,
+.lp-card-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.lp-card-options {
   grid-column: 1 / -1;
 }
 
@@ -355,8 +373,10 @@
 }
 
 .lp-card-title {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
 }
 
 .lp-card-code {
@@ -374,48 +394,64 @@
   font-size: var(--text-callout-size);
 }
 
-.lp-why,
-.lp-pick,
-.lp-hint {
+.lp-why {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
   margin: 0;
+  color: var(--color-text-secondary);
   font-size: var(--text-callout-size);
   line-height: 1.45;
 }
 
-.lp-why > svg,
-.lp-pick > svg,
-.lp-hint > svg {
+.lp-why > svg {
   flex: none;
   margin-top: 3px;
 }
 
-.lp-why {
-  color: var(--color-text-secondary);
+/* Why this place + anything worth knowing: one rounded box, a thin line between the rows */
+.lp-notes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-separator);
+  border-radius: 1rem;
+  list-style: none;
 }
 
-.lp-pick {
+.lp-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--tone-success-bg);
-  color: var(--color-text);
+  font-size: var(--text-callout-size);
+  line-height: 1.45;
 }
 
-.lp-pick > svg {
+.lp-note + .lp-note {
+  border-top: 1px solid var(--color-separator);
+}
+
+.lp-note > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.lp-note.is-good {
+  background: var(--tone-success-bg);
+}
+
+.lp-note.is-good > svg {
   color: var(--tone-success-fg);
 }
 
-.lp-hint {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--tone-info-bg);
-  color: var(--color-text);
+.lp-note.is-info {
+  color: var(--color-text-secondary);
 }
 
-.lp-hint > svg {
-  color: var(--tone-info-fg);
+.lp-note.is-info > svg {
+  color: var(--tone-warning-fg);
 }
 
 /* Planned -> now */
@@ -431,7 +467,7 @@
   align-content: start;
   gap: 2px;
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  border-radius: 1rem;
 }
 
 .lp-move-box.is-was {
@@ -466,12 +502,14 @@
 
 .lp-options-toggle {
   justify-self: start;
+  margin-top: var(--space-1);
 }
 
 /* The options of one course */
 .lp-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  /* auto-fit: the options stretch to fill the row (2 options take half each, 4 a quarter) */
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: var(--space-3);
   padding-top: var(--space-1);
   animation: lp-rise 280ms var(--ease-out) both;
@@ -480,11 +518,11 @@
 .lp-choice {
   display: grid;
   align-content: start;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1.5px solid var(--color-separator);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: 1.25rem;
+  background: var(--color-surface-sunken);
   color: var(--color-text);
   font: inherit;
   text-align: left;
@@ -531,56 +569,34 @@
   font-weight: var(--weight-semibold);
 }
 
-.lp-fee {
+/* "On time · No extra fee": green when fine, amber when it costs time or money */
+.lp-choice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   font-size: var(--text-footnote-size);
   font-weight: var(--weight-medium);
+}
+
+.lp-choice-meta > span + span::before {
+  content: '·';
+  margin: 0 var(--space-1);
+  color: var(--color-text-tertiary);
+}
+
+.lp-choice-meta .is-good {
   color: var(--tone-success-fg);
 }
 
-.lp-fee.is-paid {
+.lp-choice-meta .is-late {
   color: var(--tone-warning-fg);
 }
 
-.lp-choice-hint {
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--tone-info-bg);
+/* Anything else worth knowing, quietly */
+.lp-choice-note {
+  color: var(--color-text-secondary);
   font-size: var(--text-footnote-size);
   line-height: 1.4;
-}
-
-/* Graduation as small blocks, one per semester */
-.lp-gradbar {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--text-footnote-size);
-  font-weight: var(--weight-medium);
-}
-
-.lp-gradbar-blocks {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.lp-gradbar-blocks span {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 2px;
-  background: var(--tone-success-fg);
-  opacity: 0.75;
-}
-
-.lp-gradbar-blocks span.is-late {
-  background: var(--tone-warning-fg);
-}
-
-.lp-gradbar.is-good {
-  color: var(--tone-success-fg);
-}
-
-.lp-gradbar.is-late {
-  color: var(--tone-warning-fg);
 }
 
 .lp-warnings {
@@ -619,97 +635,96 @@
   font-weight: var(--weight-semibold);
 }
 
-/* ---------- What if ---------- */
-.lp-whatif {
-  border: 1px solid var(--color-separator);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-sunken);
-}
-
-.lp-whatif-head {
-  display: flex;
-  width: 100%;
+/* ---------- What if: a button at the top that opens a side sheet ---------- */
+.lp-whatif-trigger {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
   border: 0;
-  background: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised, var(--color-surface));
   color: var(--color-text);
   font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.lp-whatif-heading {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-}
-
-.lp-whatif-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
-  background: var(--tone-info-bg);
-  color: var(--tone-info-fg);
-}
-
-.lp-whatif-title {
-  font-weight: var(--weight-semibold);
-}
-
-/* Two columns: the courses to tick, and the answer */
-.lp-whatif-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: var(--space-5);
-  padding: 0 var(--space-4) var(--space-4);
-  animation: lp-rise 280ms var(--ease-out) both;
-}
-
-.lp-whatif-pick,
-.lp-whatif-answer {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-}
-
-.lp-whatif-step {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
   font-size: var(--text-callout-size);
   font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 
-.lp-whatif-step span {
-  display: grid;
-  place-items: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  border-radius: 50%;
-  background: var(--color-surface);
+.lp-whatif-trigger > svg {
   color: var(--color-accent);
-  font-size: var(--text-footnote-size);
 }
 
-.lp-checks {
+.lp-whatif-trigger:hover {
+  box-shadow: var(--shadow-1);
+}
+
+.lp-whatif-trigger:focus-visible,
+.lp-wi-tile:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.lp-ontrack .lp-whatif-trigger {
+  margin-left: auto;
+}
+
+.lp-wi {
   display: grid;
+  gap: var(--space-6, 2rem);
+  /* room between the content and the sheet's scroll bar */
+  padding-right: var(--space-4);
+}
+
+.lp-wi-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* Small caption over each part, with the "1/3 picked" counter */
+.lp-wi-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lp-wi-count {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.lp-wi-count.is-full {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+/* The courses to try: rounded tiles, two per row */
+.lp-wi-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: var(--space-2);
 }
 
-.lp-check {
+.lp-wi-tile {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-height: 3.5rem;
   padding: var(--space-2) var(--space-3);
-  border: 1.5px solid var(--color-separator);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: 1.25rem;
+  background: var(--color-surface-sunken);
   color: var(--color-text);
   font: inherit;
   text-align: left;
@@ -717,123 +732,105 @@
   transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
 }
 
-.lp-check:hover:not(:disabled) {
-  border-color: var(--color-separator-strong);
+.lp-wi-tile:hover:not(:disabled) {
+  border-color: var(--color-accent);
 }
 
-.lp-check.is-on {
+.lp-wi-tile.is-on {
   border-color: var(--color-accent);
   background: var(--tone-accent-bg);
 }
 
-.lp-check:disabled {
-  opacity: 0.5;
+.lp-wi-tile:disabled {
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-.lp-check:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-.lp-check-box {
+.lp-wi-tile-text {
   display: grid;
-  flex: none;
-  place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  border: 1.5px solid var(--color-separator-strong);
-  border-radius: var(--radius-xs, 4px);
-  color: var(--color-on-accent);
-  transition: background var(--duration-fast) var(--ease-out);
-}
-
-.lp-check.is-on .lp-check-box {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
-  animation: lp-pop 200ms var(--ease-out) both;
-}
-
-.lp-check-text {
-  display: grid;
+  min-width: 0;
   gap: 1px;
+  font-size: var(--text-callout-size);
 }
 
-.lp-whatif-note {
+.lp-wi-tile-text .lp-muted {
+  overflow: hidden;
+  font-size: var(--text-footnote-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-wi-empty {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-footnote-size);
-}
-
-.lp-whatif-empty {
-  display: grid;
-  place-items: center;
-  gap: var(--space-2);
-  min-height: 9rem;
-  padding: var(--space-4);
-  border: 1.5px dashed var(--color-separator-strong);
-  border-radius: var(--radius-md);
-  color: var(--color-text-tertiary);
-  font-size: var(--text-callout-size);
-  text-align: center;
-}
-
-.lp-whatif-result {
-  display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--color-separator);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border: 1.5px dashed var(--color-separator-strong);
+  border-radius: 1.25rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.lp-wi-result {
+  display: grid;
+  gap: var(--space-3);
   transition: opacity var(--duration-fast) var(--ease-out);
   animation: lp-rise 260ms var(--ease-out) both;
 }
 
-.lp-whatif-result.is-stale {
+.lp-wi-result.is-stale {
   opacity: 0.55;
 }
 
-.lp-whatif-verdict {
+/* The answer: a tinted, rounded card */
+.lp-wi-verdict {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 1.25rem;
 }
 
-.lp-whatif-verdict > span:last-child {
-  display: grid;
-  gap: 2px;
-}
-
-.lp-whatif-result.is-good .lp-whatif-verdict {
+.lp-wi-result.is-good .lp-wi-verdict {
   background: var(--tone-success-bg);
-  color: var(--tone-success-fg);
 }
 
-.lp-whatif-result.is-late .lp-whatif-verdict {
+.lp-wi-result.is-late .lp-wi-verdict {
   background: var(--tone-warning-bg);
-  color: var(--tone-warning-fg);
 }
 
-.lp-whatif-verdict strong {
-  font-size: var(--text-body-size);
-}
-
-.lp-whatif-verdict-icon {
+.lp-wi-verdict-icon {
   display: grid;
   flex: none;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 50%;
   background: var(--color-surface);
 }
 
-.lp-whatif-courses {
+.lp-wi-result.is-good .lp-wi-verdict-icon,
+.lp-wi-result.is-good .lp-wi-verdict-text strong {
+  color: var(--tone-success-fg);
+}
+
+.lp-wi-result.is-late .lp-wi-verdict-icon,
+.lp-wi-result.is-late .lp-wi-verdict-text strong {
+  color: var(--tone-warning-fg);
+}
+
+.lp-wi-verdict-text {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-callout-size);
+}
+
+.lp-wi-verdict-text strong {
+  font-size: var(--text-body-size);
+}
+
+/* One card per course, built like the course cards on the page */
+.lp-wi-courses {
   display: grid;
   gap: var(--space-3);
   margin: 0;
@@ -841,60 +838,69 @@
   list-style: none;
 }
 
-.lp-whatif-courses li {
+.lp-wi-card {
   display: grid;
-  gap: var(--space-1);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-separator);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: 1.25rem;
+  background: var(--color-surface-sunken);
+  font-size: var(--text-callout-size);
 }
 
-.lp-whatif-courses li:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.lp-whatif-course {
+.lp-wi-card-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: var(--space-2);
 }
 
-.lp-whatif-course > svg {
-  color: var(--color-text-tertiary);
-}
-
-.lp-whatif-retake {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--tone-accent-bg);
-  color: var(--tone-accent-fg);
-  font-size: var(--text-callout-size);
-  font-weight: var(--weight-semibold);
-}
-
-.lp-whatif-notes {
+.lp-wi-name {
   display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding-left: var(--space-5);
-  color: var(--color-text-secondary);
-  font-size: var(--text-callout-size);
+  gap: 1px;
 }
 
-.lp-whatif-calm {
-  margin: 0;
-  color: var(--color-text-secondary);
+.lp-wi-name .lp-muted {
   font-size: var(--text-footnote-size);
 }
 
-@media (max-width: 800px) {
-  .lp-whatif-body {
-    grid-template-columns: 1fr;
-  }
+.lp-wi-badge {
+  flex: none;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-wi-move {
+  grid-template-columns: 1fr auto 1.2fr;
+}
+
+/* "Also possible" as small rounded chips */
+.lp-wi-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-wi-also-chip {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+}
+
+.lp-wi-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 1rem;
+  background: var(--tone-warning-bg);
+  color: var(--color-text);
+  font-size: var(--text-footnote-size);
 }
 
 /* ---------- Side by side ---------- */
@@ -1158,6 +1164,11 @@
   .lp-hero {
     grid-template-columns: 1fr;
   }
+
+  /* The card's two halves stack */
+  .lp-card {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 700px) {
@@ -1265,12 +1276,11 @@
   color: var(--tone-info-fg);
 }
 
-.lp-tile.is-offTrack .lp-tile-count,
 .lp-tile.is-late .lp-tile-count {
   color: var(--tone-warning-fg);
 }
 
-.lp-tile.is-onTrack .lp-tile-count {
+.lp-tile.is-seen .lp-tile-count {
   color: var(--tone-success-fg);
 }
 

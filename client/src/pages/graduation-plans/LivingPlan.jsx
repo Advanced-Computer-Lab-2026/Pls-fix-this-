@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useSession } from '../../session/SessionContext.jsx';
-import { Button, Icon, Notice, Skeleton, useToast } from '../../components/ui';
+import { Button, Dialog, Icon, Notice, Skeleton, useToast } from '../../components/ui';
 import './livingPlan.css';
 
 const KIND_LABEL = {
@@ -38,7 +38,6 @@ const CHANGE = {
 const GRADUATION_SEMESTER = 10;
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const money = (n) => `EGP ${n.toLocaleString('en-US')}`;
 const termLabel = (t) => (t ? `${t.season} ${t.academicYear}` : null);
 
 // The last term of a timeline that has courses: where graduation happens
@@ -240,12 +239,12 @@ export function LivingPlan({ studentId, testId = 'living-plan', empty = null, sh
           <span className="lp-ontrack-icon" aria-hidden="true">
             <Icon name="check" size={20} />
           </span>
-          <div>
+          <div className="lp-ontrack-body">
             <p className="lp-ontrack-title">{isStudent ? "You're right on track" : 'On track'}</p>
             <p className="lp-muted">Everything so far went as planned{term ? `: graduation stays in ${term}` : ''}.</p>
           </div>
+          {isStudent && <WhatIf recovery={recovery} testId={testId} />}
         </div>
-        {isStudent && <WhatIf recovery={recovery} testId={testId} />}
       </section>
     );
   }
@@ -260,13 +259,16 @@ export function LivingPlan({ studentId, testId = 'living-plan', empty = null, sh
 
       {error && <Notice tone="danger">{error}</Notice>}
 
-      <div className="lp-section-head">
-        <h3>{isStudent ? 'Your courses, one by one' : 'Affected courses'}</h3>
-        <p className="lp-muted">
-          {editable
-            ? "Our pick is already chosen for each course. Open the options only if you'd like something else."
-            : 'The picks the student made, or our recommendation where they made none.'}
-        </p>
+      <div className="lp-section-head lp-section-row">
+        <div>
+          <h3>{isStudent ? 'Your courses, one by one' : 'Affected courses'}</h3>
+          <p className="lp-muted">
+            {editable
+              ? "Our pick is already chosen for each course. Open the options only if you'd like something else."
+              : 'The picks the student made, or our recommendation where they made none.'}
+          </p>
+        </div>
+        {isStudent && <WhatIf recovery={recovery} testId={testId} />}
       </div>
 
       <div className="lp-cards">
@@ -274,7 +276,6 @@ export function LivingPlan({ studentId, testId = 'living-plan', empty = null, sh
           <CourseCard
             key={issue.courseCode}
             issue={issue}
-            recovery={recovery}
             open={openCode === issue.courseCode}
             onToggle={() => setOpenCode(openCode === issue.courseCode ? null : issue.courseCode)}
             editable={editable}
@@ -342,8 +343,6 @@ export function LivingPlan({ studentId, testId = 'living-plan', empty = null, sh
       </div>
 
       {showFull && <SideBySide recovery={recovery} testId={testId} />}
-
-      {isStudent && <WhatIf recovery={recovery} testId={testId} />}
     </section>
   );
 }
@@ -478,7 +477,8 @@ function SaveState({ recovery, isStudent, dirty, testId }) {
 
 // ---------- One affected course ----------
 
-const feeText = (option) => (option.extraHours ? `Extra hours: ${money(option.extraHours.fee)}` : 'No extra fee');
+// The bachelor option counts as extra hours (an Advisor approves them); the others need nothing extra
+const EXTRA_HOURS = 'Needs extra hours';
 
 // What else an option changes, in a few words
 function consequence(option) {
@@ -486,10 +486,10 @@ function consequence(option) {
   if (option.pushedCourses.length) parts.push(`Moves ${option.pushedCourses.join(', ')} later`);
   if (option.swappedElectives?.length) parts.push(`Swaps ${option.swappedElectives.map((s) => `${s.from} for ${s.to}`).join(', ')}`);
   if (!option.bachelorEligible) parts.push('The bachelor has to wait');
-  return parts.length ? parts.join(' · ') : 'Nothing else moves';
+  return parts.length ? parts.join(' · ') : null;
 }
 
-function CourseCard({ issue, recovery, open, onToggle, editable, busy, onPick, testId }) {
+function CourseCard({ issue, open, onToggle, editable, busy, onPick, testId }) {
   const planned = termLabel(issue.plannedTerm);
   const best = issue.options.find((o) => o.recommended);
   const selected = issue.selected;
@@ -498,79 +498,89 @@ function CourseCard({ issue, recovery, open, onToggle, editable, busy, onPick, t
   const hints = [...new Set([...(issue.hints ?? []), ...(selected?.hints ?? [])])];
   return (
     <article className={`lp-card${open ? ' is-open' : ''}`} data-testid={`${testId}-issue`}>
-      <div className="lp-card-head">
-        <div className="lp-card-title">
-          <span className="lp-card-code">{issue.courseCode}</span>
-          <span className="lp-card-name">{issue.courseName}</span>
+      {/* Left: the course and what happened. Right: where it goes now, and why. */}
+      <div className="lp-card-main">
+        <div className="lp-card-head">
+          <div className="lp-card-title">
+            <span className="lp-card-code">{issue.courseCode}</span>
+            <span className="lp-card-name">{issue.courseName}</span>
+          </div>
+          <span className="lp-tag is-soft">{tagOf(issue)}</span>
         </div>
-        <span className="lp-tag is-soft">{tagOf(issue)}</span>
-      </div>
 
-      <p className="lp-story">{storyOf(issue)}</p>
-      {issue.neededBy?.length > 0 && (
-        <p className="lp-why">
-          <Icon name="info" size={14} />
-          <span>
-            <strong>Why it matters:</strong> {issue.neededBy.map((n) => `${n.courseCode} (${n.term})`).join(', ')}{' '}
-            {issue.neededBy.length === 1 ? 'needs' : 'need'} it first.
-          </span>
-        </p>
-      )}
-
-      <div className="lp-move">
-        <div className="lp-move-box is-was">
-          <span className="lp-move-label">Planned</span>
-          <span className="lp-move-term">{planned ?? 'Not in the plan'}</span>
-        </div>
-        <span className="lp-move-arrow" aria-hidden="true">
-          <Icon name="chevron-right" size={18} />
-        </span>
-        <div className="lp-move-box is-now" key={selected?.name ?? 'none'}>
-          <span className="lp-move-label">{selected?.recommended ? 'Our pick' : selected ? 'Your pick' : 'Now'}</span>
-          <span className="lp-move-term">{selected ? selected.name : 'No place found yet'}</span>
-          {selected && (
-            <span className="lp-muted">
-              {KIND_LABEL[selected.kind]} · {feeText(selected)}
+        <p className="lp-story">{storyOf(issue)}</p>
+        {issue.neededBy?.length > 0 && (
+          <p className="lp-why">
+            <Icon name="info" size={14} />
+            <span>
+              <strong>Why it matters:</strong> {issue.neededBy.map((n) => `${n.courseCode} (${n.term})`).join(', ')}{' '}
+              {issue.neededBy.length === 1 ? 'needs' : 'need'} it first.
             </span>
-          )}
-        </div>
+          </p>
+        )}
+
+        {issue.options.length > 0 && (
+          <button
+            type="button"
+            className="lp-link lp-options-toggle"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-controls={optionsId}
+            data-testid={`${testId}-change`}
+          >
+            {open ? 'Hide the options' : `${editable ? 'Choose something else' : 'See all options'} (${issue.options.length})`}
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
+          </button>
+        )}
       </div>
 
-      {best && reason && (
-        <p className="lp-pick">
-          <Icon name="check" size={14} />
-          <span>
-            {selected?.recommended ? <strong>Why this one: </strong> : <strong>Our pick would be {best.name}. </strong>}
-            {reason}
+      <div className="lp-card-side">
+        <div className="lp-move">
+          <div className="lp-move-box is-was">
+            <span className="lp-move-label">Planned</span>
+            <span className="lp-move-term">{planned ?? 'Not in the plan'}</span>
+          </div>
+          <span className="lp-move-arrow" aria-hidden="true">
+            <Icon name="chevron-right" size={18} />
           </span>
-        </p>
-      )}
+          <div className="lp-move-box is-now" key={selected?.name ?? 'none'}>
+            <span className="lp-move-label">{selected?.recommended ? 'Our pick' : selected ? 'Your pick' : 'Now'}</span>
+            <span className="lp-move-term">{selected ? selected.name : 'No place found yet'}</span>
+            {selected && (
+              <span className="lp-muted">
+                {KIND_LABEL[selected.kind]}
+                {selected.extraHours ? ` · ${EXTRA_HOURS}` : ''}
+              </span>
+            )}
+          </div>
+        </div>
 
-      {hints.map((hint) => (
-        <p key={hint} className="lp-hint">
-          <Icon name="info" size={14} />
-          {hint}
-        </p>
-      ))}
+        {/* Why this place, then anything worth knowing: one box, one row each */}
+        {((best && reason) || hints.length > 0) && (
+          <ul className="lp-notes">
+            {best && reason && (
+              <li className="lp-note is-good">
+                <Icon name="check" size={14} />
+                <span>
+                  {selected?.recommended ? <strong>Why this one: </strong> : <strong>Our pick would be {best.name}. </strong>}
+                  {reason}
+                </span>
+              </li>
+            )}
+            {hints.map((hint) => (
+              <li key={hint} className="lp-note is-info">
+                <Icon name="info" size={14} />
+                <span>{hint}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
-      {issue.options.length > 0 && (
-        <button
-          type="button"
-          className="lp-link lp-options-toggle"
-          onClick={onToggle}
-          aria-expanded={open}
-          aria-controls={optionsId}
-          data-testid={`${testId}-change`}
-        >
-          {open ? 'Hide the options' : `${editable ? 'Choose something else' : 'See all options'} (${issue.options.length})`}
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
-        </button>
-      )}
       {open && (
-        <div id={optionsId}>
+        <div id={optionsId} className="lp-card-options">
           <ChoiceGrid
             issue={issue}
-            currentSemester={recovery.student.currentSemester}
             editable={editable}
             busy={busy}
             onPick={onPick}
@@ -582,24 +592,16 @@ function CourseCard({ issue, recovery, open, onToggle, editable, busy, onPick, t
   );
 }
 
-// "Graduate in semester 10" with a bar: one block per semester from now, late ones marked
-function GraduationBar({ from, to, onTime }) {
-  if (to == null) return null;
-  const blocks = Array.from({ length: Math.max(to - from + 1, 1) }, (_, i) => from + i);
-  const late = Math.max(to - GRADUATION_SEMESTER, 0);
-  return (
-    <span className={`lp-gradbar ${onTime ? 'is-good' : 'is-late'}`}>
-      <span className="lp-gradbar-blocks" aria-hidden="true">
-        {blocks.map((semester) => (
-          <span key={semester} className={semester > GRADUATION_SEMESTER ? 'is-late' : ''} />
-        ))}
-      </span>
-      {onTime ? `Graduate in semester ${to}` : `Semester ${to} · ${plural(late, 'semester')} later`}
-    </span>
-  );
+// When graduation would be with this option, in a few words
+function whenText(option) {
+  if (option.graduationSemester == null) return null;
+  if (option.graduatesOnTime) return 'On time';
+  const late = Math.max(option.graduationSemester - GRADUATION_SEMESTER, 1);
+  return `${plural(late, 'semester')} later`;
 }
 
-function ChoiceGrid({ issue, currentSemester, editable, busy, onPick, testId }) {
+// Each option in three short lines: what kind it is, the term, and when graduation would be
+function ChoiceGrid({ issue, editable, busy, onPick, testId }) {
   return (
     <div className="lp-choices" role="radiogroup" aria-label={`Where to take ${issue.courseCode}`}>
       {issue.options.map((option) => {
@@ -623,12 +625,15 @@ function ChoiceGrid({ issue, currentSemester, editable, busy, onPick, testId }) 
               {option.recommended && <span className="lp-badge">Our pick</span>}
             </span>
             <span className="lp-choice-term">{option.name}</span>
-            <GraduationBar from={currentSemester} to={option.graduationSemester} onTime={option.graduatesOnTime} />
-            <span className={`lp-fee${option.extraHours ? ' is-paid' : ''}`}>{feeText(option)}</span>
-            <span className="lp-muted">{consequence(option)}</span>
-            {option.hints.map((hint) => (
-              <span key={hint} className="lp-choice-hint">
-                {hint}
+            <span className="lp-choice-meta">
+              {whenText(option) && (
+                <span className={option.graduatesOnTime ? 'is-good' : 'is-late'}>{whenText(option)}</span>
+              )}
+              {option.extraHours && <span className="is-late">{EXTRA_HOURS}</span>}
+            </span>
+            {[consequence(option), ...option.hints].filter(Boolean).map((note) => (
+              <span key={note} className="lp-choice-note">
+                {note}
               </span>
             ))}
           </button>
@@ -677,41 +682,45 @@ function WhatIf({ recovery, testId }) {
   const full = picked.length >= 3;
 
   return (
-    <div className={`lp-whatif${open ? ' is-open' : ''}`} data-testid={`${testId}-what-if`}>
-      <button type="button" className="lp-whatif-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="lp-whatif-icon" aria-hidden="true">
-          <Icon name="shield" size={18} />
-        </span>
-        <span className="lp-whatif-heading">
-          <span className="lp-whatif-title">Worried about a course this term?</span>
-          <span className="lp-muted">See what would happen if it doesn&apos;t go well. Knowing the way back makes it less scary.</span>
-        </span>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} />
+    <>
+      <button
+        type="button"
+        className="lp-whatif-trigger"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        data-testid={`${testId}-what-if`}
+      >
+        <Icon name="shield" size={16} />
+        What if a course doesn&apos;t go well?
       </button>
-      {open && (
-        <div className="lp-whatif-body">
-          <div className="lp-whatif-pick">
-            <p className="lp-whatif-step">
-              <span>1</span> Tick the courses you&apos;re unsure about
-            </p>
-            <div className="lp-checks" role="group" aria-label="Courses this term">
+      <Dialog
+        open={open}
+        side="right"
+        title="What if it doesn't go well?"
+        description="Just a preview: nothing is saved, and nobody is told."
+        cancelLabel="Close"
+        onClose={() => setOpen(false)}
+      >
+        <div className="lp-wi">
+          <section className="lp-wi-section" aria-label="Courses this term">
+            <div className="lp-wi-label">
+              <span>Courses this term</span>
+              <span className={`lp-wi-count${full ? ' is-full' : ''}`}>{picked.length}/3 picked</span>
+            </div>
+            <div className="lp-wi-tiles">
               {candidates.map((c) => {
                 const on = picked.includes(c.courseCode);
                 return (
                   <button
                     key={c.courseCode}
                     type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    className={`lp-check${on ? ' is-on' : ''}`}
+                    aria-pressed={on}
+                    className={`lp-wi-tile${on ? ' is-on' : ''}`}
                     disabled={!on && full}
                     onClick={() => toggle(c.courseCode)}
                     data-testid={`${testId}-what-if-course`}
                   >
-                    <span className="lp-check-box" aria-hidden="true">
-                      {on && <Icon name="check" size={14} />}
-                    </span>
-                    <span className="lp-check-text">
+                    <span className="lp-wi-tile-text">
                       <strong>{c.courseCode}</strong>
                       <span className="lp-muted">{c.courseName}</span>
                     </span>
@@ -719,31 +728,27 @@ function WhatIf({ recovery, testId }) {
                 );
               })}
             </div>
-            <p className="lp-whatif-note">
-              <Icon name="shield" size={14} />
-              {full ? 'Up to 3 at a time. Untick one to try another.' : 'Just a preview: nothing is saved, and nobody is told.'}
-            </p>
-          </div>
+          </section>
 
-          <div className="lp-whatif-answer" aria-live="polite">
-            <p className="lp-whatif-step">
-              <span>2</span> What would happen
-            </p>
+          <section className="lp-wi-section" aria-live="polite" aria-label="What would happen">
+            <div className="lp-wi-label">
+              <span>What would happen</span>
+            </div>
             {error && <Notice tone="danger">{error}</Notice>}
             {!picked.length && (
-              <div className="lp-whatif-empty">
-                <Icon name="graduation" size={28} />
-                <span>Tick a course and the answer appears here.</span>
+              <div className="lp-wi-empty">
+                <Icon name="shield" size={22} />
+                <span>Pick a course above to see your way back.</span>
               </div>
             )}
             {picked.length > 0 && answer.recovery && (
               <WhatIfResult result={answer.recovery} baseline={recovery} picked={picked} stale={loading} testId={testId} />
             )}
-            {loading && !answer.recovery && <Skeleton width="100%" height="9rem" radius="var(--radius-md)" />}
-          </div>
+            {loading && !answer.recovery && <Skeleton width="100%" height="8rem" radius="1.25rem" />}
+          </section>
         </div>
-      )}
-    </div>
+      </Dialog>
+    </>
   );
 }
 
@@ -756,13 +761,14 @@ function WhatIfResult({ result, baseline, picked, stale, testId }) {
   const knockOn = [...new Set(tried.flatMap((i) => i.selected?.pushedCourses ?? []))];
   const bachelorWaits = result.projected.bachelor && !result.projected.bachelor.eligible;
   const later = after != null && before != null ? Math.max(after - before, 0) : 0;
+  const nowTerm = baseline.original.terms.find((t) => t.phase === 'running')?.name;
   return (
-    <div className={`lp-whatif-result ${onTime ? 'is-good' : 'is-late'}${stale ? ' is-stale' : ''}`} data-testid={`${testId}-what-if-result`}>
-      <div className="lp-whatif-verdict">
-        <span className="lp-whatif-verdict-icon" aria-hidden="true">
+    <div className={`lp-wi-result ${onTime ? 'is-good' : 'is-late'}${stale ? ' is-stale' : ''}`} data-testid={`${testId}-what-if-result`}>
+      <div className="lp-wi-verdict">
+        <span className="lp-wi-verdict-icon" aria-hidden="true">
           <Icon name={onTime ? 'check' : 'clock'} size={18} />
         </span>
-        <span>
+        <span className="lp-wi-verdict-text">
           <strong>{onTime ? "You'd still graduate on time" : `You'd graduate ${plural(later || 1, 'semester')} later`}</strong>
           <span className="lp-muted">
             {term} · semester {after}
@@ -771,44 +777,57 @@ function WhatIfResult({ result, baseline, picked, stale, testId }) {
         </span>
       </div>
 
-      <ul className="lp-whatif-courses">
+      <ol className="lp-wi-courses">
         {tried.map((issue) => {
           const others = issue.options.filter((o) => o.name !== issue.selected?.name);
+          const sel = issue.selected;
           return (
-            <li key={issue.courseCode}>
-              <div className="lp-whatif-course">
-                <span className="lp-code">{issue.courseCode}</span>
-                <Icon name="chevron-right" size={16} />
-                {issue.selected ? (
-                  <span className="lp-whatif-retake">
-                    <Icon name={KIND_ICON[issue.selected.kind]} size={14} />
-                    Retake in {issue.selected.name}
-                  </span>
-                ) : (
-                  <span className="lp-muted">No retake place found: your Advisor can help</span>
-                )}
-                {issue.selected && <span className={`lp-fee${issue.selected.extraHours ? ' is-paid' : ''}`}>{feeText(issue.selected)}</span>}
-              </div>
-              {others.length > 0 && (
-                <span className="lp-muted">
-                  Also possible: {others.map((o) => `${o.name} (${KIND_LABEL[o.kind].toLowerCase()})`).join(', ')}
+            <li key={issue.courseCode} className="lp-wi-card">
+              <div className="lp-wi-card-head">
+                <span className="lp-wi-name">
+                  <strong>{issue.courseCode}</strong>
+                  <span className="lp-muted">{issue.courseName}</span>
                 </span>
+                {sel?.extraHours && <span className="lp-wi-badge">{EXTRA_HOURS}</span>}
+              </div>
+              {sel ? (
+                <div className="lp-move lp-wi-move">
+                  <div className="lp-move-box is-was">
+                    <span className="lp-move-label">This term</span>
+                    <span className="lp-move-term">{nowTerm ?? '—'}</span>
+                  </div>
+                  <span className="lp-move-arrow" aria-hidden="true">
+                    <Icon name="chevron-right" size={18} />
+                  </span>
+                  <div className="lp-move-box is-now">
+                    <span className="lp-move-label">Retake · {KIND_LABEL[sel.kind].toLowerCase()}</span>
+                    <span className="lp-move-term">{sel.name}</span>
+                  </div>
+                </div>
+              ) : (
+                <span className="lp-muted">No retake place found: your Advisor can help.</span>
+              )}
+              {others.length > 0 && (
+                <div className="lp-wi-also">
+                  <span className="lp-muted">Also possible</span>
+                  {others.map((o) => (
+                    <span key={o.name} className="lp-wi-also-chip" title={KIND_LABEL[o.kind]}>
+                      {o.name}
+                    </span>
+                  ))}
+                </div>
               )}
             </li>
           );
         })}
-      </ul>
+      </ol>
 
-      {(knockOn.length > 0 || bachelorWaits) && (
-        <ul className="lp-whatif-notes">
-          {knockOn.length > 0 && <li>{knockOn.join(', ')} would move later, since {knockOn.length === 1 ? 'it needs' : 'they need'} these first.</li>}
-          {bachelorWaits && <li>Your bachelor semester would wait until these are done.</li>}
-        </ul>
+      {knockOn.length > 0 && (
+        <p className="lp-wi-note">
+          {knockOn.join(', ')} would move later, since {knockOn.length === 1 ? 'it needs' : 'they need'} these first.
+        </p>
       )}
-
-      <p className="lp-whatif-calm">
-        If it really happens, you&apos;ll get a notification and this plan will already have these options ready for you.
-      </p>
+      {bachelorWaits && <p className="lp-wi-note">Your bachelor semester would wait until these are done.</p>}
     </div>
   );
 }

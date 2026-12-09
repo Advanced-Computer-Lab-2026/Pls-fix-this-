@@ -466,7 +466,11 @@ function evaluate(projection, input) {
   for (const [name, maxHours] of limits) {
     if (name === bachelorLimit) continue;
     const hours = projection.hoursIn(name);
-    if (hours > maxHours) warnings.push(`${name} would be over its limit: ${hours} of ${maxHours} credit hours (needs extra hours approved)`);
+    if (hours > maxHours) {
+      warnings.push(
+        `${name} would have ${hours} credit hours, ${hours - maxHours} more than its limit of ${maxHours}. Your Advisor would need to approve the extra hours.`
+      );
+    }
   }
   for (const code of projection.placed.keys()) {
     if (projection.earliestIndex(code) === Infinity) {
@@ -517,7 +521,7 @@ function evaluate(projection, input) {
 const needsExtraHours = (option) => option.kind === 'withBachelor';
 
 // Best first. A probation student cannot get extra hours (req 83), so for them an option that needs
-// them comes last; otherwise, between options that are as good, the one with no extra fee wins.
+// them comes last; otherwise, between options that are as good, the one that needs no extra hours wins.
 const rankOptionsFor = (canGetExtra) => (a, b) =>
   (canGetExtra ? 0 : Number(needsExtraHours(a)) - Number(needsExtraHours(b))) ||
   Number(b.bachelorEligible) - Number(a.bachelorEligible) ||
@@ -549,7 +553,7 @@ function recommendationReason(best, options, neededBy = []) {
     parts.push(`${shortList(stay)} ${stay.length === 1 ? 'needs' : 'need'} it and can stay where planned`);
   }
   if (others.some((o) => !o.bachelorEligible) && best.bachelorEligible) parts.push('your bachelor semester stays eligible');
-  if (!needsExtraHours(best) && others.some(needsExtraHours)) parts.push('there is no extra fee');
+  if (!needsExtraHours(best) && others.some(needsExtraHours)) parts.push('it needs no extra hours');
   return `Recommended: ${parts.join(', ')}.`;
 }
 
@@ -730,9 +734,9 @@ const toOption = ({ kind, academicYear, season, name, semester, graduationSemest
   recommended,
 });
 
-// --- Plain-language help: fees (req 83) and hints --------------------------------------
+// --- Plain-language help: extra hours (req 83) and hints --------------------------------------
 
-const isOverLimit = (warning) => warning.includes('over its limit');
+const isOverLimit = (warning) => warning.includes('more than its limit');
 
 // What an option costs and what to know about it, in plain words.
 //   issue:   { reason, creditHours }
@@ -748,7 +752,7 @@ export function optionExtras(issue, option, { academicStanding } = {}) {
     extraHours = { hours: issue.creditHours, fee: issue.creditHours * price, price };
     hints.push(
       canGetExtra
-        ? 'Courses taken with the bachelor count as extra hours: your Advisor approves them, and they are paid.'
+        ? 'Courses taken with the bachelor count as extra hours, which your Advisor has to approve.'
         : "Courses taken with the bachelor count as extra hours, and students on probation can't get extra hours. Talk to your Advisor before choosing this."
     );
   }

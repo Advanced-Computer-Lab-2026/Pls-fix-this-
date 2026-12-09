@@ -105,7 +105,7 @@ test('a planned course missing from the running term schedule is not taken', () 
   assert.deepEqual(issues.map((i) => [i.courseCode, i.reason]), [['CSEN 601', 'failed'], ['CSEN 702', 'notTaken']]);
 });
 
-test('the failed course gets every kind of option; the on-time one with no extra fee is recommended', () => {
+test('the failed course gets every kind of option; the on-time one that needs no extra hours is recommended', () => {
   const result = planRecovery(input());
   const options = optionsOf(result, 'CSEN 601');
   assert.deepEqual(
@@ -121,7 +121,7 @@ test('the failed course gets every kind of option; the on-time one with no extra
   assert.equal(options.find((o) => o.recommended).kind, 'summer');
   assert.equal(options.find((o) => o.kind === 'withBachelor').graduatesOnTime, true);
   assert.equal(options.find((o) => o.kind === 'extraSemester').graduatesOnTime, false);
-  assert.match(result.issues[0].recommendation, /there is no extra fee/);
+  assert.match(result.issues[0].recommendation, /it needs no extra hours/);
 
   // The blocked course goes after it: the second Summer round
   const blocked = result.issues.find((i) => i.courseCode === 'CSEN 702');
@@ -338,13 +338,13 @@ test('a course with the bachelor is extra hours at req 83 prices; probation stud
   const bachelor = { kind: 'withBachelor', warnings: [] };
   const retake = optionExtras({ reason: 'failed', creditHours: 4 }, bachelor, { academicStanding: 'good' });
   assert.deepEqual(retake.extraHours, { hours: 4, fee: 4000, price: 1000 });
-  assert.match(retake.hints[0], /count as extra hours: your Advisor approves them/);
+  assert.match(retake.hints[0], /count as extra hours, which your Advisor has to approve/);
   const fresh = optionExtras({ reason: 'notTaken', creditHours: 4 }, bachelor, { academicStanding: 'good' });
   assert.equal(fresh.extraHours.fee, 3200);
   const probation = optionExtras({ reason: 'failed', creditHours: 4 }, bachelor, { academicStanding: 'probation' });
   assert.match(probation.hints[0], /students on probation can't get extra hours/);
 
-  const over = optionExtras({ reason: 'failed', creditHours: 4 }, { kind: 'nextSemester', warnings: ['Spring 2027/2028 would be over its limit: 28 of 24 credit hours (needs extra hours approved)'] }, {});
+  const over = optionExtras({ reason: 'failed', creditHours: 4 }, { kind: 'nextSemester', warnings: ['Spring 2027/2028 would have 28 credit hours, 4 more than its limit of 24. Your Advisor would need to approve the extra hours.'] }, {});
   assert.equal(over.extraHours, null);
   assert.match(over.hints[0], /over your credit-hour limit/);
   assert.deepEqual(optionExtras({ reason: 'failed', creditHours: 4 }, { kind: 'summer', warnings: [] }, {}), { extraHours: null, hints: [] });
