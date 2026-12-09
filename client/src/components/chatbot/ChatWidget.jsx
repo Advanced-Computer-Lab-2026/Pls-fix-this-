@@ -10,21 +10,34 @@ import { Button, Icon, Spinner } from '../ui';
 import { ChatMessage } from './ChatMessage.jsx';
 import { useChat } from './useChat.js';
 import { useShownStep } from './useShownStep.js';
+import { firstName } from '../../pages/home/homeRules.js';
+import avatar from '../../assets/assistant-avatar.png';
 import './chatbot.css';
+
 
 // The server refuses longer questions (MAX_MESSAGE_LENGTH in chatbot.rules.js)
 const MAX_LENGTH = 1000;
 
-// First questions to try, by student type
+// First questions to try, by student type: four cards, two to a row
 const SUGGESTIONS = {
-  advising: ["What's my next step?", 'What do I owe?', 'How do I change a tutorial?'],
-  normal: ['What do I have tomorrow?', 'How do I swap groups?', 'When is the swap deadline?'],
+  advising: [
+    { question: "What's my next step?", icon: 'sparkle' },
+    { question: 'What do I owe?', icon: 'wallet' },
+    { question: 'How do I change a tutorial?', icon: 'swap' },
+    { question: 'When does teaching end?', icon: 'terms' },
+  ],
+  normal: [
+    { question: 'What do I have tomorrow?', icon: 'sparkle' },
+    { question: 'How do I swap groups?', icon: 'swap' },
+    { question: 'When is the swap deadline?', icon: 'clock' },
+    { question: 'When does teaching end?', icon: 'terms' },
+  ],
 };
 
 // On a phone the panel covers the page, so following a link closes it
 const isNarrow = () => Boolean(window.matchMedia?.('(max-width: 600px)')?.matches);
 
-export function ChatWidget({ studentType }) {
+export function ChatWidget({ studentType, userName }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const { messages, status, steps, error, load, send, newChat } = useChat();
@@ -78,18 +91,27 @@ export function ChatWidget({ studentType }) {
           data-testid="chat-panel"
         >
           <header className="chat-header">
-            <div>
-              <h2 className="text-title3">Assistant</h2>
-              <p className="text-footnote text-secondary">
-                Answers about Advisely and your studies. It can&rsquo;t make changes for you.
-              </p>
+            <div className="chat-identity">
+              <span className="chat-identity-avatar">
+                <img src={avatar} alt="" />
+                <span className="chat-online" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="chat-identity-name">Bota</h2>
+                <p className="chat-identity-role">Advisely assistant</p>
+              </div>
             </div>
             <div className="chat-header-actions">
-              {messages.length > 0 && (
-                <Button size="sm" variant="plain" onClick={newChat} disabled={sending} data-testid="chat-new">
-                  New chat
-                </Button>
-              )}
+              <button
+                type="button"
+                className="chat-new"
+                onClick={newChat}
+                disabled={sending}
+                data-testid="chat-new"
+              >
+                <Icon name="newChat" size={16} />
+                Start a new chat
+              </button>
               <Button size="sm" variant="plain" icon="close" iconOnly label="Close the assistant" onClick={close} />
             </div>
           </header>
@@ -102,15 +124,30 @@ export function ChatWidget({ studentType }) {
             )}
             {status !== 'loading' && messages.length === 0 && (
               <li className="chat-empty">
-                <p>
-                  Hi! Ask me how to do something on Advisely, or about your schedule, courses and{' '}
-                  {studentType === 'advising' ? 'grades, requests and payments' : 'group swaps'}.
-                </p>
-                <div className="chat-suggestions">
-                  {(SUGGESTIONS[studentType] ?? SUGGESTIONS.normal).map((question) => (
-                    <Button key={question} size="sm" onClick={() => submit(question)} data-testid="chat-suggestion">
+                <div className="chat-welcome" data-testid="chat-welcome">
+                  <p className="chat-welcome-title">Hi {firstName(userName)} 👋</p>
+                  <p className="chat-welcome-text">
+                    I&rsquo;m Bota. Ask me about Advisely, your schedule or{' '}
+                    {studentType === 'advising' ? 'your payments' : 'group swaps'}.
+                  </p>
+                </div>
+                <h3 className="chat-suggestions-label" id="chat-try-asking">
+                  Try asking
+                </h3>
+                <div className="chat-suggestions" role="group" aria-labelledby="chat-try-asking">
+                  {(SUGGESTIONS[studentType] ?? SUGGESTIONS.normal).map(({ question, icon }) => (
+                    <button
+                      key={question}
+                      type="button"
+                      className="chat-suggestion"
+                      onClick={() => submit(question)}
+                      data-testid="chat-suggestion"
+                    >
+                      <span className="chat-suggestion-icon">
+                        <Icon name={icon} size={18} />
+                      </span>
                       {question}
-                    </Button>
+                    </button>
                   ))}
                 </div>
               </li>
@@ -147,28 +184,31 @@ export function ChatWidget({ studentType }) {
             <label htmlFor="chat-question" className="visually-hidden">
               Your question
             </label>
-            <textarea
-              id="chat-question"
-              ref={inputRef}
-              className="input chat-textarea"
-              rows={2}
-              value={draft}
-              maxLength={MAX_LENGTH}
-              placeholder="Ask a question…"
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={onInputKeyDown}
-              data-testid="chat-input"
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              icon="send"
-              iconOnly
-              label="Send"
-              loading={sending}
-              disabled={!draft.trim()}
-              data-testid="chat-send"
-            />
+            <div className="chat-composer">
+              <textarea
+                id="chat-question"
+                ref={inputRef}
+                className="chat-textarea"
+                rows={1}
+                value={draft}
+                maxLength={MAX_LENGTH}
+                placeholder="How can I help you today?"
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={onInputKeyDown}
+                data-testid="chat-input"
+              />
+              {/* Grey until there is something to send, then the accent colour */}
+              <button
+                type="submit"
+                className={`chat-send${draft.trim() ? ' is-ready' : ''}`}
+                aria-label="Send"
+                disabled={sending || !draft.trim()}
+                data-testid="chat-send"
+              >
+                {sending ? <Spinner size={16} label="Working" /> : <Icon name="arrowUp" size={18} />}
+              </button>
+            </div>
+            <p className="chat-note">Answers and links only — Bota can&rsquo;t make changes for you.</p>
           </form>
         </section>
       )}
@@ -176,20 +216,31 @@ export function ChatWidget({ studentType }) {
       <button
         ref={launcherRef}
         type="button"
-        className={`chat-launcher${open ? ' is-open' : ''}`}
+        className={`chat-launcher${open ? ' is-open' : shown ? ' is-busy' : ' has-avatar'}`}
         aria-expanded={open}
         aria-label={open ? 'Close the assistant' : shown ? 'Open the assistant (still answering)' : 'Ask the assistant'}
+        aria-describedby={open ? undefined : 'chat-greeting'}
         onClick={() => (open ? close() : setOpen(true))}
         data-testid="chat-launcher"
       >
         {/* Closed while an answer is on its way: the launcher shows the assistant still working. Light
-            dots (theme "dark") on the accent colour, in both appearances. */}
-        {!open && shown ? (
+            dots (theme "dark") on the accent colour, in both appearances. Otherwise the assistant's picture. */}
+        {open ? (
+          <Icon name="close" size={24} />
+        ) : shown ? (
           <ThinkingOrb state={shown.orb} size={20} theme="dark" aria-hidden="true" />
         ) : (
-          <Icon name={open ? 'close' : 'chat'} size={24} />
+          <img src={avatar} alt="" className="chat-avatar" />
         )}
       </button>
+
+      {/* The greeting beside the closed launcher, shown on hover or keyboard focus (chatbot.css) */}
+      {!open && (
+        <div id="chat-greeting" className="chat-greeting" role="tooltip" data-testid="chat-greeting">
+          <p className="chat-greeting-title">Need a hand, {firstName(userName)}?</p>
+          <p className="chat-greeting-text">I&rsquo;m here to help with your schedule, payments and more.</p>
+        </div>
+      )}
     </>
   );
 }

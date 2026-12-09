@@ -36,6 +36,89 @@
   outline-offset: 2px;
 }
 
+/* Idle: the assistant's picture fills the button, inside a thin accent ring */
+.chat-launcher.has-avatar {
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--color-accent);
+  background: var(--color-surface-raised);
+  box-shadow:
+    var(--shadow-3),
+    0 0 14px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+.chat-launcher.has-avatar:hover {
+  background: var(--color-surface-raised);
+  transform: scale(1.05);
+}
+
+.chat-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The greeting above the closed launcher: small, appears on hover or keyboard focus */
+.chat-greeting {
+  position: fixed;
+  right: var(--space-6);
+  bottom: calc(var(--space-6) + 56px + var(--space-3));
+  z-index: calc(var(--z-dialog) - 10);
+  width: max-content;
+  max-width: 240px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-separator));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+/* The tail, pointing down at the launcher's centre */
+.chat-greeting::after {
+  content: '';
+  position: absolute;
+  right: 22px;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-right: inherit;
+  border-bottom: inherit;
+  transform: rotate(45deg);
+}
+
+.chat-launcher:hover + .chat-greeting,
+.chat-launcher:focus-visible + .chat-greeting {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.chat-greeting p {
+  margin: 0;
+}
+
+.chat-greeting-title {
+  font-size: var(--text-callout-size);
+  line-height: var(--text-callout-leading);
+  font-weight: var(--weight-semibold);
+}
+
+.chat-greeting-text {
+  margin-top: 2px;
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  color: var(--color-text-secondary);
+}
+
 .chat-panel {
   position: fixed;
   right: var(--space-6);
@@ -53,22 +136,67 @@
   box-shadow: var(--shadow-3);
 }
 
+/* The header: Bota's picture, name and role, with a warm accent glow behind them */
 .chat-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
   padding: var(--space-4);
   border-bottom: 1px solid var(--color-separator);
+  background: radial-gradient(
+    120% 140% at 0% 0%,
+    color-mix(in srgb, var(--color-accent) 22%, transparent),
+    transparent 60%
+  );
 }
 
-.chat-header h2,
-.chat-header p {
+.chat-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.chat-identity-avatar {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+}
+
+.chat-identity-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--color-accent);
+  object-fit: cover;
+}
+
+/* The green "online" dot on the picture's lower right */
+.chat-online {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-pill);
+  background: #22c55e;
+  border: 2px solid var(--color-surface-raised);
+}
+
+.chat-identity-name {
   margin: 0;
+  font-size: var(--text-title3-size);
+  line-height: var(--text-title3-leading);
+  font-weight: var(--weight-semibold);
 }
 
-.chat-header p {
-  margin-top: var(--space-1);
+.chat-identity-role {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  color: var(--color-text-secondary);
 }
 
 .chat-header-actions {
@@ -76,6 +204,51 @@
   align-items: center;
   gap: var(--space-1);
   flex-shrink: 0;
+}
+
+/* "Start a new chat": a quiet pill that fills with the accent colour on hover and press; faded only
+   while an answer is on its way */
+.chat-new {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  min-height: 32px;
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.chat-new:hover:not(:disabled) {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.chat-new:active:not(:disabled) {
+  color: var(--color-on-accent);
+  background: var(--color-accent-pressed);
+  border-color: var(--color-accent-pressed);
+}
+
+.chat-new:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chat-new:focus-visible,
+.chat-send:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .chat-messages {
@@ -126,10 +299,72 @@
   border-bottom-left-radius: var(--radius-xs);
 }
 
+/* The pages an answer points to: one card per page, as wide as the answer */
 .chat-links {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--space-2);
+}
+
+/* A page the assistant points to: a card with a compass, the page's name and an arrow */
+.chat-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  font-size: var(--text-callout-size);
+  line-height: var(--text-callout-leading);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  text-decoration: none;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.chat-link:hover {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-sunken));
+}
+
+.chat-link:active {
+  transform: scale(0.98);
+}
+
+.chat-link:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.chat-link-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  color: var(--color-accent);
+}
+
+.chat-link-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-link-go {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.chat-link:hover .chat-link-go {
+  color: var(--color-accent);
 }
 
 .chat-thinking,
@@ -151,15 +386,95 @@
   line-height: var(--text-callout-leading);
 }
 
-.chat-empty p {
-  margin: 0 0 var(--space-3);
+/* The welcome above the suggestions: a friendly line by name, then what Bota can do */
+.chat-welcome {
+  margin-bottom: var(--space-3);
+}
+
+.chat-welcome p {
+  margin: 0;
+}
+
+.chat-welcome-title {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.chat-welcome .chat-welcome-text {
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+}
+
+/* "Try asking": a small caps label, then question cards two to a row */
+.chat-suggestions-label {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-leading);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
 }
 
 .chat-suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.chat-suggestion {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+  padding: var(--space-3);
+  text-align: left;
+  font: inherit;
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.chat-suggestion:hover {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-sunken));
+}
+
+.chat-suggestion:active {
+  transform: scale(0.98);
+}
+
+.chat-suggestion:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.chat-suggestion:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The icon in a soft accent-tinted square */
+.chat-suggestion-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  color: var(--color-accent);
+  flex-shrink: 0;
 }
 
 .chat-end {
@@ -178,19 +493,92 @@
   line-height: var(--text-footnote-leading);
 }
 
+/* The message box: one rounded field with the send button inside it, and a note below */
 .chat-input {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-top: 1px solid var(--color-separator);
+}
+
+.chat-composer {
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--color-separator);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-xl);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.chat-composer:focus-within {
+  border-color: var(--color-accent);
 }
 
 .chat-textarea {
   flex: 1;
-  min-height: 44px;
+  align-self: center;
+  min-height: 24px;
   max-height: 120px;
+  padding: var(--space-2) 0;
+  font: inherit;
+  font-size: var(--text-callout-size);
+  line-height: var(--text-callout-leading);
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  outline: none;
   resize: none;
+}
+
+/* The whole box turns the accent colour on focus (.chat-composer:focus-within), so the field itself
+   draws no outline of its own (base.css gives every focused control one) */
+.chat-textarea:focus,
+.chat-textarea:focus-visible {
+  outline: none;
+}
+
+.chat-textarea::placeholder {
+  color: var(--color-text-secondary);
+}
+
+/* Send: grey while the box is empty, the accent colour once there is text */
+.chat-send {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-text-secondary) 22%, transparent);
+  color: var(--color-text-secondary);
+  cursor: default;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.chat-send.is-ready {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: pointer;
+}
+
+.chat-send.is-ready:hover {
+  background: var(--color-accent-hover);
+}
+
+.chat-send.is-ready:active {
+  transform: scale(0.94);
+}
+
+.chat-note {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-leading);
+  color: var(--color-text-secondary);
 }
 
 /* A phone: the panel covers the screen; its own close button replaces the launcher */
@@ -204,6 +592,11 @@
     display: none;
   }
 
+  /* No hover on a phone, and the bubble would cover the page */
+  .chat-greeting {
+    display: none;
+  }
+
   .chat-panel {
     inset: 0;
     width: auto;
@@ -214,13 +607,21 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-launcher {
+  .chat-launcher,
+  .chat-greeting,
+  .chat-suggestion,
+  .chat-link,
+  .chat-link-go,
+  .chat-new,
+  .chat-composer,
+  .chat-send {
     transition: none;
   }
 }
 
 @media print {
   .chat-launcher,
+  .chat-greeting,
   .chat-panel {
     display: none;
   }

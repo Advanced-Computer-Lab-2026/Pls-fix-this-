@@ -103,7 +103,7 @@ export function AppShell() {
       </main>
 
       {/* The students' help assistant, on every page of the menu (docs/CHATBOT_IMPLEMENTATION.md) */}
-      {user.role === 'student' && <ChatWidget studentType={studentType} />}
+      {user.role === 'student' && <ChatWidget studentType={studentType} userName={user.name} />}
     </div>
   );
 }

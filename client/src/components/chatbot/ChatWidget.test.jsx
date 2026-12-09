@@ -49,7 +49,7 @@ beforeEach(() => {
 function renderWidget({ studentType = 'advising', path = '/payment-requests' } = {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <ChatWidget studentType={studentType} />
+      <ChatWidget studentType={studentType} userName="Lilian Eskaros" />
     </MemoryRouter>
   );
 }
@@ -63,6 +63,33 @@ const ask = async (text, reply) => {
 };
 
 describe('ChatWidget', () => {
+  it('greets the student by first name beside the closed launcher, and drops the greeting once open', () => {
+    renderWidget();
+    expect(screen.getByTestId('chat-greeting').textContent).toContain('Need a hand, Lilian?');
+    expect(screen.getByTestId('chat-launcher').getAttribute('aria-describedby')).toBe('chat-greeting');
+    open();
+    expect(screen.queryByTestId('chat-greeting')).toBeNull();
+  });
+
+  it('keeps the send button grey and disabled until something is typed', () => {
+    renderWidget();
+    open();
+    const sendButton = screen.getByTestId('chat-send');
+    expect(sendButton.disabled).toBe(true);
+    expect(sendButton.classList.contains('is-ready')).toBe(false);
+    type('h');
+    expect(sendButton.disabled).toBe(false);
+    expect(sendButton.classList.contains('is-ready')).toBe(true);
+  });
+
+  it('shows "Start a new chat" in the header, clickable even before the first question', () => {
+    renderWidget();
+    open();
+    const newChat = screen.getByTestId('chat-new');
+    expect(newChat.textContent).toBe('Start a new chat');
+    expect(newChat.disabled).toBe(false);
+  });
+
   it('opens from the launcher and, in a tab with no chat yet, loads nothing and suggests questions for the student type', async () => {
     renderWidget({ studentType: 'normal' });
     expect(screen.queryByTestId('chat-panel')).toBeNull();
