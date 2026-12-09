@@ -3,8 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  choiceKey,
+  driftNotifications,
   findIssues,
+  issueKey,
   nextPlace,
+  picksOf,
+  recoveryChoiceNotification,
+  sameKeys,
+  unreportedIssues,
   orderIssues,
   planRecovery,
   semesterOfStartedTerm,
@@ -231,4 +238,65 @@ test('an elective pushed out of the postponed bachelor semester can be swapped f
   const swapped = result.projected.terms.flatMap((t) => t.courses).filter((c) => c.change === 'swapped');
   assert.deepEqual(swapped.map((c) => c.replaces).sort(), ['ELEC 1', 'ELEC 2', 'ELEC 3']);
   assert.deepEqual(swapped.map((c) => c.courseCode).sort(), ['ELEC 7', 'ELEC 8', 'ELEC 9']);
+});
+
+// --- Notifications ---
+
+const NADINE = { fullName: 'Nadine Sherif', studentId: '52-2001' };
+
+test('only off-plan courses not reported before are news; a new reason for a course is news again', () => {
+  const issues = [
+    { courseCode: 'CSEN 601', reason: 'failed', grade: 'F' },
+    { courseCode: 'CSEN 702', reason: 'notTaken' },
+  ];
+  assert.equal(issueKey(issues[0]), 'CSEN 601:failed');
+  const fresh = unreportedIssues(issues, ['CSEN 601:failed', 'CSEN 702:blocked']);
+  assert.deepEqual(fresh.map(issueKey), ['CSEN 702:notTaken']);
+  assert.deepEqual(unreportedIssues(issues, issues.map(issueKey)), []);
+});
+
+test('sameKeys ignores order and tells added or removed keys apart', () => {
+  assert.equal(sameKeys(['a', 'b'], ['b', 'a']), true);
+  assert.equal(sameKeys(['a'], ['a', 'b']), false);
+  assert.equal(sameKeys(['a', 'b'], ['a']), false);
+  assert.equal(sameKeys([], []), true);
+  assert.equal(choiceKey({ courseCode: 'CSEN 601', academicYear: '2026/2027', season: 'Spring' }), 'CSEN 601@Spring 2026/2027');
+});
+
+test('drift notifications name each new course, the outlook, and whether a path was chosen', () => {
+  const fresh = [
+    { courseCode: 'CSEN 601', reason: 'failed', grade: 'F' },
+    { courseCode: 'CSEN 702', reason: 'blocked', because: 'CSEN 601' },
+  ];
+  const onTime = driftNotifications(NADINE, fresh, { graduatesOnTime: true, lastSemester: 10 }, false);
+  assert.equal(onTime.student.title, 'Your graduation plan is off track');
+  assert.match(onTime.student.message, /^CSEN 601 failed \(F\) and CSEN 702 is blocked \(it needs CSEN 601\)\./);
+  assert.match(onTime.student.message, /still graduate on time/);
+  assert.match(onTime.advisor.message, /^Nadine Sherif \(52-2001\) is off their accepted graduation plan/);
+  assert.match(onTime.advisor.message, /have not chosen a recovery path yet/);
+
+  const late = driftNotifications(NADINE, [{ courseCode: 'CSEN 603', reason: 'notTaken' }], { graduatesOnTime: false, lastSemester: 11 }, true);
+  assert.match(late.student.message, /CSEN 603 was not taken/);
+  assert.match(late.student.message, /finish in semester 11, later than planned/);
+  assert.match(late.advisor.message, /saved recovery path does not cover this yet/);
+});
+
+test('the choice notification says what was picked, against the recommendation, and if it is a change', () => {
+  const option = (name, recommended) => ({ name, recommended });
+  const issues = [
+    { courseCode: 'CSEN 601', selected: option('Spring 2026/2027', true), options: [option('Spring 2026/2027', true), option('Summer Round 1 2026/2027', false)] },
+    { courseCode: 'CSEN 702', selected: option('Winter 2027/2028', false), options: [option('Summer Round 2 2026/2027', true), option('Winter 2027/2028', false)] },
+  ];
+  const picks = picksOf(issues);
+  assert.deepEqual(picks[1], { courseCode: 'CSEN 702', name: 'Winter 2027/2028', recommended: false, recommendedName: 'Summer Round 2 2026/2027' });
+
+  const first = recoveryChoiceNotification(NADINE, picks, { graduatesOnTime: true, lastSemester: 10 }, false);
+  assert.equal(first.title, 'A student chose a recovery path');
+  assert.match(first.message, /CSEN 601 → Spring 2026\/2027 \(recommended\); CSEN 702 → Winter 2027\/2028 \(recommended: Summer Round 2 2026\/2027\)/);
+  assert.match(first.message, /1 of 2 picks differ from the recommendation\. They still graduate on time\./);
+
+  const change = recoveryChoiceNotification(NADINE, picks.slice(0, 1), { graduatesOnTime: false, lastSemester: 11 }, true);
+  assert.equal(change.title, 'A student changed their recovery path');
+  assert.match(change.message, /Nadine Sherif \(52-2001\) changed how/);
+  assert.match(change.message, /Every pick follows the recommendation\. They now finish in semester 11\./);
 });

@@ -494,7 +494,27 @@ export async function getAcceptedPlanForRecovery(viewer, studentId) {
   if (!student) return null;
   const plan = await GraduationPlan.findOne({ student: student._id, status: 'Accepted' }).lean();
   if (!plan || !canViewPlan(viewer, plan, assignedAdvisorIdOf(student))) return null;
+  return recoveryDataOf(student, plan);
+}
 
+// The Living plan's drift check (a scheduled job, no logged-in viewer): the university IDs of the
+// active students who have an accepted plan. Read-only.
+export async function listStudentsWithAcceptedPlans() {
+  const plans = await GraduationPlan.find({ status: 'Accepted' }).select('student').lean();
+  const students = await findStudents({ _id: { $in: plans.map((plan) => plan.student) }, isActive: true });
+  return students.map((student) => student.studentId);
+}
+
+// The same data as getAcceptedPlanForRecovery, for the drift check job (system, not a user).
+// null when the student has no accepted plan. Never changes the plan.
+export async function getAcceptedPlanForDriftCheck(studentId) {
+  const student = await findStudentByStudentId(studentId);
+  if (!student) return null;
+  const plan = await GraduationPlan.findOne({ student: student._id, status: 'Accepted' }).lean();
+  return plan ? recoveryDataOf(student, plan) : null;
+}
+
+async function recoveryDataOf(student, plan) {
   const current = pickCurrentTerm(await listTerms());
   const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
   return {

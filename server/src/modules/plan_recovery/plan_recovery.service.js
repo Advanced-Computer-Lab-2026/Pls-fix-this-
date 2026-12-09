@@ -4,10 +4,23 @@
 import PlanRecovery from './plan_recovery.model.js';
 import { AppError, NotFoundError } from '../../core/errors/AppError.js';
 import { findUserById } from '../users/users.service.js';
-import { getAcceptedPlanForRecovery } from '../graduation_plans/graduation_plans.service.js';
+import {
+  getAcceptedPlanForDriftCheck,
+  getAcceptedPlanForRecovery,
+  listStudentsWithAcceptedPlans,
+} from '../graduation_plans/graduation_plans.service.js';
 import { notifyUser } from '../notifications/notifications.service.js';
 import { calcAllowance } from '../advising/advising.rules.js';
-import { planRecovery } from './plan_recovery.rules.js';
+import {
+  choiceKey,
+  driftNotifications,
+  issueKey,
+  picksOf,
+  planRecovery,
+  recoveryChoiceNotification,
+  sameKeys,
+  unreportedIssues,
+} from './plan_recovery.rules.js';
 
 // How many semesters after the current one an added term may reach
 const ALLOWANCE_LOOKAHEAD = 12;
@@ -50,7 +63,8 @@ function toRecoveryResponse(data, result, record, { editable }) {
     original: result.original,
     projected: result.projected,
     // When the student last saved a path for this plan (null: nothing chosen yet, recommended shown)
-    savedAt: record?.updatedAt ?? null,
+    // (records saved before savedAt existed: their last update, when they hold a path)
+    savedAt: record?.savedAt ?? (record?.choices?.length ? record.updatedAt : null),
     canChoose: editable && !result.onTrack,
   };
 }
@@ -99,21 +113,27 @@ export async function saveMyRecovery(user, { choices }) {
   const stored = result.issues
     .filter((issue) => issue.selected)
     .map((issue) => ({ courseCode: issue.courseCode, academicYear: issue.selected.academicYear, season: issue.selected.season }));
+  // The path saved before (for this plan): tells a first choice from a change, and a re-save of the
+  // same picks (nothing to tell the Advisor)
+  const previous = await PlanRecovery.findOne({ student: data.student._id }).lean();
+  const samePlan = previous && String(previous.graduationPlan) === String(data.plan.id);
+  const before = samePlan ? previous.choices : [];
+
   const record = await PlanRecovery.findOneAndUpdate(
     { student: data.student._id },
-    { graduationPlan: data.plan.id, choices: stored },
+    {
+      graduationPlan: data.plan.id,
+      choices: stored,
+      savedAt: new Date(),
+      // A record left from an older accepted plan: what was reported then does not count for this one
+      ...(samePlan ? {} : { notifiedIssues: [] }),
+    },
     { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
   ).lean();
 
-  if (data.student.advisorId) {
-    const moves = stored.map((c) => `${c.courseCode} → ${c.season} ${c.academicYear}`).join(', ');
-    const graduation = result.projected.graduatesOnTime
-      ? 'still graduating on time'
-      : `now graduating in semester ${result.projected.lastSemester}`;
-    await notifyUser(data.student.advisorId, {
-      title: 'A student chose a recovery path',
-      message: `${data.student.fullName} (${data.student.studentId}) chose how to get back on track: ${moves} (${graduation}). Their accepted graduation plan is unchanged.`,
-    }).catch(() => {}); // a failed notification does not undo the student's choice
+  if (data.student.advisorId && !sameKeys(before.map(choiceKey), stored.map(choiceKey))) {
+    const notification = recoveryChoiceNotification(data.student, picksOf(result.issues), result.projected, before.length > 0);
+    await notifyUser(data.student.advisorId, notification).catch(() => {}); // a failed notification does not undo the student's choice
   }
   return toRecoveryResponse(data, run(data, record.choices), record, { editable: true });
 }
@@ -124,4 +144,64 @@ export async function getRecoveryForStudent(viewer, studentId) {
   if (!data) throw new NotFoundError('No accepted graduation plan found for this student');
   const record = await savedRecord(data);
   return toRecoveryResponse(data, run(data, record?.choices ?? []), record, { editable: false });
+}
+
+// --- Drift check (scheduled job) ---------------------------------------------------------
+
+// One student: works out what is off their accepted plan now, and tells them and their Advisor
+// about anything not reported before. Only the record of what was reported is saved (before the
+// notifications, so a retry never sends the same news twice); the accepted plan is never changed.
+async function checkStudentDrift(studentId) {
+  const data = await getAcceptedPlanForDriftCheck(studentId);
+  if (!data) return { status: 'none' };
+
+  const record = await PlanRecovery.findOne({ student: data.student._id }).lean();
+  const samePlan = record && String(record.graduationPlan) === String(data.plan.id);
+  const notified = samePlan ? record.notifiedIssues ?? [] : [];
+  const saved = samePlan ? record.choices : [];
+
+  const { issues } = run(data, saved);
+  const fresh = unreportedIssues(issues, notified);
+  const keys = issues.map(issueKey);
+  // Nothing new, and nothing went away: no write, no notification
+  if (!fresh.length && sameKeys(notified, keys)) return { status: 'none' };
+
+  await PlanRecovery.updateOne(
+    { student: data.student._id },
+    samePlan
+      ? { $set: { notifiedIssues: keys } }
+      : { $set: { graduationPlan: data.plan.id, choices: [], savedAt: null, notifiedIssues: keys } },
+    { upsert: true, runValidators: true }
+  );
+  if (!fresh.length) return { status: 'none' }; // an issue went away (e.g. a grade was corrected)
+
+  const bestPath = run(data, []).projected; // every affected course on its recommended option
+  const { student, advisor } = driftNotifications(data.student, fresh, bestPath, saved.length > 0);
+  await notifyUser(data.student._id, student);
+  if (data.student.advisorId) await notifyUser(data.student.advisorId, advisor);
+  return { status: 'notified', courses: fresh.map(issueKey) };
+}
+
+// Checks every active student with an accepted graduation plan and sends the drift notifications
+// that are due. Returns { checked, notified: [{ studentId, courses }], failed: [{ studentId, error }] }.
+export async function runDriftCheck() {
+  const studentIds = await listStudentsWithAcceptedPlans();
+  const summary = { checked: studentIds.length, notified: [], failed: [] };
+  for (const studentId of studentIds) {
+    try {
+      const result = await checkStudentDrift(studentId);
+      if (result.status === 'notified') summary.notified.push({ studentId, courses: result.courses });
+    } catch (err) {
+      // One student's problem must not stop the others
+      summary.failed.push({ studentId, error: err.message });
+    }
+  }
+  return summary;
+}
+
+// The scheduled job: same as running it by hand, with a line in the server log
+export async function driftCheckJob() {
+  const { checked, notified, failed } = await runDriftCheck();
+  console.log(`Plan drift check: checked ${checked} accepted plans, notified ${notified.length}, failed ${failed.length}`);
+  for (const f of failed) console.error(`Plan drift check for ${f.studentId} failed: ${f.error}`);
 }

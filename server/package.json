@@ -22,6 +22,7 @@
     "seed:requests": "node seed/requests.seed.js",
     "seed:probation": "node seed/probation-warning.seed.js",
     "seed:plan-recovery": "node seed/planRecovery.seed.js",
+    "plan-recovery:check": "node seed/planDriftCheck.js",
     "seed:all": "node seed/all.js",
     "migrate:payment-indexes": "node seed/migratePaymentIndexes.js",
     "migrate:awaiting-payment": "node seed/migrateAwaitingPayment.js",

@@ -23,6 +23,12 @@ const planRecoverySchema = new mongoose.Schema(
     // The accepted plan the choices were made for; choices for an older plan are ignored
     graduationPlan: { type: ObjectId, ref: 'GraduationPlan', required: true },
     choices: { type: [choiceSchema], default: [] },
+    // When the student last continued with a path (null: never; the drift check also keeps a
+    // record here, so updatedAt alone does not mean the student chose anything)
+    savedAt: { type: Date, default: null },
+    // What the student and their Advisor were already told is off-plan for this plan, as
+    // "courseCode:reason" keys (the drift check only notifies about keys not in this list)
+    notifiedIssues: { type: [String], default: [] },
   },
   { timestamps: true }
 );

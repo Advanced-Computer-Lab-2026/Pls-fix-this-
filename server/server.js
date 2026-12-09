@@ -8,6 +8,7 @@ import { startScheduledJobs, DAY, HOUR } from './src/shared/services/scheduler.s
 import { endDueLeaves } from './src/modules/advisor-leaves/advisor-leaves.service.js';
 import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
 import { deadlineReminderJob } from './src/modules/deadline-reminders/deadline-reminders.service.js';
+import { driftCheckJob } from './src/modules/plan_recovery/plan_recovery.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -27,6 +28,9 @@ async function bootstrap() {
     { name: 'deadline-reminders', everyMs: 6 * HOUR, run: deadlineReminderJob },
     // Sprint 3: sick leaves whose return date has come end, and their students go back to their advisor
     { name: 'advisor-leaves', everyMs: HOUR, run: () => endDueLeaves() },
+    // Extra feature (Living plan): students whose accepted graduation plan went off track, and their
+    // advisors, are told once per new off-plan course
+    { name: 'plan-drift-check', everyMs: 3 * HOUR, run: driftCheckJob },
   ]);
 }
 bootstrap();

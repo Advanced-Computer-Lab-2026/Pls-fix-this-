@@ -15,6 +15,7 @@ import Course from '../src/modules/courses/courses.model.js';
 import GraduationPlan from '../src/modules/graduation_plans/graduation_plans.model.js';
 import PlanRecovery from '../src/modules/plan_recovery/plan_recovery.model.js';
 import { Notification } from '../src/modules/notifications/notifications.model.js';
+import { runDriftCheck } from '../src/modules/plan_recovery/plan_recovery.service.js';
 
 const SLOW = { timeout: 60_000 };
 const VERY_SLOW = { timeout: 300_000 };
@@ -138,6 +139,53 @@ describe('Living plan: what went off-plan and the options', () => {
   });
 });
 
+describe('Living plan: drift check (scheduled job)', () => {
+  const OFF_TRACK = 'Your graduation plan is off track';
+  const ADVISOR_ALERT = 'A student is off their graduation plan';
+  const count = (user, title) => Notification.countDocuments({ user, title });
+
+  it('tells the student and their Advisor once about each off-plan course', SLOW, async () => {
+    const { omar, advisor } = world.users;
+    const before = await GraduationPlan.findById(acceptedPlan._id).lean();
+
+    const first = await runDriftCheck();
+    assert.deepEqual(first.failed, []);
+    assert.deepEqual(first.notified.map((n) => n.studentId), ['58-1001']);
+    assert.deepEqual([...first.notified[0].courses].sort(), ['CSEN 102:failed', 'NETW 501:failed']);
+
+    const toStudent = await Notification.findOne({ user: omar._id, title: OFF_TRACK }).lean();
+    assert.match(toStudent.message, /NETW 501 failed \(FF\)/);
+    assert.match(toStudent.message, /CSEN 102 failed \(FA\)/);
+    const toAdvisor = await Notification.findOne({ user: advisor._id, title: ADVISOR_ALERT }).lean();
+    assert.match(toAdvisor.message, /Omar Hassan \(58-1001\)/);
+    assert.match(toAdvisor.message, /have not chosen a recovery path yet/);
+
+    // Nothing new: the next run sends nothing
+    const again = await runDriftCheck();
+    assert.deepEqual(again.notified, []);
+    assert.equal(await count(omar._id, OFF_TRACK), 1);
+    assert.equal(await count(advisor._id, ADVISOR_ALERT), 1);
+
+    // Only the record of what was reported is saved; the accepted plan is unchanged
+    const record = await PlanRecovery.findOne({ student: omar._id }).lean();
+    assert.deepEqual([...record.notifiedIssues].sort(), ['CSEN 102:failed', 'NETW 501:failed']);
+    assert.deepEqual(record.choices, []);
+    assert.deepEqual((await GraduationPlan.findById(acceptedPlan._id).lean()).terms, before.terms);
+    assert.equal((await mine('omar')).body.recovery.savedAt, null); // no path chosen by the job
+  });
+
+  it('a course not reported before is the only news', SLOW, async () => {
+    const { omar } = world.users;
+    await PlanRecovery.updateOne({ student: omar._id }, { notifiedIssues: ['NETW 501:failed'] });
+    const run = await runDriftCheck();
+    assert.deepEqual(run.notified, [{ studentId: '58-1001', courses: ['CSEN 102:failed'] }]);
+    const latest = await Notification.find({ user: omar._id, title: OFF_TRACK }).sort({ _id: -1 }).lean();
+    assert.equal(latest.length, 2);
+    assert.match(latest[0].message, /^CSEN 102 failed \(FA\)\./);
+    assert.doesNotMatch(latest[0].message, /NETW 501/);
+  });
+});
+
 describe('Living plan: the student continues with a path', () => {
   it('saves the path, tells the Advisor, and leaves the accepted plan unchanged', SLOW, async () => {
     const before = await GraduationPlan.findById(acceptedPlan._id).lean();
@@ -157,7 +205,9 @@ describe('Living plan: the student continues with a path', () => {
 
     const note = await Notification.findOne({ user: world.users.advisor._id, title: 'A student chose a recovery path' }).lean();
     assert.ok(note);
-    assert.match(note.message, /Omar Hassan \(58-1001\)/);
+    assert.match(note.message, /Omar Hassan \(58-1001\) chose how/);
+    assert.ok(note.message.includes(`NETW 501 → ${other.name} (recommended: `), note.message);
+    assert.match(note.message, /1 of 2 picks differ from the recommendation/);
 
     const reread = (await mine('omar')).body.recovery;
     assert.equal(issueOf(reread, 'NETW 501').chosen, true);
@@ -171,5 +221,26 @@ describe('Living plan: the student continues with a path', () => {
       assert.equal(res.body.recovery.canChoose, false);
       assert.equal(issueOf(res.body.recovery, 'NETW 501').chosen, true);
     }
+  });
+});
+
+describe('Living plan: the Advisor hears about a change', () => {
+  const CHOSE = 'A student chose a recovery path';
+  const CHANGED = 'A student changed their recovery path';
+  const advisorNotes = (title) => Notification.countDocuments({ user: world.users.advisor._id, title });
+
+  it('saving the same picks again tells nobody; new picks are a change', SLOW, async () => {
+    const saved = await PlanRecovery.findOne({ student: world.users.omar._id }).lean();
+    const same = saved.choices.map(({ courseCode, academicYear, season }) => ({ courseCode, academicYear, season }));
+    assert.equal((await save(same, 'omar')).status, 200);
+    assert.equal(await advisorNotes(CHOSE), 1);
+    assert.equal(await advisorNotes(CHANGED), 0);
+
+    // Back to the recommended option for every course
+    assert.equal((await save([], 'omar')).status, 200);
+    assert.equal(await advisorNotes(CHANGED), 1);
+    const note = await Notification.findOne({ user: world.users.advisor._id, title: CHANGED }).lean();
+    assert.match(note.message, /Omar Hassan \(58-1001\) changed how/);
+    assert.match(note.message, /Every pick follows the recommendation/);
   });
 });

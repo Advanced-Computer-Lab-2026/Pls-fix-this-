@@ -14,6 +14,7 @@ import {
   isBachelorHuma,
   isBachelorProject,
   seasonLabel,
+  shortList,
   termOf,
 } from '../graduation_plans/graduation_plans.rules.js';
 import { BACHELOR_MAX_FAILED, isBachelorEligible } from '../advising/advising.rules.js';
@@ -776,4 +777,98 @@ function projectedTimeline({ original, projection, originalAt, pushedBy, changeO
     ...term,
     creditHours: term.courses.reduce((sum, c) => sum + (c.creditHours ?? 0), 0),
   }));
+}
+
+// --- Notifications ------------------------------------------------------------------
+
+// One off-plan course as a key, e.g. "CSEN 601:failed". The same course can come back with a new
+// reason (CSEN 702 blocked this term, then not taken once the term ends), which is news again.
+export const issueKey = ({ courseCode, reason }) => `${courseCode}:${reason}`;
+
+// The off-plan courses the student and their Advisor were not told about yet
+export function unreportedIssues(issues, notifiedKeys) {
+  const told = new Set(notifiedKeys);
+  return issues.filter((issue) => !told.has(issueKey(issue)));
+}
+
+// Same items, in any order (issue keys, or saved choices as "courseCode@season academicYear")
+export function sameKeys(a, b) {
+  const set = new Set(a);
+  return set.size === new Set(b).size && b.every((key) => set.has(key));
+}
+
+export const choiceKey = ({ courseCode, academicYear, season }) => `${courseCode}@${season} ${academicYear}`;
+
+function describeIssue(issue) {
+  if (issue.reason === 'failed') return `${issue.courseCode} failed${issue.grade ? ` (${issue.grade})` : ''}`;
+  if (issue.reason === 'notTaken') return `${issue.courseCode} was not taken`;
+  return `${issue.courseCode} is blocked (it needs ${issue.because})`;
+}
+
+// What the student and their Advisor are told when the accepted plan drifts.
+//   student:      { fullName, studentId }
+//   newIssues:    the off-plan courses not reported before (from unreportedIssues)
+//   bestPath:     the projected path with every recommended option ({ graduatesOnTime, lastSemester })
+//   hasSavedPath: the student already saved a recovery path for earlier issues
+export function driftNotifications(student, newIssues, bestPath, hasSavedPath) {
+  const what = shortList(newIssues.map(describeIssue), 6);
+  const outlook = bestPath.graduatesOnTime
+    ? 'still graduate on time'
+    : `finish in semester ${bestPath.lastSemester}, later than planned`;
+  return {
+    student: {
+      title: 'Your graduation plan is off track',
+      message:
+        `${what}. Your accepted plan stays as it is. With the recommended options you ${outlook}. ` +
+        'Open your graduation plan to see every option and choose how to get back on track.',
+    },
+    advisor: {
+      title: 'A student is off their graduation plan',
+      message:
+        `${student.fullName} (${student.studentId}) is off their accepted graduation plan: ${what}. ` +
+        `With the recommended options they ${outlook}. ` +
+        (hasSavedPath
+          ? 'Their saved recovery path does not cover this yet.'
+          : 'They have not chosen a recovery path yet.'),
+    },
+  };
+}
+
+// The student's pick for every affected course, next to the recommended one:
+// [{ courseCode, name, recommended, recommendedName }]
+export function picksOf(issues) {
+  return issues
+    .filter((issue) => issue.selected)
+    .map((issue) => {
+      const best = issue.options.find((option) => option.recommended);
+      return {
+        courseCode: issue.courseCode,
+        name: issue.selected.name,
+        recommended: issue.selected.recommended,
+        recommendedName: best?.name ?? null,
+      };
+    });
+}
+
+// What the Advisor is told when the student saves a recovery path.
+//   picks:     from picksOf
+//   projected: the new path ({ graduatesOnTime, lastSemester })
+//   isChange:  the student had already saved a path for this plan
+export function recoveryChoiceNotification(student, picks, projected, isChange) {
+  const moves = picks
+    .map((p) => `${p.courseCode} → ${p.name}` + (p.recommended ? ' (recommended)' : ` (recommended: ${p.recommendedName})`))
+    .join('; ');
+  const differ = picks.filter((p) => !p.recommended).length;
+  const followed = differ === 0
+    ? 'Every pick follows the recommendation.'
+    : `${differ} of ${picks.length} ${picks.length === 1 ? 'pick differs' : 'picks differ'} from the recommendation.`;
+  const graduation = projected.graduatesOnTime
+    ? 'They still graduate on time.'
+    : `They now finish in semester ${projected.lastSemester}.`;
+  return {
+    title: isChange ? 'A student changed their recovery path' : 'A student chose a recovery path',
+    message:
+      `${student.fullName} (${student.studentId}) ${isChange ? 'changed' : 'chose'} how to get back on track: ${moves}. ` +
+      `${followed} ${graduation} Their accepted graduation plan is unchanged.`,
+  };
 }
