@@ -6,13 +6,14 @@
 // doing (chatSteps.js); with the panel closed, the launcher shows the animation in a small badge.
 // The launcher is the assistant's avatar; hovering it (or focusing it) while closed shows a small
 // greeting bubble with the student's first name.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { Button, Icon, Spinner } from '../ui';
 import { ChatMessage } from './ChatMessage.jsx';
 import { useChat } from './useChat.js';
 import { useShownStep } from './useShownStep.js';
 import { firstName } from '../../pages/home/homeRules.js';
+import { menuFor } from '../../session/menu.js';
 import avatar from '../../assets/chatbot/assistant-avatar.webp';
 import './chatbot.css';
 
@@ -56,6 +57,8 @@ export function ChatWidget({ studentType, userName }) {
   const shown = useShownStep(steps, sending);
   // The student's first name, or null when the session has none
   const name = userName?.trim() ? firstName(userName) : null;
+  // The student's menu: page links say where they lead in it
+  const menu = useMemo(() => menuFor('student', studentType), [studentType]);
 
   useEffect(() => {
     if (!open) return;
@@ -106,7 +109,7 @@ export function ChatWidget({ studentType, userName }) {
                 <span className="chat-online" aria-hidden="true" />
               </span>
               <div>
-                <h2 className="chat-identity-name">Bota</h2>
+                <h2 className="chat-identity-name">Vota</h2>
                 <p className="chat-identity-role">Advisely assistant</p>
               </div>
             </div>
@@ -136,7 +139,7 @@ export function ChatWidget({ studentType, userName }) {
                 <div className="chat-welcome" data-testid="chat-welcome">
                   <p className="chat-welcome-title">Hi {name ?? 'there'} 👋</p>
                   <p className="chat-welcome-text">
-                    I&rsquo;m Bota. Ask me about Advisely, your schedule or{' '}
+                    I&rsquo;m Vota. Ask me about Advisely, your schedule or{' '}
                     {studentType === 'advising' ? 'your payments' : 'group swaps'}.
                   </p>
                 </div>
@@ -162,7 +165,7 @@ export function ChatWidget({ studentType, userName }) {
               </li>
             )}
             {messages.map((message, index) => (
-              <ChatMessage key={index} message={message} onNavigate={() => isNarrow() && close()} />
+              <ChatMessage key={index} message={message} menu={menu} onNavigate={() => isNarrow() && close()} />
             ))}
             {shown && (
               <li className="chat-message is-assistant" data-testid="chat-thinking">
@@ -217,7 +220,7 @@ export function ChatWidget({ studentType, userName }) {
                 {sending ? <Spinner size={16} label="Working" /> : <Icon name="arrowUp" size={18} />}
               </button>
             </div>
-            <p className="chat-note">Answers and links only — Bota can&rsquo;t make changes for you.</p>
+            <p className="chat-note">Answers and links only — Vota can&rsquo;t make changes for you.</p>
           </form>
         </section>
       )}

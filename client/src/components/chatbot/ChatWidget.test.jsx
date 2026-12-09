@@ -125,6 +125,8 @@ describe('ChatWidget', () => {
     expect(api.stream).toHaveBeenCalledWith(MESSAGES, { message: 'How do I pay?', pagePath: '/payment-requests' }, expect.any(Function));
     expect(screen.getByText('How do I pay?')).toBeTruthy();
     expect(screen.getByTestId('chat-link').getAttribute('href')).toBe('/payment-requests');
+    // The pill says where the page is in the student's menu
+    expect(screen.getByTestId('chat-link').textContent).toContain('Finances › Payment requests');
     expect(screen.getByTestId('chat-input').value).toBe('');
   });
 
