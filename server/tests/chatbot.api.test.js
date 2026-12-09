@@ -2,10 +2,12 @@
 // knowledge-base search are replaced by fakes (setAgentForTests, setRetrieverForTests), so these
 // tests check our side: who may ask, input checks, the rate limit, what the assistant is given for
 // each student, which links reach the student, the saved chats (one per browser tab: the assistant
-// only remembers the questions of the same chat), and the 503 when the assistant isn't set up.
+// only remembers the questions of the same chat), the streamed route the widget uses (its steps, and
+// a failure after the first line), and the 503 when the assistant isn't set up.
 // Students: Omar and Nour (advising), Laila (normal), from Team 5's fixture. Each may ask
 // MESSAGES_PER_MINUTE questions a minute, refused ones included, and the whole file runs within a
 // minute: Nour is kept for the rate-limit test, and the chats of other students are made directly.
+// Omar uses all 10 of his; Laila uses 8.
 import 'dotenv/config';
 import { describe, it, before, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,6 +17,8 @@ import { mockResend } from './helpers/emailFixtures.js';
 import { buildTeam5World } from './helpers/team5Fixtures.js';
 import { setAgentForTests } from '../src/modules/chatbot/agent/agent.js';
 import { setRetrieverForTests } from '../src/modules/chatbot/knowledge/retriever.js';
+import { runTool } from '../src/modules/chatbot/tools/index.js';
+import { AppError } from '../src/core/errors/AppError.js';
 import { MESSAGES_PER_MINUTE } from '../src/modules/chatbot/chatbot.rules.js';
 import Chat from '../src/modules/chatbot/chatbot.model.js';
 
@@ -34,6 +38,23 @@ const as = (request, who) => (who ? request.set('Authorization', `Bearer ${world
 const ask = (body, who) => as(api().post(`${CHATBOT}/messages`), who).send(body);
 const getChat = (chatId, who) => as(api().get(`${CHATBOT}/chats/${chatId}`), who);
 const deleteChat = (chatId, who) => as(api().delete(`${CHATBOT}/chats/${chatId}`), who);
+// The streamed route answers NDJSON, which supertest does not read by itself: res.body is the raw text
+const askStream = (body, who) =>
+  as(api().post(`${CHATBOT}/messages/stream`), who)
+    .set('Accept', 'application/x-ndjson')
+    .send(body)
+    .buffer(true)
+    .parse((res, done) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (text += chunk));
+      res.on('end', () => done(null, text));
+    });
+const linesOf = (res) =>
+  res.body
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 const REPLY = 'Open Payment requests. Staff use Students.';
 const REPLY_LINKS = [{ label: 'Payment requests', to: '/payment-requests' }];
@@ -245,12 +266,71 @@ describe('answering a normal student', () => {
   });
 });
 
+describe('the streamed answer (what the widget uses)', () => {
+  it('sends a line per step, a tool with its activity, then the same answer, and saves the turn', SLOW, async () => {
+    setAgentForTests(async (run) => {
+      lastRun = run;
+      // As the real agent does (toLangChainTools): the model picked the timetable tool
+      await runTool(
+        run.tools.find((tool) => tool.name === 'get_my_timetable'),
+        run.ctx,
+        {}
+      );
+      return { text: answer, toolCalls: ['get_my_timetable'] };
+    });
+    const res = await askStream({ message: 'What do I have tomorrow?' }, 'laila');
+    assertOk(res);
+    assert.match(res.headers['content-type'], /^application\/x-ndjson/);
+
+    const lines = linesOf(res);
+    assert.deepEqual(lines.slice(0, -1), [
+      { type: 'step', step: 'searching' },
+      { type: 'step', step: 'thinking' },
+      { type: 'step', step: 'tool', activity: 'schedule' },
+      { type: 'step', step: 'thinking' },
+    ]);
+    const done = lines.at(-1);
+    assert.deepEqual(Object.keys(done).sort(), ['chatId', 'links', 'reply', 'type']);
+    assert.equal(done.type, 'done');
+    assert.equal(done.reply, REPLY);
+    // Laila is a normal student: the fake answer's Payment requests link is still dropped
+    assert.deepEqual(done.links, []);
+    assert.match(done.chatId, OBJECT_ID);
+
+    const saved = await Chat.findById(done.chatId).lean();
+    assert.deepEqual(saved.messages.map(({ content }) => content), ['What do I have tomorrow?', REPLY]);
+  });
+
+  it('ends with an error line when the assistant fails after the steps began, and saves nothing', SLOW, async () => {
+    setAgentForTests(async () => {
+      throw new AppError(504, 'The assistant took too long to answer. Please try again.');
+    });
+    const chatsBefore = await Chat.countDocuments({ student: world.users.laila._id });
+    const res = await askStream({ message: 'A slow question' }, 'laila');
+    // The status was sent with the first line; the error is in the last one
+    assertOk(res);
+    assert.deepEqual(linesOf(res), [
+      { type: 'step', step: 'searching' },
+      { type: 'step', step: 'thinking' },
+      { type: 'error', status: 504, message: 'The assistant took too long to answer. Please try again.' },
+    ]);
+    assert.equal(await Chat.countDocuments({ student: world.users.laila._id }), chatsBefore);
+  });
+});
+
 describe('limits and failures', () => {
   it(`allows ${MESSAGES_PER_MINUTE} questions a minute per student, then answers 429`, SLOW, async () => {
     for (let i = 0; i < MESSAGES_PER_MINUTE; i += 1) assertOk(await ask({ message: `Question ${i}` }, 'nour'));
     assertError(await ask({ message: 'One too many' }, 'nour'), 429, /too quickly/);
     // Counted per student: another student can still ask
     assertOk(await ask({ message: 'Still fine' }, 'laila'));
+  });
+
+  it('counts streamed questions in the same limit, refused with plain JSON before any line', SLOW, async () => {
+    const res = await askStream({ message: 'Streamed one too many' }, 'nour');
+    assert.equal(res.status, 429);
+    assert.match(res.headers['content-type'], /json/);
+    assert.match(JSON.parse(res.body).message, /too quickly/);
   });
 
   it('answers 503 when the assistant is not set up, and saves nothing', SLOW, async () => {

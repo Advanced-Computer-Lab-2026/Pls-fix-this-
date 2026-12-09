@@ -2,10 +2,14 @@
 // opens a chat panel. The assistant answers how-to questions and reads the student's own data; it
 // never changes anything (it links to the page instead). Server side: /api/chatbot, see
 // docs/CHATBOT_IMPLEMENTATION.md. Mounted by AppShell for students only.
+// While an answer is on its way, a Thinking Orbs animation and a few words say what the assistant is
+// doing (chatSteps.js); with the panel closed, the launcher shows the animation instead.
 import { useEffect, useRef, useState } from 'react';
+import { ThinkingOrb } from 'thinking-orbs';
 import { Button, Icon, Spinner } from '../ui';
 import { ChatMessage } from './ChatMessage.jsx';
 import { useChat } from './useChat.js';
+import { useShownStep } from './useShownStep.js';
 import './chatbot.css';
 
 // The server refuses longer questions (MAX_MESSAGE_LENGTH in chatbot.rules.js)
@@ -23,11 +27,13 @@ const isNarrow = () => Boolean(window.matchMedia?.('(max-width: 600px)')?.matche
 export function ChatWidget({ studentType }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const { messages, status, error, load, send, newChat } = useChat();
+  const { messages, status, steps, error, load, send, newChat } = useChat();
   const launcherRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
   const sending = status === 'sending';
+  // { orb, label } while waiting for an answer, else null
+  const shown = useShownStep(steps, sending);
 
   useEffect(() => {
     if (!open) return;
@@ -112,10 +118,12 @@ export function ChatWidget({ studentType }) {
             {messages.map((message, index) => (
               <ChatMessage key={index} message={message} onNavigate={() => isNarrow() && close()} />
             ))}
-            {sending && (
-              <li className="chat-message is-assistant">
+            {shown && (
+              <li className="chat-message is-assistant" data-testid="chat-thinking">
                 <p className="chat-bubble chat-thinking">
-                  <Spinner size={16} label="Thinking" /> Thinking…
+                  {/* The words beside it say the same, so screen readers skip the animation */}
+                  <ThinkingOrb className="chat-orb" state={shown.orb} size={20} aria-hidden="true" />
+                  {shown.label}
                 </p>
               </li>
             )}
@@ -170,11 +178,17 @@ export function ChatWidget({ studentType }) {
         type="button"
         className={`chat-launcher${open ? ' is-open' : ''}`}
         aria-expanded={open}
-        aria-label={open ? 'Close the assistant' : 'Ask the assistant'}
+        aria-label={open ? 'Close the assistant' : shown ? 'Open the assistant (still answering)' : 'Ask the assistant'}
         onClick={() => (open ? close() : setOpen(true))}
         data-testid="chat-launcher"
       >
-        <Icon name={open ? 'close' : 'chat'} size={24} />
+        {/* Closed while an answer is on its way: the launcher shows the assistant still working. Light
+            dots (theme "dark") on the accent colour, in both appearances. */}
+        {!open && shown ? (
+          <ThinkingOrb state={shown.orb} size={20} theme="dark" aria-hidden="true" />
+        ) : (
+          <Icon name={open ? 'close' : 'chat'} size={24} />
+        )}
       </button>
     </>
   );

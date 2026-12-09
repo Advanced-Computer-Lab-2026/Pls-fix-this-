@@ -21,27 +21,33 @@ import { SITE_PAGES, linkablePages } from './knowledge/sitePages.js';
 import { retrieveKnowledge } from './knowledge/retriever.js';
 import { buildSystemPrompt } from './agent/systemPrompt.js';
 import { runAgent } from './agent/agent.js';
-import { toolsFor } from './tools/index.js';
+import { toolsFor, withProgress } from './tools/index.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_ANSWER = "Sorry, I couldn't put an answer together for that. Could you ask it another way?";
+const noProgress = () => {};
 
 // Answers one question for this student without saving anything (the eval script uses it too).
 // user: req.user; history: earlier messages [{ role, content }]
+// onStep, when given, hears what the assistant is doing, for the widget: { step: 'searching' } (the
+// knowledge base), { step: 'thinking' } (the model), { step: 'tool', activity } (a tool, see
+// TOOL_ACTIVITY in chatbot.rules.js)
 // Returns { reply, links, toolCalls, guardrail } (the last two for the eval scripts, never sent to the
 // student: guardrail says which guard refused instead of the model, or null)
-export async function answerQuestion(user, { message, pagePath }, history = []) {
+export async function answerQuestion(user, { message, pagePath }, history = [], { onStep = noProgress } = {}) {
   const profile = await getProfile(user.id);
   const pages = pagesFor(SITE_PAGES, profile.studentType);
+  onStep({ step: 'searching' });
   // A short follow-up ("can I download it?") is searched together with the student's last question
   const knowledge = await retrieveKnowledge(message, profile.studentType, { previousQuestion: lastUserMessage(history) });
   const systemPrompt = buildSystemPrompt({ profile, pages, pagePath, knowledge });
+  onStep({ step: 'thinking' });
   // The student is bound into the tools here; the model only ever picks a tool and its small input
   const { text, toolCalls, guardrail = null } = await runAgent({
     systemPrompt,
     history,
     message,
-    tools: toolsFor(profile.studentType),
+    tools: withProgress(toolsFor(profile.studentType), onStep),
     ctx: { user, profile },
   });
   const { reply, links } = extractLinks(text, linkablePages(pages));
@@ -52,12 +58,13 @@ export async function answerQuestion(user, { message, pagePath }, history = []) 
 const findChat = (user, chatId) => Chat.findOne({ _id: chatId, student: user.id }).select('messages').lean();
 
 // POST /chatbot/messages -> { reply, links, chatId }
+// POST /chatbot/messages/stream: the same, with onStep reporting the assistant's steps on the way
 // Without a chatId (the tab's first question, or after "New chat") a new chat starts. An unknown
 // chatId also starts one, so a tab left open past the chat's expiry keeps working, and a chatId of
 // another student's chat is never read.
-export async function sendMessage(user, { message, pagePath, chatId }) {
+export async function sendMessage(user, { message, pagePath, chatId }, { onStep } = {}) {
   const chat = chatId ? await findChat(user, chatId) : null;
-  const { reply, links } = await answerQuestion(user, { message, pagePath }, trimHistory(chat?.messages ?? []));
+  const { reply, links } = await answerQuestion(user, { message, pagePath }, trimHistory(chat?.messages ?? []), { onStep });
 
   const now = new Date();
   const turn = [

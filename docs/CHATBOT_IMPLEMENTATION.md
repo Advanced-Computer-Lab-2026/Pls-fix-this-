@@ -30,7 +30,8 @@ The chatbot is a normal feature module (`server/src/modules/chatbot/`) inside th
 
 ```text
 ChatWidget (client, students only)
-  │  POST /api/chatbot/messages  { message, pagePath, chatId? }   (chatId: this tab's chat, 4.6)
+  │  POST /api/chatbot/messages/stream  { message, pagePath, chatId? }   (chatId: this tab's chat, 4.6)
+  │  ◄── NDJSON: a line per step (searching, thinking, a tool) while it works, then the answer (4.1)
   ▼
 chatbot.routes   auth → requireRole('student') → rate limit (10/min per student) → validate
   ▼
@@ -38,8 +39,11 @@ chatbot.controller → chatbot.service.sendMessage
    1. users.service.getProfile          → student type, semester, standing, schedule status, advisor
    2. the tab's chat (chatId)           → its last 10 messages go to the model; no chatId → a new chat
    3. knowledge/retriever               → up to 5 knowledge-base entries for this student type (Chroma + BM25, see 4.4)
+                                          (stream: step "searching")
    4. agent/systemPrompt                → instructions + student facts + their pages + rules + entries
    5. agent/agent.runAgent              → LangChain createAgent with the guardrail middleware (4.8):
+                                          (stream: step "thinking"; each tool: step "tool" + its activity,
+                                          then "thinking" again)
          topic guard (before)   → rules, then a one-word ALLOW/BLOCK model check; BLOCK → the refusal, no model run
          the model calls tools until it can answer; the email guard hides addresses in tool results and answers
          answer guard (after)   → an answer that is code becomes the refusal
@@ -88,19 +92,21 @@ server/
 └── src/
     ├── config/chatbot.js                the chat model, the topic-check model, the embedding model and the Chroma client (lazy, 503 when missing)
     ├── routes.js                        + router.use('/chatbot', chatbotRoutes)
+    ├── core/utils/ndjson.js             openNdjson(res) and streamHandler: a response sent line by line (generic, no GUC logic)
+    ├── core/middleware/errorHandler.js  + errorResponse(err), so a stream's error line says what errorHandler would
     └── modules/chatbot/
         ├── chatbot.routes.js            auth, student only, rate limit, validate
         ├── chatbot.validation.js        message (1–1000 chars), pagePath, chatId; the :chatId param
-        ├── chatbot.controller.js        thin: sendMessage, getChat, deleteChat
-        ├── chatbot.service.js           the manager: steps 1–7 above
-        ├── chatbot.rules.js             pure logic: tools/pages per type, links, terms, facts, guard rules and refusals, trimming, KB format
+        ├── chatbot.controller.js        thin: sendMessage, streamMessage, getChat, deleteChat
+        ├── chatbot.service.js           the manager: steps 1–7 above, reporting its steps through onStep
+        ├── chatbot.rules.js             pure logic: tools/pages per type, tool activities, links, terms, facts, guard rules and refusals, trimming, KB format
         ├── chatbot.model.js             ChatbotChat: one per browser tab, 50 messages, deleted 30 days after the last
         ├── agent/
         │   ├── agent.js                 runs LangChain's createAgent with limits and the guardrails; setAgentForTests
         │   ├── guardrails.js            the middlewares: topic guard (+ its prompt), email guard (piiMiddleware), answer guard
         │   └── systemPrompt.js          the instructions for one question
         ├── tools/
-        │   ├── index.js                 ALL_TOOLS, toolsFor(studentType), runTool, toLangChainTools
+        │   ├── index.js                 ALL_TOOLS, toolsFor(studentType), withProgress, runTool, toLangChainTools
         │   ├── common.js                NO_INPUT schema, settle() for tools made of several parts
         │   ├── terms.tools.js           get_terms
         │   ├── schedule.tools.js        get_my_timetable, get_my_courses, get_course_details
@@ -123,13 +129,16 @@ server/
 
 client/src/
 ├── components/chatbot/
-│   ├── ChatWidget.jsx                   the launcher button and the chat panel
+│   ├── ChatWidget.jsx                   the launcher button and the chat panel; the Thinking Orbs while waiting
 │   ├── ChatMessage.jsx                  one message, with buttons to the linked pages
-│   ├── useChat.js                       load / send / start over
+│   ├── useChat.js                       load / send (streamed, keeps the steps) / new chat
+│   ├── chatSteps.js                     each step and tool activity → its orb animation and words (plain JS, checked by the server's tests)
+│   ├── useShownStep.js                  which step is on screen: each one at least 0.8 s
 │   ├── chatbot.css                      tokens only (dark mode works); full screen on phones; hidden when printing
-│   └── ChatWidget.test.jsx              6 component tests
+│   └── ChatWidget.test.jsx              10 component tests
 ├── components/layout/AppShell.jsx       mounts <ChatWidget> for students only
-└── components/ui/Icon.jsx               + chat and send icons
+├── components/ui/Icon.jsx               + chat and send icons
+└── lib/api.js                           + api.stream(path, body, onEvent): reads an NDJSON answer (tests: lib/api.test.js)
 ```
 
 The module follows the six-file convention. The `agent/`, `tools/` and `knowledge/` subfolders have the same precedent as `student_list` (subfolders) and `courseOfferings` (nine files); each file still has one job.
@@ -141,12 +150,30 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 | Method and path | Body | Answer |
 | --- | --- | --- |
 | `POST /api/chatbot/messages` | `{ message, pagePath?, chatId? }` | `{ reply, links: [{ label, to }], chatId }` |
+| `POST /api/chatbot/messages/stream` | the same | NDJSON (`application/x-ndjson`): one line per step, then the same answer (below). **The widget uses this one.** |
 | `GET /api/chatbot/chats/:chatId` | none | `{ messages: [{ role, content, links, createdAt }] }`; 404 when the chat is gone or not the student's |
 | `DELETE /api/chatbot/chats/:chatId` | none | 204 ("New chat"), also when the chat is already gone |
 
 - Students only (`auth`, `requireRole('student')`); 401 without a token, 403 for staff.
 - `message` is 1–1000 characters. `pagePath` must start with `/`; it only tells the assistant which page is on screen and grants nothing. `chatId` (body or path) must be an id (24 hex characters), else 400.
-- **Rate limit:** 10 questions a minute per student (`MESSAGES_PER_MINUTE`), counted per account (not per IP, so students behind the campus network don't share it). Over it: 429. The count is kept in memory, like the other rate limits.
+- **Rate limit:** 10 questions a minute per student (`MESSAGES_PER_MINUTE`), counted per account (not per IP, so students behind the campus network don't share it). Both question routes share the count. Over it: 429. The count is kept in memory, like the other rate limits.
+
+**The streamed answer.** One JSON object per line, written as soon as it is known, so the widget can say what the assistant is doing:
+
+```text
+{"type":"step","step":"searching"}                    the knowledge-base search starts
+{"type":"step","step":"thinking"}                     the agent starts (topic check, then the model)
+{"type":"step","step":"tool","activity":"schedule"}   a tool starts
+{"type":"step","step":"thinking"}                     no tool is running any more: the model again
+{"type":"done","reply":"…","links":[…],"chatId":"…"}  the answer, exactly as the JSON route gives it
+{"type":"error","status":504,"message":"…"}           a failure after the first line (instead of done)
+```
+
+- **Why NDJSON over `fetch`, not Server-Sent Events:** `EventSource` can only `GET` and cannot send our `Authorization` header (the access token lives in memory).
+- **Activities, not tool names:** `TOOL_ACTIVITY` in `chatbot.rules.js` groups the 16 tools into `schedule`, `terms`, `catalogue`, `notifications`, `swaps`, `requests`, `payments` and `record`; a tool missing from it reports `information`. The words belong to the client (`chatSteps.js`).
+- **How the steps are found:** the service sends `searching` and `thinking` itself. `withProgress` (`tools/index.js`) wraps the student's tool definitions, so each tool reports when it starts and, once none is running (the model can run several at once), `thinking`. LangChain and `agent.js` are unchanged; the fake agent of the tests goes through the same wrapper.
+- **Errors:** before the first line (rate limit, validation, an unknown student), the answer is the usual JSON error with its status, from `errorHandler`. After it the status is already 200, so the last line carries the status and message, built by the same `errorResponse`. Nothing is saved either way.
+- If the student closes the tab mid-answer, the server still finishes and saves the turn, so a reload shows it.
 
 ### 4.2 Knowledge in the prompt (use cases A1–A4)
 
@@ -231,6 +258,25 @@ The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a
 - A failed question shows the server's message, and the text goes back into the box.
 - Answers show buttons to the linked pages. On a phone, following one closes the panel.
 - The widget uses only design tokens, so dark mode works, and it is hidden when printing (so it never ends up on a printed schedule).
+- **While an answer is on its way,** the assistant's bubble shows a [Thinking Orbs](https://libraries.dev/orbs) animation (`thinking-orbs`, 20 px) and words for the step it is on, from the streamed route (4.1):
+
+  | Step | Animation | Words |
+  | --- | --- | --- |
+  | searching | `searching` | Searching the help pages… |
+  | thinking | `solving` | Thinking… |
+  | tool: schedule / terms | `working` | Checking your schedule… / Checking the term dates… |
+  | tool: catalogue / requests | `connecting` | Looking up courses… / Checking your requests… |
+  | tool: notifications | `listening` | Reading your notifications… |
+  | tool: swaps | `shaping` | Looking for swap options… |
+  | tool: payments / record | `weaving` | Checking your payments… / Reading your academic record… |
+  | tool: anything else | `working` | Checking your information… |
+
+  - A tool never shows "Thinking…" or the thinking animation (a test checks it).
+  - Tools read the database in about 100 ms, so `useShownStep` keeps each step on screen **at least 0.8 s** and catches up one step at a time, skipping a "Thinking…" that another step already follows. The answer replaces the bubble at once.
+  - The animation is `aria-hidden`: the words beside it are what screen readers get.
+  - `theme="auto"` follows the `data-theme` on `<html>` (`lib/theme.js`), so the dots are dark on light and light on dark. With reduced motion the animation holds still, and it pauses when off screen or in a hidden tab (built into the package).
+- **Closed while waiting:** if the student closes the panel before the answer comes, the launcher shows the same animation in light dots (`theme="dark"`, on the accent colour in both appearances) instead of the chat icon, with the label "Open the assistant (still answering)".
+- The Send button's spinner and the "Loading your conversation…" spinner are unchanged.
 
 ### 4.8 Guardrails
 
@@ -320,7 +366,7 @@ On {{page:payment-requests}}, press "Pay now"… A new-course hour costs EGP {{P
 
 ## 6. Setup and running
 
-**1. Install the packages** (Node 20 or newer; LangChain and chromadb need 20). The five packages are in `server/package.json`, so `npm install` in `server/` is enough. There's nothing to install outside npm: no Python, no Docker. The client has no new packages. For reference, they were added with these commands (versions checked on the npm registry on 7 Dec 2026; the LangChain ones are pinned exactly because their API changes often):
+**1. Install the packages** (Node 20 or newer; LangChain and chromadb need 20). The five packages are in `server/package.json`, so `npm install` in `server/` is enough. There's nothing to install outside npm: no Python, no Docker. The client has one, `thinking-orbs` (the waiting animation, 4.7), pinned exactly with `npm install --save-exact thinking-orbs@0.3.2` in `client/`: it is pre-1.0, and its states and peer dependencies changed between minor versions. It has no dependencies and no install scripts (checked before adding it). For reference, they were added with these commands (versions checked on the npm registry on 7 Dec 2026; the LangChain ones are pinned exactly because their API changes often):
 
 ```bash
 cd server
@@ -360,14 +406,15 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 
 | Test | Needs | Covers |
 | --- | --- | --- |
-| `server/tests/chatbot.rules.test.js` (31 tests) | nothing | tools and pages per type; the prompt never sends a normal student to an advisor; the catalogue answer (details or lines, the cut, fits one tool result); no tool input names a student; links kept or dropped; terms and deadlines; **the teaching week equals the home page's (`teachingProgress` in `client/src/pages/home/homeRules.js`) on every day around teaching**; the facts (first name only, allowance on probation, blocking step); trimming; piasters to EGP; the KB format and placeholders; **every student menu item in `client/src/session/menu.js` has a page in `sitePages.js`** |
+| `server/tests/chatbot.rules.test.js` (34 tests) | nothing | tools and pages per type; **every tool has an activity with words in `client/src/components/chatbot/chatSteps.js`, and no tool shows the thinking animation or words**; `withProgress` reports each tool and `thinking` once none is running, also when one fails; the prompt never sends a normal student to an advisor; the catalogue answer (details or lines, the cut, fits one tool result); no tool input names a student; links kept or dropped; terms and deadlines; **the teaching week equals the home page's (`teachingProgress` in `client/src/pages/home/homeRules.js`) on every day around teaching**; the facts (first name only, allowance on probation, blocking step); trimming; piasters to EGP; the KB format and placeholders; **every student menu item in `client/src/session/menu.js` has a page in `sitePages.js`** |
 | `server/tests/chatbot.kb.test.js` (6) | nothing | every entry valid, unique titles, right file per audience, ≤ 300 words, no hand-written path or price |
 | `server/tests/chatbot.ranking.test.js` (12) | nothing (the real `kb/*.md`, Chroma replaced) | Arabic normalisation and stemming; the glossary; follow-ups; BM25; the 0.7/0.3 fusion; up to 5 within the margin; the retriever combining meaning and words, searching follow-ups with the previous question, falling back to words when Chroma fails (and pausing Chroma), never giving a normal student an advising entry |
 | `server/tests/chatbot.retrieval-bench.test.js` (18) | nothing | `kbEntryId`; spotting copied questions; label checks (unknown entry, wrong student type, what each kind needs, pages); hit, MRR, nDCG, precision; negatives; McNemar; **every benchmark question valid against the real KB, and every entry the answer to at least 2** |
 | `server/tests/chatbot.guardrails.test.js` (16) | nothing (LangChain's `fakeModel`, no network) | the rules refuse clear code and math in English, Franco and Arabic and never an Advisely question (OTP code, GPA math, course codes, dates, times); verdict parsing; refusal language and wording per type; spotting code in answers; email keys dropped; the topic check (rules skip the model, ALLOW/BLOCK followed, failures let through); and in a real `createAgent`: a refused question never reaches either model, a follow-up is judged with the previous turn, an allowed one is answered, a code answer is replaced, email addresses are hidden from tool results and answers except the advisor's, and 5 tool rounds fit the step limit with the middleware while a 6th is stopped |
 | `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; the term's teaching week; failures hidden and logged; parts kept |
-| `server/tests/chatbot.api.test.js` (14) | `Timeplex_test` | 401/403/400; reply, filtered links and the chat id; what the agent is given per student type; **history only from the same chat** (a question without a chat id gets none); another student's chat never read or deleted; New chat and a deleted chat; a malformed chat id; empty answer; 429 per student; 503 when not set up, saving nothing |
-| `client/src/components/chatbot/ChatWidget.test.jsx` (8) | nothing | open without a chat loads nothing; send with `pagePath`, link buttons; the next question carries the chat id; a reload restores the tab's chat; New chat deletes it and the next question starts a new one; a gone chat starts empty; error keeps the text; Markdown removed; Escape |
+| `server/tests/chatbot.api.test.js` (17) | `Timeplex_test` | 401/403/400; reply, filtered links and the chat id; what the agent is given per student type; **history only from the same chat** (a question without a chat id gets none); another student's chat never read or deleted; New chat and a deleted chat; a malformed chat id; empty answer; **the streamed route: its lines in order (searching, thinking, the tool's activity, thinking, the answer) and the turn saved; a failure after the first line ends with an error line and saves nothing; its 429 is plain JSON and shares the limit**; 429 per student; 503 when not set up, saving nothing |
+| `client/src/components/chatbot/ChatWidget.test.jsx` (10) | nothing (`thinking-orbs` replaced: jsdom has no canvas) | open without a chat loads nothing; send with `pagePath`, link buttons; the next question carries the chat id; a reload restores the tab's chat; New chat deletes it and the next question starts a new one; a gone chat starts empty; error keeps the text; Markdown removed; Escape; **the steps' words and animations while waiting, a tool shown even when it is quick, the answer replacing them at once; the launcher's animation and label when the panel is closed mid-answer** |
+| `client/src/lib/api.test.js` (4) | nothing (`fetch` replaced) | `api.stream`: lines split anywhere across chunks, the steps handed over and the answer returned; an error line thrown with its status; a stream cut before its end; a refusal before the stream as the usual JSON error |
 
 The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`; the guardrail tests run the real `createAgent` with fake models through `setChatModelForTests` and `setGuardModelForTests`. So **`npm test` never calls OpenRouter or Chroma.**
 
@@ -551,3 +598,16 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
     - The history window is unchanged (10 messages), now from the same chat only.
   - **Client:** `useChat` keeps the chat id per tab in `sessionStorage`. "Start over" became "New chat".
   - **Tests:** the API tests went from 11 to 14 and the widget tests from 6 to 8, all passing.
+- **9 Dec 2026, Thinking Orbs and the assistant's steps (sections 4.1 and 4.7):**
+  - **Why:** while it answered, the widget only showed a spinner and "Thinking…", for several seconds. The team chose [Thinking Orbs](https://libraries.dev/orbs) (Jakub Antalik's `thinking-orbs`, not the newer `@yogesharc/thinking-orbs`), with the real steps from the server and a different animation and words whenever a tool runs.
+  - **Server:**
+    - New `POST /messages/stream`: the same question and answer, sent as NDJSON with a line per step (`searching`, `thinking`, `tool` + activity), then `done`, or `error` after a failure. The JSON route is unchanged.
+    - New `core/utils/ndjson.js` (`openNdjson`, `streamHandler`). `errorHandler` now gets its answers from `errorResponse(err)`, which the stream's error line reuses; every other response is unchanged.
+    - `TOOL_ACTIVITY` / `toolActivity` in `chatbot.rules.js`; `withProgress` in `tools/index.js`; `answerQuestion` and `sendMessage` take an optional `onStep`. `agent.js` and the eval scripts are unchanged.
+  - **Client:**
+    - `thinking-orbs@0.3.2`, pinned exactly. Its tarball was read before installing it: no dependencies, no install scripts, no network or storage calls.
+    - `api.stream`; `useChat` keeps the steps; `chatSteps.js` maps them to animations and words; `useShownStep` keeps each one on screen at least 0.8 s; the bubble and, when the panel is closed, the launcher show the orb.
+  - **Measured on a sandbox with the real model:**
+    - The lines arrive one by one, also through the Vite proxy. "What do I have tomorrow?" sent `searching` at 0.1 s, `thinking` at 5.7 s (the first search loads the embedding model), the schedule tool at 9.3 s and `thinking` 17 ms later, and the answer at 11.6 s.
+    - In Chrome, each tool's words showed for about 0.8 s, with dark dots in light mode, light dots in dark mode and on the launcher, a still animation with reduced motion, and the full-screen panel on a phone.
+  - **Tests:** rules 31 → 34, API 14 → 17, widget 8 → 10, and the new `client/src/lib/api.test.js` (4), all passing.

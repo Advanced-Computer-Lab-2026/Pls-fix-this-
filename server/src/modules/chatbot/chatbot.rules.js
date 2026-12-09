@@ -65,6 +65,30 @@ export const TOOL_AUDIENCE = {
 export const toolNamesFor = (studentType) =>
   Object.keys(TOOL_AUDIENCE).filter((name) => forAudience(TOOL_AUDIENCE[name], studentType));
 
+// What the widget says while a tool runs ("Checking your schedule…"), by the kind of data it reads.
+// The stream sends these keys, never tool names; the widget owns the words and the animation.
+export const TOOL_ACTIVITY = {
+  get_my_timetable: 'schedule',
+  get_my_courses: 'schedule',
+  get_course_details: 'schedule',
+  get_terms: 'terms',
+  get_course_catalogue: 'catalogue',
+  get_notifications: 'notifications',
+  get_swap_options: 'swaps',
+  get_my_slot_changes: 'requests',
+  get_my_requests: 'requests',
+  get_payment_requests: 'payments',
+  get_payment_history: 'payments',
+  get_wallet: 'payments',
+  get_academic_history: 'record',
+  get_transcript: 'record',
+  get_graduation_plan: 'record',
+  get_my_preferences: 'record',
+};
+
+// A tool added without an activity still shows something sensible ("Checking your information…")
+export const toolActivity = (name) => TOOL_ACTIVITY[name] ?? 'information';
+
 // The pages (knowledge/sitePages.js) this student may open
 export const pagesFor = (pages, studentType) => pages.filter((page) => forAudience(page.audience, studentType));
 

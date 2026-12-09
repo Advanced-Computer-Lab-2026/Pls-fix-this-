@@ -3,7 +3,7 @@
 // LangChain tools. The wrapping is the only LangChain part; the tools themselves are plain objects.
 import { AppError } from '../../../core/errors/AppError.js';
 import { loadPackage } from '../../../config/chatbot.js';
-import { toolNamesFor, toolResultText } from '../chatbot.rules.js';
+import { toolActivity, toolNamesFor, toolResultText } from '../chatbot.rules.js';
 import { termsTools } from './terms.tools.js';
 import { scheduleTools } from './schedule.tools.js';
 import { catalogueTools } from './catalogue.tools.js';
@@ -28,6 +28,26 @@ export const ALL_TOOLS = [
 export function toolsFor(studentType) {
   const names = toolNamesFor(studentType);
   return ALL_TOOLS.filter((definition) => names.includes(definition.name));
+}
+
+// The same definitions, reporting through onStep while they run, for the widget's progress:
+// { step: 'tool', activity } when a tool starts, and { step: 'thinking' } when no tool is running any
+// more (the model has the results). The model may run several tools at once, hence the count.
+export function withProgress(definitions, onStep) {
+  let running = 0;
+  return definitions.map((definition) => ({
+    ...definition,
+    run: async (ctx, input) => {
+      running += 1;
+      onStep({ step: 'tool', activity: toolActivity(definition.name) });
+      try {
+        return await definition.run(ctx, input);
+      } finally {
+        running -= 1;
+        if (running === 0) onStep({ step: 'thinking' });
+      }
+    },
+  }));
 }
 
 // Runs one tool for this student and returns what the model reads: the result as JSON text, or

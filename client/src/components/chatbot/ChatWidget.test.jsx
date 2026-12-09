@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ChatWidget } from './ChatWidget.jsx';
 import { CHAT_ID_KEY } from './useChat.js';
@@ -7,14 +7,37 @@ import { api } from '../../lib/api.js';
 
 // The widget only talks to /api/chatbot through lib/api.js
 vi.mock('../../lib/api.js', () => ({
-  api: { get: vi.fn(), post: vi.fn(), del: vi.fn() },
+  api: { get: vi.fn(), stream: vi.fn(), del: vi.fn() },
 }));
+
+// jsdom has no canvas: the orb is replaced by a tag that shows which animation was asked for
+vi.mock('thinking-orbs', async () => {
+  const { createElement } = await import('react');
+  return {
+    ThinkingOrb: ({ state, theme }) => createElement('span', { 'data-testid': 'thinking-orb', 'data-state': state, 'data-theme': theme }),
+  };
+});
 
 afterEach(cleanup);
 
 // A chat id as the server makes them
 const CHAT_A = 'a'.repeat(24);
 const CHAT_B = 'b'.repeat(24);
+// The widget asks on the streamed route (its steps go to the callback, see the tests at the end)
+const MESSAGES = '/chatbot/messages/stream';
+
+// An answer the test sends line by line: step({ step, activity }), then finish(result)
+function controlledStream() {
+  const control = {};
+  api.stream.mockImplementation(
+    (path, body, onEvent) =>
+      new Promise((resolve) => {
+        control.step = (event) => act(() => onEvent({ type: 'step', ...event }));
+        control.finish = (result) => act(async () => resolve(result));
+      })
+  );
+  return control;
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -51,7 +74,7 @@ describe('ChatWidget', () => {
   });
 
   it('sends the question with the page it was asked from and shows the answer with its page links', async () => {
-    api.post.mockResolvedValue({
+    api.stream.mockResolvedValue({
       reply: 'Open Payment requests and press Pay now.',
       links: [{ label: 'Payment requests', to: '/payment-requests' }],
       chatId: CHAT_A,
@@ -62,14 +85,14 @@ describe('ChatWidget', () => {
     fireEvent.keyDown(screen.getByTestId('chat-input'), { key: 'Enter' });
 
     expect(await screen.findByText('Open Payment requests and press Pay now.')).toBeTruthy();
-    expect(api.post).toHaveBeenCalledWith('/chatbot/messages', { message: 'How do I pay?', pagePath: '/payment-requests' });
+    expect(api.stream).toHaveBeenCalledWith(MESSAGES, { message: 'How do I pay?', pagePath: '/payment-requests' }, expect.any(Function));
     expect(screen.getByText('How do I pay?')).toBeTruthy();
     expect(screen.getByTestId('chat-link').getAttribute('href')).toBe('/payment-requests');
     expect(screen.getByTestId('chat-input').value).toBe('');
   });
 
   it('shows why a question failed and gives the text back to send again', async () => {
-    api.post.mockRejectedValue(new Error('You are sending messages too quickly. Please wait a minute and try again.'));
+    api.stream.mockRejectedValue(new Error('You are sending messages too quickly. Please wait a minute and try again.'));
     renderWidget();
     open();
     type('What do I owe?');
@@ -81,7 +104,7 @@ describe('ChatWidget', () => {
   });
 
   it("keeps the tab's chat: the next question carries the chat id the first answer gave", async () => {
-    api.post
+    api.stream
       .mockResolvedValueOnce({ reply: 'First answer', links: [], chatId: CHAT_A })
       .mockResolvedValueOnce({ reply: 'Second answer', links: [], chatId: CHAT_A });
     renderWidget();
@@ -89,12 +112,13 @@ describe('ChatWidget', () => {
     await ask('First question', 'First answer');
     await ask('Second question', 'Second answer');
 
-    expect(api.post).toHaveBeenNthCalledWith(1, '/chatbot/messages', { message: 'First question', pagePath: '/payment-requests' });
-    expect(api.post).toHaveBeenNthCalledWith(2, '/chatbot/messages', {
-      message: 'Second question',
-      pagePath: '/payment-requests',
-      chatId: CHAT_A,
-    });
+    expect(api.stream).toHaveBeenNthCalledWith(1, MESSAGES, { message: 'First question', pagePath: '/payment-requests' }, expect.any(Function));
+    expect(api.stream).toHaveBeenNthCalledWith(
+      2,
+      MESSAGES,
+      { message: 'Second question', pagePath: '/payment-requests', chatId: CHAT_A },
+      expect.any(Function)
+    );
     expect(window.sessionStorage.getItem(CHAT_ID_KEY)).toBe(CHAT_A);
   });
 
@@ -106,7 +130,7 @@ describe('ChatWidget', () => {
         { role: 'assistant', content: 'Hello! How can I help?', links: [] },
       ],
     });
-    api.post.mockResolvedValue({ reply: 'Fresh answer', links: [], chatId: CHAT_B });
+    api.stream.mockResolvedValue({ reply: 'Fresh answer', links: [], chatId: CHAT_B });
     renderWidget();
     open();
     expect(await screen.findByText('Hello! How can I help?')).toBeTruthy();
@@ -119,7 +143,7 @@ describe('ChatWidget', () => {
 
     // The next question starts a new chat: no chat id is sent
     await ask('New question', 'Fresh answer');
-    expect(api.post).toHaveBeenCalledWith('/chatbot/messages', { message: 'New question', pagePath: '/payment-requests' });
+    expect(api.stream).toHaveBeenCalledWith(MESSAGES, { message: 'New question', pagePath: '/payment-requests' }, expect.any(Function));
     expect(window.sessionStorage.getItem(CHAT_ID_KEY)).toBe(CHAT_B);
   });
 
@@ -146,5 +170,58 @@ describe('ChatWidget', () => {
     open();
     fireEvent.keyDown(screen.getByTestId('chat-panel'), { key: 'Escape' });
     expect(screen.queryByTestId('chat-panel')).toBeNull();
+  });
+
+  it('says what the assistant is doing while it answers, a tool in its own words and animation', async () => {
+    const stream = controlledStream();
+    renderWidget({ studentType: 'normal' });
+    open();
+    type('What do I have tomorrow?');
+    fireEvent.click(screen.getByTestId('chat-send'));
+
+    // The server's first step is the search, so the bubble says it from the start
+    expect((await screen.findByTestId('chat-thinking')).textContent).toBe('Searching the help pages…');
+    expect(screen.getByTestId('thinking-orb').dataset.state).toBe('searching');
+
+    // The tool comes within milliseconds; each step stays a moment, so it still shows. The
+    // "thinking" between the search and the tool is skipped.
+    stream.step({ step: 'searching' });
+    stream.step({ step: 'thinking' });
+    stream.step({ step: 'tool', activity: 'schedule' });
+    expect(await screen.findByText('Checking your schedule…', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.getByTestId('thinking-orb').dataset.state).toBe('working');
+
+    stream.step({ step: 'thinking' });
+    expect(await screen.findByText('Thinking…', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.getByTestId('thinking-orb').dataset.state).toBe('solving');
+
+    // The answer replaces the bubble at once
+    await stream.finish({ reply: 'You have Databases at 8:15.', links: [], chatId: CHAT_A });
+    expect(screen.getByText('You have Databases at 8:15.')).toBeTruthy();
+    expect(screen.queryByTestId('chat-thinking')).toBeNull();
+    expect(screen.queryByTestId('thinking-orb')).toBeNull();
+  });
+
+  it('shows the animation on the launcher when the panel is closed before the answer comes', async () => {
+    const stream = controlledStream();
+    renderWidget();
+    open();
+    type('What do I owe?');
+    fireEvent.click(screen.getByTestId('chat-send'));
+    await screen.findByTestId('chat-thinking');
+
+    fireEvent.click(screen.getByTestId('chat-launcher'));
+    const launcher = screen.getByTestId('chat-launcher');
+    expect(launcher.getAttribute('aria-label')).toBe('Open the assistant (still answering)');
+    const orb = launcher.querySelector('[data-testid="thinking-orb"]');
+    expect(orb.dataset.state).toBe('searching');
+    // Light dots on the accent colour
+    expect(orb.dataset.theme).toBe('dark');
+
+    await stream.finish({ reply: 'Nothing is due.', links: [], chatId: CHAT_A });
+    expect(launcher.querySelector('[data-testid="thinking-orb"]')).toBeNull();
+    expect(launcher.getAttribute('aria-label')).toBe('Ask the assistant');
+    open();
+    expect(await screen.findByText('Nothing is due.')).toBeTruthy();
   });
 });

@@ -140,6 +140,11 @@
   color: var(--color-text-secondary);
 }
 
+/* The Thinking Orbs canvas: a fixed 20px design (thinking-orbs), never squeezed by a long label */
+.chat-orb {
+  flex-shrink: 0;
+}
+
 .chat-empty {
   color: var(--color-text-secondary);
   font-size: var(--text-callout-size);

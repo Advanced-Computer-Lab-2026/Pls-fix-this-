@@ -7,6 +7,7 @@ import {
   AUDIENCES,
   CATALOGUE_DETAILS_UP_TO,
   CATALOGUE_LIST_UP_TO,
+  TOOL_ACTIVITY,
   TOOL_AUDIENCE,
   catalogueAnswer,
   catalogueCourse,
@@ -23,17 +24,20 @@ import {
   resolvePlaceholders,
   studentFacts,
   teachingWeeks,
+  toolActivity,
   toolNamesFor,
   toolResultText,
   trimHistory,
 } from '../src/modules/chatbot/chatbot.rules.js';
 import { SITE_PAGES, linkablePages } from '../src/modules/chatbot/knowledge/sitePages.js';
-import { ALL_TOOLS, toolsFor } from '../src/modules/chatbot/tools/index.js';
+import { ALL_TOOLS, toolsFor, withProgress } from '../src/modules/chatbot/tools/index.js';
 import { buildSystemPrompt } from '../src/modules/chatbot/agent/systemPrompt.js';
 // The client's menu is plain JavaScript with no imports, so the server's tests can read it
 import { menuFor } from '../../client/src/session/menu.js';
 // Likewise the home page's date rules: the assistant's teaching week must match "Week N of M" there
 import { teachingProgress } from '../../client/src/pages/home/homeRules.js';
+// And the words the widget shows for each step the assistant streams
+import { ACTIVITY_VIEWS, STEP_VIEWS } from '../../client/src/components/chatbot/chatSteps.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-12-07T10:00:00Z');
@@ -95,6 +99,50 @@ describe('tools per student type', () => {
         assert.doesNotMatch(property, /student|user|id$/i, `${tool.name}.${property}`);
       }
     }
+  });
+});
+
+describe("the assistant's steps, as the widget shows them", () => {
+  it('gives every tool an activity the widget has words for, and a fallback for a new tool', () => {
+    assert.deepEqual(Object.keys(TOOL_ACTIVITY).sort(), Object.keys(TOOL_AUDIENCE).sort());
+    for (const [tool, activity] of Object.entries(TOOL_ACTIVITY)) {
+      assert.ok(ACTIVITY_VIEWS[activity], `${tool}: no words for "${activity}" in client chatSteps.js`);
+    }
+    assert.equal(toolActivity('get_something_new'), 'information');
+    assert.ok(ACTIVITY_VIEWS.information);
+    assert.ok(STEP_VIEWS.searching && STEP_VIEWS.thinking);
+  });
+
+  it('never shows "Thinking" while a tool runs: each tool has an animation of its own', () => {
+    for (const [activity, view] of Object.entries(ACTIVITY_VIEWS)) {
+      assert.notEqual(view.orb, STEP_VIEWS.thinking.orb, activity);
+      assert.doesNotMatch(view.label, /thinking/i, activity);
+    }
+  });
+
+  it('reports a tool when it starts, and thinking once no tool is running, even when one fails', async () => {
+    const steps = [];
+    const release = {};
+    const definitions = [
+      { name: 'get_my_timetable', run: () => new Promise((resolve) => (release.timetable = resolve)) },
+      { name: 'get_wallet', run: () => new Promise((_, reject) => (release.wallet = reject)) },
+    ];
+    const [timetable, wallet] = withProgress(definitions, (step) => steps.push(step));
+    assert.equal(timetable.name, 'get_my_timetable');
+
+    // The model asked for both at once
+    const both = [timetable.run({}, {}), wallet.run({}, {}).catch((err) => err.message)];
+    assert.deepEqual(steps, [
+      { step: 'tool', activity: 'schedule' },
+      { step: 'tool', activity: 'payments' },
+    ]);
+    release.wallet(new Error('down'));
+    await both[1];
+    assert.equal(steps.length, 2, 'the timetable is still running');
+    release.timetable('rows');
+    assert.deepEqual(await Promise.all(both), ['rows', 'down']);
+    assert.deepEqual(steps.at(-1), { step: 'thinking' });
+    assert.equal(steps.length, 3);
   });
 });
 

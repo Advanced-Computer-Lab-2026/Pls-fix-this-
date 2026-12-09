@@ -2,9 +2,12 @@
 // sessionStorage, so a reload brings the chat back, while another tab (or device) has its own chat
 // and the assistant never mixes their questions. The first question of a tab starts a chat (the
 // server sends its id back); "New chat" forgets it. The server keeps a chat 30 days.
+// A question is sent to the streamed route: while the answer is on its way, `steps` lists what the
+// assistant has done so far (searching, thinking, a tool), which the widget shows (chatSteps.js).
 import { useCallback, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { sameStep } from './chatSteps.js';
 
 export const CHAT_ID_KEY = 'advisely.chatbot.chatId';
 
@@ -32,6 +35,8 @@ export function useChat() {
   const [messages, setMessages] = useState([]);
   // idle | loading (earlier messages) | sending (waiting for an answer)
   const [status, setStatus] = useState('idle');
+  // While sending: the assistant's steps so far, [{ step, activity }], the same step never twice in a row
+  const [steps, setSteps] = useState([]);
   const [error, setError] = useState(null);
   const loaded = useRef(false);
   const chatId = useRef(readChatId());
@@ -76,10 +81,15 @@ export function useChat() {
       setError(null);
       setMessages((list) => [...list, { role: 'user', content: message, links: [] }]);
       setStatus('sending');
+      setSteps([]);
+      const onEvent = ({ type, step, activity }) => {
+        if (type !== 'step') return;
+        setSteps((list) => (sameStep(list.at(-1), { step, activity }) ? list : [...list, { step, activity }]));
+      };
       try {
         const body = { message, pagePath: location.pathname };
         if (chatId.current) body.chatId = chatId.current;
-        const { reply, links, chatId: answeredIn } = await api.post('/chatbot/messages', body);
+        const { reply, links, chatId: answeredIn } = await api.stream('/chatbot/messages/stream', body, onEvent);
         if (answeredIn) setChatId(answeredIn);
         setMessages((list) => [...list, { role: 'assistant', content: reply, links }]);
         return true;
@@ -89,6 +99,7 @@ export function useChat() {
         return false;
       } finally {
         setStatus('idle');
+        setSteps([]);
       }
     },
     [location.pathname]
@@ -104,5 +115,5 @@ export function useChat() {
     if (id) api.del(`/chatbot/chats/${id}`).catch(() => {});
   }, []);
 
-  return { messages, status, error, load, send, newChat };
+  return { messages, status, steps, error, load, send, newChat };
 }
