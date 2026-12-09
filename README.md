@@ -136,6 +136,8 @@ Other libraries and services:
 | Node test runner (`node:test`) and Supertest | Server unit and API tests |
 | Vitest and Testing Library | Client tests |
 | Postman | Manual API testing (collections in `server/tests/postman/`) |
+| LangChain.js (`langchain`, `@langchain/openrouter`) and OpenRouter | The students' help assistant: the agent that calls the read-only tools, and the chat model |
+| Chroma (`chromadb`) and transformers.js (`@huggingface/transformers`) | The assistant's knowledge base: vector search, with a local multilingual embedding model |
 
 ## Features
 
@@ -162,6 +164,11 @@ The app has four roles: **student** (normal or advising), **advisor**, **coordin
 - Review the schedule the advisor prepared, and ask to change one lecture, tutorial or lab slot with a note. Requests can be viewed and withdrawn.
 - Finances: view the wallet balance and history, top up the wallet by card, view approved extra-hours requests with the cost, pay now (wallet or card) or add the amount to the next installment, retry a failed card payment, and download receipts and deferred-payment confirmations.
 - View the status and history of extra-hours and exit-exam requests made for you, and view your accepted graduation plan.
+
+### The help assistant (every student)
+
+- A chat button on every student page. Ask how to do something on Advisely ("How do I pay?") or about your own schedule, courses, deadlines, swaps, grades, requests and payments, in English, Arabic or Franco-Arabic. Answers come with buttons to the pages they mention.
+- It only reads: it never pays, swaps or submits anything, and it only sees the signed-in student's own data. How it is built: `docs/CHATBOT_IMPLEMENTATION.md`.
 - Receive a warning email after two semesters in a row on probation.
 
 ### Advisors
@@ -298,7 +305,7 @@ export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = 
 
 3. Create the environment files from the examples and fill them in:
 
-   - `server/.env` from `server/.env.example`. You need at least `MONGO_URI`, `PORT`, `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`. The Resend, Stripe and Google values are needed only for emails, card payments and calendar sync.
+   - `server/.env` from `server/.env.example`. You need at least `MONGO_URI`, `PORT`, `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`. The Resend, Stripe and Google values are needed only for emails, card payments and calendar sync, and the OpenRouter ones only for the help assistant.
    - `client/.env` from `client/.env.example` (the Stripe publishable test key).
 
 4. Fill the database with the evaluation data (this deletes everything in the database first, and takes about 25 to 30 minutes):
@@ -313,7 +320,7 @@ export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = 
 
    The data lives in the database, not in the repository: pulling new code does not change it, and you only seed again to reset it or to fill a new, empty database.
 
-5. Start the server (in `server/`). `npm run dev` also starts the Stripe CLI for card payments:
+5. Start the server (in `server/`). `npm run dev` also starts the Stripe CLI for card payments, and Chroma for the help assistant's knowledge base:
 
    ```bash
    npm run dev
@@ -323,6 +330,12 @@ export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = 
 
    ```bash
    npm run dev
+   ```
+
+7. Optional, for the help assistant's knowledge base: while `npm run dev` runs, build the index once in another terminal in `server/` (and again after editing `server/src/modules/chatbot/knowledge/kb/`). Without it the assistant still answers, only without the knowledge base. Details: `docs/CHATBOT_IMPLEMENTATION.md`.
+
+   ```bash
+   npm run chatbot:index
    ```
 
 ## API reference

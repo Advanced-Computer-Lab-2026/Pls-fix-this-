@@ -5,6 +5,21 @@
     <!-- viewport-fit=cover: content can reach the edges; the layout keeps clear of notches itself -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f5f5f7" />
+    <!-- The appearance (light or dark) before the first paint, so a dark page never flashes white.
+         The same rule as src/lib/theme.js: the saved choice, else the system setting -->
+    <script>
+      (function () {
+        var theme;
+        try {
+          theme = localStorage.getItem('advisely-theme');
+        } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+        if (theme === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#111113');
+      })();
+    </script>
     <!-- The GUC logo in the browser tab and on home screens (client/public/favicon.png) -->
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/favicon.png" />
@@ -16,8 +31,8 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Zilla+Slab:wght@500;600;700&display=swap"
     />
-    <script type="module" crossorigin src="/assets/index-gqHlD88n.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-NENp8Ny2.css">
+    <script type="module" crossorigin src="/assets/index-DMZVXZ2w.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-C91HvLH9.css">
   </head>
   <body>
     <div id="root"></div>
