@@ -14,7 +14,8 @@ vi.mock('../../lib/api.js', () => ({
 vi.mock('thinking-orbs', async () => {
   const { createElement } = await import('react');
   return {
-    ThinkingOrb: ({ state, theme }) => createElement('span', { 'data-testid': 'thinking-orb', 'data-state': state, 'data-theme': theme }),
+    ThinkingOrb: ({ state, theme, size }) =>
+      createElement('span', { 'data-testid': 'thinking-orb', 'data-state': state, 'data-theme': theme, 'data-size': size }),
   };
 });
 
@@ -231,6 +232,8 @@ describe('ChatWidget', () => {
     const launcher = screen.getByTestId('chat-launcher');
     expect(launcher.getAttribute('aria-label')).toBe('Open the assistant (still answering)');
     const orb = launcher.querySelector('[data-testid="thinking-orb"]');
+    // thinking-orbs only draws at 20, 32 or 64px; any other size crashes the page
+    expect(['20', '32', '64']).toContain(orb.getAttribute('data-size'));
     expect(orb.dataset.state).toBe('searching');
     // Light dots on the accent colour
     expect(orb.dataset.theme).toBe('dark');

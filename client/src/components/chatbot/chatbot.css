@@ -53,13 +53,14 @@
   pointer-events: none;
 }
 
-/* While an answer is on its way with the panel closed: the Thinking Orb in a small accent badge */
+/* While an answer is on its way with the panel closed: the Thinking Orb in a small accent badge.
+   thinking-orbs only draws at 20, 32 or 64px, so the badge fits the 20px orb. */
 .chat-launcher-badge {
   position: absolute;
-  top: -4px;
-  left: -4px;
-  width: 24px;
-  height: 24px;
+  top: -6px;
+  left: -6px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   border: 2px solid var(--color-surface-raised);

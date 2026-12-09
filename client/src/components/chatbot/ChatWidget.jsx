@@ -111,7 +111,7 @@ export function ChatWidget({ studentType, userName }) {
           <ol className="chat-messages" aria-live="polite" aria-busy={sending || status === 'loading'}>
             {status === 'loading' && (
               <li className="chat-status">
-                <Spinner size={16} label="Loading" /> Loading your conversation…
+                <Spinner size={20} label="Loading" /> Loading your conversation…
               </li>
             )}
             {status !== 'loading' && messages.length === 0 && (
@@ -146,7 +146,7 @@ export function ChatWidget({ studentType, userName }) {
 
           {error && (
             <p className="chat-error" role="alert" data-testid="chat-error">
-              <Icon name="alert" size={16} />
+              <Icon name="alert" size={20} />
               {error}
             </p>
           )}
@@ -206,7 +206,7 @@ export function ChatWidget({ studentType, userName }) {
                 dots (theme "dark") on the accent colour, in both appearances. */}
             {shown && (
               <span className="chat-launcher-badge">
-                <ThinkingOrb state={shown.orb} size={16} theme="dark" aria-hidden="true" />
+                <ThinkingOrb state={shown.orb} size={20} theme="dark" aria-hidden="true" />
               </span>
             )}
           </>
