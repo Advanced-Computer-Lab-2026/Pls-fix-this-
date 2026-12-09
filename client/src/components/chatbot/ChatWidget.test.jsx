@@ -46,10 +46,10 @@ beforeEach(() => {
   api.del.mockResolvedValue(null);
 });
 
-function renderWidget({ studentType = 'advising', path = '/payment-requests' } = {}) {
+function renderWidget({ studentType = 'advising', path = '/payment-requests', userName } = {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <ChatWidget studentType={studentType} />
+      <ChatWidget studentType={studentType} userName={userName} />
     </MemoryRouter>
   );
 }
@@ -63,6 +63,23 @@ const ask = async (text, reply) => {
 };
 
 describe('ChatWidget', () => {
+  it('greets the student by first name in the launcher bubble, which goes away once the panel is open', () => {
+    renderWidget({ userName: 'Lillian Adams' });
+    const greeting = screen.getByTestId('chat-greeting');
+    expect(greeting.textContent).toContain('Need a hand, Lillian?');
+    expect(greeting.textContent).toContain('payments, schedule and more');
+    expect(screen.getByTestId('chat-launcher').getAttribute('aria-describedby')).toBe('chat-greeting');
+    open();
+    expect(screen.queryByTestId('chat-greeting')).toBeNull();
+  });
+
+  it('greets without a name when the session has none', () => {
+    renderWidget({ studentType: 'normal' });
+    const greeting = screen.getByTestId('chat-greeting');
+    expect(greeting.textContent).toContain('Need a hand?');
+    expect(greeting.textContent).toContain('group swaps');
+  });
+
   it('opens from the launcher and, in a tab with no chat yet, loads nothing and suggests questions for the student type', async () => {
     renderWidget({ studentType: 'normal' });
     expect(screen.queryByTestId('chat-panel')).toBeNull();

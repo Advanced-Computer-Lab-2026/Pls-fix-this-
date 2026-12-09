@@ -1,5 +1,5 @@
-/* The students' help assistant: a round launcher in the bottom-right corner and the chat panel above
-   it. Every colour, size and duration comes from styles/tokens.css, so dark mode follows. Above the
+/* The students' help assistant: a round avatar launcher in the bottom-right corner, a small greeting
+   bubble shown when it is hovered, and the chat panel above it. Every colour, size and duration comes from styles/tokens.css, so dark mode follows. Above the
    sticky header, below dialogs and toasts. Hidden when printing (the schedule's Print button). */
 
 .chat-launcher {
@@ -11,24 +11,135 @@
   height: 56px;
   display: grid;
   place-items: center;
-  border: none;
+  padding: 0;
+  border: 2px solid var(--color-accent);
   border-radius: var(--radius-pill);
   background: var(--color-accent);
   color: var(--color-on-accent);
-  box-shadow: var(--shadow-3);
+  /* A soft accent glow around the avatar */
+  box-shadow:
+    var(--shadow-3),
+    0 0 18px color-mix(in srgb, var(--color-accent) 40%, transparent);
   cursor: pointer;
   transition:
     transform var(--duration-fast) var(--ease-out),
-    background var(--duration-fast) var(--ease-out);
+    background var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .chat-launcher:hover {
   background: var(--color-accent-hover);
+  box-shadow:
+    var(--shadow-3),
+    0 0 26px color-mix(in srgb, var(--color-accent) 60%, transparent);
 }
 
-.chat-launcher:active {
+.chat-launcher:not(.is-open):hover {
+  transform: scale(1.05);
+}
+
+.chat-launcher:active,
+.chat-launcher:not(.is-open):active {
   transform: scale(0.96);
   background: var(--color-accent-pressed);
+}
+
+/* The avatar fills the round button; the picture's own black corners are clipped by the circle */
+.chat-launcher-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* While an answer is on its way with the panel closed: the Thinking Orb in a small accent badge */
+.chat-launcher-badge {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--color-surface-raised);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+/* ---------- The greeting bubble: shown while the closed launcher is hovered or keyboard-focused ---------- */
+.chat-greeting {
+  position: fixed;
+  right: var(--space-6);
+  bottom: calc(var(--space-6) + 56px + var(--space-3));
+  z-index: calc(var(--z-dialog) - 10);
+  width: max-content;
+  max-width: min(240px, calc(100vw - 2 * var(--space-6)));
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-separator));
+  border-radius: var(--radius-md);
+  box-shadow:
+    var(--shadow-3),
+    0 0 20px color-mix(in srgb, var(--color-accent) 18%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transform-origin: bottom right;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    visibility 0s linear var(--duration-fast);
+}
+
+/* The tail, pointing down at the launcher's centre */
+.chat-greeting::after {
+  content: '';
+  position: absolute;
+  right: calc(28px - 6px);
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-right: inherit;
+  border-bottom: inherit;
+  transform: rotate(45deg);
+}
+
+.chat-greeting p {
+  margin: 0;
+}
+
+.chat-greeting-title {
+  font-size: var(--text-callout-size);
+  line-height: var(--text-callout-leading);
+  font-weight: 600;
+}
+
+.chat-greeting-text {
+  margin-top: 2px;
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  color: var(--color-text-secondary);
+}
+
+.chat-launcher:focus-visible ~ .chat-greeting {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+/* Only where a pointer can hover: on touch screens a tap opens the panel straight away */
+@media (hover: hover) {
+  .chat-launcher:hover ~ .chat-greeting {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
 }
 
 .chat-launcher:focus-visible {
@@ -60,6 +171,20 @@
   gap: var(--space-3);
   padding: var(--space-4);
   border-bottom: 1px solid var(--color-separator);
+}
+
+.chat-avatar {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-pill);
+  object-fit: cover;
+}
+
+.chat-header-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .chat-header h2,
@@ -204,6 +329,11 @@
     display: none;
   }
 
+  .chat-greeting {
+    right: var(--space-4);
+    bottom: calc(var(--space-4) + 56px + var(--space-3));
+  }
+
   .chat-panel {
     inset: 0;
     width: auto;
@@ -214,13 +344,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-launcher {
+  .chat-launcher,
+  .chat-greeting {
     transition: none;
+    transform: none;
+  }
+
+  .chat-launcher:not(.is-open):hover {
+    transform: none;
   }
 }
 
 @media print {
   .chat-launcher,
+  .chat-greeting,
   .chat-panel {
     display: none;
   }
