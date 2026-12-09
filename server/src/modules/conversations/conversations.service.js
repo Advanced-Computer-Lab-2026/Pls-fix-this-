@@ -5,18 +5,15 @@ import mongoose from 'mongoose';
 import { Conversation, Message } from './conversations.model.js';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../core/errors/AppError.js';
 import { findStudentByStudentId, findStudents, findUserById } from '../users/users.service.js';
-import {
-  markReadIfExists,
-  removeUnreadNotification,
-  replaceNotification,
-} from '../notifications/notifications.service.js';
-import { MESSAGE_NOTIFICATION_TYPE } from '../notifications/notifications.rules.js';
+import { sendNotificationEmail } from '../../shared/services/email.service.js';
 import {
   changeBlocker,
+  readOnlyReason,
   chatBlocker,
+  coverEndedLines,
+  coverStartedLines,
   isActive,
-  messageNotification,
-  otherSide,
+  newMessageEmail,
   previewOf,
   publicMessage,
   sideOf,
@@ -57,7 +54,7 @@ async function partiesOf(conversation) {
 async function unreadByConversation(conversationIds, userId) {
   if (!conversationIds.length) return new Map();
   const rows = await Message.aggregate([
-    { $match: { conversation: { $in: conversationIds.map(oid) }, sender: { $ne: oid(userId) }, readAt: null, deletedAt: null } },
+    { $match: { conversation: { $in: conversationIds.map(oid) }, system: { $ne: true }, sender: { $ne: oid(userId) }, readAt: null, deletedAt: null } },
     { $group: { _id: '$conversation', count: { $sum: 1 } } },
   ]);
   return new Map(rows.map((r) => [String(r._id), r.count]));
@@ -79,34 +76,22 @@ function summary(conversation, { side, other, active, unread = 0, last = null },
     id: conversation._id,
     with: person(other),
     myRole: side,
+    temporary: Boolean(conversation.temporary),
     active,
-    readOnlyReason: active ? null : 'The advisor is no longer this student’s advisor, so this conversation is read-only',
+    readOnlyReason: active ? null : readOnlyReason(side),
     unreadCount: unread,
     lastMessage: last
-      ? { preview: last.deletedAt ? 'Message deleted' : previewOf(last.body), mine: String(last.sender) === String(userId), deleted: Boolean(last.deletedAt), at: last.createdAt }
+      ? {
+          preview: last.deletedAt ? 'Message deleted' : previewOf(last.body),
+          mine: !last.system && String(last.sender) === String(userId),
+          system: Boolean(last.system),
+          deleted: Boolean(last.deletedAt),
+          at: last.createdAt,
+        }
       : null,
     lastMessageAt: conversation.lastMessageAt,
     createdAt: conversation.createdAt,
   };
-}
-
-// Keeps the other side's one "new messages" notification in step with what is unread for them:
-// replaced with the latest unread text, or removed when nothing is unread any more
-async function refreshNotification(conversation, recipientSide, senderName) {
-  const recipientId = conversation[recipientSide];
-  const unread = await Message.find({ conversation: conversation._id, sender: { $ne: recipientId }, readAt: null, deletedAt: null })
-    .sort({ createdAt: -1 })
-    .lean();
-  const previousId = conversation.notifications?.[recipientSide] ?? null;
-  if (!unread.length) {
-    await removeUnreadNotification(recipientId, previousId);
-    return;
-  }
-  const note = await replaceNotification(previousId, recipientId, {
-    type: MESSAGE_NOTIFICATION_TYPE,
-    ...messageNotification(senderName, unread.length, unread[0].body),
-  });
-  await Conversation.updateOne({ _id: conversation._id }, { $set: { [`notifications.${recipientSide}`]: note._id } });
 }
 
 // ---------- the inbox ----------
@@ -190,28 +175,44 @@ export async function getMessages(user, conversationId, { before, limit = DEFAUL
   };
 }
 
-// POST /conversations/:id/read: everything the other side sent is now seen (read receipts), and
-// the conversation's notification is marked read. Allowed in a read-only conversation too.
+// POST /conversations/:id/read: everything the other side sent is now seen (read receipts).
+// Allowed in a read-only conversation too.
 export async function markConversationRead(user, conversationId) {
-  const { conversation, side } = await loadOwn(user.id, conversationId);
+  const { conversation } = await loadOwn(user.id, conversationId);
   const result = await Message.updateMany(
-    { conversation: conversation._id, sender: { $ne: oid(user.id) }, readAt: null, deletedAt: null },
+    { conversation: conversation._id, system: { $ne: true }, sender: { $ne: oid(user.id) }, readAt: null, deletedAt: null },
     { $set: { readAt: new Date() } }
   );
-  await markReadIfExists(user.id, conversation.notifications?.[side]);
   return { seen: result.modifiedCount };
 }
 
 // POST /conversations/:id/messages { body }: only in an active conversation
 export async function sendMessage(user, conversationId, body) {
   const { conversation, side } = await loadOwn(user.id, conversationId);
-  const { active } = await partiesOf(conversation);
+  const { active, student, advisor } = await partiesOf(conversation);
   if (!active) throw new ConflictError('This conversation is read-only: the advisor is no longer the student’s advisor');
 
   const message = await Message.create({ conversation: conversation._id, sender: user.id, body });
   await Conversation.updateOne({ _id: conversation._id }, { $set: { lastMessageAt: message.createdAt } });
-  await refreshNotification(conversation, otherSide(side), user.name);
+  // The other side gets an email for every message (in the background: a failed email never fails the send)
+  const [sender, recipient] = side === 'student' ? [student, advisor] : [advisor, student];
+  emailNewMessage(recipient, sender, message);
   return publicMessage(message.toObject(), user.id);
+}
+
+// "You received a message from X on <when>": no message text in the email
+async function emailNewMessage(recipient, sender, message) {
+  try {
+    if (!recipient?.gucEmail) return;
+    await sendNotificationEmail({
+      to: recipient.gucEmail,
+      ...newMessageEmail({ recipient, sender, at: message.createdAt }),
+      tags: [{ name: 'category', value: 'advisor_chat' }],
+      idempotencyKey: `chat-message-${message._id}`,
+    });
+  } catch (err) {
+    console.error(`Chat email to ${recipient?.gucEmail} failed: ${err.message}`);
+  }
 }
 
 // The user's own message, checked for being changeable (only until the other side saw it)
@@ -222,7 +223,7 @@ async function loadChangeable(user, conversationId, messageId) {
   const { active } = await partiesOf(conversation);
   const blocker = changeBlocker(message, user.id, active);
   if (blocker) throw new AppError(String(message.sender) === String(user.id) ? 409 : 403, blocker);
-  return { conversation, side, message };
+  return { conversation, message };
 }
 
 // The change only applies if the message is still unseen and not deleted at the moment of writing
@@ -239,16 +240,49 @@ async function changeUnseen(message, update) {
 
 // PATCH /conversations/:id/messages/:messageId { body }
 export async function editMessage(user, conversationId, messageId, body) {
-  const { conversation, side, message } = await loadChangeable(user, conversationId, messageId);
+  const { message } = await loadChangeable(user, conversationId, messageId);
   const changed = await changeUnseen(message, { body, editedAt: new Date() });
-  await refreshNotification(conversation, otherSide(side), user.name);
   return publicMessage(changed, user.id);
 }
 
 // DELETE /conversations/:id/messages/:messageId: it stays in place as "Message deleted"
 export async function deleteMessage(user, conversationId, messageId) {
-  const { conversation, side, message } = await loadChangeable(user, conversationId, messageId);
+  const { message } = await loadChangeable(user, conversationId, messageId);
   const changed = await changeUnseen(message, { body: '', deletedAt: new Date() });
-  await refreshNotification(conversation, otherSide(side), user.name);
   return publicMessage(changed, user.id);
+}
+
+// ---------- sick-leave cover (called by the advisor-leaves service) ----------
+
+// A system line at the end of the student–advisor conversation, which is created (marked as a
+// temporary advisor's chat) when `cover` is set and skipped otherwise (no chat yet: nothing to say there)
+async function addSystemLine(studentId, advisorId, body, cover) {
+  const pair = { student: oid(studentId), advisor: oid(advisorId) };
+  const conversation = cover
+    ? await Conversation.findOneAndUpdate(pair, { $setOnInsert: pair, $set: { temporary: true } }, { upsert: true, returnDocument: 'after' }).lean()
+    : await Conversation.findOne(pair).lean();
+  if (!conversation) return;
+  const message = await Message.create({ conversation: conversation._id, system: true, body });
+  await Conversation.updateOne({ _id: conversation._id }, { $set: { lastMessageAt: message.createdAt } });
+}
+
+// A cover took these students: each gets a chat with the temporary advisor, opened with a line saying
+// so, and their chat with their own advisor (if any) says it is read-only until the advisor is back
+export async function startCoverChats(studentIds, { coverId, advisorId, until }) {
+  const [cover, advisor] = await Promise.all([findUserById(coverId), findUserById(advisorId)]);
+  const lines = coverStartedLines({ cover: cover?.fullName ?? 'Your temporary advisor', advisor: advisor?.fullName ?? 'Your advisor' }, until);
+  for (const studentId of studentIds) {
+    await addSystemLine(studentId, coverId, lines.coverChat, true);
+    await addSystemLine(studentId, advisorId, lines.advisorChat, false);
+  }
+}
+
+// The leave ended and these students are back with their own advisor: both chats say so
+export async function endCoverChats(studentIds, { coverId, advisorId }) {
+  const [cover, advisor] = await Promise.all([findUserById(coverId), findUserById(advisorId)]);
+  const lines = coverEndedLines({ cover: cover?.fullName ?? 'Your temporary advisor', advisor: advisor?.fullName ?? 'Your advisor' });
+  for (const studentId of studentIds) {
+    await addSystemLine(studentId, coverId, lines.coverChat, false);
+    await addSystemLine(studentId, advisorId, lines.advisorChat, false);
+  }
 }

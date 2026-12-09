@@ -145,13 +145,11 @@ export function ProfilePage() {
             {advising ? (
               <Panel title="Advisor">
                 {profile.assignedAdvisor ? (
-                  <div className="stack-xs">
+                  // Advisor chat: Message on the right, level with the advisor's name and email
+                  <div className="profile-advisor">
+                    <div className="stack-xs">
                     <strong>{profile.assignedAdvisor.fullName}</strong>
                     <a href={`mailto:${profile.assignedAdvisor.gucEmail}`}>{profile.assignedAdvisor.gucEmail}</a>
-                    {/* Advisor chat: opens the conversation with the current advisor */}
-                    <span>
-                      <MessageButton />
-                    </span>
                     {/* Sprint 3: a temporary advisor while the student's own advisor is on sick leave */}
                     {profile.advisorCover && (
                       <span className="text-footnote text-secondary">
@@ -160,6 +158,8 @@ export function ProfilePage() {
                         {profile.advisorCover.until ? ` until ${new Date(profile.advisorCover.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
                       </span>
                     )}
+                    </div>
+                    <MessageButton />
                   </div>
                 ) : (
                   <p className="text-callout text-secondary">No advisor assigned yet.</p>
