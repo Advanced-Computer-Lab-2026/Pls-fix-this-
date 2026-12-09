@@ -320,7 +320,7 @@ export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = 
 
    The data lives in the database, not in the repository: pulling new code does not change it, and you only seed again to reset it or to fill a new, empty database.
 
-5. Start the server (in `server/`). `npm run dev` also starts the Stripe CLI for card payments:
+5. Start the server (in `server/`). `npm run dev` also starts the Stripe CLI for card payments, and Chroma for the help assistant's knowledge base:
 
    ```bash
    npm run dev
@@ -332,10 +332,9 @@ export function exitExamBlockers({ remainingFailed, hasPending, approvedCodes = 
    npm run dev
    ```
 
-7. Optional, for the help assistant's knowledge base: in `server/`, start Chroma in its own terminal, then build the index once (and again after editing `server/src/modules/chatbot/knowledge/kb/`). Without it the assistant still answers, only without the knowledge base. Details: `docs/CHATBOT_IMPLEMENTATION.md`.
+7. Optional, for the help assistant's knowledge base: while `npm run dev` runs, build the index once in another terminal in `server/` (and again after editing `server/src/modules/chatbot/knowledge/kb/`). Without it the assistant still answers, only without the knowledge base. Details: `docs/CHATBOT_IMPLEMENTATION.md`.
 
    ```bash
-   npm run chroma
    npm run chatbot:index
    ```
 

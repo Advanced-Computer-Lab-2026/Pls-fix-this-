@@ -11,7 +11,7 @@ export const DEFAULT_EMBEDDING_MODEL = 'Xenova/multilingual-e5-small';
 // The quantized model file (about 113 MB instead of 448 MB); the vectors are good enough for search
 export const EMBEDDING_DTYPE = 'q8';
 export const KB_COLLECTION = 'advisely-kb';
-const DEFAULT_CHROMA_URL = 'http://localhost:8000';
+export const DEFAULT_CHROMA_URL = 'http://localhost:8000';
 
 // Low temperature: the assistant explains facts, it doesn't write stories
 const CHAT_TEMPERATURE = 0.2;

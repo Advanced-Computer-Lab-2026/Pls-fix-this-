@@ -65,7 +65,7 @@ chatbot.controller → chatbot.service.sendMessage
 ```text
 server/
 ├── scripts/
-│   ├── chroma.js                        `npm run chroma`: starts the Chroma server (see section 8 for why not chromadb's own command)
+│   ├── chroma.js                        `npm run chroma`: starts the Chroma server (see section 8 for why not chromadb's own command); `npm run dev` (`dev.js`) starts it too
 │   ├── chatbot-index.js                 builds the Chroma knowledge base from knowledge/kb/*.md
 │   ├── chatbot-eval.js                  asks the real model 51 questions and checks tools, links, words and guardrail refusals (manual, paid)
 │   ├── chatbot-eval.questions.json      the questions, with what each answer must do
@@ -383,13 +383,19 @@ npm install chromadb@^3.5.0 @huggingface/transformers@^3.8.1
 | `CHROMA_URL` | Default `http://localhost:8000`. |
 | `CHATBOT_EMBEDDING_MODEL` | Default `Xenova/multilingual-e5-small`. Must stay an e5 model (the code adds e5's prefixes); re-index after changing it. |
 
-**3. Run it** (three terminals, from `server/`, plus the client as usual):
+**3. Run it** (from `server/`, plus the client as usual):
 
 ```bash
-npm run chroma          # the Chroma server, data in server/chroma-data/ (git-ignored)
-npm run chatbot:index   # once, and after every knowledge-base edit (first run downloads the 113 MB model)
-npm run dev             # the API, as usual
+npm run dev             # the API, the Stripe CLI and Chroma (data in server/chroma-data/, git-ignored)
+npm run chatbot:index   # in a second terminal: once, and after every knowledge-base edit (first run downloads the 113 MB model)
 ```
+
+`npm run dev` (`scripts/dev.js`) starts Chroma when `CHROMA_URL` is on this computer (`localhost`, `127.0.0.1` or `[::1]`, over http) and no Chroma answers there yet, and stops it with the API:
+
+- **A Chroma already running there** (`npm run chroma` in another terminal, Docker) is used as it is, and keeps running after `npm run dev` stops.
+- **Chroma logs every request**, so only its warnings and errors are shown, marked `[chroma]`. You get one line when it is running, and a warning while the index is missing (`npm run chatbot:index` builds it).
+- **If another program answers on Chroma's port**, Chroma is not started: on Windows a second server on a taken port starts without an error but never gets a request. Stop that program, or put another port in `CHROMA_URL`.
+- **`npm run dev:api` and `npm start` don't start Chroma:** run `npm run chroma` in another terminal.
 
 Without Chroma the assistant still works, without the knowledge base. Without the key or the model, `/api/chatbot` answers 503 ("The assistant is not set up on this server yet") and the rest of the app works.
 
@@ -400,7 +406,7 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 - `npm test` needs none of this: the tests replace the model and the knowledge-base search.
 - The embedding model is cached in `server/node_modules/@huggingface/transformers/.cache/` (about 130 MB), so deleting `node_modules` downloads it again on the next index.
 - Each teammate builds their own index: `server/chroma-data/` is git-ignored.
-- Chroma has no server for Windows on ARM. There, run `docker run -p 8000:8000 chromadb/chroma` instead of `npm run chroma`.
+- Chroma has no server for Windows on ARM. There, run `docker run -p 8000:8000 chromadb/chroma` before `npm run dev`, which then uses it.
 
 ## 7. Testing
 
@@ -463,7 +469,7 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
 - Free OpenRouter models have tight daily request limits and weaker tool calling. Answers can be wrong, so the widget says the assistant can't make changes, and the knowledge base tells students to check important things on the page.
 - The rate limit and the "Chroma is down" pause are kept in one server process's memory, so they reset on restart.
 - **Apple Calendar is left out:** My schedule calls `POST /calendar/apple/sync`, but the server has no such route.
-- `scripts/dev.js` doesn't start Chroma: run `npm run chroma` yourself.
+- `npm run dev` starts Chroma, but `npm run dev:api` and `npm start` don't: with those, run `npm run chroma` yourself.
 - **chromadb's own `chroma` command fails on Windows x64.** In chromadb 3.5 it stops with "Only ARM64 is supported", although the package installs a Windows x64 server and no ARM64 one. `scripts/chroma.js` starts the installed server for the platform the same way the command does, so `npm run chroma` works on Windows, macOS and Linux.
 - **The knowledge-base search's known gaps** (`docs/CHATBOT_RETRIEVAL_EVAL.md`):
   - Off-topic questions still get entries. No similarity cutoff separates them from colloquial Arabic questions without losing real ones, so the model decides (the prompt says the entries "may not all be relevant").
@@ -611,3 +617,8 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
     - The lines arrive one by one, also through the Vite proxy. "What do I have tomorrow?" sent `searching` at 0.1 s, `thinking` at 5.7 s (the first search loads the embedding model), the schedule tool at 9.3 s and `thinking` 17 ms later, and the answer at 11.6 s.
     - In Chrome, each tool's words showed for about 0.8 s, with dark dots in light mode, light dots in dark mode and on the launcher, a still animation with reduced motion, and the full-screen panel on a phone.
   - **Tests:** rules 31 → 34, API 14 → 17, widget 8 → 10, and the new `client/src/lib/api.test.js` (4), all passing.
+- **9 Dec 2026, `npm run dev` starts Chroma (section 6):**
+  - **Why:** Chroma had to be started in its own terminal with `npm run chroma`. When it wasn't, the assistant quietly searched by words only, and the log told teammates to start a server they thought `npm run dev` already started.
+  - **`scripts/dev.js`:** after the Stripe step and before the API, it starts `scripts/chroma.js` on `CHROMA_URL`'s host and port when that is on this computer and nothing answers there. It reuses a Chroma that already answers, and doesn't start one when another program holds the port. It shows only Chroma's warnings and errors, says when Chroma is running, warns while the index is missing, and stops Chroma with the API. A Chroma problem never stops the API.
+  - `config/chatbot.js` now exports `DEFAULT_CHROMA_URL`, so `dev.js` reads `CHROMA_URL` the same way the assistant does.
+  - **Checked on Windows** (a stand-in API, with Chroma data in a scratch folder): Chroma starts, its request logs are hidden, and it stops with the API. A second `npm run dev` reuses the first one's Chroma. A port held by another program, a remote `CHROMA_URL` and an invalid one each give their warning. With the real API, `npm run dev` reused the Chroma already running on port 8000.
