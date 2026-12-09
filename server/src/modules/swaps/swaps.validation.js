@@ -20,3 +20,11 @@ export const completeSwapSchema = Joi.object({
 export const swapIdParamSchema = Joi.object({
   id: objectId.required(),
 });
+
+// Double swap — POST /swap-requests/double: the two requests of a path, in order, and the same
+// optional confirm as req 37
+export const doubleSwapSchema = Joi.object({
+  firstRequestId: objectId.required(),
+  secondRequestId: objectId.required(),
+  confirm: Joi.boolean(),
+});

@@ -18,6 +18,7 @@
     "seed:notifications": "node seed/notifications.seed.js",
     "seed:removals": "node seed/mandatory-removals.seed.js",
     "seed:swap": "node seed/swapGroupStudent.seed.js",
+    "seed:double-swap": "node seed/doubleSwap.seed.js",
     "seed:activity-history": "node seed/activity-history.seed.js",
     "seed:requests": "node seed/requests.seed.js",
     "seed:probation": "node seed/probation-warning.seed.js",
