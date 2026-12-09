@@ -7,6 +7,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, Notice, Skeleton } from '../../components/ui';
 import { StudentWorkspace } from './StudentWorkspace.jsx';
+import { MessageButton } from '../messages/MessageButton.jsx';
 
 export function AdvisingDetailsPage() {
   const { studentId } = useParams();
@@ -50,7 +51,11 @@ export function AdvisingDetailsPage() {
           (coveredForMe ? (
             <Badge tone="warning">{`Your student · covered by ${student.assignedAdvisor?.fullName ?? 'another advisor'}${until} (view only)`}</Badge>
           ) : (
-            <Badge tone={mine ? 'accent' : 'neutral'}>{mine ? 'Your student' : `Advisor: ${student.assignedAdvisor?.fullName ?? 'none'}`}</Badge>
+            <>
+              <Badge tone={mine ? 'accent' : 'neutral'}>{mine ? 'Your student' : `Advisor: ${student.assignedAdvisor?.fullName ?? 'none'}`}</Badge>
+              {/* Advisor chat: only with your own current student */}
+              {mine && <MessageButton studentId={student.studentId} size="md" />}
+            </>
           ))
         }
       />

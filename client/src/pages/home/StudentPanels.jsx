@@ -7,8 +7,10 @@ import { formatDateTime, formatMoney, timeAgo } from '../../lib/format.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { useNotifications } from '../../session/NotificationsContext.jsx';
 import { Badge, Icon, Panel, Skeleton } from '../../components/ui';
+import { PersonAvatar } from '../../components/ui/PersonCell.jsx';
 import { nextClassDay, todaysClasses } from './homeRules.js';
 import logo from '../../assets/guc-logo.png';
+import { MessageButton } from '../messages/MessageButton.jsx';
 import './home.css';
 
 function PanelLink({ to, children }) {
@@ -161,6 +163,26 @@ export function DetailsPanel() {
         ))}
       </dl>
     </Panel>
+  );
+}
+
+// ---------- Advisor chat: the advising student's advisor, with Message ----------
+export function AdvisorPanel() {
+  const { profile, isAdvisingStudent } = useSession();
+  const advisor = profile?.assignedAdvisor;
+  if (!isAdvisingStudent || !advisor) return null;
+  return (
+    <section className="panel home-advisor" aria-label="Your advisor">
+      <PersonAvatar name={advisor.fullName} />
+      <span className="home-advisor-text">
+        <span className="text-footnote text-secondary">Your advisor{profile.advisorCover ? ' (temporary)' : ''}</span>
+        <strong>{advisor.fullName}</strong>
+        <a href={`mailto:${advisor.gucEmail}`} className="text-footnote">
+          {advisor.gucEmail}
+        </a>
+      </span>
+      <MessageButton size="md">Message</MessageButton>
+    </section>
   );
 }
 
