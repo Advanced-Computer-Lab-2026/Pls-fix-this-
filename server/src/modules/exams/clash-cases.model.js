@@ -1,5 +1,5 @@
 // Model: one exam clash of one advising student: two (or more) of their midterms, or finals, at the
-// same time. Opened when the schedule is published. The student or their advisor chooses how to sit
+// same time. Opened when the schedule is published. The student chooses how to sit
 // them; a back-to-back choice is approved by the coordinator, who assigns the hall.
 // The status (Open, Awaiting approval, Arranged, Resolved) is not stored: it follows from choice and decision.
 import mongoose from 'mongoose';

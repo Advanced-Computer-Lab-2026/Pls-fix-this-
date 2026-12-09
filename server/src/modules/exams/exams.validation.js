@@ -65,7 +65,7 @@ export const decisionSchema = Joi.object({
   note: Joi.string().trim().max(500).allow(''),
 });
 
-// GET /exams/timetable?termId=&studentId=  (studentId: staff and advisors; students see their own)
+// GET /exams/timetable?termId=&studentId=  (studentId: the administrator; students see their own)
 export const timetableQuerySchema = Joi.object({ termId: fields.termId.required(), studentId: objectId });
 
 export const idParamSchema = Joi.object({ id: objectId.required() });

@@ -1,7 +1,7 @@
 // API tests for exam schedules and exam clashes: staff enter and publish midterms, finals and make-ups,
 // see the clash report and swap exams only when no major or student gets a new clash; publishing
-// opens a case for each advising student with a clash; the student or advisor chooses back-to-back
-// (approved by the coordinator) or the alternative (arranged at once). Run against Timeplex_test.
+// opens a case for each advising student with a clash; the student chooses back-to-back (advisors
+// have no part) (approved by the coordinator) or the alternative (arranged at once). Run against Timeplex_test.
 import 'dotenv/config';
 import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -155,7 +155,10 @@ describe('exam schedule: entering and checking', () => {
   });
 
   it('the clash report shows no cohort clash and Mona\'s clash', SLOW, async () => {
-    const res = await api().get(`${URL}/clash-report`).query({ termId: String(term._id), kind: 'midterm' }).set(as('coordinator'));
+    // The coordinator has no part in the exam schedule
+    assertError(await api().get(`${URL}/clash-report`).query({ termId: String(term._id), kind: 'midterm' }).set(as('coordinator')), 403);
+    assertError(await api().get(URL).query({ termId: String(term._id), kind: 'midterm' }).set(as('coordinator')), 403);
+    const res = await api().get(`${URL}/clash-report`).query({ termId: String(term._id), kind: 'midterm' }).set(as('admin'));
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.data.summary.cohortClashes, 0);
     assert.equal(res.body.data.summary.studentClashes, 1);
@@ -189,33 +192,36 @@ describe('exam schedule: entering and checking', () => {
 describe('exam clashes: midterms', () => {
   let caseId;
 
-  it('publishing opens a case for the advising student and tells her and her advisor', SLOW, async () => {
+  it('publishing opens a case for the advising student and tells her (not her advisor)', SLOW, async () => {
     // Only the administrator enters, changes and publishes the exam schedule
     assertError(await api().post(`${URL}/publish`).set(as('coordinator')).send({ termId: String(term._id), kind: 'midterm' }), 403);
     const res = await api().post(`${URL}/publish`).set(as('admin')).send({ termId: String(term._id), kind: 'midterm' });
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.data.casesOpened, 1);
     assert.equal(await Notification.countDocuments({ user: users.mona._id, title: /Midterm clash/ }), 1);
-    assert.equal(await Notification.countDocuments({ user: users.advisor._id, title: /Midterm clash for Mona Adel/ }), 1);
+    assert.equal(await Notification.countDocuments({ user: users.advisor._id, title: /clash/i }), 0);
     assertError(await api().patch(`${URL}/${exams.mMath}`).set(as('coordinator')).send({ startTime: '10:00' }), 403);
     assertError(await api().post(`${URL}/publish`).set(as('admin')).send({ termId: String(term._id), kind: 'midterm' }), 409);
   });
 
-  it('the student, her advisor and staff see the case; others do not', SLOW, async () => {
+  it('the student and the administrator see the case; advisors and others do not', SLOW, async () => {
     const mine = await api().get(`${URL}/clashes`).set(as('mona'));
     assert.equal(mine.status, 200, mine.text);
     assert.equal(mine.body.data.length, 1);
     caseId = mine.body.data[0].id;
     assert.equal(mine.body.data[0].status, 'Open');
     assert.equal(mine.body.data[0].deadline, addDays(M1, -3));
-    assert.equal((await api().get(`${URL}/clashes`).set(as('advisor'))).body.data.length, 1);
-    assert.equal((await api().get(`${URL}/clashes`).set(as('coordinator'))).body.data.length, 1);
-    assert.equal((await api().get(`${URL}/clashes`).set(as('otherAdvisor'))).body.data.length, 0);
+    // Advisors have no part in exam clashes
+    assertError(await api().get(`${URL}/clashes`).set(as('advisor')), 403);
+    assertError(await api().get(`${URL}/clashes/${caseId}`).set(as('advisor')), 403);
+    // The coordinator only sees back-to-back requests, and there is none yet
+    assert.equal((await api().get(`${URL}/clashes`).set(as('coordinator'))).body.data.length, 0);
+    assertError(await api().get(`${URL}/clashes/${caseId}`).set(as('coordinator')), 404);
+    assert.equal((await api().get(`${URL}/clashes`).set(as('admin'))).body.data.length, 1);
     assert.equal((await api().get(`${URL}/clashes`).set(as('normal'))).body.data.length, 0);
-    assertError(await api().get(`${URL}/clashes/${caseId}`).set(as('otherAdvisor')), 404);
   });
 
-  it('reminds the student and advisor once when the deadline is close', SLOW, async () => {
+  it('reminds the student once when the deadline is close', SLOW, async () => {
     const nearDeadline = new Date(`${addDays(M1, -4)}T08:00:00Z`);
     assert.equal((await runClashReminders(nearDeadline)).reminded, 1);
     assert.equal((await runClashReminders(nearDeadline)).reminded, 0);
@@ -248,7 +254,10 @@ describe('exam clashes: midterms', () => {
     assert.equal(chose.status, 200, chose.text);
     assert.equal(chose.body.data.status, 'Awaiting approval');
     assert.equal(await Notification.countDocuments({ user: users.coordinator._id, title: /Back-to-back midterms to approve/ }), 1);
-    assertError(await api().post(`${URL}/clashes/${caseId}/choice`).set(as('advisor')).send({ planId: 'back-to-back' }), 409);
+    // Now the request reaches the coordinator's list
+    assert.equal((await api().get(`${URL}/clashes`).set(as('coordinator'))).body.data.length, 1);
+    assertError(await api().post(`${URL}/clashes/${caseId}/choice`).set(as('mona')).send({ planId: 'back-to-back' }), 409);
+    assertError(await api().post(`${URL}/clashes/${caseId}/choice`).set(as('advisor')).send({ planId: 'back-to-back' }), 403);
     assertError(await api().patch(`${URL}/clashes/${caseId}/decision`).set(as('advisor')).send({ decision: 'reject' }), 403);
 
     const rejected = await api().patch(`${URL}/clashes/${caseId}/decision`).set(as('coordinator')).send({ decision: 'reject', note: 'No clash hall that morning' });
@@ -257,14 +266,14 @@ describe('exam clashes: midterms', () => {
     assert.equal(await Notification.countDocuments({ user: users.mona._id, title: /not approved/ }), 1);
   });
 
-  it('the advisor chooses the alternate midterm: arranged at once, with an email', SLOW, async () => {
+  it('the student chooses the alternate midterm: arranged at once, with an email', SLOW, async () => {
     outbox.length = 0;
-    const { body } = await api().get(`${URL}/clashes/${caseId}`).set(as('advisor'));
+    const { body } = await api().get(`${URL}/clashes/${caseId}`).set(as('mona'));
     const moveMath = body.data.plans.find((p) => p.moved[0]?.courseCode === 'MATH 103');
-    const res = await api().post(`${URL}/clashes/${caseId}/choice`).set(as('advisor')).send({ planId: moveMath.id });
+    const res = await api().post(`${URL}/clashes/${caseId}/choice`).set(as('mona')).send({ planId: moveMath.id });
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.data.status, 'Arranged');
-    assert.equal(res.body.data.choice.byRole, 'advisor');
+    assert.equal(res.body.data.choice.byRole, 'student');
     assert.deepEqual(res.body.data.history.map((h) => h.action), ['opened', 'reminded', 'chosen', 'rejected', 'chosen']);
     const [mail] = emailsTo(users.mona.gucEmail);
     assert.match(mail.subject, /Midterm clash arranged/);
@@ -278,9 +287,10 @@ describe('exam clashes: midterms', () => {
     assert.equal(math.arrangement, 'alternate_midterm');
     assert.equal(math.date, F1);
     assert.equal(res.body.data.rows.length, 3); // finals are not published yet
-    // An advisor sees their student's timetable; another advisor does not
-    assert.equal((await api().get(`${URL}/timetable`).query({ termId: String(term._id), studentId: String(users.mona._id) }).set(as('advisor'))).status, 200);
-    assertError(await api().get(`${URL}/timetable`).query({ termId: String(term._id), studentId: String(users.mona._id) }).set(as('otherAdvisor')), 404);
+    // The administrator sees her timetable; advisors and the coordinator do not
+    assert.equal((await api().get(`${URL}/timetable`).query({ termId: String(term._id), studentId: String(users.mona._id) }).set(as('admin'))).status, 200);
+    assertError(await api().get(`${URL}/timetable`).query({ termId: String(term._id), studentId: String(users.mona._id) }).set(as('advisor')), 403);
+    assertError(await api().get(`${URL}/timetable`).query({ termId: String(term._id), studentId: String(users.mona._id) }).set(as('coordinator')), 403);
     const pdf = await api().get(`${URL}/timetable/pdf`).query({ termId: String(term._id) }).set(as('mona'));
     assert.equal(pdf.status, 200);
     assert.match(pdf.headers['content-type'], /pdf/);
@@ -301,9 +311,9 @@ describe('exam clashes: finals', () => {
   it('publishing finals opens her final clash: back-to-back (6 hours) or a make-up, with warnings', SLOW, async () => {
     const pub = await api().post(`${URL}/publish`).set(as('admin')).send({ termId: String(term._id), kind: 'final' });
     assert.equal(pub.body.data.casesOpened, 1);
-    const list = await api().get(`${URL}/clashes`).query({ kind: 'final' }).set(as('advisor'));
+    const list = await api().get(`${URL}/clashes`).query({ kind: 'final' }).set(as('mona'));
     caseId = list.body.data[0].id;
-    const { body } = await api().get(`${URL}/clashes/${caseId}`).set(as('advisor'));
+    const { body } = await api().get(`${URL}/clashes/${caseId}`).set(as('mona'));
     const plans = body.data.plans;
     assert.equal(plans[0].totalMinutes, 360);
     assert.equal(plans[0].valid, true);
@@ -314,7 +324,7 @@ describe('exam clashes: finals', () => {
   });
 
   it('the coordinator approves back-to-back with a hall and the order', SLOW, async () => {
-    await api().post(`${URL}/clashes/${caseId}/choice`).set(as('advisor')).send({ planId: 'back-to-back' });
+    await api().post(`${URL}/clashes/${caseId}/choice`).set(as('mona')).send({ planId: 'back-to-back' });
     assertError(await api().patch(`${URL}/clashes/${caseId}/decision`).set(as('coordinator')).send({ decision: 'approve', hall: 'H12', firstCourseCode: 'MATH 103' }), 400, /first exam must be one of/);
     outbox.length = 0;
     const res = await api().patch(`${URL}/clashes/${caseId}/decision`).set(as('coordinator')).send({ decision: 'approve', hall: 'H12', firstCourseCode: 'CSEN 501' });

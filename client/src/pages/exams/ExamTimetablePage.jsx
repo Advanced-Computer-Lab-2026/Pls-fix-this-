@@ -1,8 +1,8 @@
 // A student's exam timetable for a term: the published midterms and finals, with every clash
 // arrangement applied (back-to-back, alternate midterm, make-up final). Students open their own
-// (/my-exams); advisors and staff open a student's (/exam-timetable/:studentId). Also as a PDF.
+// (/my-exams); the administrator opens a student's (/exam-timetable/:studentId). Also as a PDF.
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useSession } from '../../session/SessionContext.jsx';
@@ -16,9 +16,8 @@ import './exams.css';
 export function ExamTimetablePage() {
   const { studentId } = useParams();
   const { user } = useSession();
-  // The administrator builds the schedule but doesn't handle clash cases. Staff come from Student clashes.
+  // The administrator builds the schedule but doesn't handle clash cases; they come from Student clashes.
   const isAdmin = user?.role === 'administrator';
-  const isStaff = isAdmin || user?.role === 'coordinator';
   const toast = useToast();
   const { data: terms } = useTerms();
   const [query] = useQueryState();
@@ -38,17 +37,21 @@ export function ExamTimetablePage() {
     }
   }
 
-  const caseLink = (row) => (row.caseId && !isAdmin ? <Link to={`/exam-clashes/${row.caseId}`}>{row.note}</Link> : row.note);
+  // A clash is only flagged in red here (the choice is made on its Exam clashes page). Other
+  // arrangements keep their short note for the student; the administrator sees just the badges.
+  const isClash = (r) => r.arrangement === 'clash';
+  const showNote = (r) => r.note && !isClash(r) && !isAdmin;
+  const flag = (r, content) => (isClash(r) ? <span className="exam-clash-flag">{content}</span> : content);
   const columns = [
-    { key: 'date', header: 'Day', render: (r) => <strong>{formatDay(r.date, true)}</strong> },
-    { key: 'time', header: 'Time', render: (r) => examTime(r) || <span className="text-secondary">Set with its final</span> },
-    { key: 'course', header: 'Course', render: (r) => <span className="cell-two"><strong>{r.courseCode}</strong><span className="text-secondary">{r.courseName}</span></span> },
+    { key: 'date', header: 'Day', render: (r) => flag(r, <strong>{formatDay(r.date, true)}</strong>) },
+    { key: 'time', header: 'Time', render: (r) => flag(r, examTime(r)) || <span className="text-secondary">Set with its final</span> },
+    { key: 'course', header: 'Course', render: (r) => <span className="cell-two">{flag(r, <strong>{r.courseCode}</strong>)}<span className="text-secondary">{r.courseName}</span></span> },
     { key: 'label', header: 'Exam', render: (r) => r.label },
     { key: 'arrangement', header: 'Arrangement', wrap: true, render: (r) => (
-      r.arrangement || r.note ? (
+      r.arrangement || showNote(r) ? (
         <span className="cell-two">
           {r.arrangement && <Badge tone={ARRANGEMENT[r.arrangement].tone}>{ARRANGEMENT[r.arrangement].label}</Badge>}
-          {r.note && <span className="text-footnote">{caseLink(r)}</span>}
+          {showNote(r) && <span className="text-footnote">{r.note}</span>}
         </span>
       ) : '—'
     ) },
@@ -60,7 +63,7 @@ export function ExamTimetablePage() {
       <PageHeader
         title={title}
         subtitle={studentId && data ? data.student.studentId : 'Your midterms and finals, with any clash arrangement.'}
-        back={studentId ? (isStaff ? { to: termId ? `/exam-student-clashes?termId=${termId}` : '/exam-student-clashes', label: 'Student clashes' } : { to: '/exam-clashes', label: 'Exam clashes' }) : undefined}
+        back={studentId ? { to: termId ? `/exam-student-clashes?termId=${termId}` : '/exam-student-clashes', label: 'Student clashes' } : undefined}
         actions={data?.rows.length > 0 && <Button icon="download" onClick={download} loading={downloading}>Download PDF</Button>}
       />
       <Toolbar>

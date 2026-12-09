@@ -2,7 +2,6 @@
 // sat (with their times), how long it takes, and Approve / Don't approve. The approval dialog asks
 // for the hall and which exam comes first, and shows the times that order gives.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Badge, Button, Dialog, Field, Input, Notice, TextArea } from '../../components/ui';
 import { ROLE_LABEL, formatDay, hours, time12, when } from './examFormat.js';
 
@@ -63,12 +62,12 @@ export function RequestCard({ clash, onApprove, onReject, showStudent = true }) 
       <footer className="b2b-foot">
         <span className="text-footnote text-secondary">
           Asked by the {ROLE_LABEL[clash.choice.byRole].toLowerCase()}, {when(clash.choice.at)}
-          {' · '}<Link to={`/exam-clashes/${clash.id}`}>Details</Link>
         </span>
         {clash.canDecide && (
-          <span className="exam-row-actions">
-            <Button variant="destructive" size="sm" onClick={() => onReject(clash)}>Don’t approve</Button>
-            <Button variant="primary" size="sm" icon="check" onClick={() => onApprove(clash)}>Approve</Button>
+          <span className="exam-row-actions b2b-actions">
+            {showStudent && <Button icon="info" to={`/exam-clashes/${clash.id}`}>View details</Button>}
+            <Button variant="destructive" icon="close" onClick={() => onReject(clash)}>Don’t approve</Button>
+            <Button variant="primary" icon="check" onClick={() => onApprove(clash)}>Approve</Button>
           </span>
         )}
       </footer>
@@ -97,7 +96,7 @@ export function DecisionDialog({ mode, clash, working, onClose, onSubmit }) {
       title={approve ? `Approve back-to-back for ${clash.student.fullName}` : `Don’t approve back-to-back for ${clash.student.fullName}`}
       description={approve
         ? 'Choose the hall and which exam comes first. The student stays supervised between the exams and gets a confirmation email.'
-        : 'The choice is cleared, and the student and their advisor are told to choose another way before the deadline.'}
+        : 'The choice is cleared, and the student is told to choose another way before the deadline.'}
       submitLabel={approve ? 'Approve' : 'Don’t approve'}
       destructive={!approve}
       submitting={working}

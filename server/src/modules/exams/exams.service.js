@@ -1,12 +1,12 @@
 // Service: exam schedules and exam clashes.
 //   - The administrator enters a term's midterms, finals and make-up finals, may swap two exams when
-//     the swap creates no new clash, and publishes the schedule; coordinators see it and the clash
-//     report. An exam never clashes for a whole major and semester. A published schedule can still
+//     the swap creates no new clash, and publishes the schedule (the clash report is theirs too).
+//     An exam never clashes for a whole major and semester. A published schedule can still
 //     change: the registered students are told, and the clash cases follow (new clashes open a case,
 //     clashes that are gone are resolved, arranged alternate midterms and make-ups move with their exam).
 //   - Publishing midterms or finals opens a clash case for every advising student with two (or
-//     more) exams at the same time. The student or their advisor chooses how to sit them; back-to-back
-//     is approved by the coordinator (who assigns the hall); the alternatives are arranged at once.
+//     more) exams at the same time. The student chooses how to sit them (advisors have no part);
+//     back-to-back is approved by the coordinator (who assigns the hall); the alternatives are arranged at once.
 //   - Every student has a personal exam timetable (on screen and as a PDF) with the arrangements.
 // Data of other modules comes through their services: terms, courses, offerings, schedules, users.
 import Exam from './exams.model.js';
@@ -168,7 +168,6 @@ async function syncClashCases(termId, kind, now) {
     const clashes = live.has(`${c.student}|${c.examKey}`);
     const student = people.get(String(c.student));
     const own = c.exams.map((id) => examOf.get(String(id))).filter(Boolean);
-    const advisorId = student?.advisorId?._id ?? student?.advisorId;
     if (!c.resolvedAt && !clashes) {
       const done = await ClashCase.updateOne(
         { _id: c._id, resolvedAt: null },
@@ -178,7 +177,6 @@ async function syncClashCases(termId, kind, now) {
       casesResolved += 1;
       const content = notificationText.resolved({ kind, exams: own });
       await tell(student?._id, content);
-      if (student) await tell(advisorId, { ...content, message: `${student.fullName} (${student.studentId}): ${content.message}` });
     } else if (c.resolvedAt && clashes) {
       const done = await ClashCase.updateOne(
         { _id: c._id, resolvedAt: { $ne: null } },
@@ -191,7 +189,6 @@ async function syncClashCases(termId, kind, now) {
       casesReopened += 1;
       const deadline = choiceDeadline(own);
       await tell(student?._id, notificationText.opened({ kind, exams: own, deadline }));
-      if (student) await tell(advisorId, notificationText.openedForAdvisor({ kind, exams: own, student, deadline }));
     }
   }
   const casesOpened = await openClashCases(term, kind, now);
@@ -224,7 +221,6 @@ async function refreshArrangements(termId, now) {
     if (caseStatus(c) === 'Arranged' && student) {
       const content = notificationText.arrangementMoved({ kind: c.kind, summary });
       await tell(student._id, content);
-      await tell(student.advisorId?._id ?? student.advisorId, { ...content, message: `${student.fullName} (${student.studentId}): ${content.message}` });
     }
   }
   return updated;
@@ -428,31 +424,34 @@ async function openClashCases(term, kind, now) {
     opened += 1;
     const deadline = choiceDeadline(clash.exams);
     await tell(student._id, notificationText.opened({ kind, exams: clash.exams.map((e) => ({ ...e, kind })), deadline }));
-    await tell(student.advisorId?._id ?? student.advisorId, notificationText.openedForAdvisor({ kind, exams: clash.exams, student, deadline }));
   }
   return opened;
 }
 
 // --- Clash cases ------------------------------------------------------------------------------
 
-// Who may see a case: its student, their advisor, coordinators and administrators
+// A coordinator only deals with back-to-back requests: a case whose chosen plan sits exams back to
+// back, or one whose request a coordinator already turned down
+const backToBackRequested = (clashCase) =>
+  Boolean(clashCase.choice?.backToBack?.length) || (clashCase.history ?? []).some((h) => h.action === 'rejected');
+
+// Who may see a case: its student, coordinators (back-to-back requests) and administrators.
+// Advisors have no part in exam clashes.
 function canSee(user, student) {
   if (STAFF.includes(user.role)) return true;
   if (user.role === 'student') return String(student._id) === user.id;
-  if (user.role === 'advisor') return String(student.advisorId?._id ?? student.advisorId) === user.id;
   return false;
 }
 
-// Who may choose for a case: its student or their advisor
-const canChooseFor = (user, student) =>
-  (user.role === 'student' && String(student._id) === user.id) ||
-  (user.role === 'advisor' && String(student.advisorId?._id ?? student.advisorId) === user.id);
+// Only the student chooses how to sit their clashing exams
+const canChooseFor = (user, student) => user.role === 'student' && String(student._id) === user.id;
 
 async function loadCase(user, id) {
   const clashCase = await ClashCase.findById(id).populate('term', 'academicYear season').lean();
   if (!clashCase) throw new NotFoundError('Clash case not found');
   const student = (await studentsById([clashCase.student])).get(String(clashCase.student));
   if (!student || !canSee(user, student)) throw new NotFoundError('Clash case not found');
+  if (user.role === 'coordinator' && !backToBackRequested(clashCase)) throw new NotFoundError('Clash case not found');
   const exams = (await Exam.find({ _id: { $in: clashCase.exams } }).populate('course', 'code name recommendedFor').lean()).map(examView);
   return { clashCase, student, exams };
 }
@@ -493,11 +492,12 @@ const STATUS_FILTER = {
   Resolved: { resolvedAt: { $ne: null } },
 };
 
-// The cases a user may see: a student's own, an advisor's students', or all (coordinator, admin)
+// The cases a user may see: a student's own, the back-to-back requests
+// (coordinator), or all (administrator)
 export async function listCases(user, { termId, kind, status } = {}, now = new Date()) {
   const filter = { ...(termId && { term: termId }), ...(kind && { kind }), ...(status && STATUS_FILTER[status]) };
   if (user.role === 'student') filter.student = user.id;
-  if (user.role === 'advisor') filter.student = { $in: (await findStudents({ advisorId: user.id })).map((s) => s._id) };
+  if (user.role === 'coordinator') filter['choice.backToBack.0'] = { $exists: true };
   const cases = await ClashCase.find(filter).populate('term', 'academicYear season').sort({ createdAt: -1 }).lean();
   const [people, exams] = await Promise.all([
     studentsById(cases.map((c) => c.student)),
@@ -549,11 +549,11 @@ export async function getCase(user, id, now = new Date()) {
 
 const actor = async (user) => (await findUserById(user.id))?.fullName ?? user.name;
 
-// The student or their advisor chooses one of the valid plans (before the deadline)
+// The student chooses one of the valid plans (before the deadline)
 export async function chooseOption(user, id, { planId, note }, now = new Date()) {
   const loaded = await loadCase(user, id);
   const { clashCase, student, exams } = loaded;
-  if (!canChooseFor(user, student)) throw new ForbiddenError('Only the student or their advisor can choose how to sit these exams');
+  if (!canChooseFor(user, student)) throw new ForbiddenError('Only the student can choose how to sit these exams');
   if (caseStatus(clashCase) !== 'Open') throw new ConflictError('A choice was already made for this clash');
   if (!choiceOpen(exams, cairoCalendarDate(now))) throw new ConflictError(`The deadline to choose (${choiceDeadline(exams)}) has passed. Please contact the coordinator`);
 
@@ -588,14 +588,13 @@ export async function chooseOption(user, id, { planId, note }, now = new Date())
 async function announceArranged(clashCase, student, summary, hall) {
   const content = notificationText.arranged({ kind: clashCase.kind, summary: hall ? `${summary}, in ${hall}` : summary });
   await tell(student._id, content);
-  await tell(student.advisorId?._id ?? student.advisorId, { ...content, message: `${student.fullName} (${student.studentId}): ${content.message}` });
   await emailStudent(student, arrangedEmail({ student, kind: clashCase.kind, summary, hall }), `exam-clash-${clashCase._id}-arranged`);
 }
 
-// The student or advisor takes back a back-to-back request that is waiting for approval
+// The student takes back a back-to-back request that is waiting for approval
 export async function withdrawChoice(user, id, now = new Date()) {
   const { clashCase, student } = await loadCase(user, id);
-  if (!canChooseFor(user, student)) throw new ForbiddenError('Only the student or their advisor can withdraw this choice');
+  if (!canChooseFor(user, student)) throw new ForbiddenError('Only the student can withdraw this choice');
   if (caseStatus(clashCase) !== 'Awaiting approval') throw new ConflictError('Only a back-to-back request waiting for approval can be withdrawn');
   const byName = await actor(user);
   await ClashCase.updateOne(
@@ -632,7 +631,6 @@ export async function decideCase(user, id, { decision, hall, firstCourseCode, no
     );
     const content = notificationText.rejected({ kind: clashCase.kind, note: note?.trim() });
     await tell(student._id, content);
-    await tell(student.advisorId?._id ?? student.advisorId, { ...content, message: `${student.fullName} (${student.studentId}): ${content.message}` });
   }
   return getCase(user, id, now);
 }
@@ -640,7 +638,7 @@ export async function decideCase(user, id, { decision, hall, firstCourseCode, no
 // --- Personal exam timetable --------------------------------------------------------------------
 
 // A student's published midterms and finals of a term, with their clash arrangements applied.
-// studentId: the account id (students may only ask for their own; advisors for their students)
+// studentId: the account id (students may only ask for their own; the administrator for anyone)
 export async function getTimetable(user, { termId, studentId }, now = new Date()) {
   const targetId = user.role === 'student' ? user.id : studentId;
   if (!targetId) throw new AppError(400, 'studentId is required');
@@ -731,7 +729,7 @@ export function writeTimetablePdf(timetable, stream) {
 
 // --- Reminders --------------------------------------------------------------------------------
 
-// Open cases close to their deadline: the student and the advisor are reminded once
+// Open cases close to their deadline: the student is reminded once
 export async function runClashReminders(now = new Date()) {
   const today = cairoCalendarDate(now);
   const open = await ClashCase.find({ choice: null, reminderSentAt: null, resolvedAt: null }).lean();
@@ -751,7 +749,6 @@ export async function runClashReminders(now = new Date()) {
     const student = people.get(String(c.student));
     const content = notificationText.reminder({ kind: c.kind, exams: own, deadline: choiceDeadline(own) });
     await tell(student?._id, content);
-    if (student) await tell(student.advisorId?._id ?? student.advisorId, { ...content, message: `${student.fullName} (${student.studentId}): ${content.message}` });
     reminded += 1;
   }
   return { reminded };

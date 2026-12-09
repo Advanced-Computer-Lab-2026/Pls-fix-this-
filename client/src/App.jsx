@@ -144,13 +144,13 @@ export default function App() {
             <Route path="/study-rooms/mine" element={<MyRoomBookingsPage />} />
             <Route path="/my-exams" element={<ExamTimetablePage key="mine" />} />
           </Route>
-          {/* Exam clashes: an advising student's own, an advisor's students', all for the coordinator.
-              Normal students have no exam clashes, and the administrator only builds the schedule. */}
-          <Route element={<ProtectedRoute roles={['student', 'advisor', 'coordinator']} advisingStudentsOnly />}>
+          {/* Exam clashes: an advising student's own; the coordinator's back-to-back requests.
+              Normal students and advisors have no part, and the administrator only builds the schedule. */}
+          <Route element={<ProtectedRoute roles={['student', 'coordinator']} advisingStudentsOnly />}>
             <Route path="/exam-clashes" element={<ExamClashesPage />} />
             <Route path="/exam-clashes/:id" element={<ExamClashDetailsPage />} />
           </Route>
-          <Route element={<ProtectedRoute roles={['advisor', ...STAFF]} />}>
+          <Route element={<ProtectedRoute roles={['administrator']} />}>
             <Route path="/exam-timetable/:studentId" element={<ExamTimetablePage key="student" />} />
           </Route>
           <Route element={<ProtectedRoute roles={['administrator']} />}>
@@ -185,6 +185,9 @@ export default function App() {
             <Route path="/activity-history" element={<ActivityHistoryPage />} />
             {/* Team 1: Financial records (reqs 98-100, 127) */}
             <Route path="/financial-records" element={<FinancialRecordsPage />} />
+          </Route>
+          {/* The exam schedule: the administrator only (the coordinator just decides back-to-back requests) */}
+          <Route element={<ProtectedRoute roles={['administrator']} />}>
             <Route path="/exam-schedule" element={<ExamSchedulePage />} />
             <Route path="/exam-student-clashes" element={<StudentClashesPage />} />
           </Route>

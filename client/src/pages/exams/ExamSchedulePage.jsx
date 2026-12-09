@@ -210,7 +210,7 @@ export function ExamSchedulePage() {
         title={`Publish the ${KINDS.find((k) => k.id === kind).label.toLowerCase()}?`}
         message={
           clashKind
-            ? `Students see the schedule, and every advising student with a clash (${clashCount} now) and their advisor are told to choose how to sit the clashing exams. You can still change it afterwards.`
+            ? `Students see the schedule, and every advising student with a clash (${clashCount} now) is told to choose how to sit the clashing exams. You can still change it afterwards.`
             : 'Students see the make-up finals. You can still change them afterwards.'
         }
         confirmLabel="Publish"

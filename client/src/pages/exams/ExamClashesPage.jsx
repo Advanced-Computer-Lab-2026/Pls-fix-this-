@@ -1,7 +1,6 @@
 // Exam clashes: the cases opened when a midterm or final schedule was published, midterms and finals
-// apart. An advising student sees their own, an advisor their students', coordinators and
-// administrators every case. The coordinator's back-to-back requests come first, as cards to approve
-// or turn down right there.
+// apart. An advising student sees their own (advisors have no part). The coordinator sees only
+// the back-to-back requests waiting for a decision, as cards to approve or turn down right there.
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
@@ -49,7 +48,7 @@ export function ExamClashesPage() {
       await api.patch(`/exams/clashes/${deciding.clash.id}/decision`, body);
       toast.success(body.decision === 'approve'
         ? `Approved for ${deciding.clash.student.fullName}. They are emailed the arrangement.`
-        : `Not approved. ${deciding.clash.student.fullName} and their advisor are told to choose again.`);
+        : `Not approved. ${deciding.clash.student.fullName} is told to choose again.`);
       setDeciding(null);
       reload();
     } catch (err) {
@@ -68,22 +67,18 @@ export function ExamClashesPage() {
     { key: 'status', header: 'Status', render: (c) => <Badge tone={CASE_STATUS[c.status].tone}>{CASE_STATUS[c.status].label}</Badge> },
   ].filter(Boolean);
 
-  return (
-    <>
-      <PageHeader
-        title="Exam clashes"
-        subtitle={isStudent
-          ? 'Exams of yours at the same time. Choose how to sit them before the deadline.'
-          : 'Advising students with two exams at the same time, and how each clash is solved.'}
-      />
-      <Tabs tabs={KIND_TABS} value={kind} onChange={(id) => setQuery({ kind: id })} label="Midterms or finals" />
-      {error && <Notice tone="danger">{error.message}</Notice>}
-
-      {isCoordinator && requests.length > 0 && (
-        <Panel
-          title={`Back-to-back requests to decide (${requests.length})`}
-          description="Each student would sit their clashing exams one after the other in a supervised hall."
-        >
+  if (isCoordinator) {
+    return (
+      <>
+        <PageHeader
+          title="Back-to-back requests"
+          subtitle="Students who asked to sit their clashing exams one after the other in a supervised hall. Approve with a hall, or turn the request down."
+        />
+        <Tabs tabs={KIND_TABS.map((t) => ({ ...t, label: t.id === 'final' ? 'Finals' : 'Midterms' }))} value={kind} onChange={(id) => setQuery({ kind: id })} label="Midterms or finals" />
+        {error && <Notice tone="danger">{error.message}</Notice>}
+        {loading && !data ? (
+          <Panel><p className="text-secondary">Loading requests…</p></Panel>
+        ) : requests.length ? (
           <div className="b2b-list">
             {requests.map((c) => (
               <RequestCard
@@ -94,8 +89,28 @@ export function ExamClashesPage() {
               />
             ))}
           </div>
-        </Panel>
-      )}
+        ) : (
+          <Panel>
+            <EmptyState icon="exam" title={`No ${kind} requests to decide`}>
+              When a student asks for back-to-back {kind === 'final' ? 'finals' : 'midterms'}, the request shows here.
+            </EmptyState>
+          </Panel>
+        )}
+        <DecisionDialog mode={deciding?.mode} clash={deciding?.clash} working={working} onClose={() => setDeciding(null)} onSubmit={decide} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Exam clashes"
+        subtitle={isStudent
+          ? 'Exams of yours at the same time. Choose how to sit them before the deadline.'
+          : 'Advising students with two exams at the same time, and how each clash is solved.'}
+      />
+      <Tabs tabs={KIND_TABS} value={kind} onChange={(id) => setQuery({ kind: id })} label="Midterms or finals" />
+      {error && <Notice tone="danger">{error.message}</Notice>}
 
       <Tabs tabs={statusTabs} value={status} onChange={(id) => setQuery({ status: id === 'all' ? '' : id })} variant="segmented" label="Status" />
       {!loading && data && !shown.length ? (

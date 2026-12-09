@@ -58,10 +58,11 @@ const ITEMS = {
   // Exams: staff enter and publish the schedules; advising students choose how to sit clashing exams
   examSchedule: { to: '/exam-schedule', label: 'Exam schedule', icon: 'exam' },
   examClashes: { to: '/exam-clashes', label: 'Exam clashes', icon: 'exam' },
+  // The coordinator's only exam page: back-to-back requests to approve or turn down
+  backToBackRequests: { to: '/exam-clashes', label: 'Exam clashes', icon: 'exam' },
   studentClashes: { to: '/exam-student-clashes', label: 'Student clashes', icon: 'students' },
   myExams: { to: '/my-exams', label: 'My exams', icon: 'exam' },
   examsGroup: { label: 'Exams', icon: 'exam', children: ['myExams', 'examClashes'] },
-  staffExams: { label: 'Exams', icon: 'exam', children: ['examSchedule', 'studentClashes', 'examClashes'] },
   adminExams: { label: 'Exams', icon: 'exam', children: ['examSchedule', 'studentClashes'] },
 };
 
@@ -82,9 +83,9 @@ const MENUS = {
     'examsGroup',
     'studyRooms',
   ],
-  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'examClashes', 'sickLeaveGroup', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'staffExams', 'activity', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'backToBackRequests', 'activity', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'adminExams', 'roomsAdmin', 'profile'],
 };
 

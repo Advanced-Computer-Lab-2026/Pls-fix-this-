@@ -48,8 +48,8 @@ export function StudentClashesPage() {
       {data && rows.length > 0 && (
         <Notice tone="info">
           {data.published
-            ? `The ${kind === 'final' ? 'finals' : 'midterms'} are published: the ${advising} advising student${advising === 1 ? ' was' : 's were'} and their advisors asked to choose how to sit the clashing exams.`
-            : `Not published yet. Publishing asks the ${advising} advising student${advising === 1 ? '' : 's'} and their advisors to choose how to sit the clashing exams. A safe swap on the Exam schedule may solve a clash first.`}
+            ? `The ${kind === 'final' ? 'finals' : 'midterms'} are published: the ${advising} advising student${advising === 1 ? ' was' : 's were'} asked to choose how to sit the clashing exams.`
+            : `Not published yet. Publishing asks the ${advising} advising student${advising === 1 ? '' : 's'} to choose how to sit the clashing exams. A safe swap on the Exam schedule may solve a clash first.`}
         </Notice>
       )}
       {data && !rows.length ? (

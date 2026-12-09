@@ -336,10 +336,6 @@ export const notificationText = {
     title: `${KIND_LABEL[kind]} clash: ${exams.map((e) => e.courseCode).join(' and ')}`,
     message: `${exams.map(examLine).join(' and ')} are at the same time. Choose how to sit them by ${deadline}: back-to-back, or the alternative.`,
   }),
-  openedForAdvisor: ({ kind, exams, student, deadline }) => ({
-    title: `${KIND_LABEL[kind]} clash for ${student.fullName}`,
-    message: `${student.fullName} (${student.studentId}) has ${exams.map((e) => e.courseCode).join(' and ')} at the same time. A choice is needed by ${deadline}.`,
-  }),
   awaitingApproval: ({ kind, student, plan }) => ({
     title: `Back-to-back ${KIND_LABEL[kind].toLowerCase()}s to approve`,
     message: `${student.fullName} (${student.studentId}) asks to sit ${plan.backToBack.join(' and ')} back-to-back. Assign a hall to approve it.`,

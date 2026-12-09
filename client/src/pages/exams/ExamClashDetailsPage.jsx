@@ -1,5 +1,5 @@
 // One exam clash: the clashing exams and the ways to sit them, each checked against the student's
-// other exams. The student or their advisor chooses one; back-to-back waits for the coordinator,
+// other exams. The student chooses one; back-to-back waits for the coordinator,
 // who assigns the hall and the order, or turns it down. The alternatives are arranged at once.
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -11,7 +11,7 @@ import {
   Badge, Button, ConfirmDialog, DescriptionList, Field, Notice, Panel, Skeleton, TextArea, useToast,
 } from '../../components/ui';
 import { DecisionDialog, RequestCard } from './BackToBackRequest.jsx';
-import { CASE_STATUS, HISTORY_LABEL, KIND_LABEL, ROLE_LABEL, examList, examTime, formatDay, hours, time12, when } from './examFormat.js';
+import { CASE_STATUS, KIND_LABEL, ROLE_LABEL, examList, examTime, formatDay, hours, time12, when } from './examFormat.js';
 import './exams.css';
 
 export function ExamClashDetailsPage() {
@@ -25,6 +25,7 @@ export function ExamClashDetailsPage() {
   const [withdrawing, setWithdrawing] = useState(false);
   const [deciding, setDeciding] = useState(null); // 'approve' | 'reject'
 
+  const isCoordinator = user?.role === 'coordinator';
   const back = { to: '/exam-clashes', label: 'Exam clashes' };
   if (error) {
     return (
@@ -76,15 +77,19 @@ export function ExamClashDetailsPage() {
         title={`${KIND_LABEL[clash.kind]} clash: ${examList(clash.exams)}`}
         subtitle={isStudent ? clash.term.name : `${clash.student.fullName} (${clash.student.studentId}) · ${clash.term.name}`}
         back={back}
-        actions={<Button icon="terms" to={timetableLink}>Exam timetable</Button>}
+        actions={!isCoordinator && <Button icon="terms" to={timetableLink}>Exam timetable</Button>}
       />
 
+      <div className="exam-stack">
       <Panel title="The clashing exams" actions={<Badge tone={status.tone}>{status.label}</Badge>}>
-        <ul className="exam-clash-exams">
+        <ul className={`exam-clash-exams${clash.status === 'Resolved' ? '' : ' is-clashing'}`}>
           {clash.exams.map((e) => (
             <li key={e.id}>
-              <strong>{e.courseCode}</strong> <span className="text-secondary">{e.courseName}</span>
-              <span>{formatDay(e.date, true)} · {examTime(e)} ({hours(e.durationMinutes)})</span>
+              <span className="exam-clash-course">
+                <strong>{e.courseCode}</strong>
+                <span className="text-secondary">{e.courseName}</span>
+              </span>
+              <span className="exam-clash-when">{formatDay(e.date, true)} · {examTime(e)} ({hours(e.durationMinutes)})</span>
             </li>
           ))}
         </ul>
@@ -145,7 +150,7 @@ export function ExamClashDetailsPage() {
       {clash.status === 'Open' && clash.plans.length > 0 && (
         <Panel
           title="Ways to sit these exams"
-          description={clash.canChoose ? 'Each option is checked against the rest of the exam timetable.' : 'The student or their advisor chooses one of these.'}
+          description={clash.canChoose ? 'Each option is checked against the rest of the exam timetable.' : 'The student chooses one of these.'}
         >
           <div className="exam-plans" role="radiogroup" aria-label="Ways to sit these exams">
             {clash.plans.map((plan) => (
@@ -185,20 +190,7 @@ export function ExamClashDetailsPage() {
         </Panel>
       )}
 
-      <Panel title="History">
-        <ol className="exam-history">
-          {clash.history.map((h, i) => (
-            <li key={i}>
-              <span className="text-footnote text-secondary">{when(h.at)}</span>
-              <span>
-                {HISTORY_LABEL[h.action]}
-                {h.byName && <> · {h.byName} ({ROLE_LABEL[h.role]})</>}
-                {h.note && <span className="text-secondary">: {h.note}</span>}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Panel>
+      </div>
 
       <ConfirmDialog
         open={withdrawing}
@@ -219,7 +211,7 @@ export function ExamClashDetailsPage() {
         onSubmit={async (body) => {
           const ok = await act(
             () => api.patch(`/exams/clashes/${id}/decision`, body),
-            () => (body.decision === 'approve' ? 'Approved. The student is emailed the arrangement.' : 'Not approved. The student and advisor are told to choose again.')
+            () => (body.decision === 'approve' ? 'Approved. The student is emailed the arrangement.' : 'Not approved. The student is told to choose again.')
           );
           if (ok) setDeciding(null);
         }}
