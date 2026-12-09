@@ -39,9 +39,11 @@ describe('req 117: the student notification types', () => {
     ]);
   });
 
-  it('the stored types are the student ones plus general', () => {
+  it('the stored types are the student ones plus general and message (advisor chat)', () => {
     assert.equal(NOTIFICATION_TYPES[0], GENERAL_NOTIFICATION_TYPE);
-    assert.deepEqual(NOTIFICATION_TYPES.slice(1), Object.keys(STUDENT_NOTIFICATION_TYPES));
+    assert.equal(NOTIFICATION_TYPES[1], 'message');
+    assert.deepEqual(NOTIFICATION_TYPES.slice(2), Object.keys(STUDENT_NOTIFICATION_TYPES));
+    assert.equal(isStudentNotificationType('message'), false);
     assert.equal(isStudentNotificationType('general'), false);
     assert.equal(isStudentNotificationType('toString'), false); // not fooled by Object's own keys
   });
