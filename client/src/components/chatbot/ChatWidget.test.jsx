@@ -14,7 +14,8 @@ vi.mock('../../lib/api.js', () => ({
 vi.mock('thinking-orbs', async () => {
   const { createElement } = await import('react');
   return {
-    ThinkingOrb: ({ state, theme }) => createElement('span', { 'data-testid': 'thinking-orb', 'data-state': state, 'data-theme': theme }),
+    ThinkingOrb: ({ state, theme, size }) =>
+      createElement('span', { 'data-testid': 'thinking-orb', 'data-state': state, 'data-theme': theme, 'data-size': size }),
   };
 });
 
@@ -46,10 +47,10 @@ beforeEach(() => {
   api.del.mockResolvedValue(null);
 });
 
-function renderWidget({ studentType = 'advising', path = '/payment-requests' } = {}) {
+function renderWidget({ studentType = 'advising', path = '/payment-requests', userName } = {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <ChatWidget studentType={studentType} userName="Lilian Eskaros" />
+      <ChatWidget studentType={studentType} userName={userName} />
     </MemoryRouter>
   );
 }
@@ -63,12 +64,21 @@ const ask = async (text, reply) => {
 };
 
 describe('ChatWidget', () => {
-  it('greets the student by first name beside the closed launcher, and drops the greeting once open', () => {
-    renderWidget();
-    expect(screen.getByTestId('chat-greeting').textContent).toContain('Need a hand, Lilian?');
+  it('greets the student by first name in the launcher bubble, which goes away once the panel is open', () => {
+    renderWidget({ userName: 'Lillian Adams' });
+    const greeting = screen.getByTestId('chat-greeting');
+    expect(greeting.textContent).toContain('Need a hand, Lillian?');
+    expect(greeting.textContent).toContain('payments, schedule and more');
     expect(screen.getByTestId('chat-launcher').getAttribute('aria-describedby')).toBe('chat-greeting');
     open();
     expect(screen.queryByTestId('chat-greeting')).toBeNull();
+  });
+
+  it('greets without a name when the session has none', () => {
+    renderWidget({ studentType: 'normal' });
+    const greeting = screen.getByTestId('chat-greeting');
+    expect(greeting.textContent).toContain('Need a hand?');
+    expect(greeting.textContent).toContain('group swaps');
   });
 
   it('keeps the send button grey and disabled until something is typed', () => {
@@ -241,6 +251,8 @@ describe('ChatWidget', () => {
     const launcher = screen.getByTestId('chat-launcher');
     expect(launcher.getAttribute('aria-label')).toBe('Open the assistant (still answering)');
     const orb = launcher.querySelector('[data-testid="thinking-orb"]');
+    // thinking-orbs only draws at 20, 32 or 64px; any other size crashes the page
+    expect(['20', '32', '64']).toContain(orb.getAttribute('data-size'));
     expect(orb.dataset.state).toBe('searching');
     // Light dots on the accent colour
     expect(orb.dataset.theme).toBe('dark');

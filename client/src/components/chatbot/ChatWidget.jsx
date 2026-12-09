@@ -3,7 +3,9 @@
 // never changes anything (it links to the page instead). Server side: /api/chatbot, see
 // docs/CHATBOT_IMPLEMENTATION.md. Mounted by AppShell for students only.
 // While an answer is on its way, a Thinking Orbs animation and a few words say what the assistant is
-// doing (chatSteps.js); with the panel closed, the launcher shows the animation instead.
+// doing (chatSteps.js); with the panel closed, the launcher shows the animation in a small badge.
+// The launcher is the assistant's avatar; hovering it (or focusing it) while closed shows a small
+// greeting bubble with the student's first name.
 import { useEffect, useRef, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { Button, Icon, Spinner } from '../ui';
@@ -11,9 +13,8 @@ import { ChatMessage } from './ChatMessage.jsx';
 import { useChat } from './useChat.js';
 import { useShownStep } from './useShownStep.js';
 import { firstName } from '../../pages/home/homeRules.js';
-import avatar from '../../assets/assistant-avatar.png';
+import avatar from '../../assets/chatbot/assistant-avatar.webp';
 import './chatbot.css';
-
 
 // The server refuses longer questions (MAX_MESSAGE_LENGTH in chatbot.rules.js)
 const MAX_LENGTH = 1000;
@@ -34,6 +35,12 @@ const SUGGESTIONS = {
   ],
 };
 
+// What the hover greeting says the assistant can help with, by student type
+const GREETING_TOPICS = {
+  advising: 'your payments, schedule and more',
+  normal: 'your schedule, group swaps and more',
+};
+
 // On a phone the panel covers the page, so following a link closes it
 const isNarrow = () => Boolean(window.matchMedia?.('(max-width: 600px)')?.matches);
 
@@ -47,6 +54,8 @@ export function ChatWidget({ studentType, userName }) {
   const sending = status === 'sending';
   // { orb, label } while waiting for an answer, else null
   const shown = useShownStep(steps, sending);
+  // The student's first name, or null when the session has none
+  const name = userName?.trim() ? firstName(userName) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -125,7 +134,7 @@ export function ChatWidget({ studentType, userName }) {
             {status !== 'loading' && messages.length === 0 && (
               <li className="chat-empty">
                 <div className="chat-welcome" data-testid="chat-welcome">
-                  <p className="chat-welcome-title">Hi {firstName(userName)} 👋</p>
+                  <p className="chat-welcome-title">Hi {name ?? 'there'} 👋</p>
                   <p className="chat-welcome-text">
                     I&rsquo;m Bota. Ask me about Advisely, your schedule or{' '}
                     {studentType === 'advising' ? 'your payments' : 'group swaps'}.
@@ -216,29 +225,36 @@ export function ChatWidget({ studentType, userName }) {
       <button
         ref={launcherRef}
         type="button"
-        className={`chat-launcher${open ? ' is-open' : shown ? ' is-busy' : ' has-avatar'}`}
+        className={`chat-launcher${open ? ' is-open' : ''}`}
         aria-expanded={open}
         aria-label={open ? 'Close the assistant' : shown ? 'Open the assistant (still answering)' : 'Ask the assistant'}
         aria-describedby={open ? undefined : 'chat-greeting'}
         onClick={() => (open ? close() : setOpen(true))}
         data-testid="chat-launcher"
       >
-        {/* Closed while an answer is on its way: the launcher shows the assistant still working. Light
-            dots (theme "dark") on the accent colour, in both appearances. Otherwise the assistant's picture. */}
         {open ? (
           <Icon name="close" size={24} />
-        ) : shown ? (
-          <ThinkingOrb state={shown.orb} size={20} theme="dark" aria-hidden="true" />
         ) : (
-          <img src={avatar} alt="" className="chat-avatar" />
+          <>
+            <img src={avatar} alt="" className="chat-launcher-avatar" />
+            {/* Closed while an answer is on its way: a badge shows the assistant still working. Light
+                dots (theme "dark") on the accent colour, in both appearances. */}
+            {shown && (
+              <span className="chat-launcher-badge">
+                <ThinkingOrb state={shown.orb} size={20} theme="dark" aria-hidden="true" />
+              </span>
+            )}
+          </>
         )}
       </button>
 
-      {/* The greeting beside the closed launcher, shown on hover or keyboard focus (chatbot.css) */}
+      {/* The greeting shown while the closed launcher is hovered or focused (chatbot.css) */}
       {!open && (
         <div id="chat-greeting" className="chat-greeting" role="tooltip" data-testid="chat-greeting">
-          <p className="chat-greeting-title">Need a hand, {firstName(userName)}?</p>
-          <p className="chat-greeting-text">I&rsquo;m here to help with your schedule, payments and more.</p>
+          <p className="chat-greeting-title">{name ? `Need a hand, ${name}?` : 'Need a hand?'}</p>
+          <p className="chat-greeting-text">
+            I&rsquo;m here to help with {GREETING_TOPICS[studentType] ?? GREETING_TOPICS.normal}.
+          </p>
         </div>
       )}
     </>
