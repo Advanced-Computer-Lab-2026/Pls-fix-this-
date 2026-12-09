@@ -19,6 +19,8 @@ import './AppShell.css';
 export function AppShell() {
   const { user, studentType } = useSession();
   const { unreadCount = 0 } = useNotifications() ?? {};
+  // Advisor chat: advisors and advising students; the count is conversations with unread messages
+  const { canChat = false, unreadConversations = 0 } = useMessages() ?? {};
   const location = useLocation();
   // Profile lives in the account menu (top right), so the bar leaves it out. The role menus in
   // session/menu.js keep it: their first item is still where each role lands after signing in
@@ -74,6 +76,17 @@ export function AppShell() {
           </NavLink>
 
           <div className="shell-tools">
+            {canChat && (
+              <NavLink
+                to="/messages"
+                className="shell-icon-button"
+                aria-label={`Messages${unreadConversations ? `, ${unreadConversations} unread` : ''}`}
+                title="Messages"
+              >
+                <Icon name="messages" size={20} />
+                {unreadConversations > 0 && <span className="shell-count">{unreadConversations > 9 ? '9+' : unreadConversations}</span>}
+              </NavLink>
+            )}
             <NavLink
               to="/notifications"
               onClick={() => rememberReturnTo(location.pathname + location.search)}
@@ -110,9 +123,6 @@ export function AppShell() {
 // its position and width are two independent springs, so a quick second click redirects it smoothly.
 // On narrow screens the bar scrolls sideways; its edges fade where more items continue (§12).
 function MainNav({ menu, pathname }) {
-  // Advisor chat: the Messages item shows how many conversations have unread messages
-  const { unreadConversations = 0 } = useMessages() ?? {};
-  const counts = { messages: unreadConversations };
   const listRef = useRef(null);
   const indicatorRef = useRef(null);
   const springs = useRef(null);
@@ -208,11 +218,6 @@ function MainNav({ menu, pathname }) {
               <NavLink key={item.id} to={item.to} className="shell-nav-link" data-testid={item.testId} end={item.to === '/' || item.to === '/schedule'}>
                 <Icon name={item.icon} size={17} />
                 <span>{item.label}</span>
-                {counts[item.count] > 0 && (
-                  <span className="shell-nav-count" aria-label={`${counts[item.count]} unread`}>
-                    {counts[item.count] > 9 ? '9+' : counts[item.count]}
-                  </span>
-                )}
               </NavLink>
             )
           )}

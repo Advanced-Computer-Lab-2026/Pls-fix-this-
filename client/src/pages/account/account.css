@@ -163,3 +163,11 @@ a.profile-figure:active {
   align-items: center;
   gap: 2px;
 }
+
+/* Advisor chat: the advisor's name and email on the left, Message on the right */
+.profile-advisor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

@@ -12,11 +12,8 @@ const conversationSchema = new mongoose.Schema(
     advisor: { type: ObjectId, ref: USER_MODEL, required: true },
     // When the last message was sent (sorts the inbox); null until the first message
     lastMessageAt: { type: Date, default: null },
-    // Each side's current "new messages" notification, replaced while it is unread (one per conversation)
-    notifications: {
-      student: { type: ObjectId, default: null },
-      advisor: { type: ObjectId, default: null },
-    },
+    // Opened for a sick-leave cover: the advisor is the student's temporary advisor
+    temporary: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -28,7 +25,15 @@ conversationSchema.index({ advisor: 1, lastMessageAt: -1 });
 const messageSchema = new mongoose.Schema(
   {
     conversation: { type: ObjectId, ref: 'Conversation', required: true },
-    sender: { type: ObjectId, ref: USER_MODEL, required: true },
+    // A system line (e.g. "X is your temporary advisor") has no sender, is never unread and can't change
+    system: { type: Boolean, default: false },
+    sender: {
+      type: ObjectId,
+      ref: USER_MODEL,
+      required() {
+        return !this.system;
+      },
+    },
     // Emptied when the message is deleted
     body: { type: String, default: '' },
     // Seen by the other side (read receipt); also what makes it unread

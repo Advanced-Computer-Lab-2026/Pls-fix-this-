@@ -16,8 +16,8 @@ const ITEMS = {
   accounts: { to: '/admin/accounts', label: 'Accounts', icon: 'accounts' },
   profile: { to: '/profile', label: 'Profile', icon: 'profile' },
   notifications: { to: '/notifications', label: 'Notifications', icon: 'notifications' },
-  // Advisor chat: an advising student and their advisor; the item shows how many chats have unread messages
-  messages: { to: '/messages', label: 'Messages', icon: 'messages', count: 'messages' },
+  // Advisor chat: not in the menu bar (an icon beside the bell opens it); here for the page header's icon
+  messages: { to: '/messages', label: 'Messages', icon: 'messages' },
   wallet: { to: '/wallet', label: 'Wallet', icon: 'wallet' },
   // Teams 3 and 4 (docs/UI_PLAN_TEAMS_3_4.md, "Menu additions")
   terms: { to: '/admin/terms', label: 'Terms', icon: 'terms' },
@@ -73,10 +73,9 @@ const MENUS = {
     'finances',
     'myRequests',
     'myGraduationPlan',
-    'messages',
     'studyRooms',
   ],
-  advisor: ['home', 'advising', 'messages', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
   coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'roomsAdmin', 'profile'],

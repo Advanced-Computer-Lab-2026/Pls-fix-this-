@@ -1,7 +1,9 @@
 // Advisor chat (mockup option C): the inbox on the left, the open conversation on the right.
 //   Advisors: their conversations with students (search, Unread, Major, Semester), and New message
 //   to start one with any of their current advising students.
-//   Advising students: their conversation with their advisor (and older, read-only ones).
+//   Advising students: their conversation with their advisor (and older, read-only ones), no search;
+//   with no conversation yet, a Message my advisor button. A sick-leave cover opens a chat with the
+//   temporary advisor by itself, with a line saying so (a system line: centred, nobody's message).
 // A conversation with a former advisor or student stays in the list, marked Read-only.
 // The list and the open chat are checked every 5 seconds; opening a chat marks it seen.
 //   /messages?c=<conversation id>
@@ -11,7 +13,6 @@ import { api } from '../../lib/api.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { MESSAGES_POLL_MS, useMessages, useVisiblePolling } from '../../session/MessagesContext.jsx';
-import { useNotifications } from '../../session/NotificationsContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, Button, ConfirmDialog, Dialog, EmptyState, Icon, Notice, SearchField, Skeleton, Toolbar, useToast } from '../../components/ui';
 import { FilterMenu, FilterSelect } from '../../components/ui/Toolbar.jsx';
@@ -46,7 +47,9 @@ function dayLabel(date) {
 }
 
 const firstName = (name) => String(name ?? '').trim().split(/\s+/)[0] ?? '';
-const personLine = (p) => (p?.role === 'student' ? [p.studentId, p.major && `${p.major} · Semester ${p.semester}`].filter(Boolean).join(' · ') : 'Your advisor');
+const personLine = (p, temporary) => (p?.role === 'student'
+  ? [p.studentId, p.major && `${p.major} · Semester ${p.semester}`].filter(Boolean).join(' · ')
+  : temporary ? 'Temporary advisor' : 'Your advisor');
 
 export function MessagesPage() {
   const { user, isAdvisingStudent } = useSession();
@@ -119,9 +122,11 @@ export function MessagesPage() {
       <div className={`inbox panel${query.c ? ' has-open' : ''}`}>
         {/* The conversations */}
         <section className="inbox-side" aria-label="Conversations">
-          <Toolbar>
-            <SearchField value={query.search ?? ''} onChange={(v) => setQuery({ search: v })} placeholder={advisor ? 'Search by name or ID' : 'Search'} label="Search conversations" />
-          </Toolbar>
+          {advisor && (
+            <Toolbar>
+              <SearchField value={query.search ?? ''} onChange={(v) => setQuery({ search: v })} placeholder="Search by name or ID" label="Search conversations" />
+            </Toolbar>
+          )}
           <div className="inbox-chips">
             <button type="button" className={`filter-chip${query.unread ? ' is-set' : ''}`} aria-pressed={Boolean(query.unread)} onClick={() => setQuery({ unread: query.unread ? '' : '1' })}>
               Unread ({unreadChats})
@@ -144,7 +149,7 @@ export function MessagesPage() {
             <EmptyState
               icon="messages"
               title="No conversations yet"
-              action={advisor ? <Button icon="plus" onClick={() => setNewChat(true)}>New message</Button> : <MessageButton size="md">Message my advisor</MessageButton>}
+              action={advisor ? <Button icon="plus" onClick={() => setNewChat(true)}>New message</Button> : null}
             >
               {advisor ? 'Start one with any of your advising students.' : 'Ask your advisor anything about your schedule or studies.'}
             </EmptyState>
@@ -173,7 +178,7 @@ export function MessagesPage() {
                         {c.unreadCount > 0 && <span className="inbox-count" aria-label={`${c.unreadCount} unread`}>{c.unreadCount}</span>}
                       </span>
                       <span className="inbox-item-meta">
-                        {personLine(c.with)}
+                        {personLine(c.with, c.temporary)}
                         {!c.active && <Badge>Read-only</Badge>}
                       </span>
                     </span>
@@ -190,7 +195,9 @@ export function MessagesPage() {
         ) : (
           <section className="chat chat-placeholder">
             <Icon name="messages" size={28} />
-            <p>{list?.length ? 'Pick a conversation to read and send messages.' : advisor ? 'Your conversations with students show here.' : 'Your conversation with your advisor shows here.'}</p>
+            <p>{list?.length ? 'Pick a conversation to read and send messages.' : advisor ? 'Your conversations with students show here.' : 'You have no messages yet.'}</p>
+            {/* A student with no conversation at all starts one with their advisor */}
+            {!advisor && list?.length === 0 && <MessageButton size="md" variant="primary">Message my advisor</MessageButton>}
           </section>
         )}
       </div>
@@ -213,7 +220,6 @@ export function MessagesPage() {
 // ---------- one conversation ----------
 function Thread({ conversation, onBack, onChange }) {
   const toast = useToast();
-  const { reload: reloadNotifications } = useNotifications();
   const [thread, setThread] = useState({ messages: null, hasMore: false });
   const [error, setError] = useState(null);
   const [text, setText] = useState('');
@@ -244,7 +250,6 @@ function Thread({ conversation, onBack, onChange }) {
           reading.current = false;
         });
         onChange();
-        reloadNotifications();
       }
     } catch (err) {
       setError(err);
@@ -289,7 +294,8 @@ function Thread({ conversation, onBack, onChange }) {
     try {
       const { message } = await api.post(`/conversations/${conversation.id}/messages`, { body });
       stickToEnd.current = true;
-      setThread((t) => ({ ...t, messages: [...(t.messages ?? []), message] }));
+      // A check that ran meanwhile may have brought it in already
+      setThread((t) => (t.messages?.some((m) => m.id === message.id) ? t : { ...t, messages: [...(t.messages ?? []), message] }));
       onChange();
     } catch (err) {
       setText((current) => current || body);
@@ -353,7 +359,7 @@ function Thread({ conversation, onBack, onChange }) {
         <PersonAvatar name={other?.fullName} />
         <span className="chat-head-text">
           <strong>{other?.fullName ?? 'Former user'}</strong>
-          <span className="text-footnote text-secondary">{personLine(other)}</span>
+          <span className="text-footnote text-secondary">{personLine(other, conversation.temporary)}</span>
         </span>
         {!active && <Badge>Read-only</Badge>}
       </header>
@@ -380,6 +386,12 @@ function Thread({ conversation, onBack, onChange }) {
               item.day ? (
                 <p key={item.key} className="chat-day">
                   <span>{item.day}</span>
+                </p>
+              ) : item.m.system ? (
+                // A system line (e.g. a temporary advisor): centred, nobody's message
+                <p key={item.key} className="chat-system">
+                  <Icon name="info" size={14} />
+                  <span>{item.m.body}</span>
                 </p>
               ) : (
                 <div key={item.key} className={`chat-message${item.m.mine ? ' is-mine' : ''}${item.m.deleted ? ' is-deleted' : ''}`}>
