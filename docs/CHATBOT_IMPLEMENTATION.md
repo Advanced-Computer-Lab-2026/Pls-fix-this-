@@ -366,6 +366,8 @@ On {{page:payment-requests}}, press "Pay now"… A new-course hour costs EGP {{P
 
 ## 6. Setup and running
 
+To have an AI coding assistant do this setup on a teammate's computer, give it `docs/CHATBOT_SETUP_FOR_AI.md`: the same steps, with checks, expected output and troubleshooting.
+
 **1. Install the packages** (Node 20 or newer; LangChain and chromadb need 20). The five packages are in `server/package.json`, so `npm install` in `server/` is enough. There's nothing to install outside npm: no Python, no Docker. The client has one, `thinking-orbs` (the waiting animation, 4.7), pinned exactly with `npm install --save-exact thinking-orbs@0.3.2` in `client/`: it is pre-1.0, and its states and peer dependencies changed between minor versions. It has no dependencies and no install scripts (checked before adding it). For reference, they were added with these commands (versions checked on the npm registry on 7 Dec 2026; the LangChain ones are pinned exactly because their API changes often):
 
 ```bash
@@ -622,3 +624,4 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
   - **`scripts/dev.js`:** after the Stripe step and before the API, it starts `scripts/chroma.js` on `CHROMA_URL`'s host and port when that is on this computer and nothing answers there. It reuses a Chroma that already answers, and doesn't start one when another program holds the port. It shows only Chroma's warnings and errors, says when Chroma is running, warns while the index is missing, and stops Chroma with the API. A Chroma problem never stops the API.
   - `config/chatbot.js` now exports `DEFAULT_CHROMA_URL`, so `dev.js` reads `CHROMA_URL` the same way the assistant does.
   - **Checked on Windows** (a stand-in API, with Chroma data in a scratch folder): Chroma starts, its request logs are hidden, and it stops with the API. A second `npm run dev` reuses the first one's Chroma. A port held by another program, a remote `CHROMA_URL` and an invalid one each give their warning. With the real API, `npm run dev` reused the Chroma already running on port 8000.
+- **9 Dec 2026, setup instructions for teammates' AI assistants:** new `docs/CHATBOT_SETUP_FOR_AI.md`, linked from section 6. An AI coding assistant follows it to install the chatbot's server and client packages, fill the chatbot block of `server/.env` (the human adds the OpenRouter key), start Chroma and build the index, with a check after each step, a troubleshooting table and a report for the human. Its check commands (`npm ls`, `npm run chroma -- --help`, the chatbot tests) were run on Windows x64 and give the output it describes.
