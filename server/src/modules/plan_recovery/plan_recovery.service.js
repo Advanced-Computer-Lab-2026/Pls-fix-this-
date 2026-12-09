@@ -2,7 +2,7 @@
 // (never its model, and never changes it), works out the recovery paths with the rules, and keeps
 // the student's chosen path in its own model.
 import PlanRecovery from './plan_recovery.model.js';
-import { AppError, NotFoundError } from '../../core/errors/AppError.js';
+import { AppError, ConflictError, NotFoundError } from '../../core/errors/AppError.js';
 import { findUserById } from '../users/users.service.js';
 import {
   getAcceptedPlanForDriftCheck,
@@ -19,6 +19,7 @@ import {
   planRecovery,
   recoveryChoiceNotification,
   sameKeys,
+  termKey,
   unreportedIssues,
 } from './plan_recovery.rules.js';
 
@@ -47,7 +48,13 @@ async function savedRecord(data) {
 }
 
 // The whole response: the plan as accepted, what went off-plan, the options and the new path
-function toRecoveryResponse(data, result, record, { editable }) {
+// The saved path was acknowledged by the Advisor since the student last saved it
+const acknowledgedAtOf = (record) =>
+  record?.acknowledgedAt && record?.savedAt && record.acknowledgedAt >= record.savedAt ? record.acknowledgedAt : null;
+
+function toRecoveryResponse(data, result, record, { editable, canAcknowledge = false }) {
+  const savedAt = record?.savedAt ?? (record?.choices?.length ? record.updatedAt : null);
+  const acknowledgedAt = acknowledgedAtOf(record);
   return {
     graduationPlanId: data.plan.id,
     acceptedAt: data.plan.acceptedAt,
@@ -62,10 +69,14 @@ function toRecoveryResponse(data, result, record, { editable }) {
     issues: result.issues,
     original: result.original,
     projected: result.projected,
+    // Which plan courses need which (to show what depends on what): { 'CSEN 702': ['CSEN 601'] }
+    prerequisites: result.prerequisites,
     // When the student last saved a path for this plan (null: nothing chosen yet, recommended shown)
     // (records saved before savedAt existed: their last update, when they hold a path)
-    savedAt: record?.savedAt ?? (record?.choices?.length ? record.updatedAt : null),
+    savedAt,
+    acknowledgedAt,
     canChoose: editable && !result.onTrack,
+    canAcknowledge: canAcknowledge && Boolean(savedAt) && !acknowledgedAt && !result.onTrack,
   };
 }
 
@@ -75,7 +86,19 @@ async function loadForStudent(user) {
   return { data, record: await savedRecord(data) };
 }
 
-const run = (data, choices) => planRecovery({ ...data, planTerms: data.plan.terms, currentSemester: data.student.currentSemester, allowanceBySemester: allowanceTable(data.student) }, choices);
+// overrides: what-if changes to the data (e.g. a running-term course assumed failed)
+const run = (data, choices, overrides = {}) =>
+  planRecovery(
+    {
+      ...data,
+      planTerms: data.plan.terms,
+      currentSemester: data.student.currentSemester,
+      academicStanding: data.student.academicStanding,
+      allowanceBySemester: allowanceTable(data.student),
+      ...overrides,
+    },
+    choices
+  );
 
 // The logged-in student's Living plan, using their saved choices; null without an accepted plan
 export async function getMyRecovery(user) {
@@ -125,6 +148,8 @@ export async function saveMyRecovery(user, { choices }) {
       graduationPlan: data.plan.id,
       choices: stored,
       savedAt: new Date(),
+      acknowledgedAt: null,
+      acknowledgedBy: null,
       // A record left from an older accepted plan: what was reported then does not count for this one
       ...(samePlan ? {} : { notifiedIssues: [] }),
     },
@@ -143,7 +168,116 @@ export async function getRecoveryForStudent(viewer, studentId) {
   const data = await getAcceptedPlanForRecovery(viewer, studentId);
   if (!data) throw new NotFoundError('No accepted graduation plan found for this student');
   const record = await savedRecord(data);
-  return toRecoveryResponse(data, run(data, record?.choices ?? []), record, { editable: false });
+  const canAcknowledge = viewer.role === 'advisor' && String(data.student.advisorId) === String(viewer.id);
+  return toRecoveryResponse(data, run(data, record?.choices ?? []), record, { editable: false, canAcknowledge });
+}
+
+// Undo: the student's saved path is removed, so the recommended options are shown again. Their
+// Advisor is told (they were told about the path). The accepted plan is never changed.
+export async function withdrawMyRecovery(user) {
+  const { data, record } = await loadForStudent(user);
+  if (!data) throw new NotFoundError('You have no accepted graduation plan');
+  if (!record?.choices?.length) throw new ConflictError('You have no saved path to undo');
+  const updated = await PlanRecovery.findOneAndUpdate(
+    { student: data.student._id },
+    { choices: [], savedAt: null, acknowledgedAt: null, acknowledgedBy: null },
+    { returnDocument: 'after' }
+  ).lean();
+  if (data.student.advisorId) {
+    await notifyUser(data.student.advisorId, {
+      title: 'A student undid their recovery path',
+      message: `${data.student.fullName} (${data.student.studentId}) undid their saved recovery path: the recommended options are shown again until they choose. Their accepted graduation plan is unchanged.`,
+    }).catch(() => {});
+  }
+  return toRecoveryResponse(data, run(data, []), updated, { editable: true });
+}
+
+// "What if I fail this?": the student's path if these running-term courses were failed. Nothing is
+// saved and nobody is told. Only courses of the running term that are not passed may be picked.
+export async function whatIfMyRecovery(user, { courseCodes }) {
+  const { data, record } = await loadForStudent(user);
+  if (!data) throw new NotFoundError('You have no accepted graduation plan');
+  const running = data.plan.terms.find((t) => termKey(t) === termKey(data.current));
+  const candidates = new Set(
+    (running?.courses ?? []).map((c) => c.courseCode).filter((code) => !data.passedCodes.includes(code))
+  );
+  const unknown = courseCodes.filter((code) => !candidates.has(code));
+  if (unknown.length) {
+    throw new AppError(400, `Only courses of your plan for this term can be tried: ${unknown.join(', ')}`);
+  }
+  const result = run(data, record?.choices ?? [], {
+    assumeFailed: courseCodes,
+    currentCodes: data.currentCodes.filter((code) => !courseCodes.includes(code)),
+    failedAttempts: [
+      ...data.failedAttempts.filter((a) => !courseCodes.includes(a.courseCode)),
+      ...courseCodes.map((courseCode) => ({ courseCode, grade: 'F' })),
+    ],
+  });
+  return { ...toRecoveryResponse(data, result, record, { editable: false }), whatIf: courseCodes };
+}
+
+// --- The Advisor's list -----------------------------------------------------------------
+
+// One row of the list: who, what is off-plan, where graduation lands, and what the student chose
+function toListRow(data, result, record) {
+  const savedAt = record?.savedAt ?? (record?.choices?.length ? record.updatedAt : null);
+  const acknowledgedAt = acknowledgedAtOf(record);
+  return {
+    graduationPlanId: data.plan.id,
+    studentId: data.student.studentId,
+    fullName: data.student.fullName,
+    currentSemester: data.student.currentSemester,
+    academicStanding: data.student.academicStanding,
+    status: result.onTrack ? 'onTrack' : 'offTrack',
+    issues: result.issues.map(({ courseCode, reason, grade }) => ({ courseCode, reason, grade: grade ?? null })),
+    plannedLastSemester: result.original.lastSemester,
+    lastSemester: result.projected.lastSemester,
+    graduatesOnTime: result.projected.graduatesOnTime,
+    savedAt,
+    acknowledgedAt,
+    // The student saved a path the Advisor has not acknowledged yet
+    needsReview: Boolean(savedAt) && !acknowledgedAt && !result.onTrack,
+  };
+}
+
+// Most urgent first: a path to review, then off track and late, then off track, then on track
+const urgency = (row) =>
+  (row.needsReview ? 0 : 4) + (row.status === 'offTrack' ? 0 : 2) + (row.graduatesOnTime ? 1 : 0);
+
+// The students with an accepted plan this viewer may see (an Advisor: the plans they may view, a
+// Coordinator: all), each with their Living plan in one line
+export async function listRecoveries(viewer) {
+  const rows = [];
+  for (const studentId of await listStudentsWithAcceptedPlans()) {
+    const data = await getAcceptedPlanForRecovery(viewer, studentId);
+    if (!data) continue;
+    const record = await savedRecord(data);
+    rows.push(toListRow(data, run(data, record?.choices ?? []), record));
+  }
+  return rows.sort(
+    (a, b) => urgency(a) - urgency(b) || (b.lastSemester ?? 0) - (a.lastSemester ?? 0) || a.studentId.localeCompare(b.studentId)
+  );
+}
+
+// The assigned Advisor saw the student's saved path; the student is told. Changing the path later
+// clears it.
+export async function acknowledgeRecovery(viewer, studentId) {
+  const data = await getAcceptedPlanForRecovery(viewer, studentId);
+  if (!data || String(data.student.advisorId) !== String(viewer.id)) {
+    throw new NotFoundError('No accepted graduation plan found for one of your students');
+  }
+  const record = await savedRecord(data);
+  if (!record?.choices?.length) throw new ConflictError('The student has not chosen a recovery path yet');
+  const updated = await PlanRecovery.findOneAndUpdate(
+    { _id: record._id },
+    { acknowledgedAt: new Date(), acknowledgedBy: viewer.id },
+    { returnDocument: 'after' }
+  ).lean();
+  await notifyUser(data.student._id, {
+    title: 'Your Advisor saw your recovery path',
+    message: 'Your Advisor has seen the path you chose to get back on track. Your accepted graduation plan is unchanged.',
+  }).catch(() => {});
+  return toRecoveryResponse(data, run(data, updated.choices), updated, { editable: false, canAcknowledge: true });
 }
 
 // --- Drift check (scheduled job) ---------------------------------------------------------
@@ -170,7 +304,7 @@ async function checkStudentDrift(studentId) {
     { student: data.student._id },
     samePlan
       ? { $set: { notifiedIssues: keys } }
-      : { $set: { graduationPlan: data.plan.id, choices: [], savedAt: null, notifiedIssues: keys } },
+      : { $set: { graduationPlan: data.plan.id, choices: [], savedAt: null, acknowledgedAt: null, acknowledgedBy: null, notifiedIssues: keys } },
     { upsert: true, runValidators: true }
   );
   if (!fresh.length) return { status: 'none' }; // an issue went away (e.g. a grade was corrected)

@@ -26,6 +26,9 @@ const planRecoverySchema = new mongoose.Schema(
     // When the student last continued with a path (null: never; the drift check also keeps a
     // record here, so updatedAt alone does not mean the student chose anything)
     savedAt: { type: Date, default: null },
+    // The student's Advisor saw the saved path (cleared when the student changes it)
+    acknowledgedAt: { type: Date, default: null },
+    acknowledgedBy: { type: ObjectId, ref: USER_MODEL, default: null },
     // What the student and their Advisor were already told is off-plan for this plan, as
     // "courseCode:reason" keys (the drift check only notifies about keys not in this list)
     notifiedIssues: { type: [String], default: [] },

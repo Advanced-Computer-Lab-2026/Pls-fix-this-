@@ -19,6 +19,11 @@ export const choicesSchema = Joi.object({
   choices: Joi.array().items(choice).max(50).unique('courseCode').required(),
 });
 
+// "What if I fail this?": up to 3 courses of the running term (nothing is saved)
+export const whatIfSchema = Joi.object({
+  courseCodes: Joi.array().items(Joi.string().trim().min(1).max(20)).min(1).max(3).unique().required(),
+});
+
 // /plan-recovery/students/58-1001
 export const studentIdParamsSchema = Joi.object({
   studentId: Joi.string()

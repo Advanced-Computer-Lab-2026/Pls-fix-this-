@@ -6,8 +6,10 @@ import {
   choiceKey,
   driftNotifications,
   findIssues,
+  issueHints,
   issueKey,
   nextPlace,
+  optionExtras,
   picksOf,
   recoveryChoiceNotification,
   sameKeys,
@@ -103,7 +105,7 @@ test('a planned course missing from the running term schedule is not taken', () 
   assert.deepEqual(issues.map((i) => [i.courseCode, i.reason]), [['CSEN 601', 'failed'], ['CSEN 702', 'notTaken']]);
 });
 
-test('the failed course gets every kind of option, and the earliest on-time one is recommended', () => {
+test('the failed course gets every kind of option; the on-time one with no extra fee is recommended', () => {
   const result = planRecovery(input());
   const options = optionsOf(result, 'CSEN 601');
   assert.deepEqual(
@@ -115,20 +117,36 @@ test('the failed course gets every kind of option, and the earliest on-time one 
       ['extraSemester', 'Spring 2028/2029'],
     ]
   );
-  assert.equal(options.find((o) => o.recommended).kind, 'withBachelor');
+  // With the bachelor would also be on time, but it counts as extra hours (paid): Summer is free
+  assert.equal(options.find((o) => o.recommended).kind, 'summer');
+  assert.equal(options.find((o) => o.kind === 'withBachelor').graduatesOnTime, true);
   assert.equal(options.find((o) => o.kind === 'extraSemester').graduatesOnTime, false);
+  assert.match(result.issues[0].recommendation, /there is no extra fee/);
 
-  // The blocked course goes after it: the Summer right after the bachelor semester
+  // The blocked course goes after it: the second Summer round
   const blocked = result.issues.find((i) => i.courseCode === 'CSEN 702');
-  assert.equal(blocked.selected.name, 'Summer Round 1 2026/2027');
+  assert.equal(blocked.selected.name, 'Summer Round 2 2026/2027');
   assert.equal(result.projected.graduatesOnTime, true);
-  assert.deepEqual(termOf(result, 'Spring 2026/2027').courses.map((c) => [c.courseCode, c.change]), [
+  assert.deepEqual(termOf(result, 'Summer Round 1 2026/2027').courses.map((c) => [c.courseCode, c.change]), [['CSEN 601', 'retake']]);
+  assert.equal(result.projected.bachelor.eligible, true); // one failed semester 1-6 course is allowed
+
+  // Taking it with the bachelor instead puts it in the bachelor semester: the term keeps the
+  // accepted plan's order, and the course that moved in comes last
+  const withBachelor = options.find((o) => o.kind === 'withBachelor');
+  const picked = planRecovery(input(), [{ courseCode: 'CSEN 601', academicYear: withBachelor.academicYear, season: withBachelor.season }]);
+  assert.deepEqual(termOf(picked, 'Spring 2026/2027').courses.map((c) => [c.courseCode, c.change]), [
     ['BACH 800', null],
+    ['HUMA 1001', null],
     ['CSEN 1001', null],
     ['CSEN 601', 'retake'],
-    ['HUMA 1001', null],
   ]);
-  assert.equal(result.projected.bachelor.eligible, true); // one failed semester 1-6 course is allowed
+});
+
+test('a probation student is never recommended an option that needs extra hours', () => {
+  const result = planRecovery(input({ academicStanding: 'probation' }));
+  const options = result.issues[0].options;
+  assert.ok(options.some((o) => o.kind === 'withBachelor'));
+  assert.notEqual(options.find((o) => o.recommended).kind, 'withBachelor');
 });
 
 test('picking a later option moves the course that needs it after it', () => {
@@ -159,7 +177,8 @@ test('a choice that is not one of the options is reported and the recommended on
     { courseCode: 'CSEN 999', academicYear: '2026/2027', season: 'Spring' },
   ]);
   assert.deepEqual(result.invalidChoices.sort(), ['CSEN 601', 'CSEN 999']);
-  assert.equal(result.issues[0].selected.kind, 'withBachelor');
+  assert.equal(result.issues[0].selected.kind, 'summer');
+  assert.equal(result.issues[0].selected.recommended, true);
 });
 
 test('a never-taken semester 1-6 course postpones the bachelor until after it', () => {
@@ -300,3 +319,57 @@ test('the choice notification says what was picked, against the recommendation, 
   assert.match(change.message, /Nadine Sherif \(52-2001\) changed how/);
   assert.match(change.message, /Every pick follows the recommendation\. They now finish in semester 11\./);
 });
+
+// --- Plain-language help ---
+
+test('an affected course says which planned courses need it, and the recommendation mentions them', () => {
+  const result = planRecovery(input());
+  const retake = result.issues.find((i) => i.courseCode === 'CSEN 601');
+  assert.deepEqual(retake.neededBy, [{ courseCode: 'CSEN 702', term: 'Winter 2026/2027' }]);
+  assert.deepEqual(result.prerequisites, { 'CSEN 702': ['CSEN 601'] });
+  // Every option keeps the issue fields the page needs
+  for (const option of retake.options) {
+    assert.ok(Array.isArray(option.hints));
+    assert.ok('extraHours' in option);
+  }
+});
+
+test('a course with the bachelor is extra hours at req 83 prices; probation students are warned', () => {
+  const bachelor = { kind: 'withBachelor', warnings: [] };
+  const retake = optionExtras({ reason: 'failed', creditHours: 4 }, bachelor, { academicStanding: 'good' });
+  assert.deepEqual(retake.extraHours, { hours: 4, fee: 4000, price: 1000 });
+  assert.match(retake.hints[0], /count as extra hours: your Advisor approves them/);
+  const fresh = optionExtras({ reason: 'notTaken', creditHours: 4 }, bachelor, { academicStanding: 'good' });
+  assert.equal(fresh.extraHours.fee, 3200);
+  const probation = optionExtras({ reason: 'failed', creditHours: 4 }, bachelor, { academicStanding: 'probation' });
+  assert.match(probation.hints[0], /students on probation can't get extra hours/);
+
+  const over = optionExtras({ reason: 'failed', creditHours: 4 }, { kind: 'nextSemester', warnings: ['Spring 2027/2028 would be over its limit: 28 of 24 credit hours (needs extra hours approved)'] }, {});
+  assert.equal(over.extraHours, null);
+  assert.match(over.hints[0], /over your credit-hour limit/);
+  assert.deepEqual(optionExtras({ reason: 'failed', creditHours: 4 }, { kind: 'summer', warnings: [] }, {}), { extraHours: null, hints: [] });
+  assert.match(optionExtras({ reason: 'failed', creditHours: 4 }, { kind: 'extraSemester', warnings: [] }, {}).hints[0], /adds a semester/);
+});
+
+test('an exit exam is suggested only for a single failed course that no option keeps on time', () => {
+  const late = [{ graduatesOnTime: false }];
+  assert.equal(issueHints({ reason: 'failed' }, late, { failedCount: 1 }).length, 1);
+  assert.equal(issueHints({ reason: 'failed' }, late, { failedCount: 2 }).length, 0);
+  assert.equal(issueHints({ reason: 'notTaken' }, late, { failedCount: 1 }).length, 0);
+  assert.equal(issueHints({ reason: 'failed' }, [{ graduatesOnTime: true }], { failedCount: 1 }).length, 0);
+  assert.equal(issueHints({ reason: 'failed', whatIf: true }, late, { failedCount: 1 }).length, 0);
+});
+
+test('what if: a running-term course assumed failed is retaken after the running term', () => {
+  const result = planRecovery(input({
+    passedCodes: ['CSEN 601', 'CSEN 602'],
+    failedAttempts: [{ courseCode: 'CSEN 701', grade: 'F' }],
+    assumeFailed: ['CSEN 701'],
+  }));
+  const issue = result.issues.find((i) => i.courseCode === 'CSEN 701');
+  assert.equal(issue.reason, 'failed');
+  assert.equal(issue.whatIf, true);
+  assert.ok(issue.options.every((o) => termKey(o) > termKey(CURRENT)));
+  assert.equal(result.original.terms.find((t) => t.name === 'Winter 2026/2027').courses.find((c) => c.courseCode === 'CSEN 701').outcome, 'failed');
+});
+

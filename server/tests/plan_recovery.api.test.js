@@ -29,6 +29,10 @@ const mine = (who) => as(api().get(`${BASE}/mine`), who);
 const preview = (choices, who) => as(api().post(`${BASE}/mine/preview`).send({ choices }), who);
 const save = (choices, who) => as(api().put(`${BASE}/mine`).send({ choices }), who);
 const forStudent = (studentId, who) => as(api().get(`${BASE}/students/${studentId}`), who);
+const whatIf = (courseCodes, who) => as(api().post(`${BASE}/mine/what-if`).send({ courseCodes }), who);
+const undo = (who) => as(api().delete(`${BASE}/mine`), who);
+const list = (who) => as(api().get(`${BASE}/students`), who);
+const acknowledge = (studentId, who) => as(api().post(`${BASE}/students/${studentId}/acknowledge`), who);
 
 const planned = (course) => ({
   courseCode: course.code,
@@ -242,5 +246,71 @@ describe('Living plan: the Advisor hears about a change', () => {
     const note = await Notification.findOne({ user: world.users.advisor._id, title: CHANGED }).lean();
     assert.match(note.message, /Omar Hassan \(58-1001\) changed how/);
     assert.match(note.message, /Every pick follows the recommendation/);
+  });
+});
+
+describe('Living plan: what if I fail a course this term', () => {
+  it('only running-term courses of the plan can be tried', SLOW, async () => {
+    assertError(await whatIf(['NETW 501'], 'omar'), 400);
+    assertError(await whatIf([], 'omar'), 400);
+    assertError(await whatIf(['DMET 501'], 'advisor'), 403);
+  });
+
+  it('shows the path as if the course failed, and saves nothing', SLOW, async () => {
+    // For this test the plan has DMET 501 in the running Winter term
+    const terms = acceptedPlan.toObject().terms.map((t) => (t.season === 'Spring' && t.academicYear === '2026/2027'
+      ? { ...t, academicYear: '2026/2027', season: 'Winter' }
+      : t));
+    await GraduationPlan.updateOne({ _id: acceptedPlan._id }, { terms });
+    try {
+      const saved = await PlanRecovery.findOne({ student: world.users.omar._id }).lean();
+      const res = await whatIf(['DMET 501'], 'omar');
+      assert.equal(res.status, 200);
+      assert.deepEqual(res.body.recovery.whatIf, ['DMET 501']);
+      const issue = issueOf(res.body.recovery, 'DMET 501');
+      assert.equal(issue.reason, 'failed');
+      assert.equal(issue.whatIf, true);
+      assert.equal(res.body.recovery.canChoose, false);
+      assert.deepEqual(await PlanRecovery.findOne({ student: world.users.omar._id }).lean(), saved);
+    } finally {
+      await GraduationPlan.updateOne({ _id: acceptedPlan._id }, { terms: acceptedPlan.terms });
+    }
+  });
+});
+
+describe("Living plan: the Advisor's list and acknowledging a path", () => {
+  it('the assigned Advisor sees the student with a path to review; others see nothing', SLOW, async () => {
+    const res = await list('advisor');
+    assert.equal(res.status, 200);
+    const row = res.body.students.find((s) => s.studentId === '58-1001');
+    assert.equal(row.status, 'offTrack');
+    assert.equal(row.needsReview, true);
+    assert.deepEqual(row.issues.map((i) => i.courseCode).sort(), ['CSEN 102', 'NETW 501']);
+    assert.equal((await list('otherAdvisor')).body.students.length, 0);
+    assert.equal((await list('coordinator')).body.students.length, 1);
+    assertError(await list('omar'), 403);
+  });
+
+  it('only the assigned Advisor acknowledges; the student is told and the row is done', SLOW, async () => {
+    assertError(await acknowledge('58-1001', 'otherAdvisor'), 404);
+    assertError(await acknowledge('58-1001', 'coordinator'), 403);
+    const res = await acknowledge('58-1001', 'advisor');
+    assert.equal(res.status, 200);
+    assert.ok(res.body.recovery.acknowledgedAt);
+    assert.equal(res.body.recovery.canAcknowledge, false);
+    assert.ok(await Notification.findOne({ user: world.users.omar._id, title: 'Your Advisor saw your recovery path' }));
+    const row = (await list('advisor')).body.students.find((s) => s.studentId === '58-1001');
+    assert.equal(row.needsReview, false);
+    assert.ok((await mine('omar')).body.recovery.acknowledgedAt);
+  });
+
+  it('the student can undo their path; the Advisor is told and nothing is left to acknowledge', SLOW, async () => {
+    const res = await undo('omar');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.recovery.savedAt, null);
+    assert.equal(res.body.recovery.acknowledgedAt, null);
+    assert.ok(await Notification.findOne({ user: world.users.advisor._id, title: 'A student undid their recovery path' }));
+    assertError(await undo('omar'), 409);
+    assertError(await acknowledge('58-1001', 'advisor'), 409);
   });
 });

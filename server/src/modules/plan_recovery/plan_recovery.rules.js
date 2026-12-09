@@ -17,7 +17,9 @@ import {
   shortList,
   termOf,
 } from '../graduation_plans/graduation_plans.rules.js';
-import { BACHELOR_MAX_FAILED, isBachelorEligible } from '../advising/advising.rules.js';
+import { BACHELOR_MAX_FAILED, canIncreaseAllowance, isBachelorEligible } from '../advising/advising.rules.js';
+// Req 83's extra-hours prices (EGP per credit hour): a course taken again, a course never taken
+import { PRICE_NEW, PRICE_REPEATED } from '../extra-hours/extra-hours.rules.js';
 
 // Why a course is off-plan:
 //   failed:   planned in a term that has ended, and its latest grade is a fail (F, FF or FA)
@@ -127,11 +129,13 @@ function addExtensionSlot(slots, allowanceBySemester) {
 //   passedCodes / currentCodes: passed, and in the student's schedule of the running term
 //   failedAttempts: latest failing attempts [{ courseCode, grade }]
 // outcome per planned course: passed | inProgress | failed | notTaken | blocked | planned | doneEarly
-export function findIssues({ planTerms, current, courses, passedCodes, currentCodes, failedAttempts }) {
+//   assumeFailed:   "what if": running-term courses to treat as failed (nothing is stored)
+export function findIssues({ planTerms, current, courses, passedCodes, currentCodes, failedAttempts, assumeFailed = [] }) {
   const currentKey = termKey(current);
   const passed = new Set(passedCodes);
   const inProgress = new Set(currentCodes);
   const failed = new Map(failedAttempts.map((a) => [a.courseCode, a.grade]));
+  const assumed = new Set(assumeFailed);
   // With no schedule for the running term yet (registration data not in), its planned courses are
   // taken to be in progress rather than reported as not taken
   const hasSchedule = currentCodes.length > 0;
@@ -146,7 +150,10 @@ export function findIssues({ planTerms, current, courses, passedCodes, currentCo
     const key = termKey(term);
     for (const { courseCode } of term.courses) {
       if (passed.has(courseCode)) outcomes.set(courseCode, key > currentKey ? 'doneEarly' : 'passed');
-      else if (inProgress.has(courseCode)) outcomes.set(courseCode, key > currentKey ? 'doneEarly' : 'inProgress');
+      else if (key === currentKey && assumed.has(courseCode)) {
+        outcomes.set(courseCode, 'failed');
+        addIssue(courseCode, 'failed', term, { grade: failed.get(courseCode) ?? null, whatIf: true });
+      } else if (inProgress.has(courseCode)) outcomes.set(courseCode, key > currentKey ? 'doneEarly' : 'inProgress');
       else if (key > currentKey) outcomes.set(courseCode, 'planned');
       else if (key < currentKey) {
         const reason = failed.has(courseCode) ? 'failed' : 'notTaken';
@@ -506,11 +513,18 @@ function evaluate(projection, input) {
 
 // Best first: bachelor-eligible, graduating earliest, fewest other courses moved, fewest warnings,
 // then the earliest term
-const rankOptions = (a, b) =>
+// A course taken with the bachelor counts as extra hours (req 60): approved and paid (req 83)
+const needsExtraHours = (option) => option.kind === 'withBachelor';
+
+// Best first. A probation student cannot get extra hours (req 83), so for them an option that needs
+// them comes last; otherwise, between options that are as good, the one with no extra fee wins.
+const rankOptionsFor = (canGetExtra) => (a, b) =>
+  (canGetExtra ? 0 : Number(needsExtraHours(a)) - Number(needsExtraHours(b))) ||
   Number(b.bachelorEligible) - Number(a.bachelorEligible) ||
   (a.graduationSemester ?? 0) - (b.graduationSemester ?? 0) ||
   a.pushedCourses.length + a.swappedElectives.length - (b.pushedCourses.length + b.swappedElectives.length) ||
   a.warnings.length - b.warnings.length ||
+  Number(needsExtraHours(a)) - Number(needsExtraHours(b)) ||
   a.key - b.key;
 
 function optionKind(projection, index, baseLength) {
@@ -521,16 +535,21 @@ function optionKind(projection, index, baseLength) {
 }
 
 // Why the recommended option is the best one, in one sentence for the student
-function recommendationReason(best, options) {
+function recommendationReason(best, options, neededBy = []) {
   const others = options.filter((o) => o !== best);
   const parts = [];
+  const stay = neededBy.map((n) => n.courseCode).filter((code) => !best.pushedCourses.includes(code));
   if (best.graduatesOnTime) parts.push('you still graduate on time');
   else parts.push(`you graduate in semester ${best.graduationSemester}, the earliest possible`);
   const changes = (o) => o.pushedCourses.length + o.swappedElectives.length;
   if (others.some((o) => changes(o) > changes(best))) {
     parts.push(best.pushedCourses.length + best.swappedElectives.length ? 'it changes the fewest other courses' : 'no other course has to move');
   }
+  if (stay.length && others.some((o) => stay.some((code) => o.pushedCourses.includes(code)))) {
+    parts.push(`${shortList(stay)} ${stay.length === 1 ? 'needs' : 'need'} it and can stay where planned`);
+  }
   if (others.some((o) => !o.bachelorEligible) && best.bachelorEligible) parts.push('your bachelor semester stays eligible');
+  if (!needsExtraHours(best) && others.some(needsExtraHours)) parts.push('there is no extra fee');
   return `Recommended: ${parts.join(', ')}.`;
 }
 
@@ -569,6 +588,17 @@ export function planRecovery(input, choices = []) {
   }
   const originalAt = new Map(base.placed);
 
+  // Planned courses still ahead that need an affected course (why moving it matters)
+  const neededByOf = (code) =>
+    input.planTerms
+      .filter((term) => termKey(term) >= currentKey)
+      .flatMap((term) =>
+        term.courses
+          .filter((c) => (courses.get(c.courseCode)?.prerequisites ?? []).some((p) => p.code === code))
+          .map((c) => ({ courseCode: c.courseCode, term: seasonLabel(term) }))
+      );
+
+  const rankOptions = rankOptionsFor(canIncreaseAllowance(input.academicStanding));
   const choiceOf = new Map(choices.map((c) => [c.courseCode, c]));
   const invalidChoices = choices.filter((c) => !offPlan.has(c.courseCode)).map((c) => c.courseCode);
 
@@ -592,13 +622,15 @@ export function planRecovery(input, choices = []) {
       decided.ensureSlot(selected.slotIndex);
       decided.placed.set(issue.courseCode, selected.slotIndex);
     }
+    const neededBy = neededByOf(issue.courseCode);
     resolved.push({
       ...issue,
       course,
       options,
       selected,
+      neededBy,
       chosen: Boolean(choice && selected && sameTerm(selected, choice)),
-      recommendation: recommended ? recommendationReason(recommended, options) : null,
+      recommendation: recommended ? recommendationReason(recommended, options, neededBy) : null,
     });
   }
 
@@ -615,18 +647,27 @@ export function planRecovery(input, choices = []) {
     warnings: result.warnings,
   };
 
+  const failedCount = resolved.filter((i) => i.reason === 'failed').length;
+  const context = { academicStanding: input.academicStanding, failedCount };
   return {
     onTrack: issues.length === 0,
-    issues: resolved.map(({ options, selected, course, ...issue }) => ({
-      ...issue,
-      courseName: course?.name ?? issue.courseCode,
-      creditHours: course?.creditHours ?? null,
-      courseType: course?.courseType ?? null,
-      options: options.map(toOption),
-      selected: selected ? toOption(selected) : null,
-    })),
+    issues: resolved.map(({ options, selected, course, ...issue }) => {
+      const info = { ...issue, creditHours: course?.creditHours ?? 0 };
+      const withExtras = (option) => ({ ...toOption(option), ...optionExtras(info, option, context) });
+      const listed = options.map(withExtras);
+      return {
+        ...issue,
+        courseName: course?.name ?? issue.courseCode,
+        creditHours: course?.creditHours ?? null,
+        courseType: course?.courseType ?? null,
+        options: listed,
+        selected: selected ? withExtras(selected) : null,
+        hints: issueHints(info, listed, context),
+      };
+    }),
     original,
     projected,
+    prerequisites: prerequisitesOf([...original.terms, ...projected.terms], courses),
     invalidChoices: [...new Set(invalidChoices)],
   };
 }
@@ -689,6 +730,62 @@ const toOption = ({ kind, academicYear, season, name, semester, graduationSemest
   recommended,
 });
 
+// --- Plain-language help: fees (req 83) and hints --------------------------------------
+
+const isOverLimit = (warning) => warning.includes('over its limit');
+
+// What an option costs and what to know about it, in plain words.
+//   issue:   { reason, creditHours }
+//   context: { academicStanding, failedCount }
+// A course taken with the bachelor counts as extra hours (req 60), paid at req 83's prices: EGP 1,000
+// an hour for a course taken again, EGP 800 for a new one. Probation students cannot get extra hours.
+export function optionExtras(issue, option, { academicStanding } = {}) {
+  const canGetExtra = canIncreaseAllowance(academicStanding);
+  const hints = [];
+  let extraHours = null;
+  if (option.kind === 'withBachelor') {
+    const price = issue.reason === 'failed' ? PRICE_REPEATED : PRICE_NEW;
+    extraHours = { hours: issue.creditHours, fee: issue.creditHours * price, price };
+    hints.push(
+      canGetExtra
+        ? 'Courses taken with the bachelor count as extra hours: your Advisor approves them, and they are paid.'
+        : "Courses taken with the bachelor count as extra hours, and students on probation can't get extra hours. Talk to your Advisor before choosing this."
+    );
+  }
+  if (option.warnings.some(isOverLimit)) {
+    hints.push(
+      canGetExtra
+        ? 'A term goes over your credit-hour limit, so it needs extra hours approved by your Advisor.'
+        : "A term goes over your credit-hour limit, and students on probation can't get extra hours. Ask your Advisor."
+    );
+  }
+  if (option.kind === 'extraSemester') hints.push('This adds a semester to your studies.');
+  return { extraHours, hints };
+}
+
+// What to know about an affected course whatever is picked: no option keeps graduation on time and
+// it is the only failed course, so an exit exam (reqs 108-109) may be worth asking about
+export function issueHints(issue, options, { failedCount } = {}) {
+  const hints = [];
+  if (issue.whatIf) return hints;
+  if (issue.reason === 'failed' && failedCount === 1 && options.length && !options.some((o) => o.graduatesOnTime)) {
+    hints.push('No option keeps you on time. You can ask your Advisor whether an exit exam for this course is possible.');
+  }
+  return hints;
+}
+
+// The prerequisites between the plan's courses (both plans), to show which courses depend on which:
+// { 'CSEN 702': ['CSEN 601'], ... } (only courses that appear in the plans)
+function prerequisitesOf(terms, courses) {
+  const codes = new Set(terms.flatMap((t) => t.courses.map((c) => c.courseCode)));
+  const links = {};
+  for (const code of codes) {
+    const needs = (courses.get(code)?.prerequisites ?? []).map((p) => p.code).filter((p) => codes.has(p));
+    if (needs.length) links[code] = needs;
+  }
+  return links;
+}
+
 const toCourse = (course, code) => ({
   courseCode: code,
   courseName: course?.name ?? code,
@@ -741,9 +838,17 @@ function projectedTimeline({ original, projection, originalAt, pushedBy, changeO
     .filter((c) => c.outcome === 'inProgress' || c.outcome === 'passed')
     .map(({ outcome, ...course }) => ({ ...course, outcome, change: null, from: null, because: null }));
   const plannedName = new Map(issues.map((i) => [i.courseCode, i.plannedTerm ? seasonLabel(i.plannedTerm) : null]));
+  // Each term keeps the accepted plan's order: its courses that stay where they were come first, in
+  // that order, then the courses that moved into it (by code)
+  const planOrder = new Map(original.terms.map((t) => [t.name, new Map(t.courses.map((c, i) => [c.courseCode, i]))]));
+  const inPlanOrder = (name) => (a, b) => {
+    const order = planOrder.get(name);
+    const at = (code) => order?.get(code) ?? Infinity;
+    return at(a) - at(b) || a.localeCompare(b);
+  };
   const open = projection.slots
     .map((slot, index) => {
-      const codes = [...projection.placed].filter(([, i]) => i === index).map(([code]) => code).sort();
+      const codes = [...projection.placed].filter(([, i]) => i === index).map(([code]) => code).sort(inPlanOrder(slot.name));
       return {
         academicYear: slot.academicYear,
         season: slot.season,

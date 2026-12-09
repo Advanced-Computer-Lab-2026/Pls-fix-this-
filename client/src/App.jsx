@@ -73,6 +73,9 @@ import { PaymentHistoryPage } from './pages/financial/PaymentHistoryPage.jsx';
 import { GraduationPlansPage } from './pages/graduation-plans/GraduationPlansPage.jsx';
 import { GraduationPlanDetailsPage } from './pages/graduation-plans/GraduationPlanDetailsPage.jsx';
 import { MyGraduationPlanPage } from './pages/graduation-plans/MyGraduationPlanPage.jsx';
+// Extra feature: the Living plans of an Advisor's students
+import { LivingPlansPage } from './pages/graduation-plans/LivingPlansPage.jsx';
+import { LivingPlanPage } from './pages/graduation-plans/LivingPlanPage.jsx';
 import { PaymentRequestsPage } from './pages/payments/PaymentRequestsPage.jsx';
 import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
 
@@ -141,6 +144,7 @@ export default function App() {
             <Route path="/payment-history" element={<PaymentHistoryPage />} />
             {/* Team 5: the student's accepted graduation plan (req 114) */}
             <Route path="/my-graduation-plan" element={<MyGraduationPlanPage />} />
+            <Route path="/my-graduation-plan/living-plan" element={<LivingPlanPage />} />
             {/* Team 1: Req 88 - approved extra-hours requests to pay now or defer (reqs 90-92) */}
             <Route path="/payment-requests" element={<PaymentRequestsPage />} />
           </Route>
@@ -200,6 +204,8 @@ export default function App() {
           <Route element={<ProtectedRoute roles={['advisor', 'coordinator']} />}>
             <Route path="/graduation-plans" element={<GraduationPlansPage />} />
             <Route path="/graduation-plans/:id" element={<GraduationPlanDetailsPage />} />
+            <Route path="/living-plans" element={<LivingPlansPage />} />
+            <Route path="/living-plans/:studentId" element={<LivingPlanPage />} />
           </Route>
 
           {/* Administrators: accounts, and Team 3's terms, catalogue and offerings */}
