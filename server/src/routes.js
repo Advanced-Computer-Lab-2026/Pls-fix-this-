@@ -32,6 +32,7 @@ import probationWarningRoutes from './modules/probation-warnings/probation-warni
 import deadlineReminderRoutes from './modules/deadline-reminders/deadline-reminders.routes.js';
 import dashboardRoutes from './modules/dashboard/dashboard.routes.js';
 import roomBookingRoutes from './modules/room-bookings/room-bookings.routes.js';
+import conversationRoutes from './modules/conversations/conversations.routes.js';
 
 const router = Router();
 
@@ -72,5 +73,6 @@ router.use('/probation-warnings', probationWarningRoutes);
 router.use('/deadline-reminders', deadlineReminderRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/room-bookings', roomBookingRoutes);
+router.use('/conversations', conversationRoutes);
 
 export default router;
