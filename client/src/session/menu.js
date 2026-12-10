@@ -83,7 +83,6 @@ const MENUS = {
     'myRequests',
     'myGraduationPlan',
     'examsGroup',
-    'messages',
     'studyRooms',
   ],
   advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
