@@ -121,8 +121,8 @@ export function ChatWidget({ studentType, userName }) {
                 disabled={sending}
                 data-testid="chat-new"
               >
-                <Icon name="newChat" size={16} />
                 Start a new chat
+                <Icon name="newChat" size={16} />
               </button>
               <Button size="sm" variant="plain" icon="close" iconOnly label="Close the assistant" onClick={close} />
             </div>
@@ -172,7 +172,7 @@ export function ChatWidget({ studentType, userName }) {
                 <p className="chat-bubble chat-thinking">
                   {/* The words beside it say the same, so screen readers skip the animation */}
                   <ThinkingOrb className="chat-orb" state={shown.orb} size={20} aria-hidden="true" />
-                  {shown.label}
+                  <span className="chat-thinking-label">{shown.label}</span>
                 </p>
               </li>
             )}
