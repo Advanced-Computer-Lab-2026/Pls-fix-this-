@@ -60,6 +60,9 @@ export const TOOL_AUDIENCE = {
   get_transcript: 'advising',
   get_graduation_plan: 'advising',
   get_my_preferences: 'advising',
+  get_living_plan: 'advising',
+  what_if_living_plan: 'advising',
+  preview_living_plan_path: 'advising',
 };
 
 export const toolNamesFor = (studentType) =>
@@ -84,6 +87,9 @@ export const TOOL_ACTIVITY = {
   get_transcript: 'record',
   get_graduation_plan: 'record',
   get_my_preferences: 'record',
+  get_living_plan: 'plan',
+  what_if_living_plan: 'plan',
+  preview_living_plan_path: 'plan',
 };
 
 // A tool added without an activity still shows something sensible ("Checking your information…")
@@ -201,18 +207,38 @@ export function pageAt(pages = [], path = '') {
 
 const MARKDOWN_LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g;
 
+// A question the student can send by clicking: [label](#ask "the question"), or [label](#ask) to
+// send the label. The widget turns it into a button; clicking it sends a normal chat message, so it
+// goes through the guardrails and the rate limit like typed text.
+export const MAX_ASK_LENGTH = 200;
+const ASK_LINK = /\[([^\]\n]+)\]\(#ask(?:\s+"([^"\n]*)")?\)/g;
+const ASK_HOLDER = /\u0000ask(\d+)\u0000/g;
+
+const askLink = (label, question) => {
+  const text = String(question ?? '').trim().slice(0, MAX_ASK_LENGTH).replace(/"/g, "'");
+  return text && text !== label.trim() ? `[${label}](#ask "${text}")` : `[${label}](#ask)`;
+};
+
 // Takes the [label](/path) links out of an answer. Links to pages this student may open become
 // buttons (links); every other link (an unknown page, another site) is dropped and only its label
 // stays in the text, so the assistant can never send a student to a page that bounces them.
+// Ask links ([label](#ask "question")) stay in the text, with the question cut to MAX_ASK_LENGTH.
 export function extractLinks(text = '', pages = []) {
   const matchers = pages.map((page) => pathPattern(page.path));
   const links = [];
-  const reply = String(text).replace(MARKDOWN_LINK, (whole, label, target) => {
-    const path = target.split(/[?#]/)[0];
-    const allowed = path.startsWith('/') && matchers.some((pattern) => pattern.test(path));
-    if (allowed && !links.some((link) => link.to === path)) links.push({ label: label.trim(), to: path });
-    return label;
-  });
+  const asks = [];
+  const reply = String(text)
+    .replace(ASK_LINK, (whole, label, question) => {
+      asks.push(askLink(label, question));
+      return `\u0000ask${asks.length - 1}\u0000`;
+    })
+    .replace(MARKDOWN_LINK, (whole, label, target) => {
+      const path = target.split(/[?#]/)[0];
+      const allowed = path.startsWith('/') && matchers.some((pattern) => pattern.test(path));
+      if (allowed && !links.some((link) => link.to === path)) links.push({ label: label.trim(), to: path });
+      return label;
+    })
+    .replace(ASK_HOLDER, (whole, index) => asks[Number(index)]);
   return { reply: reply.trim(), links };
 }
 
@@ -304,6 +330,92 @@ export function catalogueAnswer(courses = []) {
       `Too many courses for details, so each is one line: code, name, type and credit hours${cut}. ` +
       'For prerequisites, recommended semesters and seasons, search again more narrowly (a code or name, a major and semester, a type or a season).',
   };
+}
+
+// ---------- The Living plan (tools/livingPlan.tools.js) ----------
+// The model reads a short view of the plan-recovery response; the widget gets the whole response as
+// a card and draws it with the Living plan page's own parts. So the path, the terms and "on time"
+// the student sees are always the engine's, whatever the model writes around them.
+
+// The last term of a timeline that has courses: where graduation happens
+const graduationTermOf = (terms = []) =>
+  [...terms].filter((term) => term.courses?.length).sort((a, b) => a.order - b.order).at(-1)?.name ?? null;
+
+const termName = (term) => (term ? `${term.season} ${term.academicYear}` : null);
+
+const optionForModel = (option) => ({
+  kind: option.kind,
+  term: option.name,
+  academicYear: option.academicYear,
+  season: option.season,
+  graduationSemester: option.graduationSemester,
+  graduatesOnTime: option.graduatesOnTime,
+  bachelorEligible: option.bachelorEligible,
+  recommended: option.recommended,
+  movesLater: option.pushedCourses ?? [],
+  swapsElectives: (option.swappedElectives ?? []).map(({ from, to }) => `${from} for ${to}`),
+  extraHoursFeeEGP: option.extraHours?.fee ?? null,
+  warnings: option.warnings ?? [],
+});
+
+// recovery: plan_recovery.service's response (getMyRecovery, previewMyRecovery, whatIfMyRecovery),
+// or null when the student has no accepted plan
+export function livingPlanForModel(recovery) {
+  if (!recovery) return { livingPlan: null, note: 'No accepted graduation plan yet, so there is no Living plan.' };
+  const { original, projected } = recovery;
+  return {
+    status: recovery.status,
+    currentTerm: recovery.currentTerm?.name ?? null,
+    acceptedPlan: {
+      graduationTerm: graduationTermOf(original.terms),
+      lastSemester: original.lastSemester,
+      graduatesOnTime: original.graduatesOnTime,
+    },
+    newPath: {
+      graduationTerm: graduationTermOf(projected.terms),
+      lastSemester: projected.lastSemester,
+      graduatesOnTime: projected.graduatesOnTime,
+      bachelor: projected.bachelor
+        ? {
+            term: projected.bachelor.term?.name ?? null,
+            eligible: projected.bachelor.eligible,
+            missingCourses: projected.bachelor.missingCourses ?? [],
+          }
+        : null,
+      warnings: projected.warnings ?? [],
+    },
+    issues: recovery.issues.map((issue) => ({
+      courseCode: issue.courseCode,
+      courseName: issue.courseName,
+      reason: issue.reason,
+      grade: issue.grade ?? null,
+      plannedTerm: termName(issue.plannedTerm),
+      waitsFor: issue.because ?? null,
+      neededBy: (issue.neededBy ?? []).map((need) => `${need.courseCode} (${need.term})`),
+      ...(issue.whatIf ? { whatIf: true } : {}),
+      placedIn: issue.selected?.name ?? null,
+      pickedBy: issue.selected ? (issue.chosen ? 'student' : 'recommended') : null,
+      recommendation: issue.recommendation ?? null,
+      options: issue.options.map(optionForModel),
+      hints: issue.hints ?? [],
+    })),
+    pathSaved: Boolean(recovery.savedAt),
+    seenByAdvisor: Boolean(recovery.acknowledgedAt),
+    ...(recovery.whatIf ? { whatIfFailed: recovery.whatIf } : {}),
+    ...(recovery.droppedChoices?.length ? { picksThatNoLongerFit: recovery.droppedChoices } : {}),
+  };
+}
+
+// The cards one answer shows (tools/index.js withCards): the last of each kind, at most MAX_CARDS,
+// in the order they were made. A card is { type, variant, ... }.
+export const MAX_CARDS = 3;
+export function dedupeCards(cards = []) {
+  const last = new Map();
+  cards.forEach((card, index) => last.set(`${card.type}:${card.variant ?? ''}`, index));
+  return [...last.values()]
+    .sort((a, b) => a - b)
+    .slice(-MAX_CARDS)
+    .map((index) => cards[index]);
 }
 
 // ---------- Agent messages ----------
@@ -425,14 +537,32 @@ export function topicRefusal(question = '', studentType = 'normal') {
   return /[؀-ۿ]/.test(question) ? texts.ar : texts.en;
 }
 
-// A line of code in an answer (the assistant writes plain text, so these never appear in a real one)
+// A line of code in an answer (the assistant writes Markdown, never code, so these never appear in a
+// real one)
 const CODE_LINE =
   /^\s*(?:def \w+\(|class \w+\s*[(:{]|import \w|from \w+ import|#include|public |private |function \w*\(|(?:const|let|var) \w+ =|for\s*\(|while\s*\(|if\s*\(.*\)\s*\{|return\b.*;|print\(|console\.log|System\.out|SELECT |INSERT INTO|\}\s*$)/;
 
-// True when an answer contains code: a code block, or at least two lines that are code
+// The only fenced blocks an answer may have: a chart (JSON drawn by the widget) and a Mermaid
+// diagram. Any other fence is code.
+export const DRAWING_LANGUAGES = ['chart', 'mermaid'];
+const DRAWING_BLOCK = /^```(chart|mermaid)[ \t]*\n([\s\S]*?)\n```[ \t]*$/gm;
+// Mermaid lines that run scripts or open links; the widget renders with securityLevel 'strict'
+// anyway, and clickable nodes use "%% ask Node: question" instead
+const MERMAID_ACTION = /^\s*(?:click|callback|href)\b|javascript:/im;
+
+// The chart and Mermaid blocks of an answer: [{ language, body }]
+export function drawingBlocks(text = '') {
+  return [...String(text).matchAll(DRAWING_BLOCK)].map(([, language, body]) => ({ language, body }));
+}
+
+// True when an answer contains code: a code block (other than a chart or a safe Mermaid diagram), or
+// at least two lines that are code
 export function looksLikeCode(text = '') {
-  if (String(text).includes('```')) return true;
-  return String(text).split('\n').filter((line) => CODE_LINE.test(line)).length >= 2;
+  const value = String(text);
+  if (drawingBlocks(value).some(({ language, body }) => language === 'mermaid' && MERMAID_ACTION.test(body))) return true;
+  const rest = value.replace(DRAWING_BLOCK, '');
+  if (rest.includes('```')) return true;
+  return rest.split('\n').filter((line) => CODE_LINE.test(line)).length >= 2;
 }
 
 // The email addresses an answer may show: only the student's own assigned advisor's (studentFacts

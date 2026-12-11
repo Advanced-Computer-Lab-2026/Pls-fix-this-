@@ -89,9 +89,10 @@ export function useChat() {
       try {
         const body = { message, pagePath: location.pathname };
         if (chatId.current) body.chatId = chatId.current;
-        const { reply, links, chatId: answeredIn } = await api.stream('/chatbot/messages/stream', body, onEvent);
+        const { reply, links, cards, chatId: answeredIn } = await api.stream('/chatbot/messages/stream', body, onEvent);
         if (answeredIn) setChatId(answeredIn);
-        setMessages((list) => [...list, { role: 'assistant', content: reply, links }]);
+        // fresh: drawn from data loaded just now (a card from an earlier visit offers to reload it)
+        setMessages((list) => [...list, { role: 'assistant', content: reply, links, cards: cards ?? [], fresh: true }]);
         return true;
       } catch (err) {
         setMessages((list) => list.slice(0, -1));

@@ -33,6 +33,8 @@ ALLOW, the assistant answers:
 - the student's own data: profile details (name, student ID, email), timetable, courses, grades, GPA, transcript, academic standing, probation, requests, bills, terms, the current teaching week, dates and deadlines
 - calculations about the student's own record: GPA, credit hours, hours left to graduate
 - planning their courses: whether they can take a course or several in one semester (prerequisites, allowance), and which electives exist for their major
+- a course they failed, dropped or didn't take, what to do now, "what if I fail X?", and whether and when they will still graduate (the Living plan)
+- showing any of the above as a table, a chart or a diagram
 - facts from the course catalogue: course codes and names, credit hours, prerequisites, recommended semester and offering season, and lists of courses
 - the student's advisor, and who to contact
 - greetings, thanks, what the assistant can do, and follow-ups: a short message that continues an Advisely turn ("and the second one?", "how do I pay it?", "so what do I do now?")

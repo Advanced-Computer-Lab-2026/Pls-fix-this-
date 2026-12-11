@@ -7,6 +7,12 @@ import { AppError } from '../../../core/errors/AppError.js';
 // For tools without input
 export const NO_INPUT = { type: 'object', properties: {}, additionalProperties: false };
 
+// A card: data the widget draws under the answer exactly as the service returned it (for example
+// the Living plan, with its options to click). A tool attaches one to its result with withCard; the
+// model never sees it (a symbol key is left out of JSON), and tools/index.js withCards collects it.
+export const CARD = Symbol('chatbot card');
+export const withCard = (result, card) => Object.assign({ ...result }, { [CARD]: card });
+
 // One part of a tool's answer that may fail on its own (for example, a normal student with no
 // processed schedule has no swap groups but may still have requests): the value, or { error }. An
 // unexpected failure is logged and hidden, so the other parts still reach the assistant.

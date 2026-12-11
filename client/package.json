@@ -11,10 +11,13 @@
   },
   "dependencies": {
     "@stripe/stripe-js": "^10.4.0",
+    "mermaid": "^12.4.1",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.4",
+    "remark-gfm": "^4.0.1",
     "thinking-orbs": "0.3.2"
   },
   "devDependencies": {
