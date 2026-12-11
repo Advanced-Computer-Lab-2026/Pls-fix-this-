@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from '../../session/SessionContext.jsx';
 import { useNotifications } from '../../session/NotificationsContext.jsx';
+import { useMessages } from '../../session/MessagesContext.jsx';
 import { menuFor, ROLE_LABELS } from '../../session/menu.js';
 import { createSpring, prefersReducedMotion, SPRINGS } from '../../lib/motion.js';
 import { Icon } from '../ui/Icon.jsx';
@@ -19,6 +20,8 @@ import './AppShell.css';
 export function AppShell() {
   const { user, studentType } = useSession();
   const { unreadCount = 0 } = useNotifications() ?? {};
+  // Advisor chat: advisors and advising students; the count is conversations with unread messages
+  const { canChat = false, unreadConversations = 0 } = useMessages() ?? {};
   const location = useLocation();
   // Profile lives in the account menu (top right), so the bar leaves it out. The role menus in
   // session/menu.js keep it: their first item is still where each role lands after signing in
@@ -74,6 +77,17 @@ export function AppShell() {
           </NavLink>
 
           <div className="shell-tools">
+            {canChat && (
+              <NavLink
+                to="/messages"
+                className="shell-icon-button"
+                aria-label={`Messages${unreadConversations ? `, ${unreadConversations} unread` : ''}`}
+                title="Messages"
+              >
+                <Icon name="messages" size={20} />
+                {unreadConversations > 0 && <span className="shell-count">{unreadConversations > 9 ? '9+' : unreadConversations}</span>}
+              </NavLink>
+            )}
             <NavLink
               to="/notifications"
               onClick={() => rememberReturnTo(location.pathname + location.search)}

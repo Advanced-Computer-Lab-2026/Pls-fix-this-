@@ -16,6 +16,8 @@ const ITEMS = {
   accounts: { to: '/admin/accounts', label: 'Accounts', icon: 'accounts' },
   profile: { to: '/profile', label: 'Profile', icon: 'profile' },
   notifications: { to: '/notifications', label: 'Notifications', icon: 'notifications' },
+  // Advisor chat: not in the menu bar (an icon beside the bell opens it); here for the page header's icon
+  messages: { to: '/messages', label: 'Messages', icon: 'messages' },
   wallet: { to: '/wallet', label: 'Wallet', icon: 'wallet' },
   // Teams 3 and 4 (docs/UI_PLAN_TEAMS_3_4.md, "Menu additions")
   terms: { to: '/admin/terms', label: 'Terms', icon: 'terms' },
@@ -52,11 +54,25 @@ const ITEMS = {
   myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'graduation' },
   // Extra feature: accepted plans compared with what happened, most urgent first
   livingPlans: { to: '/living-plans', label: 'Living plans', icon: 'history' },
+  // Study rooms: any student books an empty room; the administrator manages rooms and bookings
+  bookRoom: { to: '/study-rooms', label: 'Book a room', icon: 'room' },
+  myRoomBookings: { to: '/study-rooms/mine', label: 'My bookings', icon: 'terms' },
+  studyRooms: { label: 'Study rooms', icon: 'room', children: ['bookRoom', 'myRoomBookings'] },
+  roomsAdmin: { to: '/admin/study-rooms', label: 'Study rooms', icon: 'room' },
+  // Exams: staff enter and publish the schedules; advising students choose how to sit clashing exams
+  examSchedule: { to: '/exam-schedule', label: 'Exam schedule', icon: 'exam' },
+  examClashes: { to: '/exam-clashes', label: 'Exam clashes', icon: 'exam' },
+  // The coordinator's only exam page: back-to-back requests to approve or turn down
+  backToBackRequests: { to: '/exam-clashes', label: 'Exam clashes', icon: 'exam' },
+  studentClashes: { to: '/exam-student-clashes', label: 'Student clashes', icon: 'students' },
+  myExams: { to: '/my-exams', label: 'My exams', icon: 'exam' },
+  examsGroup: { label: 'Exams', icon: 'exam', children: ['myExams', 'examClashes'] },
+  adminExams: { label: 'Exams', icon: 'exam', children: ['examSchedule', 'studentClashes'] },
 };
 
 // Home comes first for every role: homeFor takes the first entry, so everyone lands on Home
 const MENUS = {
-  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups'],
+  student: ['home', 'profile', 'schedule', 'myCourses', 'swapGroups', 'myExams', 'studyRooms'],
   advisingStudent: [
     'home',
     'profile',
@@ -68,11 +84,13 @@ const MENUS = {
     'finances',
     'myRequests',
     'myGraduationPlan',
+    'examsGroup',
+    'studyRooms',
   ],
   advisor: ['home', 'advising', 'graduationPlans', 'livingPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
-  coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'activity', 'profile'],
-  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'profile'],
+  coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'backToBackRequests', 'activity', 'profile'],
+  administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'adminExams', 'roomsAdmin', 'profile'],
 };
 
 const toItem = (id) => {

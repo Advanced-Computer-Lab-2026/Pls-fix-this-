@@ -16,6 +16,7 @@ import { findUserById, findStudents, findActiveCoordinators } from '../users/use
 import { getAdvisingSummary } from '../advising/advising.service.js';
 import { getStudentsWork } from '../dashboard/dashboard.service.js';
 import { notifyUser, notifyStudents } from '../notifications/notifications.service.js';
+import { endCoverChats, startCoverChats } from '../conversations/conversations.service.js';
 import { sendNotificationEmail } from '../../shared/services/email.service.js';
 import { AppError, NotFoundError, ForbiddenError, ConflictError } from '../../core/errors/AppError.js';
 
@@ -259,6 +260,8 @@ async function startCover(leave, group, coverId) {
   await safely('cover', () => notifyUser(coverId, leaveMessages.coverStarted(advisor, studentIds.length, leave.expectedReturn)));
   await safely('cover email', () => sendNotificationEmail(coverEmail(cover, advisor, report, leave.expectedReturn)));
   await notifyStudents(studentIds, 'advisor_cover_started', leaveMessages.studentStarted(cover, advisor, leave.expectedReturn));
+  // Advisor chat: each student gets a chat with the temporary advisor, saying so
+  await safely('cover chats', () => startCoverChats(studentIds, { coverId, advisorId: leave.advisor, until: leave.expectedReturn }));
   for (const offer of group.offers.filter((o) => o.status === 'closed')) {
     await safely('offer taken', () => notifyUser(offer.advisor, leaveMessages.offerTaken(advisor)));
   }
@@ -292,6 +295,8 @@ export async function endLeave(id, by = null, endReason = 'ended_early') {
     const moved = await restoreAdvisor(group.students, { coverId: group.coverAdvisor, originalId: ended.advisor, assignedBy: by ? idOf(by) : ended.advisor });
     back += moved.length;
     await notifyStudents(moved.map((s) => s._id), 'advisor_cover_ended', leaveMessages.studentEnded(advisor));
+    // Advisor chat: the temporary advisor's chat closes, the own advisor's opens again
+    await safely('cover chats ended', () => endCoverChats(moved.map((s) => s._id), { coverId: group.coverAdvisor, advisorId: ended.advisor }));
     await safely('cover ended', () => notifyUser(group.coverAdvisor, leaveMessages.coverEnded(advisor, moved.length)));
   }
   await safely('advisor back', () => notifyUser(ended.advisor, leaveMessages.advisorBack(back)));

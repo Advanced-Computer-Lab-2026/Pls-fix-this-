@@ -13,6 +13,8 @@ import { HomePage } from './pages/home/HomePage.jsx';
 import { ProfilePage } from './pages/account/ProfilePage.jsx';
 // Lina's notifications and wallet screens (Lina-ui-trial)
 import { NotificationsPage } from './pages/notifications/NotificationsPage.jsx';
+import { MessagesProvider } from './session/MessagesContext.jsx';
+import { MessagesPage } from './pages/messages/MessagesPage.jsx';
 import { NotificationDetailsPage } from './pages/notifications/NotificationDetailsPage.jsx';
 import { TermDetailsPage } from './pages/terms/TermDetailsPage.jsx';
 import { ComingUpPage } from './pages/terms/ComingUpPage.jsx';
@@ -78,6 +80,16 @@ import { LivingPlansPage } from './pages/graduation-plans/LivingPlansPage.jsx';
 import { LivingPlanPage } from './pages/graduation-plans/LivingPlanPage.jsx';
 import { PaymentRequestsPage } from './pages/payments/PaymentRequestsPage.jsx';
 import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
+// Study rooms: students book an empty room of buildings C and D; administrators manage the rooms
+import { BookRoomPage } from './pages/rooms/BookRoomPage.jsx';
+import { MyRoomBookingsPage } from './pages/rooms/MyRoomBookingsPage.jsx';
+import { RoomsAdminPage } from './pages/rooms/RoomsAdminPage.jsx';
+// Exams: staff enter and publish the exam schedules; advising students' clashes are solved by choice
+import { ExamSchedulePage } from './pages/exams/ExamSchedulePage.jsx';
+import { ExamClashesPage } from './pages/exams/ExamClashesPage.jsx';
+import { ExamClashDetailsPage } from './pages/exams/ExamClashDetailsPage.jsx';
+import { ExamTimetablePage } from './pages/exams/ExamTimetablePage.jsx';
+import { StudentClashesPage } from './pages/exams/StudentClashesPage.jsx';
 
 // The design system on one page; left out of production builds
 const DevUi = import.meta.env.DEV ? lazy(() => import('./pages/DevUi.jsx')) : null;
@@ -99,7 +111,9 @@ export default function App() {
         element={
           <ProtectedRoute>
             <NotificationsProvider>
-              <Outlet />
+              <MessagesProvider>
+                <Outlet />
+              </MessagesProvider>
             </NotificationsProvider>
           </ProtectedRoute>
         }
@@ -126,6 +140,11 @@ export default function App() {
           <Route path="/coming-up" element={<ComingUpPage />} />
           <Route path="/profile" element={<ProfilePage />} />
 
+          {/* Advisor chat: advisors and advising students (the page sends normal students home) */}
+          <Route element={<ProtectedRoute roles={['advisor', 'student']} />}>
+            <Route path="/messages" element={<MessagesPage />} />
+          </Route>
+
           {/* Students (reqs 13, 31-42, 49). Normal students see why there's no wallet. */}
           <Route element={<ProtectedRoute roles={['student']} />}>
             <Route path="/wallet" element={<WalletPage />} />
@@ -133,6 +152,21 @@ export default function App() {
             <Route path="/schedule/courses" element={<MyCoursesPage />} />
             <Route path="/schedule/courses/:courseCode" element={<MyCourseDetailsPage />} />
             <Route path="/schedule/swap-groups" element={<SwapGroupsPage />} />
+            <Route path="/study-rooms" element={<BookRoomPage />} />
+            <Route path="/study-rooms/mine" element={<MyRoomBookingsPage />} />
+            <Route path="/my-exams" element={<ExamTimetablePage key="mine" />} />
+          </Route>
+          {/* Exam clashes: an advising student's own; the coordinator's back-to-back requests.
+              Normal students and advisors have no part, and the administrator only builds the schedule. */}
+          <Route element={<ProtectedRoute roles={['student', 'coordinator']} advisingStudentsOnly />}>
+            <Route path="/exam-clashes" element={<ExamClashesPage />} />
+            <Route path="/exam-clashes/:id" element={<ExamClashDetailsPage />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['administrator']} />}>
+            <Route path="/exam-timetable/:studentId" element={<ExamTimetablePage key="student" />} />
+          </Route>
+          <Route element={<ProtectedRoute roles={['administrator']} />}>
+            <Route path="/admin/study-rooms" element={<RoomsAdminPage />} />
           </Route>
           {/* Advising students (reqs 15, 54-57) */}
           <Route element={<ProtectedRoute roles={['student']} advisingOnly />}>
@@ -164,6 +198,11 @@ export default function App() {
             <Route path="/activity-history" element={<ActivityHistoryPage />} />
             {/* Team 1: Financial records (reqs 98-100, 127) */}
             <Route path="/financial-records" element={<FinancialRecordsPage />} />
+          </Route>
+          {/* The exam schedule: the administrator only (the coordinator just decides back-to-back requests) */}
+          <Route element={<ProtectedRoute roles={['administrator']} />}>
+            <Route path="/exam-schedule" element={<ExamSchedulePage />} />
+            <Route path="/exam-student-clashes" element={<StudentClashesPage />} />
           </Route>
 
           {/* Coordinators */}

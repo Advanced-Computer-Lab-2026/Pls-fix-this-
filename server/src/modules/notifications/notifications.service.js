@@ -61,3 +61,23 @@ export async function notifyStudent(studentId, type, content) {
   const [notification] = await notifyStudents([studentId], type, content);
   return notification ?? null;
 }
+
+// Advisor chat: one notification per conversation. Replaces the user's previous one for it while
+// that is still unread (so new messages don't pile up and it moves to the top); a read one stays
+// as history. → the new notification
+export async function replaceNotification(previousId, userId, { title, message, type = GENERAL_NOTIFICATION_TYPE }) {
+  if (previousId) await Notification.deleteOne({ _id: previousId, user: userId, read: false });
+  return Notification.create({ user: userId, type, title, message });
+}
+
+// Marks one of the user's notifications read, if it exists (nothing to report otherwise)
+export async function markReadIfExists(userId, notificationId) {
+  if (!notificationId) return;
+  await Notification.updateOne({ _id: notificationId, user: userId }, { $set: { read: true } });
+}
+
+// Removes one of the user's notifications while it is unread (what it announced no longer exists)
+export async function removeUnreadNotification(userId, notificationId) {
+  if (!notificationId) return;
+  await Notification.deleteOne({ _id: notificationId, user: userId, read: false });
+}

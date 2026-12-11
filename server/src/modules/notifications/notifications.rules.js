@@ -32,8 +32,12 @@ export const STUDENT_NOTIFICATION_TYPES = Object.freeze({
 // Anything not sent through the typed student path (staff notifications, reminders)
 export const GENERAL_NOTIFICATION_TYPE = 'general';
 
+// Advisor chat: new messages in a conversation (for the student or the advisor), one per conversation
+export const MESSAGE_NOTIFICATION_TYPE = 'message';
+
 export const NOTIFICATION_TYPES = Object.freeze([
   GENERAL_NOTIFICATION_TYPE,
+  MESSAGE_NOTIFICATION_TYPE,
   ...Object.keys(STUDENT_NOTIFICATION_TYPES),
 ]);
 

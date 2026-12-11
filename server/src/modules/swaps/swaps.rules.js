@@ -97,3 +97,63 @@ export function swapCompletedNotification(role, { newGroup, ownRequestClosed = f
     message: `You are now in group ${newGroup}.${ownRequestClosed ? ' Your own open swap request was closed.' : ''}`,
   };
 }
+
+// ---------- Double swap (extra feature, on top of reqs 36-37) ----------
+// A double swap moves the student twice in one go: they complete one open request (into its
+// requester's group X), then, from X, a second open request (into Y). Both steps follow the same
+// rules as completing one request (req 37); they are only found and checked here.
+
+// The student as they would be after the first step: in the first request's group, and able to swap
+// to the groups with exactly their courses other than that one (their old group included).
+// me: { studentId, termId, currentGroupId, eligibleGroupIds }
+export function afterFirstStep(me, firstRequest) {
+  const same = (a, b) => String(a) === String(b);
+  return {
+    ...me,
+    currentGroupId: firstRequest.currentGroupId,
+    eligibleGroupIds: [...me.eligibleGroupIds.filter((id) => !same(id, firstRequest.currentGroupId)), me.currentGroupId],
+  };
+}
+
+// Every way the student can move now: direct (complete one open request, req 37) and double (one,
+// then another from the group it moves them into). A double path never ends back in their own group
+// and never uses the same request or requester twice.
+// requests: the term's open requests; requesters: Map studentId -> { status, tutorialGroupId }
+// Returns [{ kind: 'direct' | 'double', finalGroupId, steps: [{ requestId, toGroupId }] }]
+export function findSwapPaths(me, requests, requesters) {
+  const same = (a, b) => String(a) === String(b);
+  const requesterOf = (request) => requesters.get(String(request.student));
+  const step = (request) => ({ requestId: request._id, toGroupId: request.currentGroupId });
+
+  const firsts = requests.filter((request) => canCompleteSwap(request, me, requesterOf(request)));
+  const direct = firsts.map((first) => ({ kind: 'direct', finalGroupId: first.currentGroupId, steps: [step(first)] }));
+  const double = firsts.flatMap((first) => {
+    const there = afterFirstStep(me, first);
+    return requests
+      .filter((second) => !same(second._id, first._id)
+        && !same(second.student, first.student)
+        && !same(second.currentGroupId, me.currentGroupId)
+        && canCompleteSwap(second, there, requesterOf(second)))
+      .map((second) => ({ kind: 'double', finalGroupId: second.currentGroupId, steps: [step(first), step(second)] }));
+  });
+  return [...direct, ...double];
+}
+
+// Double swap — why this pair of requests can't be completed now, or null when it can. The same
+// checks as one completion (completeSwapProblem), for each step from where the student will be.
+export function doubleSwapProblem(first, second, me, firstRequester, secondRequester) {
+  const same = (a, b) => String(a) === String(b);
+  if (!canSeeSwapRequest(first, me)) return { status: 404, message: 'Swap request not found' };
+  const there = afterFirstStep(me, first);
+  if (!canSeeSwapRequest(second, there)) return { status: 404, message: 'Swap request not found' };
+  if (same(second.currentGroupId, me.currentGroupId)) return { status: 400, message: 'This path ends back in your own group' };
+  if (same(first.student, second.student)) return { status: 400, message: 'The two steps must be different students' };
+  return completeSwapProblem(first, me, firstRequester) ?? completeSwapProblem(second, there, secondRequester);
+}
+
+// Double swap — the completing student's notification: where they ended, and the group they passed
+// through (the two requesters get the usual 'requester' one, req 117).
+export const doubleSwapNotification = (path) => ({
+  title: 'Double swap completed',
+  message: `You are now in group ${path[path.length - 1]} (through ${path[1]}).`,
+});

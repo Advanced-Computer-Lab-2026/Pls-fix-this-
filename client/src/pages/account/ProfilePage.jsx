@@ -13,6 +13,7 @@ import { ROLE_LABELS } from '../../session/menu.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, DescriptionList, Icon, Notice, Panel, Skeleton, StatusBadge } from '../../components/ui';
 import { standingLabel, studentTypeLabel } from '../students/studentFormat.js';
+import { MessageButton } from '../messages/MessageButton.jsx';
 import './account.css';
 
 const initials = (name = '') =>
@@ -144,7 +145,9 @@ export function ProfilePage() {
             {advising ? (
               <Panel title="Advisor">
                 {profile.assignedAdvisor ? (
-                  <div className="stack-xs">
+                  // Advisor chat: Message on the right, level with the advisor's name and email
+                  <div className="profile-advisor">
+                    <div className="stack-xs">
                     <strong>{profile.assignedAdvisor.fullName}</strong>
                     <a href={`mailto:${profile.assignedAdvisor.gucEmail}`}>{profile.assignedAdvisor.gucEmail}</a>
                     {/* Sprint 3: a temporary advisor while the student's own advisor is on sick leave */}
@@ -155,6 +158,8 @@ export function ProfilePage() {
                         {profile.advisorCover.until ? ` until ${new Date(profile.advisorCover.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}
                       </span>
                     )}
+                    </div>
+                    <MessageButton />
                   </div>
                 ) : (
                   <p className="text-callout text-secondary">No advisor assigned yet.</p>

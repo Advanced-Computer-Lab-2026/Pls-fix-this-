@@ -283,6 +283,7 @@
 
 .chat-messages {
   flex: 1;
+  min-height: 0;
   margin: 0;
   padding: var(--space-4);
   list-style: none;
@@ -296,6 +297,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  width: fit-content;
   max-width: 85%;
 }
 
@@ -319,6 +321,8 @@
 }
 
 .is-mine .chat-bubble {
+  max-width: 100%;
+  white-space: nowrap;
   background: var(--color-accent);
   color: var(--color-on-accent);
   border-bottom-right-radius: var(--radius-xs);
@@ -432,6 +436,24 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--color-text-secondary);
+}
+
+.chat-thinking {
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
+  white-space: nowrap;
+}
+
+.chat-thinking-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.chat-message:has(.chat-thinking) {
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
 }
 
 /* The Thinking Orbs canvas: a fixed 20px design (thinking-orbs), never squeezed by a long label */
@@ -553,9 +575,14 @@
 }
 
 /* The message box: one rounded field with the send button inside it, and a note below */
-.chat-input {
+.chat-panel .chat-input {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  min-height: 0;
+  max-height: none;
   padding: var(--space-3) var(--space-4) var(--space-2);
   border-top: 1px solid var(--color-separator);
+  background: var(--color-surface-raised);
 }
 
 .chat-composer {

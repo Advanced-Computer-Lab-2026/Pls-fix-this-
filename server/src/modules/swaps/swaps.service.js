@@ -4,6 +4,7 @@ import { SwapRequest } from './swaps.model.js';
 import {
   desiredGroupProblems, canWithdrawSwap, canCompleteSwap, canSeeSwapRequest, completeSwapProblem, ownRequestAction,
   AUTO_CLOSE_REASON, swapOpenedNotification, swapCompletedNotification,
+  findSwapPaths, doubleSwapProblem, afterFirstStep, doubleSwapNotification,
 } from './swaps.rules.js';
 // Other modules are used only through their services (guide convention 2)
 import {
@@ -287,5 +288,139 @@ export async function listOpenSwapRequests(user) {
       })),
       createdAt: request.createdAt,
     })),
+  };
+}
+
+// ---------- Double swap (extra feature, on top of reqs 36-37) ----------
+
+// Every group the student can move to now, and every way to get there: direct (one open request,
+// as in req 36) or double (one request, then another from the group it moves them into). Each path
+// shows its steps' groups and the final group's complete schedule; never who the requesters are.
+export async function listSwapPaths(user) {
+  await assertNormalStudent(user.id);
+  const profile = await getSwapProfile(user.id);
+  if (!profile) return { currentGroup: null, paths: [] };
+
+  await expireOverdue([profile.termId]);
+  const me = {
+    studentId: user.id,
+    termId: profile.termId,
+    currentGroupId: profile.currentGroupId,
+    eligibleGroupIds: profile.eligibleGroups.map((group) => group.tutorialGroupId),
+  };
+
+  // the term's other open requests and where their requesters are now
+  const requests = await SwapRequest.find({ termId: profile.termId, status: 'Open', student: { $ne: user.id } })
+    .sort({ createdAt: 1 }).lean();
+  const requesters = await findStudentGroups(requests.map((request) => request.student), profile.termId);
+  const paths = findSwapPaths(me, requests, requesters);
+
+  // the groups the paths pass through, with their timetables
+  const timetables = await getGroupTimetables([
+    ...new Set(paths.flatMap((path) => path.steps.map((step) => String(step.toGroupId)))),
+  ]);
+  const label = (id) => timetables.get(String(id))?.group ?? null;
+  return {
+    currentGroup: profile.currentGroup,
+    paths: paths
+      .map((path) => ({
+        kind: path.kind,
+        finalGroup: groupView(timetables, path.finalGroupId),
+        steps: path.steps.map((step) => ({ requestId: step.requestId, toGroupId: step.toGroupId, toGroup: label(step.toGroupId) })),
+        groups: [profile.currentGroup, ...path.steps.map((step) => label(step.toGroupId))], // e.g. L1/T1 → L1/T2 → L2/T4
+      }))
+      .sort((a, b) => String(a.finalGroup.group).localeCompare(String(b.finalGroup.group)) || a.steps.length - b.steps.length),
+  };
+}
+
+// Double swap: complete two open requests in one go — first into its requester's group X, then from
+// X into the second requester's group Y. Both steps are checked again at this moment with req 37's
+// rules, and made in one transaction: both happen or neither does, so the student never stays in X.
+// The first requester moves into the student's group and the second into X. confirm: as in req 37,
+// needed when it closes the student's own open request for other groups.
+export async function completeDoubleSwap(user, { firstRequestId, secondRequestId, confirm = false }) {
+  // 1. only normal students (403) with a processed schedule that has a group (404)
+  await assertNormalStudent(user.id);
+  const profile = await getSwapProfile(user.id);
+  if (!profile) throw new NotFoundError('Swap request not found');
+  const me = {
+    studentId: user.id,
+    termId: profile.termId,
+    currentGroupId: profile.currentGroupId,
+    eligibleGroupIds: profile.eligibleGroups.map((group) => group.tutorialGroupId),
+  };
+
+  // 2. before the swap deadline (403; open requests past it are marked Expired first)
+  await expireOverdue([profile.termId]);
+  await assertBeforeDeadline(profile.termId, 'swap');
+
+  // 3. both requests, as they are now, and their requesters still Processed in those groups
+  //    (404 if the student may not see one, 400 for a path that can't be, 409 if one is no longer possible)
+  const [first, second] = await Promise.all([
+    SwapRequest.findById(firstRequestId).lean(),
+    SwapRequest.findById(secondRequestId).lean(),
+  ]);
+  const requesters = await findStudentGroups([first?.student, second?.student].filter(Boolean), profile.termId);
+  const problem = doubleSwapProblem(first, second, me, requesters.get(String(first?.student)), requesters.get(String(second?.student)));
+  if (problem) throw new AppError(problem.status, problem.message);
+
+  // 4. the student's own open request: closed with the swap, or confirmed first (409) — judged by
+  //    the group they end in
+  const own = await SwapRequest.findOne({ student: user.id, termId: profile.termId, status: 'Open' }).lean();
+  const action = ownRequestAction(own, second.currentGroupId, confirm);
+  if (action === 'confirm') {
+    throw new ConflictError('Completing this swap will close your own open swap request. Send confirm: true to go ahead');
+  }
+
+  // 5. both swaps, all or nothing
+  const now = new Date();
+  const there = afterFirstStep(me, first);
+  await mongoose.connection.transaction(async (session) => {
+    for (const [request, from] of [[first, me.currentGroupId], [second, there.currentGroupId]]) {
+      const completed = await SwapRequest.updateOne(
+        { _id: request._id, status: 'Open' },
+        { $set: { status: 'Completed', completedBy: user.id, completedAt: now, completedFromGroupId: from } },
+        { session }
+      );
+      if (!completed.modifiedCount) throw new ConflictError('One of these swap requests was just completed or closed by someone else');
+    }
+    if (action === 'close') {
+      const closed = await SwapRequest.updateOne(
+        { _id: own._id, status: 'Open' },
+        { $set: { status: 'Withdrawn', withdrawnAt: now, closedReason: AUTO_CLOSE_REASON } },
+        { session }
+      );
+      if (!closed.modifiedCount) throw new ConflictError('Your own swap request changed meanwhile; reload and try again');
+    }
+    // step 1: me <-> the first requester; step 2: me (now in X) <-> the second requester
+    await exchangeStudentGroups(profile.termId,
+      { studentId: first.student, groupId: first.currentGroupId },
+      { studentId: user.id, groupId: me.currentGroupId },
+      { session });
+    await exchangeStudentGroups(profile.termId,
+      { studentId: second.student, groupId: second.currentGroupId },
+      { studentId: user.id, groupId: there.currentGroupId },
+      { session });
+  });
+
+  // 6. the student's new group and full weekly schedule, and the way they came
+  const schedule = await getScheduleView(user.id, profile.termId, user);
+  const timetables = await getGroupTimetables([String(first.currentGroupId)]);
+  const via = timetables.get(String(first.currentGroupId))?.group ?? null;
+  const path = [profile.currentGroup, via, schedule.group];
+
+  // 7. tell all three, without naming anyone (req 117): each requester as in req 37
+  await notifyStudent(first.student, 'swap_completed', swapCompletedNotification('requester', { newGroup: profile.currentGroup }));
+  await notifyStudent(second.student, 'swap_completed', swapCompletedNotification('requester', { newGroup: via }));
+  await notifyStudent(user.id, 'swap_completed', doubleSwapNotification(path));
+
+  return {
+    message: 'Double swap completed',
+    requestIds: [first._id, second._id],
+    previousGroup: profile.currentGroup,
+    via,
+    path,
+    ownRequestClosed: action === 'close',
+    schedule,
   };
 }

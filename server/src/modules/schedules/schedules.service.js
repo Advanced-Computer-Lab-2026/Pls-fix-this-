@@ -187,7 +187,7 @@ async function loadGroupTimetables(tutorialGroups) {
 }
 
 // Helper (reqs 34, 35, 36): a normal student's current group label, and the other published groups of
-// the same term whose course-code set is exactly theirs (no extra, no missing course)
+// the same term and major whose course-code set is exactly theirs (no extra, no missing course)
 async function findSwapOptions(schedule) {
   const myCourses = courseCodeSet(await loadScheduleSlots(schedule._id));
   const lectureGroups = await LectureGroup.find({ termId: schedule.termId }).lean();
@@ -202,7 +202,12 @@ async function findSwapOptions(schedule) {
     ?? await LectureGroup.findById(mine.lectureGroupId).lean());
   const currentGroup = myLectureGroup ? groupLabel(myLectureGroup.lectureGroupNum, mine.tutorialNum) : null;
 
-  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId));
+  // only groups of the student's own major: another major's group can have the same courses and label
+  const myMajorLectureIds = new Set(lectureGroups
+    .filter((group) => myLectureGroup && group.major === myLectureGroup.major)
+    .map((group) => String(group._id)));
+  const candidates = tutorialGroups.filter((group) => String(group._id) !== String(schedule.tutorialGroupId)
+    && myMajorLectureIds.has(String(group.lectureGroupId)));
   const groups = (await loadGroupTimetables(candidates))
     .filter((timetable) => sameCourseSet(myCourses, courseCodeSet(timetable.slots)));
   return { currentGroup, groups };
@@ -329,6 +334,22 @@ async function loadScheduleCourses(scheduleId) {
 export async function getProcessedCourses(studentId, termId) {
   const schedule = await Schedule.findOne({ student: studentId, termId, status: 'Processed' }).lean();
   return schedule ? loadScheduleCourses(schedule._id) : [];
+}
+
+// Used by the exams module (exam clashes): every Processed schedule of a term with the ids of its
+// courses -> [{ student, studentType, courseIds: ['...'] }]. Read-only, no viewer check.
+export async function listTermRegistrations(termId) {
+  const schedules = await Schedule.find({ termId, status: 'Processed' }).select('student studentType').lean();
+  if (!schedules.length) return [];
+  const links = await ScheduleSlot.find({ scheduleId: { $in: schedules.map((s) => s._id) } }).select('scheduleId slotId').lean();
+  const slots = await findSlotsByIds([...new Set(links.map((l) => String(l.slotId)))]);
+  const courseOfSlot = new Map(slots.filter((s) => s.course).map((s) => [String(s._id), String(s.course._id)]));
+  const coursesOf = new Map(schedules.map((s) => [String(s._id), new Set()]));
+  for (const link of links) {
+    const course = courseOfSlot.get(String(link.slotId));
+    if (course) coursesOf.get(String(link.scheduleId)).add(course);
+  }
+  return schedules.map((s) => ({ student: s.student, studentType: s.studentType, courseIds: [...coursesOf.get(String(s._id))] }));
 }
 
 // req 32 — my registered courses + total credit hours

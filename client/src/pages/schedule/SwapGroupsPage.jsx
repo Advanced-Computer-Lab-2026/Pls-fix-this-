@@ -2,7 +2,8 @@
 // each with its week; pick one or more and request a swap (req 35). "My requests" shows them with
 // their status and lets an open one be withdrawn (38-39). "Open requests" lists other students'
 // requests that want this student's group, without saying who (36), and taking one moves the
-// student into the requester's group (37).
+// student into the requester's group (37). "Swap paths" (extra feature) shows every group the
+// student can reach now and every way there: direct (one request) or double (two in one go).
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/format.js';
@@ -27,6 +28,9 @@ export function SwapGroupsPage() {
   const { data: options, error, reload: reloadOptions } = useLoad(() => api.get('/schedules/me/swap-groups'), []);
   const { data: mine, reload: reloadMine } = useLoad(() => api.get('/swap-requests/me').then((d) => d.requests).catch(() => []), []);
   const { data: open, reload: reloadOpen } = useLoad(() => api.get('/swap-requests/open').catch(() => ({ requests: [] })), []);
+  // Double swap: every direct and two-step path to another group
+  const { data: pathData, error: pathsError, reload: reloadPaths } = useLoad(() => api.get('/swap-requests/paths'), []);
+  const [takingPath, setTakingPath] = useState(null); // the path being confirmed
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState('');
   const [actionError, setActionError] = useState('');
@@ -57,8 +61,48 @@ export function SwapGroupsPage() {
       reloadOptions();
       reloadMine();
       reloadOpen();
+      reloadPaths();
     }
   }
+
+  // Double swap: take a path. A direct one is req 37's completion; a double one completes both
+  // requests in one go (both or neither)
+  async function takePath() {
+    const path = takingPath;
+    setBusy('path');
+    setActionError('');
+    try {
+      const confirm = openRequest ? { confirm: true } : {};
+      const swap =
+        path.kind === 'direct'
+          ? await api.post(`/swap-requests/${path.steps[0].requestId}/complete`, confirm)
+          : await api.post('/swap-requests/double', { firstRequestId: path.steps[0].requestId, secondRequestId: path.steps[1].requestId, ...confirm });
+      setTakingPath(null);
+      setDone(swap);
+      setPicked([]);
+      toast.success(`Swap completed: you’re now in ${swap.schedule.group}`);
+    } catch (e) {
+      setTakingPath(null);
+      if (e.status === 404) toast.error('This path is no longer available');
+      else setActionError(e.message); // 409 someone took a step first, 403 the swap deadline passed
+    } finally {
+      setBusy('');
+      reloadOptions();
+      reloadMine();
+      reloadOpen();
+      reloadPaths();
+    }
+  }
+
+  // The paths by the group they end in, in group order
+  const destinations = [];
+  for (const path of pathData?.paths ?? []) {
+    const id = String(path.finalGroup.tutorialGroupId);
+    let entry = destinations.find((d) => d.id === id);
+    if (!entry) destinations.push((entry = { id, group: path.finalGroup, paths: [] }));
+    entry.paths.push(path);
+  }
+  const pathEffect = takingPath && ownRequestEffect(openRequest, takingPath.finalGroup.tutorialGroupId);
 
   async function request() {
     setBusy('request');
@@ -122,7 +166,7 @@ export function SwapGroupsPage() {
         {done && (
           <Panel
             title={`Swap completed: you’re now in ${done.schedule.group}`}
-            description={`You moved from ${done.previousGroup}. Your courses stayed the same.${done.ownRequestClosed ? ' Your own open request was closed.' : ''}`}
+            description={`You moved from ${done.previousGroup}${done.via ? ` through ${done.via}` : ''}. Your courses stayed the same.${done.ownRequestClosed ? ' Your own open request was closed.' : ''}`}
             actions={
               <Button size="sm" variant="plain" onClick={() => setDone(null)}>
                 Close
@@ -147,6 +191,7 @@ export function SwapGroupsPage() {
                 { id: 'groups', label: 'Groups', count: options?.groups.length },
                 { id: 'mine', label: 'My requests', count: mine?.length || undefined },
                 { id: 'open', label: 'Requests for my group', count: open?.requests.length || undefined },
+                { id: 'paths', label: 'Swap paths', count: destinations.length || undefined },
               ]}
             />
           </div>
@@ -255,9 +300,82 @@ export function SwapGroupsPage() {
                   ))}
                 </div>
               ))}
+            {/* Double swap: every group reachable now, with every way there */}
+            {tab === 'paths' &&
+              (pathsError ? (
+                <Notice tone="danger">Couldn’t load your swap paths: {pathsError.message}</Notice>
+              ) : !pathData ? (
+                <Skeleton width="60%" />
+              ) : !pathData.currentGroup ? (
+                <EmptyState icon="swap" title="No group yet">
+                  You need a processed schedule with a group before you can swap.
+                </EmptyState>
+              ) : destinations.length === 0 ? (
+                <EmptyState icon="swap" title="No swap paths right now">
+                  A path needs other students’ open requests: someone who wants your group (direct), and then someone who wants
+                  theirs (double).
+                </EmptyState>
+              ) : (
+                <div className="stack-sm">
+                  <p className="text-callout text-secondary">
+                    Direct: one swap with a student who wants your group. Double: two swaps in one go, through another group; both
+                    happen or neither does, so you never stay in the middle group.
+                  </p>
+                  <div className="group-cards">
+                    {destinations.map((d) => (
+                      <article key={d.id} className="group-card">
+                        <div className="group-card-head">
+                          <h3 className="text-title3">Group {d.group.group ?? '—'}</h3>
+                          <Badge>
+                            {d.paths.length} way{d.paths.length === 1 ? '' : 's'}
+                          </Badge>
+                        </div>
+                        <ul className="rows">
+                          {d.paths.map((path) => (
+                            <li key={path.steps.map((s) => s.requestId).join('-')} className="inline-between">
+                              <span className="inline">
+                                <Badge tone={path.kind === 'direct' ? 'success' : 'accent'}>{path.kind === 'direct' ? 'Direct' : 'Double'}</Badge>
+                                <strong className="tabular">{path.groups.join(' → ')}</strong>
+                              </span>
+                              <Button size="sm" variant="primary" icon="swap" onClick={() => setTakingPath(path)}>
+                                Take this path
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                        <WeeklySchedule slots={d.group.slots ?? []} />
+                        <p className="text-footnote text-secondary">Days off: {d.group.daysOff?.join(', ') || 'none'}</p>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              ))}
           </div>
         </Panel>
       </div>
+
+      {/* Double swap: one confirmation for the whole path, saying what happens to my own open request */}
+      <Dialog
+        open={Boolean(takingPath)}
+        title={takingPath ? `Move to ${takingPath.finalGroup.group}?` : ''}
+        description={
+          takingPath?.kind === 'double'
+            ? `Two swaps in one go: ${takingPath.groups.join(' → ')}. Both happen or neither does. Your courses stay the same.`
+            : 'Your lecture, tutorial and lab slots will all change to that group’s. Your courses stay the same.'
+        }
+        onClose={() => setTakingPath(null)}
+        submitLabel={takingPath?.kind === 'double' ? 'Swap twice' : 'Swap'}
+        onSubmit={takePath}
+        submitting={busy === 'path'}
+      >
+        <p className="text-callout">This can’t be undone (you can make a new swap request before the deadline).</p>
+        {pathEffect === 'fulfilled' && <Notice tone="info">Your own open request is fulfilled and will be closed.</Notice>}
+        {pathEffect === 'closes' && (
+          <Notice tone="warning">
+            This also closes your own open request (for {openRequest.desiredGroups.map((g) => g.group).join(', ')}).
+          </Notice>
+        )}
+      </Dialog>
 
       {/* Req 37: one confirmation, which already says what happens to my own open request */}
       <Dialog

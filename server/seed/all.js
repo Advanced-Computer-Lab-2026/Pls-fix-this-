@@ -35,6 +35,8 @@ const STEPS = [
   'spring-term.seed.js',
   // Summer Round 1 and Round 2 2026/2027: a published offering for every core course (not BACH 800)
   'summer-term.seed.js',
+  // The study rooms of buildings C and D that students can book (room-booking feature)
+  'rooms.seed.js',
   // Per-account data, once every account exists
   'wallet.seed.js',
   'notifications.seed.js',

@@ -1,0 +1,406 @@
+/* Study rooms: the booking screen (day and period chips, the room grid), my bookings, the admin page */
+
+.room-when {
+  margin-bottom: var(--space-4);
+}
+
+.room-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.room-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 6.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.room-chip:hover {
+  border-color: var(--tone-accent-fg);
+}
+
+.room-chip.is-selected {
+  border-color: var(--tone-accent-fg);
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+.room-chip-main {
+  font-weight: 600;
+}
+
+.room-chip-sub {
+  font-size: 0.8125rem;
+  opacity: 0.8;
+}
+
+.room-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.room-filters .select {
+  min-width: 9rem;
+}
+
+/* The room list, and the booking form beside it once a room is chosen */
+.room-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.room-layout.has-selection {
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+}
+
+@media (max-width: 960px) {
+  .room-layout.has-selection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.room-booking-panel {
+  position: sticky;
+  top: var(--space-4);
+}
+
+.room-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: 0.8125rem;
+}
+
+.room-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.room-legend-item::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--legend-colour);
+}
+
+.room-legend-item.is-free { --legend-colour: var(--tone-success-fg); }
+.room-legend-item.is-class { --legend-colour: var(--tone-danger-fg); }
+.room-legend-item.is-booked { --legend-colour: var(--tone-warning-fg); }
+.room-legend-item.is-staff { --legend-colour: var(--tone-neutral-fg); }
+
+.room-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  transition: opacity 0.15s;
+}
+
+.room-groups.is-loading {
+  opacity: 0.55;
+}
+
+.room-groups-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
+.room-group {
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+/* The group's header is the button that opens and closes it */
+.room-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.room-group-title:hover {
+  background: var(--color-surface-sunken);
+}
+
+.room-group-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+
+.room-group.is-open .room-group-chevron {
+  transform: rotate(90deg);
+}
+
+.room-group-free {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--tone-success-fg);
+}
+
+.room-group-free.is-none {
+  color: var(--tone-neutral-fg);
+}
+
+/* A building holds its floors; a floor holds its rooms */
+.room-group-body {
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.room-subgroups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.room-group.is-nested .room-group-title {
+  padding: var(--space-2) var(--space-3);
+  font-weight: 500;
+}
+
+.room-group.is-nested .room-group-body {
+  padding: var(--space-1) var(--space-3) var(--space-3);
+}
+
+.room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
+  gap: var(--space-2);
+}
+
+.room-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 3.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--tile-bg);
+  color: var(--tile-fg);
+  font: inherit;
+  text-align: left;
+}
+
+.room-tile-code {
+  font-weight: 700;
+}
+
+.room-tile-reason {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.room-tile.is-free { --tile-bg: var(--tone-success-bg); --tile-fg: var(--tone-success-fg); cursor: pointer; }
+.room-tile.is-class { --tile-bg: var(--tone-danger-bg); --tile-fg: var(--tone-danger-fg); }
+.room-tile.is-booked { --tile-bg: var(--tone-warning-bg); --tile-fg: var(--tone-warning-fg); }
+.room-tile.is-staff { --tile-bg: var(--color-surface-sunken); --tile-fg: var(--tone-neutral-fg); }
+
+.room-tile:disabled {
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.room-tile.is-free:hover {
+  border-color: var(--tone-success-fg);
+}
+
+.room-tile.is-selected {
+  border-color: var(--tone-accent-fg);
+  box-shadow: 0 0 0 2px var(--tone-accent-fg);
+}
+
+.room-blockers {
+  margin: var(--space-1) 0 0;
+  padding-left: 1.1rem;
+}
+
+/* Group members, as chips */
+.room-member-input {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.room-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  font-size: 0.875rem;
+}
+
+.room-member.is-organizer {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+.room-member button {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* My bookings */
+.booking-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.booking-card.is-cancelled {
+  opacity: 0.7;
+}
+
+.booking-when {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 4.5rem;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+.booking-day {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.booking-date {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.booking-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.booking-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.booking-room {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.booking-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .booking-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .booking-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Admin: the range of days whose bookings are listed */
+.room-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+/* Admin: a booking's students, shown under its row */
+.booking-row-chevron {
+  color: var(--tone-neutral-fg);
+  transition: transform 0.15s;
+}
+
+.booking-row-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.booking-students {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.booking-students th {
+  padding: var(--space-1) var(--space-3);
+  font-weight: 600;
+  text-align: left;
+  color: var(--tone-neutral-fg);
+}
+
+.booking-students td {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-separator);
+}
+

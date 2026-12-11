@@ -16,6 +16,9 @@ const PATHS = {
   shield: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
   hours: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5h4M17 3l2 2',
   search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM20 20l-4-4',
+  // Advisor chat: a speech bubble, and a paper plane for Send
+  messages: 'M6 4h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2zM8 9h8M8 12.5h5',
+  send: 'M4 12l16-8-6 16-3-7-7-1zM11 13l9-9',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -61,6 +64,10 @@ const PATHS = {
   preferences: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
   // A graduation cap: the board, the cap under it and the tassel
   graduation: 'M2 9l10-5 10 5-10 5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6',
+  // A door: study rooms
+  room: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12.5v.5',
+  // An exam paper: a sheet with a check mark and two lines
+  exam: 'M6 3h12v18H6zM9 9l2 2 4-4M9 15h6M9 18h4',
 };
 
 export function Icon({ name, size = 20, label, className, strokeWidth = 1.75 }) {

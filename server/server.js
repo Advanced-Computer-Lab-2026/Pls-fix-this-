@@ -9,6 +9,8 @@ import { endDueLeaves } from './src/modules/advisor-leaves/advisor-leaves.servic
 import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
 import { deadlineReminderJob } from './src/modules/deadline-reminders/deadline-reminders.service.js';
 import { driftCheckJob } from './src/modules/plan_recovery/plan_recovery.service.js';
+import { roomBookingJob } from './src/modules/room-bookings/room-bookings.service.js';
+import { clashReminderJob } from './src/modules/exams/exams.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -31,6 +33,10 @@ async function bootstrap() {
     // Extra feature (Living plan): students whose accepted graduation plan went off track, and their
     // advisors, are told once per new off-plan course
     { name: 'plan-drift-check', everyMs: 3 * HOUR, run: driftCheckJob },
+    // Study-room bookings: reminders about an hour before, and bookings a new class now uses are cancelled
+    { name: 'room-bookings', everyMs: HOUR / 4, run: roomBookingJob },
+    // Exam clashes: open cases close to their deadline remind the student and the advisor (once)
+    { name: 'exam-clash-reminders', everyMs: 6 * HOUR, run: clashReminderJob },
   ]);
 }
 bootstrap();
