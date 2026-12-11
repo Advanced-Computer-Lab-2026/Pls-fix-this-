@@ -1,0 +1,14 @@
+import { getPlanner, getWeek, getDay, createDeadline, updateDeadline, deleteDeadline } from '../../planner/planner.service.js';
+import { cairoCalendarDate } from '../../../core/utils/cairoDate.js';
+import { NO_INPUT } from './common.js';
+
+const deadlineFields = { title: { type: 'string' }, date: { type: 'string', description: 'Cairo date YYYY-MM-DD' }, category: { type: 'string', enum: ['Quiz', 'Project', 'Presentation', 'Study', 'Other'] }, note: { type: 'string' } };
+export const plannerTools = [
+  { name: 'get_semester_heatmap', description: 'Get the student current-term activity heatmap with Light, Moderate, High and Peak categories and the events explaining each day.', schema: NO_INPUT, maxItems: 250, run: ({ user, profile }) => getPlanner(user, profile) },
+  { name: 'get_my_week', description: "Get the student's current week planner overview. Use when they ask show my week.", schema: { type: 'object', properties: { date: { type: 'string', description: 'Optional Cairo date YYYY-MM-DD' } }, additionalProperties: false }, run: ({ user, profile }, input) => getWeek(user, profile, input.date || cairoCalendarDate()) },
+  { name: 'get_my_day', description: "Get the student's day planner overview. Use when they ask show my day.", schema: { type: 'object', properties: { date: { type: 'string', description: 'Optional Cairo date YYYY-MM-DD' } }, additionalProperties: false }, run: ({ user, profile }, input) => getDay(user, profile, input.date || cairoCalendarDate()) },
+  { name: 'create_personal_deadline', description: 'Prepare a personal deadline. It is not active until the student confirms.', schema: { type: 'object', properties: deadlineFields, required: ['title', 'date', 'category'], additionalProperties: false }, run: ({ user }, input) => createDeadline(user, input) },
+  { name: 'update_personal_deadline', description: 'After the student confirms a pending deadline, activate it using its id. Also edit or complete an owned deadline only after confirmation.', schema: { type: 'object', properties: { id: { type: 'string' }, ...deadlineFields, status: { type: 'string', enum: ['Active', 'Completed'] } }, required: ['id'], additionalProperties: false }, run: ({ user }, input) => updateDeadline(user, input) },
+  { name: 'complete_personal_deadline', description: 'Complete an owned personal deadline after the student confirms.', schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false }, run: ({ user }, { id }) => updateDeadline(user, { id, status: 'Completed' }) },
+  { name: 'delete_personal_deadline', description: 'Delete an owned personal deadline after the student confirms.', schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false }, run: ({ user }, { id }) => deleteDeadline(user, id) },
+];

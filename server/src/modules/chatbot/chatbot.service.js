@@ -22,6 +22,8 @@ import { retrieveKnowledge } from './knowledge/retriever.js';
 import { buildSystemPrompt } from './agent/systemPrompt.js';
 import { runAgent } from './agent/agent.js';
 import { toolsFor, withProgress } from './tools/index.js';
+import { getPlanner, getWeek, getDay } from '../planner/planner.service.js';
+import { cairoCalendarDate } from '../../core/utils/cairoDate.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_ANSWER = "Sorry, I couldn't put an answer together for that. Could you ask it another way?";
@@ -43,7 +45,7 @@ export async function answerQuestion(user, { message, pagePath }, history = [], 
   const systemPrompt = buildSystemPrompt({ profile, pages, pagePath, knowledge });
   onStep({ step: 'thinking' });
   // The student is bound into the tools here; the model only ever picks a tool and its small input
-  const { text, toolCalls, guardrail = null } = await runAgent({
+  const { text, toolCalls, toolResults = [], guardrail = null } = await runAgent({
     systemPrompt,
     history,
     message,
@@ -51,7 +53,26 @@ export async function answerQuestion(user, { message, pagePath }, history = [], 
     ctx: { user, profile },
   });
   const { reply, links } = extractLinks(text, linkablePages(pages));
-  return { reply: reply || NO_ANSWER, links, toolCalls, guardrail };
+  const cards = toolResults.flatMap((result) => {
+    if (!result || result.error) return [];
+    if (result.days && result.legend) return [{ type: result.view === 'week' ? 'weekCard' : result.view === 'day' ? 'dayCard' : 'heatmapCard', data: result }];
+    if (result.requiresConfirmation) return [{ type: 'deadlineConfirmation', data: result.deadline }];
+    if (result.deleted || result.status === 'Completed') return [{ type: 'deadlineList', data: result }];
+    return [];
+  });
+  // Some model providers represent tool messages differently. Build planner cards from the
+  // recorded tool call as a reliable UI contract, while the model still receives the tool result
+  // and writes the natural-language explanation.
+  if (toolCalls.includes('get_semester_heatmap') && !cards.some((card) => card.type === 'heatmapCard')) {
+    cards.push({ type: 'heatmapCard', data: await getPlanner(user, profile) });
+  }
+  if (toolCalls.includes('get_my_week') && !cards.some((card) => card.type === 'weekCard')) {
+    cards.push({ type: 'weekCard', data: await getWeek(user, profile, cairoCalendarDate()) });
+  }
+  if (toolCalls.includes('get_my_day') && !cards.some((card) => card.type === 'dayCard')) {
+    cards.push({ type: 'dayCard', data: await getDay(user, profile, cairoCalendarDate()) });
+  }
+  return { reply: reply || NO_ANSWER, links, cards, toolCalls, guardrail };
 }
 
 // One of this student's chats, or null (none given, expired, deleted, or another student's)
@@ -64,7 +85,7 @@ const findChat = (user, chatId) => Chat.findOne({ _id: chatId, student: user.id 
 // another student's chat is never read.
 export async function sendMessage(user, { message, pagePath, chatId }, { onStep } = {}) {
   const chat = chatId ? await findChat(user, chatId) : null;
-  const { reply, links } = await answerQuestion(user, { message, pagePath }, trimHistory(chat?.messages ?? []), { onStep });
+  const { reply, links, cards } = await answerQuestion(user, { message, pagePath }, trimHistory(chat?.messages ?? []), { onStep });
 
   const now = new Date();
   const turn = [
@@ -77,10 +98,10 @@ export async function sendMessage(user, { message, pagePath, chatId }, { onStep 
       { _id: chat._id, student: user.id },
       { $push: { messages: { $each: turn, $slice: -MAX_STORED_MESSAGES } }, $set: { expiresAt } }
     );
-    return { reply, links, chatId: String(chat._id) };
+    return { reply, links, cards, chatId: String(chat._id) };
   }
   const created = await Chat.create({ student: user.id, messages: turn, expiresAt });
-  return { reply, links, chatId: String(created._id) };
+  return { reply, links, cards, chatId: String(created._id) };
 }
 
 // GET /chatbot/chats/:chatId -> { messages: [{ role, content, links, createdAt }] }

@@ -12,6 +12,7 @@ import { requestsTools } from './requests.tools.js';
 import { financesTools } from './finances.tools.js';
 import { academicTools } from './academic.tools.js';
 import { accountTools } from './account.tools.js';
+import { plannerTools } from './planner.tools.js';
 
 export const ALL_TOOLS = [
   ...termsTools,
@@ -22,6 +23,7 @@ export const ALL_TOOLS = [
   ...financesTools,
   ...academicTools,
   ...accountTools,
+  ...plannerTools,
 ];
 
 // The tool definitions this student type gets

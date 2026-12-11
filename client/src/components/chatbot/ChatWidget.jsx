@@ -220,7 +220,7 @@ export function ChatWidget({ studentType, userName }) {
                 {sending ? <Spinner size={16} label="Working" /> : <Icon name="arrowUp" size={18} />}
               </button>
             </div>
-            <p className="chat-note">Answers and links only — Vota can&rsquo;t make changes for you.</p>
+            <p className="chat-note">Answers and links only — Vota can&rsquo;t change university records.</p>
           </form>
         </section>
       )}

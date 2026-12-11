@@ -30,6 +30,7 @@
     "seed:plan-recovery": "node seed/planRecovery.seed.js",
     "plan-recovery:check": "node seed/planDriftCheck.js",
     "seed:rooms": "node seed/rooms.seed.js",
+    "seed:planner": "node seed/planner.seed.js",
     "seed:exams": "node seed/exams.seed.js",
     "seed:all": "node seed/all.js",
     "migrate:payment-indexes": "node seed/migratePaymentIndexes.js",

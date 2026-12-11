@@ -60,6 +60,8 @@ export const TOOL_AUDIENCE = {
   get_transcript: 'advising',
   get_graduation_plan: 'advising',
   get_my_preferences: 'advising',
+  get_semester_heatmap: 'both', get_my_week: 'both', get_my_day: 'both',
+  create_personal_deadline: 'both', update_personal_deadline: 'both', complete_personal_deadline: 'both', delete_personal_deadline: 'both',
 };
 
 export const toolNamesFor = (studentType) =>
@@ -84,6 +86,8 @@ export const TOOL_ACTIVITY = {
   get_transcript: 'record',
   get_graduation_plan: 'record',
   get_my_preferences: 'record',
+  get_semester_heatmap: 'planner', get_my_week: 'planner', get_my_day: 'planner',
+  create_personal_deadline: 'planner', update_personal_deadline: 'planner', complete_personal_deadline: 'planner', delete_personal_deadline: 'planner',
 };
 
 // A tool added without an activity still shows something sensible ("Checking your information…")
