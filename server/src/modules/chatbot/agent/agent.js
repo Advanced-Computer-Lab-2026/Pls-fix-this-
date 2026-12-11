@@ -77,5 +77,11 @@ export async function runAgent({ systemPrompt, history, message, tools, ctx }) {
   const messages = state?.messages ?? [];
   const answer = [...messages].reverse().find((candidate) => messageType(candidate) === 'ai');
   const toolCalls = messages.flatMap((candidate) => candidate.tool_calls ?? []).map((call) => call.name);
-  return { text: messageText(answer?.content).trim(), toolCalls, guardrail: GUARD_BY_NAME[answer?.name] ?? null };
+  const toolResults = messages.filter((candidate) => candidate.type === 'tool' || candidate.role === 'tool').flatMap((candidate) => {
+    try {
+      const content = typeof candidate.content === 'string' ? candidate.content : JSON.stringify(candidate.content);
+      return [JSON.parse(content)];
+    } catch { return []; }
+  });
+  return { text: messageText(answer?.content).trim(), toolCalls, toolResults, guardrail: GUARD_BY_NAME[answer?.name] ?? null };
 }

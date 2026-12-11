@@ -166,6 +166,31 @@
   box-shadow: var(--shadow-3);
 }
 
+.chat-planner-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+}
+.chat-planner-card small { color: var(--color-text-secondary); }
+.chat-heatmap-table { display: grid; grid-template-columns: 34px repeat(var(--heatmap-columns), minmax(0, 1fr)); gap: 2px; width: 100%; margin-top: var(--space-2); }
+.chat-heatmap-corner, .chat-heatmap-week-label, .chat-heatmap-day-label { min-height: 22px; display: flex; align-items: center; justify-content: center; color: var(--color-text-secondary); font-size: clamp(7px, 1.8vw, 10px); }
+.chat-heatmap-day-label { justify-content: flex-start; font-size: 11px; }
+.chat-heatmap-grid { display: grid; gap: 2px; margin-top: 2px; }
+.chat-heatmap-table > button { min-width: 0; aspect-ratio: 1; padding: 0; border: 1px solid color-mix(in srgb, var(--color-separator) 70%, transparent); border-radius: 3px; color: transparent; font-size: 0; cursor: help; }
+.chat-heatmap-grid button.is-empty { background: var(--color-surface-raised); color: transparent; cursor: default; }
+.chat-heatmap-grid button.is-selected { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.chat-heatmap-selection { margin: var(--space-2) 0 0; color: var(--color-text-secondary); font-size: var(--text-footnote-size); line-height: var(--text-footnote-leading); }
+.chat-heatmap-legend { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); color: var(--color-text-secondary); font-size: 11px; }
+.chat-heatmap-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.chat-heatmap-legend i { width: 9px; height: 9px; border-radius: 2px; }
+.heat-light { background: #9bd77b; } .heat-moderate { background: #d7e36b; } .heat-high { background: #f2ad54; } .heat-peak { background: #df5b4c; }
+
 /* The header: Vota's picture, name and role, with a warm accent glow behind them */
 .chat-header {
   display: flex;
