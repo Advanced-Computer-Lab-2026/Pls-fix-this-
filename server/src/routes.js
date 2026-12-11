@@ -27,6 +27,7 @@ import calendarSyncRoutes from './modules/calendar-sync/calendar-sync.routes.js'
 import extraHoursRoutes from './modules/extra-hours/extra-hours.routes.js';
 import activityHistoryRoutes from './modules/activity-history/activity-history.routes.js';
 import graduationPlanRoutes from './modules/graduation_plans/graduation_plans.routes.js';
+import planRecoveryRoutes from './modules/plan_recovery/plan_recovery.routes.js';
 import exitExamRoutes from './modules/exit-exams/exit-exams.routes.js';
 import probationWarningRoutes from './modules/probation-warnings/probation-warnings.routes.js';
 import deadlineReminderRoutes from './modules/deadline-reminders/deadline-reminders.routes.js';
@@ -67,6 +68,7 @@ router.use('/eligible-courses', eligibleCourseRoutes);
 router.use('/extra-hours-requests', extraHoursRoutes);
 router.use('/activity-history', activityHistoryRoutes);
 router.use('/graduation-plans', graduationPlanRoutes);
+router.use('/plan-recovery', planRecoveryRoutes);
 router.use('/exit-exam-requests', exitExamRoutes);
 router.use('/probation-warnings', probationWarningRoutes);
 router.use('/deadline-reminders', deadlineReminderRoutes);
