@@ -106,8 +106,8 @@ server/
         │   ├── guardrails.js            the middlewares: topic guard (+ its prompt), email guard (piiMiddleware), answer guard
         │   └── systemPrompt.js          the instructions for one question
         ├── tools/
-        │   ├── index.js                 ALL_TOOLS, toolsFor(studentType), withProgress, withCards, runTool, toLangChainTools
-        │   ├── common.js                NO_INPUT schema, settle() for tools made of several parts, withCard()
+        │   ├── index.js                 ALL_TOOLS, toolsFor(studentType), withProgress, runTool, toLangChainTools
+        │   ├── common.js                NO_INPUT schema, settle() for tools made of several parts
         │   ├── terms.tools.js           get_terms
         │   ├── schedule.tools.js        get_my_timetable, get_my_courses, get_course_details
         │   ├── catalogue.tools.js       get_course_catalogue
@@ -115,8 +115,7 @@ server/
         │   ├── requests.tools.js        get_my_slot_changes, get_my_requests
         │   ├── finances.tools.js        get_payment_requests, get_payment_history, get_wallet
         │   ├── academic.tools.js        get_academic_history, get_transcript, get_graduation_plan, get_my_preferences
-        │   ├── account.tools.js         get_notifications
-        │   └── livingPlan.tools.js      get_living_plan, what_if_living_plan, preview_living_plan_path (+ their cards)
+        │   └── account.tools.js         get_notifications
         └── knowledge/
             ├── sitePages.js             the student pages: path, label, where, audience, what's there
             ├── universityRules.js       rules summary for the prompt + values for {{NAME}} placeholders
@@ -130,21 +129,13 @@ server/
 
 client/src/
 ├── components/chatbot/
-│   ├── ChatWidget.jsx                   the launcher button and the side panel; the Thinking Orbs while waiting
-│   ├── ChatMessage.jsx                  one message: Markdown, its cards, buttons to the linked pages
-│   ├── ChatMarkdown.jsx                 answers as Markdown: ask pills, sortable tables, chart and Mermaid blocks
-│   ├── ChatActionsContext.js            ask(question), busy, onNavigate for everything clickable in an answer
-│   ├── ChatChart.jsx                    ```chart blocks as SVG (bar, line, progress), tooltips, table view
-│   ├── chartSpec.js                     parseChartSpec, niceTicks (pure)
-│   ├── MermaidDiagram.jsx               ```mermaid blocks, mermaid loaded on first use, "%% ask" nodes
-│   ├── LivingPlanCard.jsx               the Living plan card (current, preview, what-if), from the page's parts
-│   ├── ChatAnswers.test.jsx             clickable answers and the Living plan card
+│   ├── ChatWidget.jsx                   the launcher button and the chat panel; the Thinking Orbs while waiting
+│   ├── ChatMessage.jsx                  one message, with buttons to the linked pages
 │   ├── useChat.js                       load / send (streamed, keeps the steps) / new chat
 │   ├── chatSteps.js                     each step and tool activity → its orb animation and words (plain JS, checked by the server's tests)
 │   ├── useShownStep.js                  which step is on screen: each one at least 0.8 s
 │   ├── chatbot.css                      tokens only (dark mode works); full screen on phones; hidden when printing
 │   └── ChatWidget.test.jsx              10 component tests
-├── pages/graduation-plans/livingPlanParts.jsx  the Living plan's parts and state (useLivingPlan, useWhatIf), shared by the page and the card
 ├── components/layout/AppShell.jsx       mounts <ChatWidget> for students only
 ├── components/ui/Icon.jsx               + chat and send icons
 └── lib/api.js                           + api.stream(path, body, onEvent): reads an NDJSON answer (tests: lib/api.test.js)
@@ -158,9 +149,9 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
-| `POST /api/chatbot/messages` | `{ message, pagePath?, chatId? }` | `{ reply, links: [{ label, to }], cards: [{ type, variant, … }], chatId }` (`cards`: 4.9) |
+| `POST /api/chatbot/messages` | `{ message, pagePath?, chatId? }` | `{ reply, links: [{ label, to }], chatId }` |
 | `POST /api/chatbot/messages/stream` | the same | NDJSON (`application/x-ndjson`): one line per step, then the same answer (below). **The widget uses this one.** |
-| `GET /api/chatbot/chats/:chatId` | none | `{ messages: [{ role, content, links, cards, createdAt }] }`; 404 when the chat is gone or not the student's |
+| `GET /api/chatbot/chats/:chatId` | none | `{ messages: [{ role, content, links, createdAt }] }`; 404 when the chat is gone or not the student's |
 | `DELETE /api/chatbot/chats/:chatId` | none | 204 ("New chat"), also when the chat is already gone |
 
 - Students only (`auth`, `requireRole('student')`); 401 without a token, 403 for staff.
@@ -174,12 +165,12 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 {"type":"step","step":"thinking"}                     the agent starts (topic check, then the model)
 {"type":"step","step":"tool","activity":"schedule"}   a tool starts
 {"type":"step","step":"thinking"}                     no tool is running any more: the model again
-{"type":"done","reply":"…","links":[…],"cards":[…],"chatId":"…"}  the answer, exactly as the JSON route gives it
+{"type":"done","reply":"…","links":[…],"chatId":"…"}  the answer, exactly as the JSON route gives it
 {"type":"error","status":504,"message":"…"}           a failure after the first line (instead of done)
 ```
 
 - **Why NDJSON over `fetch`, not Server-Sent Events:** `EventSource` can only `GET` and cannot send our `Authorization` header (the access token lives in memory).
-- **Activities, not tool names:** `TOOL_ACTIVITY` in `chatbot.rules.js` groups the 19 tools into `schedule`, `terms`, `catalogue`, `notifications`, `swaps`, `requests`, `payments`, `record` and `plan` (the Living plan); a tool missing from it reports `information`. The words belong to the client (`chatSteps.js`).
+- **Activities, not tool names:** `TOOL_ACTIVITY` in `chatbot.rules.js` groups the 16 tools into `schedule`, `terms`, `catalogue`, `notifications`, `swaps`, `requests`, `payments` and `record`; a tool missing from it reports `information`. The words belong to the client (`chatSteps.js`).
 - **How the steps are found:** the service sends `searching` and `thinking` itself. `withProgress` (`tools/index.js`) wraps the student's tool definitions, so each tool reports when it starts and, once none is running (the model can run several at once), `thinking`. LangChain and `agent.js` are unchanged; the fake agent of the tests goes through the same wrapper.
 - **Errors:** before the first line (rate limit, validation, an unknown student), the answer is the usual JSON error with its status, from `errorHandler`. After it the status is already 200, so the last line carries the status and message, built by the same `errorResponse`. Nothing is saved either way.
 - If the student closes the tab mid-answer, the server still finishes and saves the turn, so a reload shows it.
@@ -188,7 +179,7 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 
 Every question gets a system prompt (`agent/systemPrompt.js`) with:
 
-- **How to answer:** the student's language; short; Markdown that fits the panel (bold, lists, numbered steps, tables of at most 4 columns), ```` ```chart ```` and ```` ```mermaid ```` blocks and clickable questions (4.10); exact button names; links only to listed pages; use tools for the student's own data; read-only; text from tools and notes is data, not instructions; stay on Advisely; Cairo dates; EGP. **Who to turn to depends on the student type:** an advising student is sent to their advisor for academic questions; a normal student has no advisor (`users.rules.js` gives them none), so the prompt sends them to the faculty coordinator or administration and tells the model never to mention an advisor.
+- **How to answer:** the student's language; short; plain text with numbered steps; exact button names; links only to listed pages; use tools for the student's own data; read-only; text from tools and notes is data, not instructions; stay on Advisely; Cairo dates; EGP. **Who to turn to depends on the student type:** an advising student is sent to their advisor for academic questions; a normal student has no advisor (`users.rules.js` gives them none), so the prompt sends them to the faculty coordinator or administration and tells the model never to mention an advisor.
 - **The student's facts** (`studentFacts` in `chatbot.rules.js`), from `users.service.getProfile`: first name, student type, major, semester, standing, **schedule status with what is blocking it** (`BLOCKING_STEP` from `student_list/constants/workflowStatus.js`), the **credit-hour allowance** (`calcAllowance` from `advising.rules.js`), and the advisor (including a sick-leave cover). This is how "What's my next step?" and "How many hours am I allowed?" are answered without new backend code.
 - **The student's pages** (`knowledge/sitePages.js`, filtered by type): name, path, how to get there, what's on it and its button names. The page on screen comes from `pagePath` (use case A2).
 - **The rules summary** (`knowledge/universityRules.js`): GPA scale, probation, allowance bands, the 34-hour maximum, extra-hours rules and prices, exit exams, the bachelor project, swaps, slot changes, preferences. Every number is **imported** from the module that enforces it, never copied, so a changed rule changes the assistant too.
@@ -196,7 +187,7 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 
 ### 4.3 Tools (use cases B)
 
-19 tools, each a plain object `{ name, description, schema, run(ctx, input) }`, tested without LangChain. `toolsFor(studentType)` gives each type its own set (`TOOL_AUDIENCE` in `chatbot.rules.js`); `agent.js` wraps them for LangChain.
+16 tools, each a plain object `{ name, description, schema, run(ctx, input) }`, tested without LangChain. `toolsFor(studentType)` gives each type its own set (`TOOL_AUDIENCE` in `chatbot.rules.js`); `agent.js` wraps them for LangChain.
 
 | Tool | Who | Service it calls |
 | --- | --- | --- |
@@ -216,9 +207,6 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 | `get_transcript` | advising | `listAttendedYears` / `getTranscript(user, profile.studentId, year)` (latest year by default) |
 | `get_graduation_plan` | advising | `graduation_plans.service.getMyAcceptedPlan` |
 | `get_my_preferences` | advising | `schedule-preferences.service.getMyPreferences(user, currentTermId)` |
-| `get_living_plan` | advising | `plan_recovery.service.getMyRecovery(user)`; + a Living plan card (4.9) |
-| `what_if_living_plan` | advising | `plan_recovery.service.whatIfMyRecovery` (+ `getMyRecovery` as the baseline), input checked with that module's `whatIfSchema`; + a what-if card |
-| `preview_living_plan_path` | advising | `plan_recovery.service.previewMyRecovery`, input checked with that module's `choicesSchema`; the student's own picks are kept for the courses left out; + a preview card |
 
 **What every tool result goes through** (`runTool` and `chatbot.rules.js`):
 
@@ -243,8 +231,6 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 
 The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a link only if its path is one of the student's linkable pages (exact path, or a pattern like `/schedule/courses/:courseCode`). Pages that need an id the assistant never sees (a bill, a receipt, a term) are never linked. Kept links become buttons; every other link becomes plain text.
 
-**Questions to click** are the one exception: `[label](#ask "question")` stays in the reply as written (the question cut to 200 characters, `MAX_ASK_LENGTH`), and the widget makes it a button that sends the question (4.10).
-
 ### 4.6 Chats and history
 
 **A chat belongs to one browser tab.** The assistant only remembers the questions of the same chat: never those of another tab, another device, or a teammate signed in as the same student.
@@ -263,11 +249,11 @@ The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a
 
 `ChatWidget` is mounted by `AppShell` for students only:
 
-- A round button in the bottom-right corner opens the panel. **Since 11 Dec 2026 the panel is a side panel:** the full height of the window on the right, over the page (the page keeps its width), `clamp(380px, 34vw, 520px)` wide, so tables, charts and Living plan cards fit. The launcher hides while it is open; the header's close button or Escape closes it, and focus goes back to the launcher. On a phone the panel is full screen.
+- A round button in the bottom-right corner opens the panel. On a phone the panel is full screen.
 - The tab's chat id is kept in `sessionStorage` (`advisely.chatbot.chatId`). A reload brings the chat back; a new tab starts empty.
 - The chat loads once, when the panel first opens, and only if the tab already has one. A question sent while it loads is kept. If the chat is gone (404), the panel starts empty, with no error.
 - "New chat" (top right, once there are messages) empties the panel and forgets the id at once. The server copy is deleted in the background.
-- An empty chat shows four suggested questions for the student's type (an advising student's include "I failed a course. Will I still graduate on time?").
+- An empty chat shows three suggested questions for the student's type.
 - Enter sends, Shift+Enter starts a new line, Escape closes.
 - A failed question shows the server's message, and the text goes back into the box.
 - Answers show buttons to the linked pages. On a phone, following one closes the panel.
@@ -283,7 +269,6 @@ The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a
   | tool: notifications | `listening` | Reading your notifications… |
   | tool: swaps | `shaping` | Looking for swap options… |
   | tool: payments / record | `weaving` | Checking your payments… / Reading your academic record… |
-  | tool: plan (the Living plan) | `shaping` | Working out your graduation path… |
   | tool: anything else | `working` | Checking your information… |
 
   - A tool never shows "Thinking…" or the thinking animation (a test checks it).
@@ -320,7 +305,7 @@ The assistant answers only about Advisely. That is enforced by three **LangChain
 2. **Email guard:** the built-in `piiMiddleware('email', { strategy: 'redact' })`.
    - It works on tool results and answers, with a detector that keeps the student's assigned advisor's address. So "what's my advisor's email?" still works, and any other address becomes `[REDACTED_EMAIL]`.
    - Tool results also drop every key containing "email" (`compactResult`).
-3. **Answer guard** (`afterAgent`): if the answer contains code (`looksLikeCode`: a code block or two code lines), it is replaced by the refusal. Since 11 Dec 2026, ```` ```chart ```` and ```` ```mermaid ```` blocks are not code (4.10): they are set aside before the check. Any other fence is still code, and so is a Mermaid block with a `click`, `href` or `callback` line. When a guard answers, the answer has no cards.
+3. **Answer guard** (`afterAgent`): if the answer contains code (`looksLikeCode`: a code block or two code lines), it is replaced by the refusal.
 
 `runAgent` returns `guardrail: 'topic' | 'answer' | null`, which the eval scripts print. The student's reply shape doesn't change. A refused question is saved in the conversation like any other.
 
@@ -347,46 +332,6 @@ The assistant answers only about Advisely. That is enforced by three **LangChain
   - With the new limit (26), both were answered again, with 4 and 2 tools, re-checked with `--only`.
 - **A wrong refusal, still open:** the topic check refused "what are the courses in the whole university system" (a normal student's catalogue question). It refused it twice in a row, so it is consistent.
 - **#4 (recommend electives)** fails as before the guardrails: it is a system-prompt issue, not a guard one.
-
-### 4.9 The Living plan in the chat (11 Dec 2026)
-
-When a student fails, drops or doesn't take a course of their accepted graduation plan, the **Living plan** (`modules/plan_recovery/`) works out every place each affected course can go instead and recommends one. The assistant now uses it: "I failed CSEN 601, what do I do?" is answered with **the engine's path, never one the model makes up.**
-
-- **Three read-only tools** (`tools/livingPlan.tools.js`, advising students only): `get_living_plan`, `what_if_living_plan` and `preview_living_plan_path` (4.3). They call `plan_recovery.service` only, as every module talks to another.
-- **Two copies of each result:**
-  - **The model** reads a short view, `livingPlanForModel` in `chatbot.rules.js`: the status, each affected course with its reason, grade and options (term, kind, graduation semester, on time, recommended, extra-hours fee, courses moved later), both graduation terms and the warnings. It leaves out the term-by-term grid, so it stays small.
-  - **The widget** gets the whole plan-recovery response as a **card**, the same data the Living plan page gets from `/api/plan-recovery/mine`. A tool attaches it with `withCard` (`tools/common.js`, a symbol key, so it never reaches the model's JSON). `withCards` (`tools/index.js`) collects the cards of one question, `dedupeCards` keeps the last of each kind (at most 3), and the answer carries them as `cards`. They are saved with the assistant's message, as a record of what that answer showed, like its text.
-- **The prompt** (advising students only) says when to call each tool, to recommend only the tool's paths and say why, not to redraw the card as a table, and never to claim to have saved anything.
-- **The card** (`client/src/components/chatbot/LivingPlanCard.jsx`) is drawn with the **Living plan page's own parts**, which moved to `client/src/pages/graduation-plans/livingPlanParts.jsx` (the page looks and works as before):
-  - the graduation card (accepted plan → your path, on time or N semesters later) and the three steps;
-  - each affected course (`CourseCard`) with its options (`ChoiceGrid`);
-  - "Term by term" (`SideBySide` in a compact mode: "Your path" and "Accepted plan" one at a time) and "What if a course doesn't go well?" (`WhatIfPanel`, inline instead of in a side dialog);
-  - "Continue with this path", "Undo my choice" and "Open the Living plan".
-- **Everything on the card is clicked, not typed, and never goes through the model:**
-  - picking an option calls `POST /api/plan-recovery/mine/preview`, and the card updates at once;
-  - ticking courses under "what if" calls `POST /api/plan-recovery/mine/what-if`;
-  - **saving** asks first ("Save this path and tell your Advisor? Your accepted plan stays as it is."), then calls `PUT /api/plan-recovery/mine`, which saves the picks and notifies the advisor, exactly as on the page.
-  - The state behind this is shared with the page: `useLivingPlan` and `useWhatIf` in `livingPlanParts.jsx`.
-- **Clicks that need words** send a normal question: "Ask why" on a course, a course clicked in "Term by term" ("Ask about CSEN 601"), and "Explain these picks".
-- A card from an earlier visit (reloaded with the chat) says "From earlier in this chat" and has "Load it again" (`GET /plan-recovery/mine`).
-
-### 4.10 Answers to click: Markdown, tables, charts and diagrams (11 Dec 2026)
-
-Answers are **Markdown** now (`ChatMarkdown.jsx`, `react-markdown` + `remark-gfm`; raw HTML and images are never rendered). On top of it:
-
-| The model writes | The widget shows | Clicking it |
-| --- | --- | --- |
-| `[label](#ask "question")` | a small pill with a sparkle | sends the question as the student's next message |
-| a Markdown table | a table that scrolls sideways when wide | a header sorts by that column (numbers or text, no model call); a row holding an ask pill sends its question |
-| a ```` ```chart ```` block of JSON: `{ type: bar \| line \| progress, title, labels, series: [{ name, values }], unit?, max?, ask? }` | an SVG chart (`ChatChart.jsx`), checked first by `parseChartSpec` (`chartSpec.js`): at most 24 labels and 4 series, numbers from zero up | hover or focus shows the values; a bar or point with an `ask` question sends it; "Show the numbers" switches to a table |
-| a ```` ```mermaid ```` block (a top-down flowchart, a timeline or a gantt chart), with `%% ask B: question` lines | the diagram (`MermaidDiagram.jsx`), at its natural size (a wide one scrolls) | a node with an ask line sends its question |
-| `[Page](/path)` | a link inside the app (and the pill under the answer, as before) | opens the page |
-
-- **One way to ask:** every clickable part calls `ask(question)` from `ChatActionsContext`, which sends it like typed text, so it goes through the guardrails and the rate limit. All of them wait while an answer is on its way.
-- **Chart colours:** four categorical slots (`--chart-1`…`--chart-4` in `chatbot.css`, light and dark), checked with the data-viz palette validator against the panel's surfaces (adjacent pairs: colour-blind ΔE ≥ 11, normal vision ΔE ≥ 21). Three of the light ones are below 3:1 contrast on white, so every chart has its numbers in a tooltip, a legend and "Show the numbers". Text never takes a series colour.
-- **Mermaid** is about 1 MB, so it is loaded the first time a diagram appears (its own chunks; the main bundle doesn't include it). It runs with `securityLevel: 'strict'`. Node clicks come from the `%% ask` comment lines, never from Mermaid's own `click` (which the answer guard refuses).
-- **Typing never redraws a diagram:** the Markdown components are one constant set, and `ask` and `onNavigate` come from the context, stable for the widget's life.
-- `maxTokens` for the answer went from 1024 to 2048 (`config/chatbot.js`), so tables and charts aren't cut off.
 
 ## 5. Knowledge base
 
@@ -477,10 +422,6 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; the term's teaching week; failures hidden and logged; parts kept |
 | `server/tests/chatbot.api.test.js` (17) | `Timeplex_test` | 401/403/400; reply, filtered links and the chat id; what the agent is given per student type; **history only from the same chat** (a question without a chat id gets none); another student's chat never read or deleted; New chat and a deleted chat; a malformed chat id; empty answer; **the streamed route: its lines in order (searching, thinking, the tool's activity, thinking, the answer) and the turn saved; a failure after the first line ends with an error line and saves nothing; its 429 is plain JSON and shares the limit**; 429 per student; 503 when not set up, saving nothing |
 | `client/src/components/chatbot/ChatWidget.test.jsx` (10) | nothing (`thinking-orbs` replaced: jsdom has no canvas) | open without a chat loads nothing; send with `pagePath`, link buttons; the next question carries the chat id; a reload restores the tab's chat; New chat deletes it and the next question starts a new one; a gone chat starts empty; error keeps the text; Markdown removed; Escape; **the steps' words and animations while waiting, a tool shown even when it is quick, the answer replacing them at once; the launcher's animation and label when the panel is closed mid-answer** |
-| `server/tests/chatbot.livingPlan.rules.test.js` (10) | nothing | the Living plan's short view for the model (options, recommended pick, both graduation terms, no term grid); cards reach the widget but never the model; `dedupeCards`; ask links kept and cut; charts and Mermaid let through, code fences and Mermaid `click` lines refused; the Living plan prompt for advising students only |
-| `server/tests/chatbot.livingPlan.api.test.js` (7) | `Timeplex_test` | the three tools with the real `plan_recovery` service: advising only; the card equals `GET /plan-recovery/mine`; no card without an accepted plan; a preview keeps the pick unsaved; bad input refused; the stream's `plan` step, the card in `done` and in the saved chat; no cards when a guard answered |
-| `client/src/components/chatbot/ChatAnswers.test.jsx` (10) | nothing (`mermaid` and `thinking-orbs` replaced) | ask pills send their question; tables sort and a row sends its question; a bar chart's tooltip and click; the table view and a refused chart; `parseChartSpec`; a Mermaid node's ask; the Living plan card: picking previews without the assistant, saving only after confirming, "Ask why", what-if, a clicked course |
-| `client/src/pages/graduation-plans/LivingPlan.test.jsx` (2) | nothing | the page after the move to `livingPlanParts.jsx`: loads, previews, saves, opens what-if |
 | `client/src/lib/api.test.js` (4) | nothing (`fetch` replaced) | `api.stream`: lines split anywhere across chunks, the steps handed over and the answer returned; an error line thrown with its status; a stream cut before its end; a refusal before the stream as the usual JSON error |
 
 The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`; the guardrail tests run the real `createAgent` with fake models through `setChatModelForTests` and `setGuardModelForTests`. So **`npm test` never calls OpenRouter or Chroma.**
@@ -529,8 +470,6 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
   - The topic check adds about 0.6 s to every question the rules don't refuse.
 - Free OpenRouter models have tight daily request limits and weaker tool calling. Answers can be wrong, so the widget says the assistant can't make changes, and the knowledge base tells students to check important things on the page.
 - The rate limit and the "Chroma is down" pause are kept in one server process's memory, so they reset on restart.
-- **The main bundle grew by about 300 KB** (11 Dec 2026, mostly `react-markdown` and `remark-gfm`). Mermaid is not in it: it loads on first use.
-- **A long academic history is cut for the model.** `get_academic_history` can pass the 12,000-character limit, and then `toolResultText` keeps 8 items per list, so "show my remaining courses as a table" may list 8 and say the rest exist. This was true before; tables just make it visible.
 - **Apple Calendar is left out:** My schedule calls `POST /calendar/apple/sync`, but the server has no such route.
 - `npm run dev` starts Chroma, but `npm run dev:api` and `npm start` don't: with those, run `npm run chroma` yourself.
 - **chromadb's own `chroma` command fails on Windows x64.** In chromadb 3.5 it stops with "Only ARM64 is supported", although the package installs a Windows x64 server and no ARM64 one. `scripts/chroma.js` starts the installed server for the platform the same way the command does, so `npm run chroma` works on Windows, macOS and Linux.
@@ -686,17 +625,3 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
   - `config/chatbot.js` now exports `DEFAULT_CHROMA_URL`, so `dev.js` reads `CHROMA_URL` the same way the assistant does.
   - **Checked on Windows** (a stand-in API, with Chroma data in a scratch folder): Chroma starts, its request logs are hidden, and it stops with the API. A second `npm run dev` reuses the first one's Chroma. A port held by another program, a remote `CHROMA_URL` and an invalid one each give their warning. With the real API, `npm run dev` reused the Chroma already running on port 8000.
 - **9 Dec 2026, setup instructions for teammates' AI assistants:** new `docs/CHATBOT_SETUP_FOR_AI.md`, linked from section 6. An AI coding assistant follows it to install the chatbot's server and client packages, fill the chatbot block of `server/.env` (the human adds the OpenRouter key), start Chroma and build the index, with a check after each step, a troubleshooting table and a report for the human. Its check commands (`npm ls`, `npm run chroma -- --help`, the chatbot tests) were run on Windows x64 and give the output it describes.
-- **11 Dec 2026, the Living plan in the chat, answers to click, and the side panel (sections 4.9, 4.10, 4.7):**
-  - **Why:** a student who failed or dropped a course and asked what to do got general advice. The Living plan already works out a path deterministically; the assistant now presents that path, and the student acts on it by clicking (picking options, trying "what if", saving), not only by typing. Answers can also be tables, charts and diagrams, which need more room than the popup had.
-  - **Server:**
-    - `tools/livingPlan.tools.js` (3 tools, advising only, activity `plan`); `withCard` / `withCards`; `livingPlanForModel` and `dedupeCards` in `chatbot.rules.js`; `cards` in the answer, the stream's `done` line and the saved messages (`ChatbotChat.messages[].cards`).
-    - `extractLinks` keeps `#ask` links; `looksLikeCode` lets chart and Mermaid blocks through; the topic check's prompt allows failed or dropped courses, "what if I fail", graduating on time, and asking for a table, chart or diagram.
-    - The prompt allows Markdown, charts, diagrams and ask links, and has the Living plan rules for advising students; `maxTokens` 1024 → 2048; `sitePages.js` has the Living plan page.
-  - **Client:**
-    - `react-markdown`, `remark-gfm` and `mermaid` added. New `ChatMarkdown`, `ChatChart` + `chartSpec`, `MermaidDiagram`, `ChatActionsContext`, `LivingPlanCard`.
-    - The Living plan page's parts moved to `livingPlanParts.jsx`, with `useLivingPlan` and `useWhatIf`; `CourseCard` and `SideBySide` take an optional `onAsk`, and `SideBySide` a compact mode.
-    - The panel is a right side panel over the page. Fixed on the way: the "You said:" labels were positioned against the panel, which made it taller than the window, so focusing a button in a long answer scrolled the header away (`.chat-messages` is now their containing block); the advisor chat's `.chat-bubble` rule (`pages/messages/messages.css`) capped the assistant's bubbles at 80%.
-  - **Tests:** server +17 (`chatbot.livingPlan.rules.test.js`, `chatbot.livingPlan.api.test.js`), client +12 (`ChatAnswers.test.jsx`, `LivingPlan.test.jsx`); the old "Markdown removed" widget test now checks bold stays bold. All chatbot tests pass, except two that came before this change (below).
-  - **Eval sets:** 4 Living plan questions in `chatbot-eval.questions.json` (ask them as a seeded Living plan student, e.g. 52-2001 from `npm run seed:plan-recovery`) and 6 in `chatbot-guard-eval.questions.json`. `npm run chatbot:guard-eval`: **180 / 180 right**, with no allowed question refused.
-  - **Checked in Chrome with the real model** (sandbox API on a throwaway replica-set database, Playwright): the panel docks right at 1440 px and is full screen at 390 px; "I failed a course. Will I still graduate on time?" showed the `plan` step, an answer matching the engine and a card whose graduation term equals the Graduation plan page's; picking an option, "what if", "Term by term", saving with confirmation (the advisor got "A student chose a recovery path") and "Ask why" all worked; a chart, a sortable table and a Mermaid diagram rendered and their clicks sent questions; no console errors other than the home page's known 404 for a student without a schedule.
-  - **Not from this change:** `chatbot.rules.test.js` fails twice because the menu's new My exams page (`/my-exams`) has no entry in `sitePages.js`; `FilterMenu.test.jsx` fails 4 tests.

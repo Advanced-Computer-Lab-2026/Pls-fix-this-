@@ -12,8 +12,6 @@ import { requestsTools } from './requests.tools.js';
 import { financesTools } from './finances.tools.js';
 import { academicTools } from './academic.tools.js';
 import { accountTools } from './account.tools.js';
-import { livingPlanTools } from './livingPlan.tools.js';
-import { CARD } from './common.js';
 
 export const ALL_TOOLS = [
   ...termsTools,
@@ -24,7 +22,6 @@ export const ALL_TOOLS = [
   ...financesTools,
   ...academicTools,
   ...accountTools,
-  ...livingPlanTools,
 ];
 
 // The tool definitions this student type gets
@@ -49,19 +46,6 @@ export function withProgress(definitions, onStep) {
         running -= 1;
         if (running === 0) onStep({ step: 'thinking' });
       }
-    },
-  }));
-}
-
-// The same definitions, putting the card a tool attached to its result (common.js withCard) into
-// cards, for the widget to draw under the answer. The model's copy of the result never has it.
-export function withCards(definitions, cards) {
-  return definitions.map((definition) => ({
-    ...definition,
-    run: async (ctx, input) => {
-      const result = await definition.run(ctx, input);
-      if (result?.[CARD]) cards.push(result[CARD]);
-      return result;
     },
   }));
 }

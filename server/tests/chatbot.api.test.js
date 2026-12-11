@@ -123,7 +123,7 @@ describe('answering an advising student', () => {
   it('answers with the reply and only the links this student may open', SLOW, async () => {
     const res = await ask({ message: 'How do I pay?', pagePath: '/payment-requests' }, 'omar');
     assertOk(res);
-    assert.deepEqual(Object.keys(res.body).sort(), ['cards', 'chatId', 'links', 'reply']);
+    assert.deepEqual(Object.keys(res.body).sort(), ['chatId', 'links', 'reply']);
     assert.equal(res.body.reply, REPLY);
     assert.deepEqual(res.body.links, REPLY_LINKS);
     assert.match(res.body.chatId, OBJECT_ID);
@@ -290,7 +290,7 @@ describe('the streamed answer (what the widget uses)', () => {
       { type: 'step', step: 'thinking' },
     ]);
     const done = lines.at(-1);
-    assert.deepEqual(Object.keys(done).sort(), ['cards', 'chatId', 'links', 'reply', 'type']);
+    assert.deepEqual(Object.keys(done).sort(), ['chatId', 'links', 'reply', 'type']);
     assert.equal(done.type, 'done');
     assert.equal(done.reply, REPLY);
     // Laila is a normal student: the fake answer's Payment requests link is still dropped

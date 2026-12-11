@@ -1,35 +1,20 @@
-// One message of the conversation: the student's question, or the assistant's answer as Markdown
-// (ChatMarkdown: tables, charts, diagrams and questions to click), the cards its tools attached
-// (e.g. the Living plan, drawn from the server's data, not from the model's words), and a pill for
-// each page it pointed to (the server already checked the student may open them). The pill carries
-// the page's menu icon and says where the page is in the menu; on hover it fills with the accent
-// colour and shows only the icon and the page's name (chatbot.css).
+// One message of the conversation: the student's question, or the assistant's answer with
+// a pill for each page it pointed to (the server already checked the student may open them). The
+// pill carries the page's menu icon and says where the page is in the menu; on hover it fills with
+// the accent colour and shows only the icon and the page's name (chatbot.css).
 import { Link } from 'react-router-dom';
 import { Icon } from '../ui';
 import { describeLink } from './chatLinks.js';
-import { ChatMarkdown } from './ChatMarkdown.jsx';
-import { LivingPlanCard } from './LivingPlanCard.jsx';
 
-// The cards the widget can draw, by type; an unknown type is skipped
-const CARD_VIEWS = { livingPlan: LivingPlanCard };
+// The assistant is told to write plain text; any stray **bold** or *italic* marks are removed
+const plain = (text) => text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/(^|\s)\*(\S[^*]*\S|\S)\*(?=\s|$)/g, '$1$2');
 
 export function ChatMessage({ message, menu, onNavigate }) {
   const mine = message.role === 'user';
-  const cards = (message.cards ?? []).filter((card) => CARD_VIEWS[card?.type]);
   return (
-    <li className={`chat-message ${mine ? 'is-mine' : 'is-assistant'}${cards.length ? ' has-cards' : ''}`} data-testid="chat-message">
+    <li className={`chat-message ${mine ? 'is-mine' : 'is-assistant'}`} data-testid="chat-message">
       <span className="visually-hidden">{mine ? 'You said:' : 'Assistant:'}</span>
-      {mine ? (
-        <p className="chat-bubble">{message.content}</p>
-      ) : (
-        <div className="chat-bubble">
-          <ChatMarkdown text={message.content} />
-        </div>
-      )}
-      {cards.map((card, index) => {
-        const View = CARD_VIEWS[card.type];
-        return <View key={`${card.type}-${card.variant ?? ''}-${index}`} card={card} fresh={Boolean(message.fresh)} onNavigate={onNavigate} />;
-      })}
+      <p className="chat-bubble">{mine ? message.content : plain(message.content)}</p>
       {message.links?.length > 0 && (
         <div className="chat-links">
           {message.links.map((link) => {
