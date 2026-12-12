@@ -157,29 +157,92 @@ describe('diagrams', () => {
 // ---------- The Living plan card ----------
 
 describe('the Living plan card', () => {
-  it('shows the path with the graduation card, and picking another option previews it without asking the assistant', async () => {
-    await openWith({ content: 'Here is your path.', cards: [{ type: 'livingPlan', variant: 'current', recovery: recoveryWith() }] });
-    const card = screen.getByTestId('chat-lp');
-    expect(card.textContent).toContain("You're still on track to graduate");
-    expect(within(card).getByTestId('chat-lp-graduation').textContent).toContain('Semester 10');
-    // From an earlier visit: it says so and can load the plan again
-    expect(card.textContent).toContain('From earlier in this chat');
+  it('walks a new answer through the path one card at a time, ending on the final path and its link', async () => {
+    api.stream.mockResolvedValue({
+      reply: 'You still graduate on time.',
+      links: [],
+      cards: [{ type: 'livingPlan', variant: 'current', recovery: recoveryWith() }],
+      chatId: CHAT_A,
+    });
+    renderWidget();
+    fireEvent.click(screen.getByTestId('chat-launcher'));
+    fireEvent.click(screen.getAllByTestId('chat-suggestion')[3]);
 
+    // The steps on top: graduation, each course, the path
+    const overview = await screen.findByTestId('chat-lp-overview');
+    expect(screen.getAllByTestId('chat-lp-step').map((dot) => dot.textContent)).toEqual(['1Graduation', '2CSEN 601', '3Your path']);
+    // 1. Where graduation lands, in one line, and nothing else yet
+    expect(overview.textContent).toContain("You're still on track to graduate");
+    const grad = within(overview).getByTestId('chat-lp-graduation');
+    expect(grad.textContent).toContain('Semester 10');
+    expect(grad.textContent).toContain('On time');
+    expect(overview.textContent).not.toContain('From earlier in this chat');
+    expect(screen.queryByTestId('chat-lp-course-step')).toBeNull();
+
+    // 2. One course on its own card: what happened, where it goes and why, the options with their cost
+    fireEvent.click(screen.getByTestId('chat-lp-start'));
+    const course = screen.getByTestId('chat-lp-course-step');
+    expect(course.textContent).toContain('Course 1 of 1');
+    expect(course.textContent).toContain('Failed · F');
+    expect(course.textContent).toContain('Keeps your graduation on time');
+    const chips = within(course).getAllByTestId('chat-lp-option');
+    expect(chips.map((chip) => chip.textContent)).toEqual(['Summer R1 26/27Our pick', 'Winter 27/28+1 sem']);
+    expect(chips[0].getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByTestId('chat-lp-overview')).toBeNull();
+    // The step before is ticked, and its dot goes back to it
+    const [first] = screen.getAllByTestId('chat-lp-step');
+    expect(first.className).toContain('is-done');
+    fireEvent.click(first);
+    expect(screen.getByTestId('chat-lp-overview')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('chat-lp-start'));
+
+    // 3. The final path: the courses on a timeline, ending at graduation, and the main button
+    fireEvent.click(screen.getByTestId('chat-lp-next'));
+    const final = screen.getByTestId('chat-lp-final');
+    expect(within(final).getByTestId('chat-lp-headline').textContent).toBe('Your path is ready');
+    const timeline = within(final).getByTestId('chat-lp-timeline');
+    expect(timeline.textContent).toContain('Summer R1 26/27');
+    expect(timeline.textContent).toContain('CSEN 601');
+    expect(timeline.textContent).toContain('Graduation');
+    expect(within(final).getByTestId('chat-lp-save').textContent).toContain('Continue with this path');
+
+    // The message ends with one link to the Living plan page, after the cards, even when the answer had none
+    const [pill] = screen.getAllByTestId('chat-link');
+    expect(pill.getAttribute('href')).toBe('/my-graduation-plan/living-plan');
+    expect(screen.getAllByTestId('chat-link')).toHaveLength(1);
+    expect(final.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens a card from an earlier visit on the final path; tapping another option previews it without asking the assistant', async () => {
+    await openWith({ content: 'Here is your path.', cards: [{ type: 'livingPlan', variant: 'current', recovery: recoveryWith() }] });
+    const final = screen.getByTestId('chat-lp-final');
+    expect(within(final).getByTestId('chat-lp-graduation').textContent).toContain('Semester 10');
+    // From an earlier visit: it says so and can load the plan again
+    expect(final.textContent).toContain('From earlier in this chat');
+
+    // A course on the timeline opens its card again
+    fireEvent.click(within(final).getByTestId('chat-lp-revisit'));
+    const course = screen.getByTestId('chat-lp-course-step');
     api.post.mockResolvedValue({ recovery: recoveryWith(NEXT) });
-    fireEvent.click(within(card).getByTestId('chat-lp-change'));
-    const [, next] = within(card).getAllByTestId('chat-lp-option');
+    const [, next] = within(course).getAllByTestId('chat-lp-option');
     fireEvent.click(next);
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/plan-recovery/mine/preview', {
         choices: [{ courseCode: 'CSEN 601', academicYear: '2027/2028', season: 'Winter' }],
       })
     );
-    await waitFor(() => expect(within(card).getByTestId('chat-lp-graduation').textContent).toContain('Semester 11'));
+    // The card shows the new place and what it costs, right away
+    await waitFor(() => expect(within(course).getAllByTestId('chat-lp-option')[1].getAttribute('aria-checked')).toBe('true'));
+    expect(course.textContent).toContain('Our pick would be Summer Round 1 2026/2027');
+    const grad = within(course).getByTestId('chat-lp-graduation');
+    expect(grad.textContent).toContain('Semester 11');
+    expect(grad.textContent).toContain('1 semester later');
     expect(api.stream).not.toHaveBeenCalled();
   });
 
-  it('saves the path only after the student confirms', async () => {
+  it('saves the path only after the student confirms, then says so', async () => {
     await openWith({ content: 'Try this.', cards: [{ type: 'livingPlan', variant: 'preview', recovery: recoveryWith(NEXT) }] });
+    expect(screen.getByTestId('chat-lp-headline').textContent).toBe('A path to try');
     api.put.mockResolvedValue({ recovery: recoveryWith(NEXT, { savedAt: '2026-12-11T10:00:00Z' }) });
 
     fireEvent.click(screen.getByTestId('chat-lp-save'));
@@ -191,25 +254,19 @@ describe('the Living plan card', () => {
       })
     );
     await waitFor(() => expect(screen.getByTestId('chat-lp-save-state').textContent).toContain('Saved'));
+    expect(screen.getByTestId('chat-lp-headline').textContent).toBe('Saved · your Advisor was told');
+    // Nothing left to save: the main button goes, undo stays
+    expect(screen.queryByTestId('chat-lp-save')).toBeNull();
+    expect(screen.getByTestId('chat-lp-undo')).toBeTruthy();
   });
 
-  it('asks the assistant about a course, and tries "what if" on this term\'s courses', async () => {
+  it('asks the assistant about a course with its ✨ button; the path has no extra panels', async () => {
     await openWith({ content: 'Here.', cards: [{ type: 'livingPlan', variant: 'current', recovery: recoveryWith() }] });
+    expect(screen.queryByTestId('chat-lp-path-toggle')).toBeNull();
+    expect(screen.queryByTestId('chat-lp-what-if-toggle')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('chat-lp-revisit'));
     fireEvent.click(screen.getByTestId('chat-lp-ask'));
     await waitFor(() => expect(sentQuestion()).toMatch(/^Why is CSEN 601 placed in Summer Round 1 2026\/2027\?/));
-
-    api.post.mockResolvedValue({ recovery: { ...recoveryWith(), whatIf: ['CSEN 701'] } });
-    fireEvent.click(screen.getByTestId('chat-lp-what-if-toggle'));
-    fireEvent.click(screen.getByTestId('chat-lp-what-if-course'));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/plan-recovery/mine/what-if', { courseCodes: ['CSEN 701'] }));
-  });
-
-  it('lets a course on the path be clicked to light up its links and ask about it', async () => {
-    await openWith({ content: 'Here.', cards: [{ type: 'livingPlan', variant: 'current', recovery: recoveryWith() }] });
-    fireEvent.click(screen.getByTestId('chat-lp-path-toggle'));
-    const retake = screen.getAllByText('CSEN 601').find((el) => el.closest('.lp-course'));
-    fireEvent.click(retake.closest('.lp-course'));
-    fireEvent.click(screen.getByTestId('chat-lp-ask-course'));
-    await waitFor(() => expect(sentQuestion()).toMatch(/^Tell me about CSEN 601 in my path: why is it in Summer Round 1 2026\/2027/));
   });
 });

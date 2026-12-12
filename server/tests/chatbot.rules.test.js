@@ -14,6 +14,7 @@ import {
   compactResult,
   describeTerm,
   extractLinks,
+  withToolPages,
   inEGP,
   nextTermAfter,
   pageAt,
@@ -210,6 +211,16 @@ describe('links in answers', () => {
     const { reply, links } = extractLinks(text, advisingLinks);
     assert.deepEqual(links, []);
     assert.equal(reply, 'Students Google Bill Swap');
+  });
+
+  it("ends a Living plan answer with a link to its page, once, and never for a student who can't open it", () => {
+    const living = { label: 'Living plan', to: '/my-graduation-plan/living-plan' };
+    const written = [{ label: 'Payment requests', to: '/payment-requests' }];
+    assert.deepEqual(withToolPages(written, ['get_living_plan', 'preview_living_plan_path'], advisingLinks), [...written, living]);
+    assert.deepEqual(withToolPages([living], ['get_living_plan'], advisingLinks), [living]);
+    assert.deepEqual(withToolPages([], ['get_schedule'], advisingLinks), []);
+    const normalLinks = linkablePages(pagesFor(SITE_PAGES, 'normal'));
+    assert.deepEqual(withToolPages([], ['get_living_plan'], normalLinks), []);
   });
 
   it('links a course details page and lists each page once', () => {

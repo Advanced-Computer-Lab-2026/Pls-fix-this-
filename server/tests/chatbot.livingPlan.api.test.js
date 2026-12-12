@@ -104,6 +104,22 @@ describe('the Living plan tools', () => {
     assert.deepEqual(JSON.parse(JSON.stringify(card.recovery)), page.body.recovery);
   });
 
+  it('explains the picks without a new card when asked with explain: true', SLOW, async () => {
+    const { forModel, cards } = await runLivingPlanTool('omar', 'get_living_plan', { explain: true });
+    const netw = forModel.issues.find((issue) => issue.courseCode === 'NETW 501');
+    assert.ok(netw.recommendation, 'the model still gets the reasons');
+    assert.ok(netw.options.length > 0);
+    assert.deepEqual(cards, []);
+
+    const other = netw.options.find((option) => !option.recommended);
+    const preview = await runLivingPlanTool('omar', 'preview_living_plan_path', {
+      choices: [{ courseCode: 'NETW 501', academicYear: other.academicYear, season: other.season }],
+      explain: true,
+    });
+    assert.equal(preview.forModel.issues.find((issue) => issue.courseCode === 'NETW 501').placedIn, other.term);
+    assert.deepEqual(preview.cards, []);
+  });
+
   it('says there is no Living plan for a student without an accepted plan, with no card', SLOW, async () => {
     const { forModel, cards } = await runLivingPlanTool('nour', 'get_living_plan');
     assert.equal(forModel.livingPlan, null);

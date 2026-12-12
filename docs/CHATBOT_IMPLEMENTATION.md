@@ -239,9 +239,9 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 | `get_transcript` | advising | `listAttendedYears` / `getTranscript(user, profile.studentId, year)` (latest year by default) |
 | `get_graduation_plan` | advising | `graduation_plans.service.getMyAcceptedPlan` |
 | `get_my_preferences` | advising | `schedule-preferences.service.getMyPreferences(user, currentTermId)` |
-| `get_living_plan` | advising | `plan_recovery.service.getMyRecovery(user)`; + a Living plan card (4.9) |
+| `get_living_plan` | advising | `plan_recovery.service.getMyRecovery(user)`; + a Living plan card (4.9), none with `explain: true` |
 | `what_if_living_plan` | advising | `plan_recovery.service.whatIfMyRecovery` (+ `getMyRecovery` as the baseline), input checked with that module's `whatIfSchema`; + a what-if card |
-| `preview_living_plan_path` | advising | `plan_recovery.service.previewMyRecovery`, input checked with that module's `choicesSchema`; the student's own picks are kept for the courses left out; + a preview card |
+| `preview_living_plan_path` | advising | `plan_recovery.service.previewMyRecovery`, input checked with that module's `choicesSchema`; the student's own picks are kept for the courses left out; + a preview card, none with `explain: true` |
 | `find_free_rooms` | both | `room-bookings.service.getOptions` (bookable days, slots, buildings, limits), and with a date and slot `getAvailability`, shortened by `freeRoomsForModel` (free room codes by part and floor, counts, blockers) |
 | `get_my_room_bookings` | both | `room-bookings.service.listMyBookings` (upcoming), as `myBookingsForModel` |
 | `propose_room_booking` | both | input checked with room-bookings' `createSchema`, then `checkBooking` (everything a booking checks, nothing saved); saves a proposal + a booking card (4.11). Its `classmateIds` is the only input that names other people, as on the Book a room page (a test enforces it) |
@@ -386,18 +386,20 @@ When a student fails, drops or doesn't take a course of their accepted graduatio
 - **Two copies of each result:**
   - **The model** reads a short view, `livingPlanForModel` in `chatbot.rules.js`: the status, each affected course with its reason, grade and options (term, kind, graduation semester, on time, recommended, extra-hours fee, courses moved later), both graduation terms and the warnings. It leaves out the term-by-term grid, so it stays small.
   - **The widget** gets the whole plan-recovery response as a **card**, the same data the Living plan page gets from `/api/plan-recovery/mine`. A tool attaches it with `withCard` (`tools/common.js`, a symbol key, so it never reaches the model's JSON). `withCards` (`tools/index.js`) collects the cards of one question, `dedupeCards` keeps the last of each kind (at most 3), and the answer carries them as `cards`. They are saved with the assistant's message, as a record of what that answer showed, like its text.
-- **The prompt** (advising students only) says when to call each tool, to recommend only the tool's paths and say why, not to redraw the card as a table, and never to claim to have saved anything.
-- **The card** (`client/src/components/chatbot/LivingPlanCard.jsx`) is drawn with the **Living plan page's own parts**, which moved to `client/src/pages/graduation-plans/livingPlanParts.jsx` (the page looks and works as before):
-  - the graduation card (accepted plan → your path, on time or N semesters later) and the three steps;
-  - each affected course (`CourseCard`) with its options (`ChoiceGrid`);
-  - "Term by term" (`SideBySide` in a compact mode: "Your path" and "Accepted plan" one at a time) and "What if a course doesn't go well?" (`WhatIfPanel`, inline instead of in a side dialog);
-  - "Continue with this path", "Undo my choice" and "Open the Living plan".
+- **The prompt** (advising students only) says when to call each tool, to recommend only the tool's paths, and never to claim to have saved anything. When it shows the plan, the model keeps its own words to two or three sentences (on time or not, and that the cards go through each course), because the cards carry the details.
+- **Explaining the picks (12 Dec 2026):** `get_living_plan` and `preview_living_plan_path` take `explain: true` when the student only asks about picks already on their card ("Explain these picks", "Why is X placed in Y?"). The model gets the same `livingPlanForModel` view, but **no new card is attached**, so the answer is words only: one opening line, then one bullet per course (where it goes and why, from the tool's reasons), and one line for anything that needs the advisor. The prompt gives this format.
+- **The card** (`client/src/components/chatbot/LivingPlanCard.jsx`) tells the path **one subject at a time** (12 Dec 2026), with the Living plan page's own state and what-if panel (`client/src/pages/graduation-plans/livingPlanParts.jsx`; the page looks and works as before):
+  - a row of steps on top, then a card for where graduation lands (accepted plan → your path, on time or N semesters later);
+  - one card per affected course ("Course 1 of 3"): our pick, why, and the other options to tap;
+  - the final path: the courses on a small timeline, "Continue with this path" and "Undo my choice";
+  - "What if a course doesn't go well?" (`WhatIfPanel`, inline) on the on-track card and the what-if card.
+- **The link to the Living plan page is a page pill**, not a button on the card: `withToolPages` (`chatbot.rules.js`, `TOOL_PAGES`) adds it to the links of any answer that used one of the three tools (`explain` answers too), after the links the model wrote, only if the student may open the page. The widget does the same from the card (`CARD_PAGES` in `ChatMessage.jsx`) for answers saved before the server did. Only the Living plan tools have a `TOOL_PAGES` entry: the booking and message cards (4.11) keep their own links, shown once the action is done.
 - **Everything on the card is clicked, not typed, and never goes through the model:**
   - picking an option calls `POST /api/plan-recovery/mine/preview`, and the card updates at once;
   - ticking courses under "what if" calls `POST /api/plan-recovery/mine/what-if`;
   - **saving** asks first ("Save this path and tell your Advisor? Your accepted plan stays as it is."), then calls `PUT /api/plan-recovery/mine`, which saves the picks and notifies the advisor, exactly as on the page.
   - The state behind this is shared with the page: `useLivingPlan` and `useWhatIf` in `livingPlanParts.jsx`.
-- **Clicks that need words** send a normal question: "Ask why" on a course, a course clicked in "Term by term" ("Ask about CSEN 601"), and "Explain these picks".
+- **Clicks that need words** send a normal question: the ✨ button on a course card ("Ask Vota why CSEN 601 goes there") and "Explain these picks". The model answers them with `explain: true`.
 - A card from an earlier visit (reloaded with the chat) says "From earlier in this chat" and has "Load it again" (`GET /plan-recovery/mine`).
 
 ### 4.10 Answers to click: Markdown, tables, charts and diagrams (11 Dec 2026)

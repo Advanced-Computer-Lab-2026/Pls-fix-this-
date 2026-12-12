@@ -16,9 +16,23 @@ import { ActionCard } from './ActionCard.jsx';
 // prepared (a study-room booking, a message to the advisor) that the student confirms on the card
 const CARD_VIEWS = { livingPlan: LivingPlanCard, action: ActionCard };
 
+// The page each kind of card is about: a message with that card always ends with a pill to the page
+// (the server adds it too, chatbot.rules withToolPages; this covers answers saved before it did)
+const CARD_PAGES = { livingPlan: { label: 'Living plan', to: '/my-graduation-plan/living-plan' } };
+
+function linksOf(message, cards) {
+  const links = [...(message.links ?? [])];
+  cards.forEach((card) => {
+    const page = CARD_PAGES[card.type];
+    if (page && !links.some((link) => link.to === page.to)) links.push(page);
+  });
+  return links;
+}
+
 export function ChatMessage({ message, menu, onNavigate }) {
   const mine = message.role === 'user';
   const cards = (message.cards ?? []).filter((card) => CARD_VIEWS[card?.type]);
+  const links = linksOf(message, cards);
   return (
     <li className={`chat-message ${mine ? 'is-mine' : 'is-assistant'}${cards.length ? ' has-cards' : ''}`} data-testid="chat-message">
       <span className="visually-hidden">{mine ? 'You said:' : 'Assistant:'}</span>
@@ -31,13 +45,14 @@ export function ChatMessage({ message, menu, onNavigate }) {
       )}
       {cards.map((card, index) => {
         const View = CARD_VIEWS[card.type];
-        // An action card's status is in its key: when a newer card replaces it, it is drawn again
+        // An action card's status is in its key: when a newer card replaces it, it is drawn again.
+        // onNavigate is for the action cards' links (a Living plan card's page is the pill below)
         const key = `${card.type}-${card.variant ?? ''}-${card.actionId ?? index}-${card.status ?? ''}`;
         return <View key={key} card={card} fresh={Boolean(message.fresh)} onNavigate={onNavigate} />;
       })}
-      {message.links?.length > 0 && (
+      {links.length > 0 && (
         <div className="chat-links">
-          {message.links.map((link) => {
+          {links.map((link) => {
             const { trail, icon } = describeLink(link, menu);
             return (
               <Link

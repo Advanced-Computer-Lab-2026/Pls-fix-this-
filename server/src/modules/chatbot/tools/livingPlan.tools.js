@@ -5,26 +5,40 @@
 //   - for the widget, the whole response as a card, drawn with the Living plan page's own parts,
 //     where the student picks options, tries "what if" and saves the path themselves (the card calls
 //     /api/plan-recovery/mine*, never the assistant).
+// With explain: true (the student already has the card and asks why, e.g. "Explain these picks" or
+// "Ask why"), the model gets the same view and no new card is attached: the answer is words only.
 import { getMyRecovery, previewMyRecovery, whatIfMyRecovery } from '../../plan_recovery/plan_recovery.service.js';
 import { choicesSchema, whatIfSchema } from '../../plan_recovery/plan_recovery.validation.js';
 import { PLAN_SEASONS } from '../../graduation_plans/graduation_plans.rules.js';
 import { livingPlanForModel } from '../chatbot.rules.js';
-import { NO_INPUT, checked, withCard } from './common.js';
+import { checked, withCard } from './common.js';
 
 const COURSE_CODE = { type: 'string', description: "A course code like 'CSEN 702'" };
 
 const card = (variant, recovery, extra = {}) => ({ type: 'livingPlan', variant, recovery, ...extra });
+
+const EXPLAIN = {
+  type: 'boolean',
+  description:
+    'true when the student only asks you to explain or compare picks they already see on their Living plan card ("Explain these picks", "Why is X placed in Y?"): no new card is shown, your words are the answer.',
+};
+
+// The model's view, with the card for the widget unless the student only asked for an explanation
+const answer = (recovery, cardToShow, explain) => {
+  const forModel = livingPlanForModel(recovery);
+  return explain ? forModel : withCard(forModel, cardToShow);
+};
 
 export const livingPlanTools = [
   {
     name: 'get_living_plan',
     description:
       "The advising student's Living plan: their accepted graduation plan compared with what really happened. If a planned course was failed, not taken (dropped) or is blocked by one of those, it lists each affected course with every place it can go instead (next semester, a Summer round, with the bachelor, an extra semester), which one is recommended and why, and when the student would graduate. Use it whenever the student failed, dropped or didn't take a course, or asks if they will still graduate on time or what to do now. The student sees the full path as a card under your answer.",
-    schema: NO_INPUT,
-    async run({ user }) {
+    schema: { type: 'object', properties: { explain: EXPLAIN }, additionalProperties: false },
+    async run({ user }, input = {}) {
       const recovery = await getMyRecovery(user);
-      const forModel = livingPlanForModel(recovery);
-      return recovery ? withCard(forModel, card('current', recovery)) : forModel;
+      if (!recovery) return livingPlanForModel(recovery);
+      return answer(recovery, card('current', recovery), input.explain === true);
     },
   },
   {
@@ -66,12 +80,14 @@ export const livingPlanTools = [
             additionalProperties: false,
           },
         },
+        explain: EXPLAIN,
       },
       required: ['choices'],
       additionalProperties: false,
     },
     async run({ user }, input = {}) {
-      const { value, error } = checked(choicesSchema, input);
+      const { explain, ...choices } = input;
+      const { value, error } = checked(choicesSchema, choices);
       if (error) return { error };
       // The courses the model left out keep the student's current picks
       const current = await getMyRecovery(user);
@@ -81,7 +97,7 @@ export const livingPlanTools = [
         .filter((issue) => issue.chosen && issue.selected && !given.has(issue.courseCode))
         .map((issue) => ({ courseCode: issue.courseCode, academicYear: issue.selected.academicYear, season: issue.selected.season }));
       const recovery = await previewMyRecovery(user, { choices: [...kept, ...value.choices] });
-      return withCard(livingPlanForModel(recovery), card('preview', recovery));
+      return answer(recovery, card('preview', recovery), explain === true);
     },
   },
 ];
