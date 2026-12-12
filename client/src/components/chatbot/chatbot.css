@@ -1999,3 +1999,259 @@ button.chat-lp-pill:hover:not(:disabled) {
   margin: 0;
   padding-left: var(--space-4);
 }
+
+/* ---------- Semester planner card (SemesterLoadCard.jsx) ----------
+   One stacked bar per week: official (bottom) and personal (top) points, 2px surface gap between
+   the parts, 4px rounded top. The two oranges pass the dataviz checks on both surfaces (light and
+   dark): a legend, the week list and each bar's label carry the meaning too, never colour alone. */
+.chat-sl {
+  --chat-sl-official: #b04a10;
+  --chat-sl-personal: #e0823a;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.chat-sl-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.chat-sl-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tone-accent-fg);
+}
+
+.chat-sl-title {
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.chat-sl-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.chat-sl-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-sl-key {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.chat-sl-key.is-official,
+.chat-sl-seg.is-official {
+  background: var(--chat-sl-official);
+}
+
+.chat-sl-key.is-personal,
+.chat-sl-seg.is-personal {
+  background: var(--chat-sl-personal);
+}
+
+/* The plot: level lines across, bars in a row; the right 58px hold the level names */
+.chat-sl-plot {
+  position: relative;
+  height: calc(var(--chat-sl-plot) + 40px);
+}
+
+.chat-sl-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--color-separator);
+  pointer-events: none;
+}
+
+.chat-sl-line > span {
+  position: absolute;
+  right: 0;
+  top: -16px;
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+}
+
+.chat-sl-bars {
+  position: absolute;
+  inset: 0 58px 0 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.chat-sl-col {
+  flex: 1 1 0;
+  max-width: 22px;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+}
+
+/* This week's column */
+.chat-sl-col.is-now {
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.chat-sl-peak {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chat-sl-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  max-width: 18px;
+  min-height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.chat-sl-seg {
+  display: block;
+  flex: none;
+}
+
+.chat-sl-seg:first-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.chat-sl-bar:hover .chat-sl-seg {
+  filter: brightness(1.15);
+}
+
+.chat-sl-bar.is-on {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+.chat-sl-bar:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.chat-sl-num {
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.chat-sl-bar.is-on + .chat-sl-num {
+  font-weight: 700;
+  color: var(--tone-accent-fg);
+}
+
+.chat-sl-note,
+.chat-sl-foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+
+/* The week picked */
+.chat-sl-week {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.chat-sl-week-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chat-sl-level {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 650;
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-fg);
+}
+
+.chat-sl-level.is-high,
+.chat-sl-level.is-peak {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+.chat-sl-why {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.chat-sl-items {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-sl-items > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+}
+
+.chat-sl-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-sl-when {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-sl-tag {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 650;
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-fg);
+}
+
+.chat-sl-tag.is-personal {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}

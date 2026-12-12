@@ -13,6 +13,7 @@ import { TEST_DB_NAME, buildIndexes, clearTestDb, connectTestDb, dropTestDb } fr
 import { api, assertError, createUser, login } from './helpers/authFixtures.js';
 import CalendarConnection from '../src/modules/calendar-sync/calendar-sync.model.js';
 import ChatbotAction from '../src/modules/chatbot/chatbotAction.model.js';
+import AcademicTerm from '../src/modules/academicTerms/academicTerms.model.js';
 import { encrypt } from '../src/core/utils/crypto.js';
 import { cairoCalendarDate, startOfCairoDay, startOfNextCairoDay } from '../src/core/utils/cairoDate.js';
 import { runTool, toolsFor } from '../src/modules/chatbot/tools/index.js';
@@ -79,7 +80,13 @@ const mock = http.createServer(async (req, res) => {
   if (req.method === 'GET' && parts.length === 3) return send(200, { id: parts[2] });
   if (req.method === 'GET' && parts[3] === 'events') {
     google.listQueries.push({ calendarId: parts[2], params: Object.fromEntries(url.searchParams) });
-    return send(200, { items: [...calendar.values()] });
+    // Like Google: only the events that start inside the window asked for
+    const [from, to] = ['timeMin', 'timeMax'].map((key) => (url.searchParams.get(key) ? new Date(url.searchParams.get(key)) : null));
+    const inWindow = (event) => {
+      const start = new Date(event.start?.dateTime ?? `${event.start?.date}T12:00:00`);
+      return (!from || start >= from) && (!to || start < to);
+    };
+    return send(200, { items: [...calendar.values()].filter(inWindow) });
   }
   if (req.method === 'POST' && parts[3] === 'events') {
     const id = `evt${google.nextId++}`;
@@ -329,5 +336,69 @@ describe('adding an event through the assistant', () => {
     assert.equal(res.body.card.status, 'failed');
     assert.match(res.body.card.error, /no longer connected/);
     assert.match(res.body.message.content, /was not added to your Google Calendar/);
+  });
+});
+
+describe('the semester at a glance (get_semester_load)', () => {
+  // A term that is teaching now: it started 10 days ago and teaches for 8 more weeks
+  before(async () => {
+    const at = (n) => startOfCairoDay(plusDays(n));
+    await AcademicTerm.create({
+      academicYear: '2026/2027', season: 'Winter',
+      startDate: at(-30), endDate: at(90), teachingStartDate: at(-10), teachingEndDate: at(56),
+      registrationStartDate: at(-30), registrationEndDate: at(-20), advisingDeadline: at(-15), swapDeadline: at(-5),
+    });
+  }, SLOW);
+  after(() => AcademicTerm.deleteMany({}));
+
+  it('counts a quiz once with its real times, skips the classes the website synced, and draws the weeks as a card', SLOW, async () => {
+    google.add('primary', {
+      summary: 'CSEN 701 quiz 2', start: { dateTime: `${DAY}T10:00:00+02:00` }, end: { dateTime: `${DAY}T10:45:00+02:00` },
+    });
+    google.add(GUC_CALENDAR, {
+      summary: 'CSEN 501 Databases (Lecture 1)',
+      start: { dateTime: `${DAY}T08:30:00+02:00` }, end: { dateTime: `${DAY}T10:00:00+02:00` },
+      extendedProperties: { private: { source: 'guc-scheduling' } },
+    });
+
+    agentCalling([{ tool: 'get_semester_load', input: {} }], 'Week 2 has your quiz.');
+    const res = await ask('omar', 'show me my semester');
+    assert.equal(res.status, 200, res.text);
+
+    const [card] = res.body.cards;
+    assert.equal(card.type, 'semesterLoad');
+    const { load } = card;
+    assert.equal(load.currentWeek, 2);
+    const quizWeek = load.weeks.find((week) => week.from <= DAY && DAY <= week.to);
+    assert.deepEqual(quizWeek.items, [
+      { title: 'CSEN 701 quiz 2', kind: 'quiz', source: 'personal', date: DAY, startTime: '10:00', endTime: '10:45', points: 3 },
+    ]);
+    // the synced lecture is never a personal item, in any week
+    assert.ok(load.weeks.every((week) => week.items.every((item) => !item.title.includes('Lecture'))));
+    assert.equal(load.weeks.reduce((sum, week) => sum + week.personal, 0), 3);
+    // Google was read in pieces of at most 31 days, both calendars each time
+    assert.ok(google.listQueries.length >= 4);
+
+    const forModel = seen[0];
+    assert.equal(forModel.peakWeek, quizWeek.week);
+    assert.deepEqual(forModel.weeks.find((week) => week.week === quizWeek.week).items, [
+      { title: 'CSEN 701 quiz 2', source: 'personal', date: DAY, startTime: '10:00', endTime: '10:45' },
+    ]);
+  });
+
+  it('answers about one week without drawing the chart again', SLOW, async () => {
+    google.add('primary', {
+      summary: 'CSEN 701 quiz 2', start: { dateTime: `${DAY}T10:00:00+02:00` }, end: { dateTime: `${DAY}T10:45:00+02:00` },
+    });
+    agentCalling([{ tool: 'get_semester_load', input: { week: 2 } }], 'Focus on your quiz.');
+    const res = await ask('omar', 'What should I focus on in week 2?');
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(res.body.cards ?? [], []);
+    assert.equal(seen[0].week.week, 2);
+    assert.equal(seen[0].weeks, undefined);
+
+    agentCalling([{ tool: 'get_semester_load', input: { week: 99 } }], 'No such week.');
+    await ask('omar', 'week 99?');
+    assert.match(seen[0].error, /weeks 1 to \d+/);
   });
 });

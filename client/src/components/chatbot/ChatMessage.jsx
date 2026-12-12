@@ -11,10 +11,11 @@ import { describeLink } from './chatLinks.js';
 import { ChatMarkdown } from './ChatMarkdown.jsx';
 import { LivingPlanCard } from './LivingPlanCard.jsx';
 import { ActionCard } from './ActionCard.jsx';
+import { SemesterLoadCard } from './SemesterLoadCard.jsx';
 
 // The cards the widget can draw, by type; an unknown type is skipped. action: something the assistant
 // prepared (a study-room booking, a message to the advisor) that the student confirms on the card
-const CARD_VIEWS = { livingPlan: LivingPlanCard, action: ActionCard };
+const CARD_VIEWS = { livingPlan: LivingPlanCard, action: ActionCard, semesterLoad: SemesterLoadCard };
 
 // The page each kind of card is about: a message with that card always ends with a pill to the page
 // (the server adds it too, chatbot.rules withToolPages; this covers answers saved before it did)
