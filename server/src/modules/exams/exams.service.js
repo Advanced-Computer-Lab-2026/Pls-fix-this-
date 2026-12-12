@@ -208,10 +208,11 @@ async function refreshArrangements(termId, now) {
     const moved = c.choice.moved.map((m) => {
       const exam = source(m);
       if (!exam) return m;
-      const alternate = m.kind === 'alternate_midterm' ? alternateMidtermSlot(exam) : null;
-      return m.kind === 'alternate_midterm'
-        ? { ...m, ...alternate }
-        : { ...m, date: exam.date, startTime: exam.startTime };
+      if (m.kind !== 'alternate_midterm') return { ...m, date: exam.date, startTime: exam.startTime };
+      // No slot (a final too early in the day) keeps the arrangement as it is: assertArrangementsKept
+      // refuses such a change before it is saved
+      const alternate = alternateMidtermSlot(exam, m.durationMinutes ?? DEFAULT_DURATION.midterm);
+      return alternate ? { ...m, date: alternate.date, startTime: alternate.startTime, durationMinutes: alternate.durationMinutes } : m;
     });
     if (moved.every((m, i) => m.date === c.choice.moved[i].date && m.startTime === c.choice.moved[i].startTime)) continue;
     const summary = describePlan({ moved, backToBack: c.choice.backToBack, totalMinutes: c.choice.totalMinutes }, c.kind);

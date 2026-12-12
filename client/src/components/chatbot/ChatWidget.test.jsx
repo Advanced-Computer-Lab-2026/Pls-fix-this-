@@ -216,6 +216,58 @@ describe('ChatWidget', () => {
     expect(document.activeElement).toBe(screen.getByTestId('chat-launcher'));
   });
 
+  it('closes on a press outside the panel, and focus stays where the student pressed', () => {
+    const outside = document.createElement('button');
+    outside.textContent = 'A page button';
+    document.body.appendChild(outside);
+    try {
+      renderWidget();
+      open();
+      fireEvent.pointerDown(screen.getByTestId('chat-panel'));
+      fireEvent.pointerDown(screen.getByTestId('chat-input'));
+      fireEvent.pointerDown(screen.getByText('VOTA'));
+      expect(screen.getByTestId('chat-panel')).toBeTruthy();
+
+      outside.focus();
+      fireEvent.pointerDown(outside);
+      expect(screen.queryByTestId('chat-panel')).toBeNull();
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it('stays open on a press on a toast, and the launcher still closes it once (not open again)', () => {
+    const toasts = document.createElement('div');
+    toasts.className = 'toasts';
+    const toast = document.createElement('button');
+    toasts.appendChild(toast);
+    document.body.appendChild(toasts);
+    try {
+      renderWidget();
+      open();
+      fireEvent.pointerDown(toast);
+      expect(screen.getByTestId('chat-panel')).toBeTruthy();
+
+      const launcher = screen.getByTestId('chat-launcher');
+      fireEvent.pointerDown(launcher);
+      fireEvent.click(launcher);
+      expect(screen.queryByTestId('chat-panel')).toBeNull();
+    } finally {
+      toasts.remove();
+    }
+  });
+
+  it('shows VOTA, "Voice of the Advisely" and that every action needs the student\'s confirmation', () => {
+    renderWidget();
+    open();
+    const panel = screen.getByRole('dialog', { name: 'VOTA, Voice of the Advisely' });
+    expect(panel).toBe(screen.getByTestId('chat-panel'));
+    expect(panel.querySelector('.chat-identity-name').textContent).toBe('VOTA');
+    expect(panel.querySelector('.chat-identity-role').textContent).toBe('Voice of the Advisely');
+    expect(panel.querySelector('.chat-note').textContent).toBe('VOTA never changes anything by itself — it needs your confirmation before any action.');
+  });
+
   it('says what the assistant is doing while it answers, a tool in its own words and animation', async () => {
     const stream = controlledStream();
     renderWidget({ studentType: 'normal' });

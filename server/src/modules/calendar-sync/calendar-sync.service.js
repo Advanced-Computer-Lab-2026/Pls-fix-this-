@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import CalendarConnection from './calendar-sync.model.js';
 import {
   buildCalendarEvents, isStateExpired, callbackRedirect, hasReadScope, isRangeTooLong, MAX_RANGE_DAYS,
-  isEndAfterStart, toEventSummary, mergeEvents, buildOneOffEvent,
+  isEndAfterStart, toEventSummary, mergeEvents, buildOneOffEvent, eventKeysOf, addDays, SOURCE_ASSISTANT, MAX_EVENTS_AT_ONCE,
 } from './calendar-sync.rules.js';
 import * as google from '../../shared/services/googleCalendar.service.js';
 import { getMyProcessedSchedule } from '../schedules/schedules.service.js';
@@ -263,6 +263,62 @@ export async function addEvent(userId, input, now = new Date()) {
   }
   const { id, htmlLink } = await google.insertEvent(token, calendarId, buildOneOffEvent(input, { timeZone: UNIVERSITY_TIMEZONE }));
   return { eventId: id, htmlLink, calendarName: CALENDAR_NAME };
+}
+
+// Checks several one-time events before the student confirms them (nothing is sent to Google):
+// connected, each a real day that is not over, and a timed one ending after it starts.
+// events: [{ title, date, startTime?, endTime?, allDay?, location?, notes?, key? }], built by the
+// server (e.g. from the exam timetable), never typed by the model -> { events, calendarName, timeZone }
+export async function checkNewEvents(userId, events = [], now = new Date()) {
+  if (!events.length) throw new AppError(400, 'There is nothing to add');
+  if (events.length > MAX_EVENTS_AT_ONCE) throw new AppError(400, `Add at most ${MAX_EVENTS_AT_ONCE} events at a time`);
+  const today = cairoCalendarDate(now);
+  for (const event of events) {
+    assertDate(event.date, 'date');
+    if (event.date < today) throw new AppError(400, `${event.title} is on a day that is already over`);
+    if (!event.allDay && !isEndAfterStart(event.startTime, event.endTime)) throw new AppError(400, `${event.title}: the end time must be after the start time`);
+  }
+  await readyConnection(userId);
+  return { events, calendarName: CALENDAR_NAME, timeZone: UNIVERSITY_TIMEZONE };
+}
+
+// Adds several one-time events to the "GUC Schedule" calendar, skipping those already there: an
+// event with a key that an earlier one of the assistant's events has (asking twice adds nothing
+// twice, and pressing the button again after a failure halfway adds only what is missing).
+// -> { added: [{ title, date, htmlLink }], skipped: [{ title, date }], calendarName, htmlLink }
+export async function addEvents(userId, events = [], now = new Date()) {
+  await checkNewEvents(userId, events, now);
+  const connection = await readyConnection(userId);
+  const token = await accessTokenFor(connection);
+  const { calendarId, isNew } = await ensureCalendar(token, connection);
+  if (connection.calendarId !== calendarId) {
+    connection.calendarId = calendarId;
+    await connection.save();
+  }
+
+  const days = events.map((event) => event.date).sort();
+  const existing = isNew
+    ? []
+    : await google.listEvents(token, calendarId, {
+      timeMin: startOfCairoDay(days[0]),
+      timeMax: startOfNextCairoDay(addDays(days.at(-1), 1)),
+      privateExtendedProperty: `source=${SOURCE_ASSISTANT}`,
+    });
+  const keys = eventKeysOf(existing);
+
+  const added = [];
+  const skipped = [];
+  for (const event of events) {
+    const brief = { title: event.title, date: event.date };
+    if (event.key && keys.has(event.key)) {
+      skipped.push(brief);
+      continue;
+    }
+    const { htmlLink } = await google.insertEvent(token, calendarId, buildOneOffEvent(event, { timeZone: UNIVERSITY_TIMEZONE }));
+    if (event.key) keys.add(event.key);
+    added.push({ ...brief, htmlLink });
+  }
+  return { added, skipped, calendarName: CALENDAR_NAME, htmlLink: added[0]?.htmlLink ?? null };
 }
 
 // Disconnect: Google forgets the grant and the stored token is deleted. The events stay in the

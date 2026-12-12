@@ -9,6 +9,9 @@ import { CONVERSATION_DAYS, isConfirmable, notConfirmableReason } from '../chatb
 import { roomBookingAction } from './roomBooking.action.js';
 import { advisorMessageAction } from './advisorMessage.action.js';
 import { calendarEventAction } from './calendarEvent.action.js';
+import { examEventsAction } from './examEvents.action.js';
+import { examClashChoiceAction } from './examClashChoice.action.js';
+import { examClashWithdrawAction } from './examClashWithdraw.action.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -17,6 +20,9 @@ export const ACTIONS = Object.freeze({
   [roomBookingAction.kind]: roomBookingAction,
   [advisorMessageAction.kind]: advisorMessageAction,
   [calendarEventAction.kind]: calendarEventAction,
+  [examEventsAction.kind]: examEventsAction,
+  [examClashChoiceAction.kind]: examClashChoiceAction,
+  [examClashWithdrawAction.kind]: examClashWithdrawAction,
 });
 
 // Checks a proposal with its module and saves it for the student to confirm (nothing is booked or

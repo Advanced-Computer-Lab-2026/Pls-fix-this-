@@ -1,8 +1,9 @@
 // The student's tools: functions over the services students already use, built for one signed-in
 // student, filtered by student type (TOOL_AUDIENCE in chatbot.rules.js), and wrapped as LangChain
 // tools. The wrapping is the only LangChain part; the tools themselves are plain objects. They read,
-// except the three that prepare an action (propose_room_booking, draft_advisor_message,
-// propose_calendar_event): those save a proposal the student confirms on a card (actions/), and change nothing else.
+// except those that prepare an action (propose_room_booking, draft_advisor_message,
+// propose_calendar_event, propose_exams_to_calendar, propose_exam_clash_choice,
+// propose_exam_clash_withdraw): those save a proposal the student confirms on a card (actions/), and change nothing else.
 import { AppError } from '../../../core/errors/AppError.js';
 import { loadPackage } from '../../../config/chatbot.js';
 import { toolActivity, toolNamesFor, toolResultText } from '../chatbot.rules.js';
@@ -19,6 +20,7 @@ import { roomsTools } from './rooms.tools.js';
 import { messagesTools } from './messages.tools.js';
 import { calendarTools } from './calendar.tools.js';
 import { plannerTools } from './planner.tools.js';
+import { examsTools } from './exams.tools.js';
 import { CARD } from './common.js';
 
 export const ALL_TOOLS = [
@@ -35,6 +37,7 @@ export const ALL_TOOLS = [
   ...messagesTools,
   ...calendarTools,
   ...plannerTools,
+  ...examsTools,
 ];
 
 // The tool definitions this student type gets

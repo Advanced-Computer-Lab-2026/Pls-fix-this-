@@ -1,8 +1,10 @@
 // What the assistant prepared for the student, under its answer: a study-room booking, a message to
-// their advisor, or a one-time event for their Google Calendar. The assistant never books or sends anything itself: this card's button does, after
+// their advisor, a one-time event or their exams for their Google Calendar, or a way to sit an exam
+// clash (or withdrawing a back-to-back request). The assistant never books or sends anything itself: this card's button does, after
 // an inline "are you sure?", through POST /chatbot/actions/:actionId/confirm, and only once (the
 // server refuses a second time). "Not now" / "Discard" closes it (POST …/dismiss).
-// card: { type: 'action', variant: 'roomBooking' | 'advisorMessage' | 'calendarEvent', actionId,
+// card: { type: 'action', variant: 'roomBooking' | 'advisorMessage' | 'calendarEvent' | 'examEvents'
+//         | 'examClashChoice' | 'examClashWithdraw', actionId,
 //         status: 'proposed' | 'running' | 'done' | 'failed' | 'dismissed' | 'replaced' | 'expired',
 //         details, result?, error?, errorDetails? }
 // A reloaded chat gets each card with its live status, so a booked room shows as booked, not as a
@@ -118,6 +120,9 @@ const EYEBROW = {
   roomBooking: { proposed: 'Ready to book', running: 'Booking…', done: 'Booked', failed: 'Not booked', dismissed: 'Not booked', replaced: 'Replaced', expired: 'Expired' },
   advisorMessage: { proposed: 'Draft', running: 'Sending…', done: 'Sent', failed: 'Not sent', dismissed: 'Discarded', replaced: 'Replaced', expired: 'Expired' },
   calendarEvent: { proposed: 'Ready to add', running: 'Adding…', done: 'Added', failed: 'Not added', dismissed: 'Not added', replaced: 'Replaced', expired: 'Expired' },
+  examEvents: { proposed: 'Ready to add', running: 'Adding…', done: 'Added', failed: 'Not added', dismissed: 'Not added', replaced: 'Replaced', expired: 'Expired' },
+  examClashChoice: { proposed: 'Ready to confirm', running: 'Saving…', done: 'Chosen', failed: 'Not chosen', dismissed: 'Not chosen', replaced: 'Replaced', expired: 'Expired' },
+  examClashWithdraw: { proposed: 'Ready to withdraw', running: 'Withdrawing…', done: 'Withdrawn', failed: 'Not withdrawn', dismissed: 'Kept', replaced: 'Replaced', expired: 'Expired' },
 };
 
 // --- A study-room booking ---------------------------------------------------------------------
@@ -390,7 +395,253 @@ function CalendarEventCard({ card }) {
   );
 }
 
-const VIEWS = { roomBooking: RoomBookingCard, advisorMessage: AdvisorMessageCard, calendarEvent: CalendarEventCard };
+// --- The student's exams in their Google Calendar --------------------------------------------------
+
+const examTime = (event) => (event.allDay ? 'All day' : timeRange(event.startTime, event.endTime));
+
+function ExamEventsCard({ card }) {
+  const action = useActionCard(card);
+  const { current, status } = action;
+  const d = current.details;
+  const events = d.events ?? [];
+  const calendarName = d.calendarName ?? 'GUC Schedule';
+  const added = current.result?.added ?? [];
+  const skipped = current.result?.skipped ?? [];
+
+  return (
+    <section className="chat-card chat-action" aria-label="Exams for Google Calendar" data-testid="chat-action-exams">
+      <header className="chat-action-head">
+        <Eyebrow icon="exam">Google Calendar · {EYEBROW.examEvents[status] ?? status}</Eyebrow>
+        <h3 className="chat-action-title">{plural(events.length, 'exam')}</h3>
+      </header>
+      <dl className="chat-action-facts">
+        {events.map((event) => (
+          <div key={`${event.title}-${event.date}`}>
+            <dt>{event.title}</dt>
+            <dd>
+              {formatDay(event.date, true)} · {examTime(event)}
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt>Calendar</dt>
+          <dd>{calendarName} · exams already there are skipped</dd>
+        </div>
+      </dl>
+
+      {action.problem && <Notice tone="danger">{action.problem}</Notice>}
+
+      {action.open &&
+        (action.confirming ? (
+          <Confirm
+            label="Add to Google Calendar"
+            question={`Add ${plural(events.length, 'exam')} to your ${calendarName} calendar in Google?`}
+            yes="Yes, add them"
+            busy={action.busy}
+            onYes={() => action.confirm()}
+            onCancel={action.cancelConfirm}
+          />
+        ) : (
+          <div className="chat-action-buttons">
+            <Button variant="primary" icon="terms" onClick={action.askToConfirm} disabled={action.busy} data-testid="chat-action-go">
+              Add to Google Calendar
+            </Button>
+            <Button variant="plain" onClick={action.dismiss} disabled={action.busy} data-testid="chat-action-dismiss">
+              Not now
+            </Button>
+          </div>
+        ))}
+
+      {status === 'running' && <Muted>Adding them…</Muted>}
+      {status === 'done' && (
+        <>
+          <Done>
+            {added.length ? `Added ${plural(added.length, 'exam')} to your ${calendarName} calendar.` : 'Nothing new to add.'}
+            {skipped.length ? ` ${plural(skipped.length, 'exam')} ${skipped.length === 1 ? 'was' : 'were'} already there.` : ''}
+          </Done>
+          {current.result?.htmlLink && (
+            <a href={current.result.htmlLink} target="_blank" rel="noopener noreferrer" className="lp-link chat-action-link">
+              Open in Google Calendar
+              <Icon name="chevron-right" size={16} />
+            </a>
+          )}
+        </>
+      )}
+      {status === 'failed' && <Failure title="The exams were not added" card={current} />}
+      {status === 'dismissed' && <Muted>You didn&apos;t add these exams.</Muted>}
+      {status === 'replaced' && <Muted>A newer card below replaced this one.</Muted>}
+      {status === 'expired' && <Muted>These exams were never added and the card has expired. Ask again to add them.</Muted>}
+    </section>
+  );
+}
+
+// --- An exam clash: a way to sit it, or withdrawing a back-to-back request -----------------------
+
+const clashTitle = (d) => `${d.kind === 'final' ? 'Final' : 'Midterm'} clash: ${(d.exams ?? []).map((e) => e.courseCode).join(' and ')}`;
+
+function ClashExams({ exams = [] }) {
+  return exams.map((exam) => (
+    <div key={exam.courseCode}>
+      <dt>{exam.courseCode}</dt>
+      <dd>
+        {formatDay(exam.date, true)} · {timeRange(exam.startTime, exam.endTime)}
+      </dd>
+    </div>
+  ));
+}
+
+function ExamClashChoiceCard({ card, onNavigate }) {
+  const action = useActionCard(card);
+  const { current, status } = action;
+  const d = current.details;
+  const warnings = d.warnings ?? [];
+
+  return (
+    <section className="chat-card chat-action" aria-label="Exam clash choice" data-testid="chat-action-clash">
+      <header className="chat-action-head">
+        <Eyebrow icon="exam">Exam clash · {EYEBROW.examClashChoice[status] ?? status}</Eyebrow>
+        <h3 className="chat-action-title">{clashTitle(d)}</h3>
+      </header>
+      <dl className="chat-action-facts">
+        <ClashExams exams={d.exams} />
+        <div>
+          <dt>Your choice</dt>
+          <dd>{d.summary}</dd>
+        </div>
+        <div>
+          <dt>Then</dt>
+          <dd>{d.needsApproval ? 'Waits for the coordinator’s approval (they assign the hall)' : 'Arranged at once'}</dd>
+        </div>
+        {d.note && (
+          <div>
+            <dt>Note</dt>
+            <dd>{d.note}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Choose by</dt>
+          <dd>{formatDay(d.deadline, true)}</dd>
+        </div>
+      </dl>
+      {warnings.length > 0 && (
+        <Notice tone="warning" title="Good to know">
+          <ul className="chat-action-list">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+
+      {action.problem && <Notice tone="danger">{action.problem}</Notice>}
+
+      {action.open &&
+        (action.confirming ? (
+          <Confirm
+            label="Confirm this way"
+            question={d.needsApproval ? 'Ask the coordinator to approve sitting these exams back-to-back?' : `Sit your exams this way: ${d.summary}?`}
+            yes="Yes, confirm"
+            busy={action.busy}
+            onYes={() => action.confirm()}
+            onCancel={action.cancelConfirm}
+          />
+        ) : (
+          <div className="chat-action-buttons">
+            <Button variant="primary" icon="check" onClick={action.askToConfirm} disabled={action.busy} data-testid="chat-action-go">
+              Confirm this way
+            </Button>
+            <Button variant="plain" onClick={action.dismiss} disabled={action.busy} data-testid="chat-action-dismiss">
+              Not now
+            </Button>
+          </div>
+        ))}
+
+      {status === 'running' && <Muted>Saving your choice…</Muted>}
+      {status === 'done' && (
+        <>
+          <Done>{d.needsApproval ? 'Sent to the coordinator for approval.' : 'Arranged. Your exam timetable shows it.'}</Done>
+          <Link to="/exam-clashes" className="lp-link chat-action-link" onClick={onNavigate}>
+            Open Exam clashes
+            <Icon name="chevron-right" size={16} />
+          </Link>
+        </>
+      )}
+      {status === 'failed' && <Failure title="Your choice was not saved" card={current} />}
+      {status === 'dismissed' && <Muted>You didn&apos;t choose this way.</Muted>}
+      {status === 'replaced' && <Muted>A newer choice below replaced this one.</Muted>}
+      {status === 'expired' && <Muted>This choice was never confirmed and has expired. Ask again, or choose on the Exam clashes page.</Muted>}
+    </section>
+  );
+}
+
+function ExamClashWithdrawCard({ card, onNavigate }) {
+  const action = useActionCard(card);
+  const { current, status } = action;
+  const d = current.details;
+
+  return (
+    <section className="chat-card chat-action" aria-label="Withdraw back-to-back request" data-testid="chat-action-withdraw">
+      <header className="chat-action-head">
+        <Eyebrow icon="exam">Exam clash · {EYEBROW.examClashWithdraw[status] ?? status}</Eyebrow>
+        <h3 className="chat-action-title">{clashTitle(d)}</h3>
+      </header>
+      <dl className="chat-action-facts">
+        <ClashExams exams={d.exams} />
+        <div>
+          <dt>Your request</dt>
+          <dd>{d.summary}</dd>
+        </div>
+      </dl>
+
+      {action.problem && <Notice tone="danger">{action.problem}</Notice>}
+
+      {action.open &&
+        (action.confirming ? (
+          <Confirm
+            label="Withdraw request"
+            question="Withdraw your back-to-back request? You can then choose another way before the deadline."
+            yes="Yes, withdraw it"
+            busy={action.busy}
+            onYes={() => action.confirm()}
+            onCancel={action.cancelConfirm}
+          />
+        ) : (
+          <div className="chat-action-buttons">
+            <Button variant="primary" icon="close" onClick={action.askToConfirm} disabled={action.busy} data-testid="chat-action-go">
+              Withdraw request
+            </Button>
+            <Button variant="plain" onClick={action.dismiss} disabled={action.busy} data-testid="chat-action-dismiss">
+              Keep it
+            </Button>
+          </div>
+        ))}
+
+      {status === 'running' && <Muted>Withdrawing it…</Muted>}
+      {status === 'done' && (
+        <>
+          <Done>Withdrawn. Choose another way by {formatDay(d.deadline, true)}.</Done>
+          <Link to="/exam-clashes" className="lp-link chat-action-link" onClick={onNavigate}>
+            Open Exam clashes
+            <Icon name="chevron-right" size={16} />
+          </Link>
+        </>
+      )}
+      {status === 'failed' && <Failure title="The request was not withdrawn" card={current} />}
+      {status === 'dismissed' && <Muted>You kept your back-to-back request.</Muted>}
+      {status === 'replaced' && <Muted>A newer card below replaced this one.</Muted>}
+      {status === 'expired' && <Muted>This card has expired. Ask again, or withdraw on the Exam clashes page.</Muted>}
+    </section>
+  );
+}
+
+const VIEWS = {
+  roomBooking: RoomBookingCard,
+  advisorMessage: AdvisorMessageCard,
+  calendarEvent: CalendarEventCard,
+  examEvents: ExamEventsCard,
+  examClashChoice: ExamClashChoiceCard,
+  examClashWithdraw: ExamClashWithdrawCard,
+};
 
 // The chat's messages once an answer brought new action cards: an older card of the same kind that
 // is still open shows as replaced (the server replaced it when the new one was made)

@@ -170,19 +170,29 @@ export function mergeEvents(lists) {
   return lists.flat().sort((a, b) => String(a.start).localeCompare(String(b.start)));
 }
 
-// One event that does not repeat (a quiz, a meeting), in the university timezone.
-// input: { title, date: 'YYYY-MM-DD', startTime: 'HH:mm', endTime: 'HH:mm', location?, notes? }
-export function buildOneOffEvent({ title, date, startTime, endTime, location, notes }, { timeZone }) {
+// One event that does not repeat (a quiz, a meeting, an exam), in the university timezone.
+// input: { title, date: 'YYYY-MM-DD', startTime: 'HH:mm', endTime: 'HH:mm', location?, notes?,
+//   allDay?, key? }. allDay: the whole day, without times (Google's end date is the day after).
+// key: a stable name for what the event stands for (e.g. one exam at one time), saved on the event
+// so adding the same thing again can be skipped (addEvents)
+export function buildOneOffEvent({ title, date, startTime, endTime, location, notes, allDay = false, key }, { timeZone }) {
   return {
     summary: title,
     location: location || undefined,
     description: [notes, 'Added from the GUC scheduling assistant.'].filter(Boolean).join('\n\n'),
-    start: { dateTime: `${date}T${startTime}:00`, timeZone },
-    end: { dateTime: `${date}T${endTime}:00`, timeZone },
+    start: allDay ? { date } : { dateTime: `${date}T${startTime}:00`, timeZone },
+    end: allDay ? { date: addDays(date, 1) } : { dateTime: `${date}T${endTime}:00`, timeZone },
     reminders: { useDefault: true },
-    extendedProperties: { private: { source: SOURCE_ASSISTANT } },
+    extendedProperties: { private: { source: SOURCE_ASSISTANT, ...(key ? { eventKey: key } : {}) } },
   };
 }
+
+// The most one-time events added in one go (a term's midterms, finals and make-ups fit)
+export const MAX_EVENTS_AT_ONCE = 30;
+
+// The keys already used by the assistant's events (from Google's raw events)
+export const eventKeysOf = (events = []) =>
+  new Set(events.map((event) => event.extendedProperties?.private?.eventKey).filter(Boolean));
 
 // The OAuth state expires so an old consent link cannot be replayed
 export function isStateExpired(expiresAt, now = new Date()) {

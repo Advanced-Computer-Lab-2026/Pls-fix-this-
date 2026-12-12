@@ -74,6 +74,13 @@ export const TOOL_AUDIENCE = {
   propose_calendar_event: 'both',
   // The semester at a glance: classes, exams and their own calendar events, week by week
   get_semester_load: 'both',
+  // Exams: every student has an exam timetable; only advising students have clash cases
+  get_my_exam_timetable: 'both',
+  propose_exams_to_calendar: 'both',
+  get_my_exam_clashes: 'advising',
+  get_exam_clash_options: 'advising',
+  propose_exam_clash_choice: 'advising',
+  propose_exam_clash_withdraw: 'advising',
 };
 
 export const toolNamesFor = (studentType) =>
@@ -108,6 +115,12 @@ export const TOOL_ACTIVITY = {
   get_my_google_calendar: 'calendar',
   propose_calendar_event: 'calendar',
   get_semester_load: 'calendar',
+  get_my_exam_timetable: 'exams',
+  propose_exams_to_calendar: 'calendar',
+  get_my_exam_clashes: 'exams',
+  get_exam_clash_options: 'exams',
+  propose_exam_clash_choice: 'exams',
+  propose_exam_clash_withdraw: 'exams',
 };
 
 // A tool added without an activity still shows something sensible ("Checking your information…")
@@ -271,6 +284,9 @@ export const TOOL_PAGES = {
   get_living_plan: '/my-graduation-plan/living-plan',
   what_if_living_plan: '/my-graduation-plan/living-plan',
   preview_living_plan_path: '/my-graduation-plan/living-plan',
+  get_my_exam_timetable: '/my-exams',
+  get_my_exam_clashes: '/exam-clashes',
+  get_exam_clash_options: '/exam-clashes',
 };
 
 // links plus the pages of the tools used (toolCalls: their names), each once, only pages the student
@@ -512,12 +528,120 @@ export function myBookingsForModel(bookings = [], viewerId) {
   };
 }
 
+// ---------- Exams and exam clashes (tools/exams.tools.js) ----------
+// The model reads the exams.service answers without ids: a clash is named by its kind and one of its
+// course codes, an option by the courses it moves. The ids stay on the server (the actions' input).
+
+// "csen701", "CSEN 701" and " csen  701 " are the same course
+export const courseCodeKey = (code = '') => String(code).replace(/\s+/g, '').toUpperCase();
+
+const examTime = ({ startTime, endTime }) => (startTime ? `${startTime}-${endTime}` : 'time not set: on the day of its final');
+
+// The student's exam timetable (exams.service getTimetable) for the model
+export function examTimetableForModel(timetable) {
+  const rows = timetable.rows ?? [];
+  return {
+    term: timetable.term?.name,
+    today: timetable.today,
+    published: timetable.published ?? [],
+    ...(timetable.published?.length ? {} : { note: "This term's exam schedule is not published yet, so there are no exams to show." }),
+    openClashes: timetable.openClashes ?? 0,
+    exams: rows.map((row) => ({
+      course: row.courseCode,
+      name: row.courseName,
+      exam: row.label,
+      date: row.date,
+      time: examTime(row),
+      ...(row.note ? { note: row.note } : {}),
+      ...(row.arrangement ? { arrangement: row.arrangement } : {}),
+    })),
+  };
+}
+
+const clashExam = (exam) => ({ course: exam.courseCode, name: exam.courseName, date: exam.date, time: examTime(exam) });
+
+// The student's clash cases (exams.service listCases) for the model
+export function examClashesForModel(cases = []) {
+  if (!cases.length) return { clashes: [], note: 'No exam clashes.' };
+  return {
+    clashes: cases.map((c) => ({
+      kind: c.kind,
+      term: c.term?.name,
+      exams: c.exams.map(clashExam),
+      status: c.status,
+      deadlineToChoose: c.deadline,
+      canChoose: c.canChoose,
+      canWithdraw: c.canWithdraw,
+      ...(c.choice ? { chosen: c.choice.summary, ...(c.choice.note ? { studentNote: c.choice.note } : {}) } : {}),
+      ...(c.decision ? { approved: { hall: c.decision.hall, firstExam: c.decision.firstCourseCode } } : {}),
+    })),
+  };
+}
+
+// The student's clash of this kind that has this course (a course is in one clash per kind), or null
+export function findClashByCourse(cases = [], kind, courseCode) {
+  const key = courseCodeKey(courseCode);
+  return cases.find((c) => c.kind === kind && c.exams.some((exam) => courseCodeKey(exam.courseCode) === key)) ?? null;
+}
+
+// The courses an option moves to their alternative, sorted (none: back-to-back)
+const movedCodes = (plan) => (plan.moved ?? []).map((m) => m.courseCode).sort();
+
+// One clash with its options (exams.service getCase) for the model
+export function clashOptionsForModel(clash) {
+  return {
+    ...examClashesForModel([clash]).clashes[0],
+    options: (clash.plans ?? []).map((plan) => ({
+      moveCourses: movedCodes(plan),
+      does: plan.summary,
+      valid: plan.valid,
+      ...(plan.blockers?.length ? { cannotBecause: plan.blockers } : {}),
+      ...(plan.warnings?.length ? { warnings: plan.warnings } : {}),
+      needsCoordinatorApproval: plan.needsApproval,
+    })),
+  };
+}
+
+// The option that moves exactly these courses ([] = back-to-back), or null
+export function planByMovedCourses(plans = [], codes = []) {
+  const wanted = codes.map(courseCodeKey).sort().join(',');
+  return plans.find((plan) => movedCodes(plan).map(courseCodeKey).join(',') === wanted) ?? null;
+}
+
+// The timetable rows to add to Google Calendar: of these kinds and courses (all when not given), from
+// today on. rows: exams.service getTimetable rows
+export function pickExamRows(rows = [], { kinds = [], courseCodes = [] } = {}, today) {
+  const codes = new Set(courseCodes.map(courseCodeKey));
+  return rows.filter(
+    (row) =>
+      (!kinds.length || kinds.includes(row.kind)) &&
+      (!codes.size || codes.has(courseCodeKey(row.courseCode))) &&
+      (!today || row.date >= today)
+  );
+}
+
+// Timetable rows as one-time calendar events. key: the exam at this day and time, so adding it again
+// is skipped, and an exam that moved is added at its new time. A row without a time (an alternate
+// midterm arranged before it had one) is an all-day event.
+export function examRowsToEvents(rows = []) {
+  return rows.map((row) => {
+    const allDay = !row.startTime;
+    return {
+      title: `${row.courseCode} ${row.label}`,
+      date: row.date,
+      ...(allDay ? { allDay: true } : { startTime: row.startTime, endTime: row.endTime }),
+      notes: [row.courseName, row.note].filter(Boolean).join('. '),
+      key: `exam:${row.id}:${row.date}:${row.startTime ?? 'day'}`,
+    };
+  });
+}
+
 // ---------- Actions (actions/): what the assistant prepares and the student confirms ----------
 // The model never books or sends anything. A tool checks a proposal with the module that owns it and
 // saves it (chatbotAction.model.js); the widget shows it as a card; only the student's click on the
 // card's button carries it out, once (POST /chatbot/actions/:actionId/confirm).
 
-export const ACTION_KINDS = ['roomBooking', 'advisorMessage', 'calendarEvent'];
+export const ACTION_KINDS = ['roomBooking', 'advisorMessage', 'calendarEvent', 'examEvents', 'examClashChoice', 'examClashWithdraw'];
 // replaced: a newer proposal of the same kind in the same chat took its place ("make it shorter",
 // "another room then"), so two versions can never both be confirmed
 export const ACTION_STATUSES = ['proposed', 'running', 'done', 'failed', 'dismissed', 'replaced'];
@@ -540,6 +664,9 @@ const DONE_ALREADY = {
   roomBooking: 'This room is already booked: see My bookings',
   advisorMessage: 'This message was already sent',
   calendarEvent: 'This event was already added to your Google Calendar',
+  examEvents: 'These exams were already added to your Google Calendar',
+  examClashChoice: 'This way of sitting the exams was already chosen: see Exam clashes',
+  examClashWithdraw: 'This request was already withdrawn',
 };
 
 // Why an action can't be confirmed (or discarded) any more: the 409's message
@@ -589,6 +716,8 @@ export function describeEventTime({ date, startTime, endTime }) {
   });
   return `${day}, ${startTime}-${endTime} (Cairo time)`;
 }
+// "midterm clash of CSEN 701 and MATH 203"
+const clashWhat = ({ kind, exams = [] }) => `${kind} clash of ${exams.map((exam) => exam.courseCode).join(' and ')}`;
 const groupText = (classmates = []) => (classmates.length ? `you and ${plural(classmates.length, 'classmate')} (${classmates.join(', ')})` : 'you');
 
 // The line added to the chat once the student confirmed: what happened, in fixed words (never the
@@ -612,6 +741,25 @@ export function actionOutcomeText(action) {
     if (status === 'done') return `Done: ${what} was added to the "${details.calendarName}" calendar in your Google Calendar.`;
     return `${what} was not added to your Google Calendar: ${error}`;
   }
+  if (kind === 'examEvents') {
+    if (status !== 'done') return `Your exams were not added to your Google Calendar: ${error}`;
+    const added = action.result?.added?.length ?? 0;
+    const skipped = action.result?.skipped?.length ?? 0;
+    const parts = [added ? `${plural(added, 'exam')} added to the "${details.calendarName}" calendar in your Google Calendar` : 'nothing new was added'];
+    if (skipped) parts.push(`${plural(skipped, 'exam')} ${skipped === 1 ? 'was' : 'were'} already there`);
+    return `Done: ${parts.join('; ')}.`;
+  }
+  if (kind === 'examClashChoice') {
+    const what = `${clashWhat(details)}: ${details.summary}`;
+    if (status !== 'done') return `Your choice for ${what} did not go through: ${error}`;
+    return details.needsApproval
+      ? `Done: you asked to sit ${what}. It now waits for the coordinator's approval; you are told when they decide.`
+      : `Done: ${what} is arranged. Your exam timetable shows it, and you get a confirmation email.`;
+  }
+  if (kind === 'examClashWithdraw') {
+    if (status !== 'done') return `Your back-to-back request for ${clashWhat(details)} was not withdrawn: ${error}`;
+    return `Done: your back-to-back request for ${clashWhat(details)} is withdrawn. Choose another way to sit them before ${details.deadline}.`;
+  }
   return status === 'done' ? 'Done.' : `This did not go through: ${error}`;
 }
 
@@ -628,6 +776,34 @@ export function proposalForModel(action) {
       for: groupText(details.classmates),
       notBookedYet:
         'A card under your answer shows this booking with a "Book this room" button. Nothing is booked until the student presses it and confirms. Tell them so in one sentence, and never say the room is booked.',
+    };
+  }
+  if (action.kind === 'examEvents') {
+    return {
+      prepared: `${plural(details.count ?? 0, 'exam')} for Google Calendar`,
+      exams: (details.events ?? []).map((event) => `${event.title}: ${event.date} ${event.allDay ? '(all day)' : `${event.startTime}-${event.endTime}`}`),
+      calendar: details.calendarName,
+      notAddedYet:
+        `A card under your answer lists these exams with an "Add to Google Calendar" button. Nothing is added until the student presses it and confirms; exams already in their calendar are skipped then. Tell them so in one sentence, don't list the exams again, and never say they were added.`,
+    };
+  }
+  if (action.kind === 'examClashChoice') {
+    return {
+      prepared: `a way to sit the ${clashWhat(details)}`,
+      choice: details.summary,
+      ...(details.warnings?.length ? { warnings: details.warnings } : {}),
+      afterConfirming: details.needsApproval ? "it waits for the coordinator's approval (back-to-back)" : 'it is arranged at once',
+      deadlineToChoose: details.deadline,
+      notChosenYet:
+        'A card under your answer shows this choice with a "Confirm this way" button. Nothing is chosen until the student presses it and confirms. Tell them so in one sentence, mention any warning, and never say it was chosen.',
+    };
+  }
+  if (action.kind === 'examClashWithdraw') {
+    return {
+      prepared: `withdrawing the back-to-back request for the ${clashWhat(details)}`,
+      request: details.summary,
+      notWithdrawnYet:
+        'A card under your answer has a "Withdraw request" button. Nothing changes until the student presses it and confirms. Tell them so in one sentence, and never say it was withdrawn.',
     };
   }
   if (action.kind === 'calendarEvent') {
@@ -679,6 +855,33 @@ const NOTE_STATUS = {
     replaced: 'replaced by a newer proposal: not added',
     expired: 'expired: not added',
   },
+  examEvents: {
+    proposed: 'not added yet: only the student can add them with the card\'s button',
+    running: 'being added',
+    done: 'the student confirmed it on the card, and the exams are in their Google Calendar',
+    failed: 'the student confirmed it, but they could not be added',
+    dismissed: 'the student discarded it: not added',
+    replaced: 'replaced by a newer proposal: not added',
+    expired: 'expired: not added',
+  },
+  examClashChoice: {
+    proposed: 'not chosen yet: only the student can confirm it with the card\'s button',
+    running: 'being saved',
+    done: 'the student confirmed it on the card, and it is their choice now',
+    failed: 'the student confirmed it, but it could not be saved',
+    dismissed: 'the student discarded it: not chosen',
+    replaced: 'replaced by a newer proposal: not chosen',
+    expired: 'expired: not chosen',
+  },
+  examClashWithdraw: {
+    proposed: 'not withdrawn yet: only the student can confirm it with the card\'s button',
+    running: 'being withdrawn',
+    done: 'the student confirmed it on the card, and the request is withdrawn',
+    failed: 'the student confirmed it, but it could not be withdrawn',
+    dismissed: 'the student discarded it: still waiting for approval',
+    replaced: 'replaced by a newer proposal: not withdrawn',
+    expired: 'expired: not withdrawn',
+  },
 };
 
 // A note about a card for the model's history (trimHistory): a proposal, what it held and what
@@ -697,6 +900,16 @@ export function cardNote(card) {
   }
   if (card.variant === 'calendarEvent') {
     return `[A card under this answer proposed adding "${details.title}" on ${describeEventTime(details)} to the student's Google Calendar; ${status}${why}.]`;
+  }
+  if (card.variant === 'examEvents') {
+    const titles = (details.events ?? []).map((event) => event.title).join(', ');
+    return `[A card under this answer proposed adding ${plural(details.count ?? 0, 'exam')} (${titles}) to the student's Google Calendar; ${status}${why}.]`;
+  }
+  if (card.variant === 'examClashChoice') {
+    return `[A card under this answer proposed sitting the ${clashWhat(details)} this way: ${details.summary}; ${status}${why}.]`;
+  }
+  if (card.variant === 'examClashWithdraw') {
+    return `[A card under this answer proposed withdrawing the back-to-back request for the ${clashWhat(details)}; ${status}${why}.]`;
   }
   return null;
 }

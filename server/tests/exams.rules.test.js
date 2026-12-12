@@ -132,6 +132,19 @@ describe('exams rules: ways to solve a clash', () => {
     assert.match(describePlan(moveMath, 'midterm'), /MATH 103 midterm on its final day/);
   });
 
+  it('describes an alternate midterm arranged before it had a time (startTime null) without failing', () => {
+    const legacy = {
+      backToBack: null,
+      moved: [
+        { courseCode: 'MATH 103', kind: 'alternate_midterm', date: '2027-02-01', startTime: null },
+        { courseCode: 'CSEN 301', kind: 'makeup', date: '2027-02-08', startTime: '09:00' },
+      ],
+    };
+    assert.equal(describePlan(legacy, 'midterm'), 'MATH 103 midterm on its final day (2027-02-01); CSEN 301 final in the make-up week (2027-02-08)');
+    const timed = { backToBack: null, moved: [{ courseCode: 'MATH 103', kind: 'alternate_midterm', date: '2027-02-01', startTime: '10:00' }] };
+    assert.equal(describePlan(timed, 'midterm'), 'MATH 103 midterm on its final day (2027-02-01) at 10:00-12:00');
+  });
+
   it('refuses back-to-back over the limit, and an alternate midterm on a busy day', () => {
     const long = { ...b, durationMinutes: 150 }; // 120 + 150 > 240
     const busy = [{ courseId: 'other', courseCode: 'PHYS 101', kind: 'final', date: '2027-02-01' }];

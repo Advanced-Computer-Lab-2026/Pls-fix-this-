@@ -8,6 +8,7 @@
 // doing (chatSteps.js); with the panel closed, the launcher shows the animation in a small badge.
 // The launcher is the assistant's avatar; hovering it (or focusing it) while closed shows a small
 // greeting bubble with the student's first name.
+// The panel closes with its close button, Escape, the launcher, or a press anywhere outside it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { Button, Icon, Spinner } from '../ui';
@@ -74,14 +75,35 @@ export function ChatWidget({ studentType, userName }) {
     if (open) endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [open, messages, sending]);
 
-  // The launcher is hidden while the panel is open: focus goes back to it once it shows again
+  // The launcher is hidden while the panel is open: focus goes back to it once it shows again, except
+  // after a press outside the panel (focus stays where the student pressed)
   const wasOpen = useRef(false);
+  const focusLauncher = useRef(true);
   useEffect(() => {
-    if (wasOpen.current && !open) launcherRef.current?.focus();
+    if (wasOpen.current && !open && focusLauncher.current) launcherRef.current?.focus();
+    focusLauncher.current = true;
     wasOpen.current = open;
   }, [open]);
 
   const close = useCallback(() => setOpen(false), []);
+
+  // A press anywhere outside the open panel closes it. A press inside counts even when it lands in
+  // something the panel opened elsewhere in the page: React events bubble through portals, so the
+  // panel marks its own presses (onPointerDownCapture) before the page's listener below runs. The
+  // launcher toggles the panel itself, and toasts are left alone.
+  const pressedInside = useRef(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointerDown(event) {
+      const inside = pressedInside.current;
+      pressedInside.current = false;
+      if (inside || launcherRef.current?.contains(event.target) || event.target.closest?.('.toasts')) return;
+      focusLauncher.current = false;
+      close();
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open, close]);
 
   async function submit(text = draft) {
     if (sending || !text.trim()) return;
@@ -117,8 +139,11 @@ export function ChatWidget({ studentType, userName }) {
           <section
             className="chat-panel"
             role="dialog"
-            aria-label="Advisely assistant"
+            aria-label="VOTA, Voice of the Advisely"
             onKeyDown={(event) => event.key === 'Escape' && close()}
+            onPointerDownCapture={() => {
+              pressedInside.current = true;
+            }}
             data-testid="chat-panel"
           >
             <header className="chat-header">
@@ -128,8 +153,8 @@ export function ChatWidget({ studentType, userName }) {
                   <span className="chat-online" aria-hidden="true" />
                 </span>
                 <div>
-                  <h2 className="chat-identity-name">Vota</h2>
-                  <p className="chat-identity-role">Advisely assistant</p>
+                  <h2 className="chat-identity-name">VOTA</h2>
+                  <p className="chat-identity-role">Voice of the Advisely</p>
                 </div>
               </div>
               <div className="chat-header-actions">
@@ -158,7 +183,7 @@ export function ChatWidget({ studentType, userName }) {
                   <div className="chat-welcome" data-testid="chat-welcome">
                     <p className="chat-welcome-title">Hi {name ?? 'there'} 👋</p>
                     <p className="chat-welcome-text">
-                      I&rsquo;m Vota. Ask me about Advisely, your schedule or{' '}
+                      I&rsquo;m VOTA. Ask me about Advisely, your schedule or{' '}
                       {studentType === 'advising' ? 'your payments' : 'group swaps'}.
                     </p>
                   </div>
@@ -239,7 +264,7 @@ export function ChatWidget({ studentType, userName }) {
                   {sending ? <Spinner size={16} label="Working" /> : <Icon name="arrowUp" size={18} />}
                 </button>
               </div>
-              <p className="chat-note">Vota never changes anything by itself — you decide with the buttons in its answers.</p>
+              <p className="chat-note">VOTA never changes anything by itself — it needs your confirmation before any action.</p>
             </form>
           </section>
         </ChatActionsContext.Provider>

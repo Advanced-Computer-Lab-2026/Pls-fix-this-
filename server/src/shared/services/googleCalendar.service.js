@@ -154,7 +154,8 @@ export async function insertEvent(accessToken, calendarId, event) {
 
 // The events of one calendar between two instants, each occurrence of a recurring event on its own,
 // in start order. A calendar that no longer exists has none.
-export async function listEvents(accessToken, calendarId, { timeMin, timeMax, maxResults = 250 }) {
+// privateExtendedProperty: only the events with this private property ("name=value")
+export async function listEvents(accessToken, calendarId, { timeMin, timeMax, maxResults = 250, privateExtendedProperty }) {
   const params = new URLSearchParams({
     singleEvents: 'true',
     orderBy: 'startTime',
@@ -162,6 +163,7 @@ export async function listEvents(accessToken, calendarId, { timeMin, timeMax, ma
     timeMax: new Date(timeMax).toISOString(),
     maxResults: String(maxResults),
   });
+  if (privateExtendedProperty) params.set('privateExtendedProperty', privateExtendedProperty);
   const { status, data } = await call(calendarUrl(`/calendars/${id(calendarId)}/events?${params}`), {
     accessToken,
     allow: [404, 410],

@@ -335,7 +335,10 @@ export function describePlan(plan, kind) {
   const parts = [];
   if (plan.backToBack) parts.push(`${plan.backToBack.join(' and ')} back-to-back (${hours(plan.totalMinutes)})`);
   for (const m of plan.moved) {
-    parts.push(m.kind === 'makeup' ? `${m.courseCode} final in the make-up week (${m.date})` : `${m.courseCode} midterm on its final day (${m.date}) at ${m.startTime}-${endTime(m.startTime, m.durationMinutes)}`);
+    if (m.kind === 'makeup') parts.push(`${m.courseCode} final in the make-up week (${m.date})`);
+    // An alternate midterm arranged before it had its own time has no startTime: just its day
+    else if (!m.startTime) parts.push(`${m.courseCode} midterm on its final day (${m.date})`);
+    else parts.push(`${m.courseCode} midterm on its final day (${m.date}) at ${m.startTime}-${endTime(m.startTime, m.durationMinutes ?? DEFAULT_DURATION.midterm)}`);
   }
   return parts.join('; ') || `${KIND_LABEL[kind]}s as scheduled`;
 }
