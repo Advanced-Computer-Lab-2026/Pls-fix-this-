@@ -18,6 +18,7 @@ import {
   actionIdsOf,
   actionOutcomeText,
   dedupeCards,
+  withoutDuplicateCharts,
   extractLinks,
   lastUserMessage,
   pagesFor,
@@ -68,7 +69,8 @@ export async function answerQuestion(user, { message, pagePath }, history = [], 
   const { reply, links: written } = extractLinks(text, linkable);
   // An answer from a tool about one page (the Living plan) always ends with a link to that page
   const links = guardrail ? written : withToolPages(written, toolCalls, linkable);
-  return { reply: reply || NO_ANSWER, links, cards: guardrail ? [] : dedupeCards(cards), toolCalls, guardrail };
+  const shown = guardrail ? [] : dedupeCards(cards);
+  return { reply: withoutDuplicateCharts(reply, shown) || NO_ANSWER, links, cards: shown, toolCalls, guardrail };
 }
 
 // One of this student's chats, or null (none given, expired, deleted, or another student's)
