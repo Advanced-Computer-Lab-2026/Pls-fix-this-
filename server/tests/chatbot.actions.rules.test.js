@@ -11,6 +11,7 @@ import {
   actionStatus,
   cardNote,
   dedupeCards,
+  describeEventTime,
   freeRoomsForModel,
   isConfirmable,
   myBookingsForModel,
@@ -203,6 +204,41 @@ describe('the chat after a card', () => {
   });
 });
 
+describe('a Google Calendar event', () => {
+  const event = {
+    _id: 'c'.repeat(24),
+    kind: 'calendarEvent',
+    status: 'proposed',
+    createdAt: new Date(NOW.getTime() - HOUR),
+    details: {
+      title: 'CSEN 701 quiz 2', date: '2026-12-17', startTime: '10:00', endTime: '11:00',
+      location: 'C7.203', calendarName: 'GUC Schedule', timeZone: 'Africa/Cairo',
+    },
+  };
+
+  it('says the day and the times in Cairo time', () => {
+    assert.match(describeEventTime(event.details), /^Thursday,? 17 December 2026, 10:00-11:00 \(Cairo time\)$/);
+  });
+
+  it("tells the model what the card holds and that nothing was added yet, without the card's ids", () => {
+    const forModel = proposalForModel(event);
+    assert.equal(forModel.title, 'CSEN 701 quiz 2');
+    assert.equal(forModel.where, 'C7.203');
+    assert.equal(forModel.calendar, 'GUC Schedule');
+    assert.match(forModel.prepared, /one-time/);
+    assert.match(forModel.notAddedYet, /never say it was added/);
+    assert.doesNotMatch(toolResultText(forModel), /c{24}/);
+  });
+
+  it('says what happened in fixed words, and notes it for the model', () => {
+    assert.match(actionOutcomeText({ ...event, status: 'done' }), /^Done: \*\*CSEN 701 quiz 2\*\* on Thursday,? 17 December 2026, 10:00-11:00 \(Cairo time\) was added to the "GUC Schedule" calendar/);
+    assert.match(actionOutcomeText({ ...event, status: 'failed', error: 'Google Calendar is not connected' }), /was not added to your Google Calendar: Google Calendar is not connected/);
+    assert.match(cardNote(actionCard(event, NOW)), /proposed adding "CSEN 701 quiz 2" on .*; not added yet: only the student can add it/);
+    assert.match(cardNote(actionCard({ ...event, status: 'done' }, NOW)), /it is in their Google Calendar/);
+    assert.match(notConfirmableReason({ ...event, status: 'done' }, NOW), /already added to your Google Calendar/);
+  });
+});
+
 describe('the prompt and the guards', () => {
   const profile = (studentType) => ({
     studentType, fullName: 'Ali Hassan', currentSemester: 5, academicStanding: 'good_standing',
@@ -219,6 +255,17 @@ describe('the prompt and the guards', () => {
     }
     assert.match(advising, /draft_advisor_message/);
     assert.doesNotMatch(normal, /draft_advisor_message|Messages to the advisor/);
+  });
+
+  it('tells both student types about the Google Calendar: read it, add one-time events by the card only', () => {
+    for (const prompt of [buildSystemPrompt({ profile: profile('normal'), pages: [] }), buildSystemPrompt({ profile: profile('advising'), pages: [] })]) {
+      assert.match(prompt, /get_my_google_calendar/);
+      assert.match(prompt, /propose_calendar_event/);
+      assert.match(prompt, /never guess an end time/);
+      assert.match(prompt, /only add one-time events and ask whether to add just the first one/);
+      assert.match(prompt, /Never say it was added/);
+    }
+    assert.match(TOPIC_GUARD_PROMPT, /their own Google Calendar/);
   });
 
   it('lets study rooms and messages to the advisor through the topic check', () => {

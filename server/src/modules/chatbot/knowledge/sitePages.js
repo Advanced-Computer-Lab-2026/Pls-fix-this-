@@ -70,7 +70,7 @@ export const SITE_PAGES = [
     where: 'the menu bar → My schedule',
     audience: 'both',
     about:
-      'The weekly timetable: each class with its course, type (lecture, tutorial, lab), time and room. Buttons: Print, Download PDF, and Sync with Google Calendar (once the schedule is Processed). Advising students: while the schedule is Ready for Student Review, the Slot Change Request button (click the class to change, optionally pick preferred times and write a note, then Send request), and the Change requests tab to follow or Withdraw requests.',
+      'The weekly timetable: each class with its course, type (lecture, tutorial, lab), time and room. Buttons: Print, Download PDF, and Sync with Google Calendar (once the schedule is Processed; it also lets the assistant read their Google Calendar and add events they confirm), and Disconnect under it once connected. Advising students: while the schedule is Ready for Student Review, the Slot Change Request button (click the class to change, optionally pick preferred times and write a note, then Send request), and the Change requests tab to follow or Withdraw requests.',
   },
   {
     id: 'my-courses',

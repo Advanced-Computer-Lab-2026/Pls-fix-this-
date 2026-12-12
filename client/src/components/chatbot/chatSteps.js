@@ -22,6 +22,7 @@ export const ACTIVITY_VIEWS = {
   plan: { orb: 'shaping', label: 'Working out your graduation path…' },
   rooms: { orb: 'searching', label: 'Checking the study rooms…' },
   message: { orb: 'weaving', label: 'Writing your message…' },
+  calendar: { orb: 'connecting', label: 'Checking your Google Calendar…' },
   information: { orb: 'working', label: 'Checking your information…' },
 };
 

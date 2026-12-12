@@ -73,11 +73,13 @@ describe('tools per student type', () => {
       'get_course_catalogue',
       'get_course_details',
       'get_my_courses',
+      'get_my_google_calendar',
       'get_my_room_bookings',
       'get_my_timetable',
       'get_notifications',
       'get_swap_options',
       'get_terms',
+      'propose_calendar_event',
       'propose_room_booking',
     ]);
   });
@@ -85,7 +87,7 @@ describe('tools per student type', () => {
   it('gives an advising student every tool except the swap tool', () => {
     const names = toolNamesFor('advising');
     assert.ok(!names.includes('get_swap_options'));
-    for (const name of ['get_payment_requests', 'get_wallet', 'get_academic_history', 'get_transcript', 'get_terms', 'propose_room_booking', 'draft_advisor_message']) {
+    for (const name of ['get_payment_requests', 'get_wallet', 'get_academic_history', 'get_transcript', 'get_terms', 'propose_room_booking', 'draft_advisor_message', 'get_my_google_calendar', 'propose_calendar_event']) {
       assert.ok(names.includes(name), name);
     }
   });

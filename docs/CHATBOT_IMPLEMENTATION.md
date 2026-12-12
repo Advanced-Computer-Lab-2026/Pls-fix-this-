@@ -113,11 +113,12 @@ server/
         ├── chatbot.service.js           the manager: steps 1–7 above, reporting its steps through onStep
         ├── chatbot.rules.js             pure logic: tools/pages per type, tool activities, links, terms, facts, guard rules and refusals, trimming, KB format
         ├── chatbot.model.js             ChatbotChat: one per browser tab, 50 messages, deleted 30 days after the last
-        ├── chatbotAction.model.js       ChatbotAction: a booking or message the assistant prepared, until the student confirms it (4.11)
+        ├── chatbotAction.model.js       ChatbotAction: a booking, message or calendar event the assistant prepared, until the student confirms it (4.11, 4.12)
         ├── actions/
         │   ├── index.js                 the actions manager: proposeAction, confirmAction (once), dismissAction, findActions
         │   ├── roomBooking.action.js    prepare = room-bookings checkBooking; execute = createBooking
-        │   └── advisorMessage.action.js prepare = conversations checkAdvisorChat; execute = openConversation + sendMessage
+        │   ├── advisorMessage.action.js prepare = conversations checkAdvisorChat; execute = openConversation + sendMessage
+        │   └── calendarEvent.action.js  prepare = calendar-sync checkNewEvent; execute = addEvent (4.12)
         ├── agent/
         │   ├── agent.js                 runs LangChain's createAgent with limits and the guardrails; setAgentForTests
         │   ├── guardrails.js            the middlewares: topic guard (+ its prompt), email guard (piiMiddleware), answer guard
@@ -135,7 +136,8 @@ server/
         │   ├── account.tools.js         get_notifications
         │   ├── livingPlan.tools.js      get_living_plan, what_if_living_plan, preview_living_plan_path (+ their cards)
         │   ├── rooms.tools.js           find_free_rooms, get_my_room_bookings, propose_room_booking (+ its card)
-        │   └── messages.tools.js        draft_advisor_message (+ its card)
+        │   ├── messages.tools.js        draft_advisor_message (+ its card)
+        │   └── calendar.tools.js        get_my_google_calendar, propose_calendar_event (+ its card) (4.12)
         └── knowledge/
             ├── sitePages.js             the student pages: path, label, where, audience, what's there
             ├── universityRules.js       rules summary for the prompt + values for {{NAME}} placeholders
@@ -246,6 +248,8 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 | `get_my_room_bookings` | both | `room-bookings.service.listMyBookings` (upcoming), as `myBookingsForModel` |
 | `propose_room_booking` | both | input checked with room-bookings' `createSchema`, then `checkBooking` (everything a booking checks, nothing saved); saves a proposal + a booking card (4.11). Its `classmateIds` is the only input that names other people, as on the Book a room page (a test enforces it) |
 | `draft_advisor_message` | advising | the model writes the message; checked with conversations' `messageSchema`, then `checkAdvisorChat` (the conversation is not opened); saves a proposal + a draft card (4.11) |
+| `get_my_google_calendar` | both | `calendar-sync.service.listMyEvents(userId, { from, to })`, input checked with that module's `eventsRangeSchema`: the student's main Google calendar and "GUC Schedule", at most 31 days, title/time/place/calendar only (4.12) |
+| `propose_calendar_event` | both | a one-time event, input checked with calendar-sync's `newEventSchema`, then `checkNewEvent` (connected, a day not over, end after start; Google is not called); saves a proposal + an event card (4.12) |
 
 **What every tool result goes through** (`runTool` and `chatbot.rules.js`):
 
@@ -335,7 +339,7 @@ The assistant answers only about Advisely. That is enforced by three **LangChain
 | **GPA and credit-hour math on their own record** ("what GPA do I need to leave probation?") | **What a course teaches:** content, syllabus, course material |
 | **Course catalogue facts:** codes, credit hours, prerequisites, recommended semester, seasons, course lists; whether they can take a course | General study help and exam tips |
 | The advisor, and who to contact | GUC matters Advisely doesn't handle (buses, campus, events, clubs) |
-| **Study rooms** (free rooms, booking one, their bookings) and **writing or sending a message to their advisor** (since 12 Dec 2026) | Everything else (general knowledge, poems, translation, writing other than a message to the advisor, other students' data) |
+| **Study rooms** (free rooms, booking one, their bookings) and **writing or sending a message to their advisor** (since 12 Dec 2026); **their own Google Calendar** (what's on it, whether they're free, adding an event; since 12 Dec 2026, 4.12) | Everything else (general knowledge, poems, translation, writing other than a message to the advisor, other students' data) |
 | Greetings, thanks, "what can you do?", follow-ups to an Advisely turn | |
 
 **The three guards:**
@@ -474,6 +478,27 @@ The student can ask the assistant to **book a study room** ("book me a room tomo
   - `chatbot-guard-eval.questions.json` has nine new questions, marked `holdout`.
 
 
+### 4.12 The student's Google Calendar (12 Dec 2026)
+
+The student can ask about their own Google Calendar ("what's on my calendar this week?", "am I free on Tuesday at 3?") and ask the assistant to **add a one-time event** ("add my CSEN 701 quiz on Thursday 10–11 in C7.203"). It builds on the existing Google Calendar sync (`calendar-sync` module, the **Sync with Google** button on My schedule), which already does the OAuth and stores the refresh token encrypted.
+
+**Decisions (with the user, 12 Dec 2026):**
+- **Read** the student's main (primary) calendar and the app's "GUC Schedule" calendar. **Add** new events only to "GUC Schedule", never to the main calendar.
+- **One-time events only.** A quiz or a meeting happens once; repeating events are not offered. If the end time is missing, the assistant asks for it instead of guessing.
+- **The student connects on My schedule first.** The chat has no connect button. If Google is not connected, or was connected before this change, the tools say so and point to My schedule.
+- **Adding follows the actions rule (4.11):** the tool only proposes; a card shows it; only **Add to Google Calendar** + "Yes, add it" adds it.
+
+**Google access (`config/google.js`):** the consent screen now asks for two scopes: `calendar.app.created` (as before: the app's own calendar and its events) and `calendar.events.readonly` (read the student's events, never change them). The granted scopes are saved on the connection (`scope`), and `GET /calendar/google/status` returns `canRead`. A connection made before this change has no `scope`: My schedule then shows **Reconnect so the assistant can read your calendar**, and the tools answer "Reconnect it on the My schedule page". **Setup:** the read scope must be added to the OAuth consent screen in Google Cloud (Data access); while the app is in Testing, only its test users can connect, and Google shows them an "unverified app" screen.
+
+**How it works:**
+1. **Reading:** `get_my_google_calendar({ from, to })` → `calendar-sync.service.listMyEvents`. It reads both calendars for whole Cairo days (`startOfCairoDay`/`startOfNextCairoDay`), one occurrence of a repeating event at a time, and merges them in start order (`mergeEvents`). Each event reaches the model as `toEventSummary`: title, start and end in Cairo time (`YYYY-MM-DDTHH:mm`, or the date for an all-day event), location, `calendar` ("Main" or "GUC Schedule") and `gucClass` for the synced weekly classes. Descriptions and attendees are left out, so as little personal data as possible reaches the model. Ranges over 31 days, reversed ranges and impossible dates are refused before Google is called.
+2. **Proposing:** `propose_calendar_event({ title, date, startTime, endTime, location?, notes? })` → `checkNewEvent` → a `ChatbotAction` of kind `calendarEvent` and a card. Adding needs no read access, so an older connection can still add.
+3. **The card** (`CalendarEventCard` in `ActionCard.jsx`): the title, when, where, "GUC Schedule · one-time event" and the notes. **Add to Google Calendar** → "Add "…" to your GUC Schedule calendar in Google?" → **Yes, add it**. **Not now** discards it. When done, **Open in Google Calendar** opens the event (Google's `htmlLink`, new tab).
+4. **Confirming:** `calendar-sync.service.addEvent` makes an access token from the stored refresh token, recreates "GUC Schedule" if the student deleted it, and inserts the event (`buildOneOffEvent`: Cairo time zone, default reminders, marked `source: guc-assistant`). Added events are not part of any term sync, so re-syncing the timetable never removes them. A revoked Google grant fails the card with "Your Google account is no longer connected", and the stored token is dropped (as on My schedule).
+5. **The outcome line and the history notes** work as in 4.11: "Done: **CSEN 701 quiz 2** on Thursday 17 December 2026, 10:00-11:00 (Cairo time) was added to the "GUC Schedule" calendar in your Google Calendar."
+
+**Also changed for this:** the topic guard allows the student's own Google Calendar; the system prompt has a Google Calendar section (both student types); `sitePages.js` says the My schedule sync also lets the assistant read the calendar; the widget says "Checking your Google Calendar…" (activity `calendar`).
+
 ## 5. Knowledge base
 
 Each entry is a markdown section; the metadata and questions come first so they are always inside the embedding model's 512-token input:
@@ -567,9 +592,11 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | `server/tests/chatbot.livingPlan.api.test.js` (7) | `Timeplex_test` | the three tools with the real `plan_recovery` service: advising only; the card equals `GET /plan-recovery/mine`; no card without an accepted plan; a preview keeps the pick unsaved; bad input refused; the stream's `plan` step, the card in `done` and in the saved chat; no cards when a guard answered |
 | `client/src/components/chatbot/ChatAnswers.test.jsx` (10) | nothing (`mermaid` and `thinking-orbs` replaced) | ask pills send their question; tables sort and a row sends its question; a bar chart's tooltip and click; the table view and a refused chart; `parseChartSpec`; a Mermaid node's ask; the Living plan card: picking previews without the assistant, saving only after confirming, "Ask why", what-if, a clicked course |
 | `client/src/pages/graduation-plans/LivingPlan.test.jsx` (2) | nothing | the page after the move to `livingPlanParts.jsx`: loads, previews, saves, opens what-if |
-| `server/tests/chatbot.actions.rules.test.js` (16) | nothing | the bookable days and slots and the free rooms by part and floor for the model; the student's bookings without the student; proposal states (24 hours, expired, why not confirmable); the card and its live state in a saved chat; one proposal per kind per answer; the model's view without ids; the outcome lines; the history notes (the draft carried to "make it shorter"); the prompt per student type; the guard allowing rooms and messages; the rules never refusing a room booking with numbers |
+| `server/tests/chatbot.actions.rules.test.js` (20) | nothing | the Google Calendar event: its time words, the model's view, outcome lines and notes, the prompt and guard (4.12); the bookable days and slots and the free rooms by part and floor for the model; the student's bookings without the student; proposal states (24 hours, expired, why not confirmable); the card and its live state in a saved chat; one proposal per kind per answer; the model's view without ids; the outcome lines; the history notes (the draft carried to "make it shorter"); the prompt per student type; the guard allowing rooms and messages; the rules never refusing a room booking with numbers |
 | `server/tests/chatbot.actions.api.test.js` (17) | `Timeplex_test` | with the real room-bookings and conversations services: free rooms of a slot; a proposal books nothing and knows its chat; the module's reasons (a class, a staff room, unknown or own ID, a bad slot) reach the model with nothing saved; another student's action 404, 401/403/400; confirming books once (409 after), emails the group, the chat card shows done and gets the outcome line; the next question's history has the note and the outcome; a double click books once; a room taken meanwhile fails with the module's message; discard; expiry; the draft opens no conversation; no advisor, empty text; the edited text is what the advisor receives, once, with the usual email, and the next question's history says it was sent with that text; a new draft replaces the chat's open one (409 on the old one), but not another tab's |
-| `client/src/components/chatbot/ActionCard.test.jsx` (10) | nothing | nothing sent before "Yes"; Cancel and Not now; the outcome line added; a failure with "Find me another room"; a 409 from another tab closes the card; expired; the edited message sent; empty or too long can't be sent; a newer draft marks the open one replaced at once, but never a sent one; a sent message read-only after a reload |
+| `server/tests/calendar-sync.rules.test.js` (+7 for 4.12) | nothing | the read scope; days in a range and the 31-day cap; end after start; Google times in Cairo time (winter, summer, next day); an event read as title/time/place/calendar only (no description or attendees), all-day end moved back a day, GUC classes marked; merged in start order; a one-time event in Cairo time with no recurrence |
+| `server/tests/chatbot.calendar.api.test.js` (9) | `Timeplex_test` (fake Google over HTTP) | both student types get the tools; both calendars read for whole Cairo days, merged, without private details; not connected, reconnect needed, and bad ranges explained without calling Google; a proposal adds nothing; bad times, a past day, a missing title, a student not connected: the reason reaches the model, nothing saved; confirming adds the one-time event to "GUC Schedule" only (the main calendar untouched), once (409 after); the next question's history has the note and the outcome; a deleted "GUC Schedule" is recreated; a revoked grant fails the card |
+| `client/src/components/chatbot/ActionCard.test.jsx` (12) | nothing | nothing sent before "Yes"; Cancel and Not now; the outcome line added; a failure with "Find me another room"; a 409 from another tab closes the card; expired; the edited message sent; empty or too long can't be sent; a newer draft marks the open one replaced at once, but never a sent one; a sent message read-only after a reload |
 | `client/src/lib/api.test.js` (4) | nothing (`fetch` replaced) | `api.stream`: lines split anywhere across chunks, the steps handed over and the answer returned; an error line thrown with its status; a stream cut before its end; a refusal before the stream as the usual JSON error |
 
 The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`; the guardrail tests run the real `createAgent` with fake models through `setChatModelForTests` and `setGuardModelForTests`. So **`npm test` never calls OpenRouter or Chroma.**
@@ -818,3 +845,17 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
     - A normal student asking to message an advisor was told they have none, and got no card.
     - The only failed requests were the known `/api/schedules/me` 404 (a student without a schedule) and the token refresh before login.
   - **Not run** (paid, waiting for the team's OK): `npm run chatbot:guard-eval` on the 9 new guard questions, and the 3 new end-to-end eval questions.
+- **12 Dec 2026, Google Calendar in the chat (4.12):**
+  - Two new tools for both student types: `get_my_google_calendar` (reads the main calendar and "GUC Schedule") and `propose_calendar_event` (a one-time event, added to "GUC Schedule" only after the student confirms on the card). New action kind `calendarEvent`.
+  - The Google consent now also asks for `calendar.events.readonly`. The granted scopes are saved; `status` returns `canRead`; My schedule offers **Reconnect** to older connections.
+  - `calendar-sync`: `listMyEvents`, `checkNewEvent`, `addEvent`; the rules `hasReadScope`, `toEventSummary`, `mergeEvents`, `buildOneOffEvent` and the range and time checks; `googleCalendar.service` gets `listEvents`, and `insertEvent` now also returns `htmlLink`.
+  - Topic guard, system prompt, `sitePages.js` and the widget's step words updated.
+  - Tests: calendar-sync rules +7, calendar-sync API +1 (and the scope and status checks updated), a new `chatbot.calendar.api.test.js` (9), actions rules +4, ActionCard +2.
+  - **Browser run** (Playwright, the real model, a throwaway local DB, a fake Google for consent, tokens and the Calendar API):
+    - My schedule showed **Reconnect** for an old connection, and the consent saved the read scope.
+    - "What's on my calendar in the next 3 days?" listed the main calendar's events and the GUC class, without the private description.
+    - "Am I free tomorrow at 3:30?" answered "not free: your dentist appointment runs 3–4".
+    - A meeting with no end time got "What time should the meeting end?", with no card.
+    - The quiz card added nothing until **Yes, add it**; then it was in "GUC Schedule" only, one-time, in Cairo time, with the Done line and the Google link. "Did it get added?" was answered yes. After a reload the cards kept their state (Added, not added).
+    - **Fixed after the run:** for "every Sunday" the model said one-time only but prepared the first Sunday's card unasked. The prompt now says to ask first and to propose only after a yes; re-checked: it asked, and made one card after "Yes please".
+  - **Not run** (paid, waiting for the team's OK): `chatbot:guard-eval` and end-to-end eval questions for the calendar. A real run with Google also waits for the read scope to be added in Google Cloud.

@@ -1,8 +1,8 @@
-// What the assistant prepared for the student, under its answer: a study-room booking or a message to
-// their advisor. The assistant never books or sends anything itself: this card's button does, after
+// What the assistant prepared for the student, under its answer: a study-room booking, a message to
+// their advisor, or a one-time event for their Google Calendar. The assistant never books or sends anything itself: this card's button does, after
 // an inline "are you sure?", through POST /chatbot/actions/:actionId/confirm, and only once (the
 // server refuses a second time). "Not now" / "Discard" closes it (POST …/dismiss).
-// card: { type: 'action', variant: 'roomBooking' | 'advisorMessage', actionId,
+// card: { type: 'action', variant: 'roomBooking' | 'advisorMessage' | 'calendarEvent', actionId,
 //         status: 'proposed' | 'running' | 'done' | 'failed' | 'dismissed' | 'replaced' | 'expired',
 //         details, result?, error?, errorDetails? }
 // A reloaded chat gets each card with its live status, so a booked room shows as booked, not as a
@@ -117,6 +117,7 @@ function Failure({ title, card }) {
 const EYEBROW = {
   roomBooking: { proposed: 'Ready to book', running: 'Booking…', done: 'Booked', failed: 'Not booked', dismissed: 'Not booked', replaced: 'Replaced', expired: 'Expired' },
   advisorMessage: { proposed: 'Draft', running: 'Sending…', done: 'Sent', failed: 'Not sent', dismissed: 'Discarded', replaced: 'Replaced', expired: 'Expired' },
+  calendarEvent: { proposed: 'Ready to add', running: 'Adding…', done: 'Added', failed: 'Not added', dismissed: 'Not added', replaced: 'Replaced', expired: 'Expired' },
 };
 
 // --- A study-room booking ---------------------------------------------------------------------
@@ -307,7 +308,89 @@ function AdvisorMessageCard({ card, onNavigate }) {
   );
 }
 
-const VIEWS = { roomBooking: RoomBookingCard, advisorMessage: AdvisorMessageCard };
+// --- A one-time event in the student's Google Calendar -------------------------------------------
+
+function CalendarEventCard({ card }) {
+  const action = useActionCard(card);
+  const { current, status } = action;
+  const d = current.details;
+  const calendarName = d.calendarName ?? 'GUC Schedule';
+
+  return (
+    <section className="chat-card chat-action" aria-label="Google Calendar event" data-testid="chat-action-calendar">
+      <header className="chat-action-head">
+        <Eyebrow icon="terms">Google Calendar · {EYEBROW.calendarEvent[status] ?? status}</Eyebrow>
+        <h3 className="chat-action-title">{d.title}</h3>
+      </header>
+      <dl className="chat-action-facts">
+        <div>
+          <dt>When</dt>
+          <dd>
+            {formatDay(d.date, true)} · {timeRange(d.startTime, d.endTime)}
+          </dd>
+        </div>
+        {d.location && (
+          <div>
+            <dt>Where</dt>
+            <dd>{d.location}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Calendar</dt>
+          <dd>{calendarName} · one-time event</dd>
+        </div>
+        {d.notes && (
+          <div>
+            <dt>Notes</dt>
+            <dd>{d.notes}</dd>
+          </div>
+        )}
+      </dl>
+
+      {action.problem && <Notice tone="danger">{action.problem}</Notice>}
+
+      {action.open &&
+        (action.confirming ? (
+          <Confirm
+            label="Add to Google Calendar"
+            question={`Add "${d.title}" to your ${calendarName} calendar in Google?`}
+            yes="Yes, add it"
+            busy={action.busy}
+            onYes={() => action.confirm()}
+            onCancel={action.cancelConfirm}
+          />
+        ) : (
+          <div className="chat-action-buttons">
+            <Button variant="primary" icon="terms" onClick={action.askToConfirm} disabled={action.busy} data-testid="chat-action-go">
+              Add to Google Calendar
+            </Button>
+            <Button variant="plain" onClick={action.dismiss} disabled={action.busy} data-testid="chat-action-dismiss">
+              Not now
+            </Button>
+          </div>
+        ))}
+
+      {status === 'running' && <Muted>Adding it…</Muted>}
+      {status === 'done' && (
+        <>
+          <Done>Added to your {calendarName} calendar.</Done>
+          {current.result?.htmlLink && (
+            <a href={current.result.htmlLink} target="_blank" rel="noopener noreferrer" className="lp-link chat-action-link">
+              Open in Google Calendar
+              <Icon name="chevron-right" size={16} />
+            </a>
+          )}
+        </>
+      )}
+      {status === 'failed' && <Failure title="The event was not added" card={current} />}
+      {status === 'dismissed' && <Muted>You didn&apos;t add this event.</Muted>}
+      {status === 'replaced' && <Muted>A newer event card below replaced this one.</Muted>}
+      {status === 'expired' && <Muted>This event was never added and has expired. Ask again to add it.</Muted>}
+    </section>
+  );
+}
+
+const VIEWS = { roomBooking: RoomBookingCard, advisorMessage: AdvisorMessageCard, calendarEvent: CalendarEventCard };
 
 // The chat's messages once an answer brought new action cards: an older card of the same kind that
 // is still open shows as replaced (the server replaced it when the new one was made)

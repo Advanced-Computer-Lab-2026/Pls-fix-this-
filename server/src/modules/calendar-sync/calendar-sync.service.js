@@ -3,15 +3,19 @@
 // the HTTP calls from the shared Google Calendar service.
 import { randomBytes } from 'node:crypto';
 import CalendarConnection from './calendar-sync.model.js';
-import { buildCalendarEvents, isStateExpired, callbackRedirect } from './calendar-sync.rules.js';
+import {
+  buildCalendarEvents, isStateExpired, callbackRedirect, hasReadScope, isRangeTooLong, MAX_RANGE_DAYS,
+  isEndAfterStart, toEventSummary, mergeEvents, buildOneOffEvent,
+} from './calendar-sync.rules.js';
 import * as google from '../../shared/services/googleCalendar.service.js';
 import { getMyProcessedSchedule } from '../schedules/schedules.service.js';
 import { getTermById } from '../academicTerms/academicTerms.service.js';
 import { encrypt, decrypt } from '../../core/utils/crypto.js';
 import { hashToken } from '../../core/utils/tokens.js';
+import { cairoCalendarDate, isCalendarDate, startOfCairoDay, startOfNextCairoDay } from '../../core/utils/cairoDate.js';
 import { AppError, ConflictError, NotFoundError } from '../../core/errors/AppError.js';
 import {
-  googleConfig, UNIVERSITY_TIMEZONE, CALENDAR_NAME, OAUTH_STATE_TTL_MINUTES,
+  googleConfig, UNIVERSITY_TIMEZONE, CALENDAR_NAME, OAUTH_STATE_TTL_MINUTES, PRIMARY_CALENDAR,
 } from '../../config/google.js';
 
 const PROVIDER = 'google';
@@ -32,6 +36,8 @@ export async function getStatus(userId, termId) {
     connected,
     calendarName: CALENDAR_NAME,
     lastSyncedAt: connected ? sync?.syncedAt ?? null : null,
+    // Whether the assistant may read the student's calendars (an older connection must reconnect)
+    canRead: connected && hasReadScope(connection.scope),
   };
 }
 
@@ -86,7 +92,7 @@ export async function completeConnect({ code, state, error }) {
     if (tokens.refreshToken) {
       await CalendarConnection.updateOne(
         { _id: connection._id },
-        { $set: { refreshTokenEnc: encrypt(tokens.refreshToken, googleConfig.tokenKey) } }
+        { $set: { refreshTokenEnc: encrypt(tokens.refreshToken, googleConfig.tokenKey), scope: tokens.scope } }
       );
     }
     const sync = await syncSchedule(userId, termId, { accessToken: tokens.accessToken });
@@ -164,7 +170,7 @@ export async function syncSchedule(userId, termId, { accessToken } = {}) {
     await connection.save();
   };
   try {
-    for (const event of events) eventIds.push(await google.insertEvent(token, calendarId, event));
+    for (const event of events) eventIds.push((await google.insertEvent(token, calendarId, event)).id);
   } finally {
     await save();
   }
@@ -178,6 +184,85 @@ export async function syncSchedule(userId, termId, { accessToken } = {}) {
     timeZone: UNIVERSITY_TIMEZONE,
     syncedAt,
   };
+}
+
+// ---------- The assistant: reading the student's calendars, adding one-time events ----------
+
+const NOT_CONNECTED = 'Google Calendar is not connected. Connect it on the My schedule page first';
+const NO_READ_ACCESS =
+  'Google Calendar was connected before the assistant could read it. Reconnect it on the My schedule page (Disconnect, then Sync with Google) to allow that';
+
+// The student's connection, ready to use: connected and, to read, with the read scope
+async function readyConnection(userId, { needRead = false } = {}) {
+  const connection = await findConnection(userId, '+refreshTokenEnc');
+  if (!connection?.refreshTokenEnc) throw new ConflictError(NOT_CONNECTED);
+  if (needRead && !hasReadScope(connection.scope)) throw new ConflictError(NO_READ_ACCESS);
+  return connection;
+}
+
+function assertDate(value, label) {
+  if (!isCalendarDate(value)) throw new AppError(400, `${label} must be a real date like 2026-12-15`);
+}
+
+// The student's Google events from one day to another (both included, Cairo days): their main
+// calendar and the "GUC Schedule" calendar, as one list in start order.
+// range: { from, to } as "YYYY-MM-DD" (checked with eventsRangeSchema)
+export async function listMyEvents(userId, { from, to }) {
+  assertDate(from, 'from');
+  assertDate(to, 'to');
+  if (to < from) throw new AppError(400, '"to" must be on or after "from"');
+  if (isRangeTooLong(from, to)) throw new AppError(400, `Ask for at most ${MAX_RANGE_DAYS} days at a time`);
+
+  const connection = await readyConnection(userId, { needRead: true });
+  const token = await accessTokenFor(connection);
+  const window = { timeMin: startOfCairoDay(from), timeMax: startOfNextCairoDay(to) };
+  const calendars = [{ id: PRIMARY_CALENDAR, label: 'Main' }];
+  if (connection.calendarId) calendars.push({ id: connection.calendarId, label: CALENDAR_NAME });
+
+  const lists = await Promise.all(
+    calendars.map(async ({ id, label }) =>
+      (await google.listEvents(token, id, window)).map((event) => toEventSummary(event, label, UNIVERSITY_TIMEZONE))
+    )
+  );
+  return { from, to, timeZone: UNIVERSITY_TIMEZONE, events: mergeEvents(lists) };
+}
+
+// Checks a one-time event before the student confirms it (nothing is sent to Google): connected,
+// a real day that is not over, and an end after the start. -> { details } for the assistant's card
+// input: { title, date, startTime, endTime, location?, notes? } (checked with newEventSchema)
+export async function checkNewEvent(userId, input, now = new Date()) {
+  assertDate(input.date, 'date');
+  if (input.date < cairoCalendarDate(now)) throw new AppError(400, 'This day is already over: pick today or a later day');
+  if (!isEndAfterStart(input.startTime, input.endTime)) throw new AppError(400, 'The end time must be after the start time');
+  await readyConnection(userId);
+  return {
+    details: {
+      title: input.title,
+      date: input.date,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      ...(input.location ? { location: input.location } : {}),
+      ...(input.notes ? { notes: input.notes } : {}),
+      calendarName: CALENDAR_NAME,
+      timeZone: UNIVERSITY_TIMEZONE,
+    },
+  };
+}
+
+// Adds a one-time event to the app's "GUC Schedule" calendar (created again if the student deleted
+// it). It is not part of any term sync, so re-syncing the timetable never removes it.
+// -> { eventId, htmlLink, calendarName }
+export async function addEvent(userId, input, now = new Date()) {
+  await checkNewEvent(userId, input, now);
+  const connection = await readyConnection(userId);
+  const token = await accessTokenFor(connection);
+  const { calendarId } = await ensureCalendar(token, connection);
+  if (connection.calendarId !== calendarId) {
+    connection.calendarId = calendarId;
+    await connection.save();
+  }
+  const { id, htmlLink } = await google.insertEvent(token, calendarId, buildOneOffEvent(input, { timeZone: UNIVERSITY_TIMEZONE }));
+  return { eventId: id, htmlLink, calendarName: CALENDAR_NAME };
 }
 
 // Disconnect: Google forgets the grant and the stored token is deleted. The events stay in the

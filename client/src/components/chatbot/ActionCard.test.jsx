@@ -44,6 +44,18 @@ const messageCard = (extra = {}) => ({
   ...extra,
 });
 
+const calendarCard = (extra = {}) => ({
+  type: 'action',
+  variant: 'calendarEvent',
+  actionId: ACTION,
+  status: 'proposed',
+  details: {
+    title: 'CSEN 701 quiz 2', date: '2026-12-17', startTime: '10:00', endTime: '11:00', location: 'C7.203',
+    calendarName: 'GUC Schedule', timeZone: 'Africa/Cairo',
+  },
+  ...extra,
+});
+
 afterEach(cleanup);
 
 beforeEach(() => {
@@ -225,6 +237,45 @@ describe('a message to the advisor', () => {
     const card = screen.getByTestId('chat-action-message');
     expect(within(card).getByText('Sent to Dr. Chat.')).toBeTruthy();
     expect(within(card).queryByTestId('chat-action-text')).toBeNull();
+    expect(within(card).queryByTestId('chat-action-go')).toBeNull();
+  });
+});
+
+describe('a Google Calendar event card', () => {
+  it('shows the one-time event and adds it only after "Yes, add it", with a link to Google', async () => {
+    await openWith(calendarCard());
+    const card = screen.getByTestId('chat-action-calendar');
+    expect(within(card).getByText('CSEN 701 quiz 2')).toBeTruthy();
+    expect(within(card).getByText(/Thursday 17 Dec · 10:00 AM – 11:00 AM/)).toBeTruthy();
+    expect(within(card).getByText('C7.203')).toBeTruthy();
+    expect(within(card).getByText('GUC Schedule · one-time event')).toBeTruthy();
+
+    fireEvent.click(within(card).getByTestId('chat-action-go'));
+    expect(api.post).not.toHaveBeenCalled();
+    const confirm = within(card).getByTestId('chat-action-confirm');
+    expect(confirm.textContent).toMatch(/Add "CSEN 701 quiz 2" to your GUC Schedule calendar in Google\?/);
+
+    const htmlLink = 'https://www.google.com/calendar/event?eid=abc';
+    api.post.mockResolvedValue({
+      card: calendarCard({ status: 'done', result: { eventId: 'abc', htmlLink } }),
+      message: { role: 'assistant', content: 'Done: **CSEN 701 quiz 2** was added.', createdAt: '2026-12-12T10:00:00Z' },
+    });
+    fireEvent.click(within(confirm).getByTestId('chat-action-yes'));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/chatbot/actions/${ACTION}/confirm`, undefined));
+    expect(await screen.findByText(/Added to your GUC Schedule calendar\./)).toBeTruthy();
+    const added = screen.getByTestId('chat-action-calendar');
+    expect(within(added).queryByTestId('chat-action-go')).toBeNull();
+    const link = within(added).getByText('Open in Google Calendar').closest('a');
+    expect(link.getAttribute('href')).toBe(htmlLink);
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toMatch(/noopener/);
+  });
+
+  it('shows why an event was not added, without a button', async () => {
+    await openWith(calendarCard({ status: 'failed', error: 'Your Google account is no longer connected. Connect it again to sync' }));
+    const card = screen.getByTestId('chat-action-calendar');
+    expect(within(card).getByText('The event was not added')).toBeTruthy();
+    expect(within(card).getByText(/no longer connected/)).toBeTruthy();
     expect(within(card).queryByTestId('chat-action-go')).toBeNull();
   });
 });

@@ -141,14 +141,32 @@ export async function calendarExists(accessToken, calendarId) {
   return status !== 404 && status !== 410;
 }
 
-// Creates one event (recurring when it has a recurrence) and returns its id
+// Creates one event (recurring when it has a recurrence) -> { id, htmlLink } (htmlLink opens it in
+// Google Calendar)
 export async function insertEvent(accessToken, calendarId, event) {
   const { data } = await call(calendarUrl(`/calendars/${id(calendarId)}/events`), {
     method: 'POST',
     accessToken,
     json: event,
   });
-  return data.id;
+  return { id: data.id, htmlLink: data.htmlLink ?? null };
+}
+
+// The events of one calendar between two instants, each occurrence of a recurring event on its own,
+// in start order. A calendar that no longer exists has none.
+export async function listEvents(accessToken, calendarId, { timeMin, timeMax, maxResults = 250 }) {
+  const params = new URLSearchParams({
+    singleEvents: 'true',
+    orderBy: 'startTime',
+    timeMin: new Date(timeMin).toISOString(),
+    timeMax: new Date(timeMax).toISOString(),
+    maxResults: String(maxResults),
+  });
+  const { status, data } = await call(calendarUrl(`/calendars/${id(calendarId)}/events?${params}`), {
+    accessToken,
+    allow: [404, 410],
+  });
+  return status === 404 || status === 410 ? [] : data.items ?? [];
 }
 
 // Deleting a recurring event removes all of its occurrences. Already gone is fine.

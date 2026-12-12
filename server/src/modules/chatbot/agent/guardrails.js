@@ -38,6 +38,7 @@ ALLOW, the assistant answers:
 - facts from the course catalogue: course codes and names, credit hours, prerequisites, recommended semester and offering season, and lists of courses
 - the student's advisor, and who to contact
 - study rooms: which rooms are free on a day and slot, booking one for themselves or with classmates (giving their student IDs), and their own room bookings
+- their own Google Calendar: what's on it, whether they're free at some time, and adding an event to it (a quiz, an exam, a meeting, a study session)
 - writing, rewording or sending a message to their advisor ("tell my advisor I'm sick tomorrow", "make it more formal", "send it")
 - greetings, thanks, what the assistant can do, and follow-ups: a short message that continues an Advisely turn ("and the second one?", "how do I pay it?", "so what do I do now?")
 

@@ -69,6 +69,9 @@ export const TOOL_AUDIENCE = {
   get_my_room_bookings: 'both',
   propose_room_booking: 'both',
   draft_advisor_message: 'advising',
+  // The student's own Google Calendar, once connected on My schedule
+  get_my_google_calendar: 'both',
+  propose_calendar_event: 'both',
 };
 
 export const toolNamesFor = (studentType) =>
@@ -100,6 +103,8 @@ export const TOOL_ACTIVITY = {
   get_my_room_bookings: 'rooms',
   propose_room_booking: 'rooms',
   draft_advisor_message: 'message',
+  get_my_google_calendar: 'calendar',
+  propose_calendar_event: 'calendar',
 };
 
 // A tool added without an activity still shows something sensible ("Checking your information…")
@@ -509,7 +514,7 @@ export function myBookingsForModel(bookings = [], viewerId) {
 // saves it (chatbotAction.model.js); the widget shows it as a card; only the student's click on the
 // card's button carries it out, once (POST /chatbot/actions/:actionId/confirm).
 
-export const ACTION_KINDS = ['roomBooking', 'advisorMessage'];
+export const ACTION_KINDS = ['roomBooking', 'advisorMessage', 'calendarEvent'];
 // replaced: a newer proposal of the same kind in the same chat took its place ("make it shorter",
 // "another room then"), so two versions can never both be confirmed
 export const ACTION_STATUSES = ['proposed', 'running', 'done', 'failed', 'dismissed', 'replaced'];
@@ -531,6 +536,7 @@ export const isConfirmable = (action, now = new Date()) => actionStatus(action, 
 const DONE_ALREADY = {
   roomBooking: 'This room is already booked: see My bookings',
   advisorMessage: 'This message was already sent',
+  calendarEvent: 'This event was already added to your Google Calendar',
 };
 
 // Why an action can't be confirmed (or discarded) any more: the 409's message
@@ -572,6 +578,14 @@ export const actionIdsOf = (messages = []) =>
   messages.flatMap((message) => (message.cards ?? []).filter((card) => card?.type === 'action').map((card) => String(card.actionId)));
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+// "Thursday 17 December 2026, 10:00-11:00 (Cairo time)" for a one-time calendar event
+export function describeEventTime({ date, startTime, endTime }) {
+  const day = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+  return `${day}, ${startTime}-${endTime} (Cairo time)`;
+}
 const groupText = (classmates = []) => (classmates.length ? `you and ${plural(classmates.length, 'classmate')} (${classmates.join(', ')})` : 'you');
 
 // The line added to the chat once the student confirmed: what happened, in fixed words (never the
@@ -590,6 +604,11 @@ export function actionOutcomeText(action) {
     if (status === 'done') return `Done: your message was sent to ${details.to}. They get an email saying you wrote; the chat is on the Messages page.`;
     return `Your message to ${details.to} was not sent: ${error}`;
   }
+  if (kind === 'calendarEvent') {
+    const what = `**${details.title}** on ${describeEventTime(details)}`;
+    if (status === 'done') return `Done: ${what} was added to the "${details.calendarName}" calendar in your Google Calendar.`;
+    return `${what} was not added to your Google Calendar: ${error}`;
+  }
   return status === 'done' ? 'Done.' : `This did not go through: ${error}`;
 }
 
@@ -606,6 +625,17 @@ export function proposalForModel(action) {
       for: groupText(details.classmates),
       notBookedYet:
         'A card under your answer shows this booking with a "Book this room" button. Nothing is booked until the student presses it and confirms. Tell them so in one sentence, and never say the room is booked.',
+    };
+  }
+  if (action.kind === 'calendarEvent') {
+    return {
+      prepared: 'Google Calendar event (one-time)',
+      title: details.title,
+      when: describeEventTime(details),
+      ...(details.location ? { where: details.location } : {}),
+      calendar: details.calendarName,
+      notAddedYet:
+        'A card under your answer shows this event with an "Add to Google Calendar" button. Nothing is added until the student presses it and confirms. Tell them so in one sentence, and never say it was added.',
     };
   }
   return {
@@ -637,6 +667,15 @@ const NOTE_STATUS = {
     replaced: 'replaced by a newer draft: not sent',
     expired: 'expired: not sent',
   },
+  calendarEvent: {
+    proposed: 'not added yet: only the student can add it with the card\'s button',
+    running: 'being added',
+    done: 'the student confirmed it on the card, and it is in their Google Calendar',
+    failed: 'the student confirmed it, but it could not be added',
+    dismissed: 'the student discarded it: not added',
+    replaced: 'replaced by a newer proposal: not added',
+    expired: 'expired: not added',
+  },
 };
 
 // A note about a card for the model's history (trimHistory): a proposal, what it held and what
@@ -652,6 +691,9 @@ export function cardNote(card) {
   }
   if (card.variant === 'advisorMessage') {
     return `[A card under this answer showed a draft message to ${details.to}; ${status}${why}:\n${details.body}]`;
+  }
+  if (card.variant === 'calendarEvent') {
+    return `[A card under this answer proposed adding "${details.title}" on ${describeEventTime(details)} to the student's Google Calendar; ${status}${why}.]`;
   }
   return null;
 }
