@@ -8,6 +8,7 @@ import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, Button, EmptyState, Field, Icon, Input, Notice, Panel, Select, Skeleton, Tabs, useToast } from '../../components/ui';
 import { formatDay, STATUS_LABEL, timeRange } from './roomFormat.js';
+import { RoomLocation } from './RoomLocation.jsx';
 import './rooms.css';
 
 const ID_PATTERN = /^\d{2}-\d{3,5}$/;
@@ -203,6 +204,7 @@ export function BookRoomPage() {
 
         {selected && data && period && (
           <BookingForm
+            onlyBuilding={filters.building}
             room={selected}
             date={data.date}
             period={period}
@@ -239,7 +241,7 @@ function RoomGroup({ title, rooms, open, onToggle, nested = false, children }) {
 }
 
 // The booking of the chosen room: who comes, then Book
-function BookingForm({ room, date, period, maxGroupSize, onCancel, onBooked, onTaken }) {
+function BookingForm({ room, onlyBuilding, date, period, maxGroupSize, onCancel, onBooked, onTaken }) {
   const [members, setMembers] = useState([]);
   const [draft, setDraft] = useState('');
   const [draftError, setDraftError] = useState('');
@@ -292,6 +294,8 @@ function BookingForm({ room, date, period, maxGroupSize, onCancel, onBooked, onT
         <p className="text-callout">
           Building {room.building}, part {room.part}, floor {room.floor}.
         </p>
+        {/* Where the room is: the campus mini map and the floors of its wing */}
+        <RoomLocation room={room} onlyBuilding={onlyBuilding} />
         {adding ? (
           <form className="room-member-form" onSubmit={(e) => { e.preventDefault(); addMember(); }} noValidate>
             <Field label="Classmate's student ID" hint="Type the ID; it is added by itself. They get the confirmation email too." error={draftError}>

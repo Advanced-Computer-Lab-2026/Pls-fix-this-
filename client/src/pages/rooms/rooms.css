@@ -357,6 +357,56 @@
   gap: var(--space-2);
 }
 
+/* A booking drops down where its room is */
+.booking-card.is-expandable {
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.booking-card.is-expandable:hover,
+.booking-card.is-open {
+  border-color: var(--color-separator-strong);
+}
+
+.booking-card.is-expandable:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.booking-actions {
+  align-items: center;
+}
+
+.booking-chevron {
+  color: var(--color-text-secondary);
+  transition: transform 0.2s ease;
+}
+
+.booking-card.is-open .booking-chevron {
+  transform: rotate(180deg);
+}
+
+.booking-location {
+  grid-column: 1 / -1;
+  cursor: default;
+  animation: booking-location-in 0.2s ease;
+}
+
+@keyframes booking-location-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booking-location,
+  .booking-chevron {
+    animation: none;
+    transition: none;
+  }
+}
+
 @media (max-width: 640px) {
   .booking-card {
     grid-template-columns: auto minmax(0, 1fr);
@@ -404,3 +454,179 @@
   border-top: 1px solid var(--color-separator);
 }
 
+
+/* ---------- Where the selected room is (a demo): campus mini map + the floors of its wing ---------- */
+.room-location {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.room-map {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.room-map-building {
+  fill: var(--color-text-secondary);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.room-map-building.is-on {
+  fill: var(--color-text);
+}
+
+/* every wing a block: a flat roof over darker walls; the room's building a step lighter, its wing orange */
+.room-map-wing,
+.room-map-wall {
+  stroke-linejoin: round;
+  transition: fill 0.2s ease;
+}
+
+.room-map-wing {
+  fill: var(--color-separator);
+  stroke: color-mix(in srgb, var(--color-separator) 70%, var(--color-surface-sunken));
+  stroke-width: 0.6;
+}
+
+.room-map-wall {
+  fill: color-mix(in srgb, var(--color-separator) 55%, #000);
+  stroke: color-mix(in srgb, var(--color-separator) 55%, #000);
+  stroke-width: 0.4;
+}
+
+.room-map-wing.is-building {
+  fill: var(--color-separator-strong);
+  stroke: color-mix(in srgb, var(--color-separator-strong) 70%, var(--color-surface-sunken));
+}
+
+.room-map-wall.is-building {
+  fill: color-mix(in srgb, var(--color-separator-strong) 55%, #000);
+  stroke: color-mix(in srgb, var(--color-separator-strong) 55%, #000);
+}
+
+.room-map-wing.is-room {
+  fill: var(--color-accent);
+  stroke: color-mix(in srgb, var(--color-accent) 70%, #fff);
+}
+
+.room-map-wall.is-room {
+  fill: color-mix(in srgb, var(--color-accent) 60%, #000);
+  stroke: color-mix(in srgb, var(--color-accent) 60%, #000);
+}
+
+.room-map-label {
+  fill: var(--color-text);
+  font-size: 9px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.room-map-pin path {
+  fill: var(--color-text);
+  stroke: var(--color-surface-sunken);
+  stroke-width: 1;
+}
+
+.room-map-pin-dot {
+  fill: var(--color-accent);
+}
+
+.room-map-pin-halo {
+  fill: var(--color-text);
+  opacity: 0.25;
+}
+
+.room-location-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Full width (a booking's drop-down): the map on the left at a set height, the floors beside it */
+.room-location.is-wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr);
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+}
+
+.room-location.is-wide .room-map {
+  height: 15rem;
+}
+
+.room-location.is-wide .room-floors {
+  gap: 6px;
+}
+
+.room-location.is-wide .room-floor-room {
+  height: 1.25rem;
+  border-radius: 3px;
+}
+
+@media (max-width: 760px) {
+  .room-location.is-wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .room-location.is-wide .room-map {
+    height: auto;
+  }
+}
+
+/* The wing's floors, 3 on top: each a row of 12 rooms */
+.room-floors {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.room-floor {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.room-floor-name {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.room-floor.is-on .room-floor-name {
+  color: var(--color-accent);
+  font-weight: var(--weight-semibold);
+}
+
+.room-floor-rooms {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.room-floor-room {
+  height: 0.75rem;
+  border-radius: 2px;
+  background: var(--color-separator);
+}
+
+/* the same place on the other floors: the room is directly above / below it */
+.room-floor-room.is-column {
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-separator));
+}
+
+.room-floor-room.is-room {
+  background: var(--color-accent);
+}

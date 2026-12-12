@@ -1,11 +1,13 @@
 // Study rooms: the student's own bookings (upcoming and past), with cancel (the organizer) and leave
-// (a group member)
+// (a group member). Clicking a booking drops down where its room is (building, wing, floor).
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Badge, Button, ConfirmDialog, EmptyState, Notice, Panel, Skeleton, Tabs, useToast } from '../../components/ui';
+import { Badge, Button, ConfirmDialog, EmptyState, Icon, Notice, Panel, Skeleton, Tabs, useToast } from '../../components/ui';
+import { roomFromCode } from './campusMap.js';
+import { RoomLocation } from './RoomLocation.jsx';
 import { BOOKING_STATUS, formatDay, shownStatus, timeRange } from './roomFormat.js';
 import './rooms.css';
 
@@ -16,6 +18,7 @@ export function MyRoomBookingsPage() {
   const { data, error, loading, reload } = useLoad(() => api.get('/room-bookings/mine', { scope }).then((r) => r.data), [scope]);
   const [action, setAction] = useState(null); // { kind: 'cancel' | 'leave', booking }
   const [working, setWorking] = useState(false);
+  const [openId, setOpenId] = useState(null); // the booking whose room location is dropped down
 
   async function confirm() {
     setWorking(true);
@@ -60,8 +63,24 @@ export function MyRoomBookingsPage() {
         <ul className="booking-list">
           {data.map((b) => {
             const status = BOOKING_STATUS[shownStatus(b)];
+            const room = roomFromCode(b.room);
+            const open = openId === b.id;
+            const toggle = () => room && setOpenId(open ? null : b.id);
             return (
-              <li key={b.id} className={`booking-card${b.status === 'Cancelled' ? ' is-cancelled' : ''}`}>
+              <li
+                key={b.id}
+                className={`booking-card${b.status === 'Cancelled' ? ' is-cancelled' : ''}${room ? ' is-expandable' : ''}${open ? ' is-open' : ''}`}
+                onClick={toggle}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    toggle();
+                  }
+                }}
+                tabIndex={room ? 0 : undefined}
+                aria-expanded={room ? open : undefined}
+                aria-label={room ? `${b.room}, ${formatDay(b.date)}: ${open ? 'hide' : 'show'} where the room is` : undefined}
+              >
                 <div className="booking-when">
                   <span className="booking-day">{b.day}</span>
                   <span className="booking-date">{formatDay(b.date)}</span>
@@ -87,14 +106,21 @@ export function MyRoomBookingsPage() {
                     <p className="text-footnote text-secondary">Cancelled: {b.cancelReason}</p>
                   )}
                 </div>
-                <div className="booking-actions">
+                {/* the buttons act on the booking, they do not open or close it */}
+                <div className="booking-actions" onClick={(e) => e.stopPropagation()}>
                   {b.canCancel && (
                     <Button variant="destructive" size="sm" onClick={() => setAction({ kind: 'cancel', booking: b })}>Cancel booking</Button>
                   )}
                   {b.canLeave && (
                     <Button size="sm" onClick={() => setAction({ kind: 'leave', booking: b })}>Leave</Button>
                   )}
+                  {room && <Icon name="chevron-down" size={18} className="booking-chevron" />}
                 </div>
+                {open && (
+                  <div className="booking-location" onClick={(e) => e.stopPropagation()}>
+                    <RoomLocation room={room} onlyBuilding={room.building} wide />
+                  </div>
+                )}
               </li>
             );
           })}
