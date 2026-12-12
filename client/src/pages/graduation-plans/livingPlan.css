@@ -671,6 +671,17 @@
   margin-left: auto;
 }
 
+/* At the top of the graduation plan page (on track): outlined, so it reads as a button on the page */
+.page-actions > .lp-whatif-trigger {
+  box-shadow: inset 0 0 0 1px var(--color-separator-strong);
+}
+
+.page-actions > .lp-whatif-trigger:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--color-separator-strong),
+    var(--shadow-1);
+}
+
 .lp-wi {
   display: grid;
   gap: var(--space-6, 2rem);

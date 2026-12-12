@@ -6,6 +6,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { EmptyState } from '../../components/ui';
 import { LivingPlan } from './LivingPlan.jsx';
+import { PlanSwitch } from './PlanSwitch.jsx';
 
 export function LivingPlanPage() {
   const { user } = useSession();
@@ -21,6 +22,7 @@ export function LivingPlanPage() {
             : `Student ${studentId}: the accepted graduation plan compared with what really happened.`
         }
         back={isStudent ? { to: '/my-graduation-plan', label: 'Graduation plan' } : { to: '/living-plans', label: 'Living plans' }}
+        actions={<PlanSwitch current="living" studentId={studentId} testId="living-plan-switch" />}
       />
       <LivingPlan
         studentId={studentId}
