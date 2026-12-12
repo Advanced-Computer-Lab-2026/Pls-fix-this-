@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, ConfirmDialog, EmptyState, Icon, Notice, Skeleton, useToast } from '../../components/ui';
 import './graduationPlans.css';
+// The Living plan: an accepted plan compared with what really happened, and the way back on track
+import { LivingPlanLink } from './LivingPlan.jsx';
 
 // "Summer Round 1" -> "Summer": the catalogue's offering seasons are Winter, Spring and Summer
 const termOf = (season) => (season.startsWith('Summer') ? 'Summer' : season);
@@ -859,6 +861,7 @@ export function PlanView({ plan, testId }) {
       </div>
 
       <DecisionNote plan={plan} testId={testId} />
+      {plan.status === 'Accepted' && <LivingPlanLink studentId={plan.student.studentId} testId={`${testId}-living`} />}
       {plan.status === 'Submitted' && (
         <Notice tone="warning">Awaiting the Coordinator&apos;s decision. The plan is read-only until then.</Notice>
       )}

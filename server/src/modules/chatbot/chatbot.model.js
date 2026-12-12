@@ -17,6 +17,10 @@ const messageSchema = new mongoose.Schema(
       type: [{ label: { type: String, required: true }, to: { type: String, required: true }, _id: false }],
       default: undefined,
     },
+    // Only on the assistant's messages: what the widget drew under the answer (e.g. the Living plan
+    // as the tool returned it). A snapshot of what that answer showed, like its text; the widget
+    // reloads live data when the student acts on it.
+    cards: { type: [mongoose.Schema.Types.Mixed], default: undefined },
     createdAt: { type: Date, default: Date.now },
   },
   { _id: false }

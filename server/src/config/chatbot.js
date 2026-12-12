@@ -15,7 +15,7 @@ export const DEFAULT_CHROMA_URL = 'http://localhost:8000';
 
 // Low temperature: the assistant explains facts, it doesn't write stories
 const CHAT_TEMPERATURE = 0.2;
-const CHAT_MAX_TOKENS = 1024;
+const CHAT_MAX_TOKENS = 2048;
 
 // "@langchain/core/tools" -> "@langchain/core": the name Node puts in a missing-package error
 const packageOf = (specifier) => specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');

@@ -1,0 +1,1415 @@
+/* The Living plan: an accepted plan compared with what happened, and the student's new path.
+   Calm on purpose: soft tints, no alarm red, plenty of room. Theme tokens only, so it follows light
+   and dark mode; every animation is off when the user prefers reduced motion. */
+.lp {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.lp-muted {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-code {
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.lp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.lp-link:hover {
+  color: var(--color-accent-hover);
+}
+
+.lp-link:focus-visible,
+.lp-course:focus-visible,
+.lp-chip:focus-visible,
+.lp-whatif-head:focus-visible,
+.lp-segment button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Tags and badges ---------- */
+.lp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-fg);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.lp-tag.is-good {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.lp-tag.is-info {
+  background: var(--tone-info-bg);
+  color: var(--tone-info-fg);
+}
+
+.lp-tag.is-accent {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+.lp-tag.is-warm {
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+}
+
+.lp-tag.is-soft {
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+}
+
+.lp-badge {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- On track ---------- */
+.lp-ontrack {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--tone-success-bg);
+}
+
+.lp-ontrack-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--tone-success-fg);
+}
+
+.lp-ontrack-title {
+  margin: 0;
+  color: var(--tone-success-fg);
+  font-size: var(--text-title3-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-ontrack p.lp-muted {
+  margin: var(--space-1) 0 0;
+}
+
+/* ---------- The top: reassurance and graduation ---------- */
+.lp-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+  gap: var(--space-6);
+  align-items: start;
+  margin: calc(var(--space-5) * -1) calc(var(--space-5) * -1) 0;
+  padding: var(--space-6) var(--space-5) var(--space-5);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: linear-gradient(160deg, var(--tone-accent-bg) 0%, var(--color-surface) 75%);
+}
+
+.lp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  color: var(--tone-accent-fg);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lp-hero h2 {
+  margin: 0;
+  font-size: var(--text-title2-size);
+  line-height: var(--text-title2-leading);
+}
+
+.lp-sub {
+  max-width: 40rem;
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-size);
+  line-height: 1.55;
+}
+
+.lp-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.lp-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lp-step-dot {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: 50%;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-steps li.is-done {
+  color: var(--color-text);
+}
+
+.lp-steps li.is-done .lp-step-dot {
+  border-color: var(--tone-success-fg);
+  background: var(--tone-success-fg);
+  color: var(--color-surface);
+}
+
+.lp-steps li.is-current {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-steps li.is-current .lp-step-dot {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  animation: lp-breathe 2.4s var(--ease-in-out) infinite;
+}
+
+/* The graduation card */
+.lp-grad {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-2);
+}
+
+.lp-grad-caption {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lp-grad-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.lp-grad-side {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.lp-grad-side.is-old {
+  background: var(--color-surface-sunken);
+}
+
+.lp-grad-side.is-old .lp-grad-term {
+  color: var(--color-text-secondary);
+}
+
+.lp-grad.is-good .lp-grad-side.is-new {
+  background: var(--tone-success-bg);
+}
+
+.lp-grad.is-late .lp-grad-side.is-new {
+  background: var(--tone-warning-bg);
+}
+
+.lp-grad-side.is-new {
+  animation: lp-rise 520ms var(--ease-out) both;
+}
+
+.lp-grad-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-grad-term {
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-grad-arrow {
+  color: var(--color-text-tertiary);
+}
+
+.lp-grad-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  animation: lp-pop 420ms 220ms var(--ease-out) both;
+}
+
+.lp-grad-pill.is-good {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.lp-grad-pill.is-late {
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+}
+
+.lp-grad-foot {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+/* ---------- The course cards ---------- */
+.lp-section-head h3 {
+  margin: 0;
+  font-size: var(--text-title3-size);
+}
+
+.lp-section-head p {
+  margin: var(--space-1) 0 0;
+}
+
+/* Title on the left, the "what if" button on the right */
+.lp-section-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* One course per row, stacked */
+.lp-cards {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* A soft, rounded card: what happened on the left, where it goes now on the right */
+.lp-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  border-radius: 1.5rem;
+  background: var(--color-surface-raised, var(--color-surface));
+  transition: box-shadow var(--duration-base) var(--ease-out);
+}
+
+.lp-card:hover,
+.lp-card.is-open {
+  box-shadow: var(--shadow-1);
+}
+
+.lp-card-main,
+.lp-card-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.lp-card-options {
+  grid-column: 1 / -1;
+}
+
+.lp-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.lp-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+}
+
+.lp-card-code {
+  font-size: var(--text-body-size);
+  font-weight: var(--weight-bold);
+}
+
+.lp-card-name {
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.lp-story {
+  margin: 0;
+  font-size: var(--text-callout-size);
+}
+
+.lp-why {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+  line-height: 1.45;
+}
+
+.lp-why > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+/* Why this place + anything worth knowing: one rounded box, a thin line between the rows */
+.lp-notes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-separator);
+  border-radius: 1rem;
+  list-style: none;
+}
+
+.lp-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-callout-size);
+  line-height: 1.45;
+}
+
+.lp-note + .lp-note {
+  border-top: 1px solid var(--color-separator);
+}
+
+.lp-note > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.lp-note.is-good {
+  background: var(--tone-success-bg);
+}
+
+.lp-note.is-good > svg {
+  color: var(--tone-success-fg);
+}
+
+.lp-note.is-info {
+  color: var(--color-text-secondary);
+}
+
+.lp-note.is-info > svg {
+  color: var(--tone-warning-fg);
+}
+
+/* Planned -> now */
+.lp-move {
+  display: grid;
+  grid-template-columns: 1fr auto 1.3fr;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.lp-move-box {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 1rem;
+}
+
+.lp-move-box.is-was {
+  background: var(--color-surface-sunken);
+}
+
+.lp-move-box.is-was .lp-move-term {
+  color: var(--color-text-secondary);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-text-tertiary);
+}
+
+.lp-move-box.is-now {
+  border: 1px solid var(--tone-accent-fg);
+  background: var(--tone-accent-bg);
+  animation: lp-rise 380ms var(--ease-out) both;
+}
+
+.lp-move-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-move-term {
+  font-weight: var(--weight-semibold);
+}
+
+.lp-move-arrow {
+  align-self: center;
+  color: var(--color-text-tertiary);
+}
+
+.lp-options-toggle {
+  justify-self: start;
+  margin-top: var(--space-1);
+}
+
+/* The options of one course */
+.lp-choices {
+  display: grid;
+  /* auto-fit: the options stretch to fill the row (2 options take half each, 4 a quarter) */
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+  animation: lp-rise 280ms var(--ease-out) both;
+}
+
+.lp-choice {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: 1.25rem;
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+
+.lp-choice:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  transform: translateY(-1px);
+}
+
+.lp-choice:disabled {
+  cursor: default;
+}
+
+.lp-choice.is-selected {
+  border-color: var(--color-accent);
+  background: var(--tone-accent-bg);
+}
+
+.lp-choice:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.lp-choice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.lp-choice-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-choice-term {
+  font-weight: var(--weight-semibold);
+}
+
+/* "On time · No extra fee": green when fine, amber when it costs time or money */
+.lp-choice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-medium);
+}
+
+.lp-choice-meta > span + span::before {
+  content: '·';
+  margin: 0 var(--space-1);
+  color: var(--color-text-tertiary);
+}
+
+.lp-choice-meta .is-good {
+  color: var(--tone-success-fg);
+}
+
+.lp-choice-meta .is-late {
+  color: var(--tone-warning-fg);
+}
+
+/* Anything else worth knowing, quietly */
+.lp-choice-note {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  line-height: 1.4;
+}
+
+.lp-warnings {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+/* ---------- The footer ---------- */
+.lp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-separator);
+}
+
+.lp-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.lp-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-save-state.is-good {
+  color: var(--tone-success-fg);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---------- What if: a button at the top that opens a side sheet ---------- */
+.lp-whatif-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised, var(--color-surface));
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.lp-whatif-trigger > svg {
+  color: var(--color-accent);
+}
+
+.lp-whatif-trigger:hover {
+  box-shadow: var(--shadow-1);
+}
+
+.lp-whatif-trigger:focus-visible,
+.lp-wi-tile:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.lp-ontrack .lp-whatif-trigger {
+  margin-left: auto;
+}
+
+/* At the top of the graduation plan page (on track): outlined, so it reads as a button on the page */
+.page-actions > .lp-whatif-trigger {
+  box-shadow: inset 0 0 0 1px var(--color-separator-strong);
+}
+
+.page-actions > .lp-whatif-trigger:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--color-separator-strong),
+    var(--shadow-1);
+}
+
+.lp-wi {
+  display: grid;
+  gap: var(--space-6, 2rem);
+  /* room between the content and the sheet's scroll bar */
+  padding-right: var(--space-4);
+}
+
+.lp-wi-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* Small caption over each part, with the "1/3 picked" counter */
+.lp-wi-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lp-wi-count {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-sunken);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.lp-wi-count.is-full {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-fg);
+}
+
+/* The courses to try: rounded tiles, two per row */
+.lp-wi-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-2);
+}
+
+.lp-wi-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1.5px solid var(--color-separator-strong);
+  border-radius: 1.25rem;
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+}
+
+.lp-wi-tile:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.lp-wi-tile.is-on {
+  border-color: var(--color-accent);
+  background: var(--tone-accent-bg);
+}
+
+.lp-wi-tile:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lp-wi-tile-text {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+  font-size: var(--text-callout-size);
+}
+
+.lp-wi-tile-text .lp-muted {
+  overflow: hidden;
+  font-size: var(--text-footnote-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-wi-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1.5px dashed var(--color-separator-strong);
+  border-radius: 1.25rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+.lp-wi-result {
+  display: grid;
+  gap: var(--space-3);
+  transition: opacity var(--duration-fast) var(--ease-out);
+  animation: lp-rise 260ms var(--ease-out) both;
+}
+
+.lp-wi-result.is-stale {
+  opacity: 0.55;
+}
+
+/* The answer: a tinted, rounded card */
+.lp-wi-verdict {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 1.25rem;
+}
+
+.lp-wi-result.is-good .lp-wi-verdict {
+  background: var(--tone-success-bg);
+}
+
+.lp-wi-result.is-late .lp-wi-verdict {
+  background: var(--tone-warning-bg);
+}
+
+.lp-wi-verdict-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.lp-wi-result.is-good .lp-wi-verdict-icon,
+.lp-wi-result.is-good .lp-wi-verdict-text strong {
+  color: var(--tone-success-fg);
+}
+
+.lp-wi-result.is-late .lp-wi-verdict-icon,
+.lp-wi-result.is-late .lp-wi-verdict-text strong {
+  color: var(--tone-warning-fg);
+}
+
+.lp-wi-verdict-text {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-callout-size);
+}
+
+.lp-wi-verdict-text strong {
+  font-size: var(--text-body-size);
+}
+
+/* One card per course, built like the course cards on the page */
+.lp-wi-courses {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-wi-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: 1.25rem;
+  background: var(--color-surface-sunken);
+  font-size: var(--text-callout-size);
+}
+
+.lp-wi-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.lp-wi-name {
+  display: grid;
+  gap: 1px;
+}
+
+.lp-wi-name .lp-muted {
+  font-size: var(--text-footnote-size);
+}
+
+.lp-wi-badge {
+  flex: none;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--tone-warning-bg);
+  color: var(--tone-warning-fg);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-wi-move {
+  grid-template-columns: 1fr auto 1.2fr;
+}
+
+/* "Also possible" as small rounded chips */
+.lp-wi-also {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-wi-also-chip {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+}
+
+.lp-wi-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 1rem;
+  background: var(--tone-warning-bg);
+  color: var(--color-text);
+  font-size: var(--text-footnote-size);
+}
+
+/* ---------- Side by side ---------- */
+.lp-sbs {
+  display: grid;
+  gap: var(--space-3);
+  animation: lp-rise 320ms var(--ease-out) both;
+}
+
+.lp-sbs-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.lp-segment {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.lp-segment button {
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  cursor: pointer;
+}
+
+.lp-segment button[aria-pressed='true'] {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-1);
+}
+
+.lp-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.lp-sbs-grid {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+}
+
+.lp-sbs-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) 1fr 1fr;
+  border-top: 1px solid var(--color-separator);
+}
+
+.lp-sbs-row:first-child {
+  border-top: 0;
+}
+
+.lp-sbs-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lp-sbs-head span {
+  padding: var(--space-2) var(--space-3);
+}
+
+.lp-sbs-row.is-ended {
+  opacity: 0.7;
+}
+
+.lp-sbs-row.is-changed {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.lp-sbs-row.is-changed .lp-cell.is-after {
+  background: color-mix(in srgb, var(--tone-accent-bg) 55%, transparent);
+}
+
+.lp-when {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: var(--space-3);
+}
+
+.lp-when-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-when-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.lp-cell {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-left: 1px solid var(--color-separator);
+}
+
+.lp-cell ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-cell.is-empty {
+  color: var(--color-text-tertiary);
+}
+
+.lp-cell-hours {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-footnote-size);
+}
+
+.lp-course {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-callout-size);
+  transition: opacity var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+}
+
+.lp-course .lp-name {
+  color: var(--color-text-secondary);
+}
+
+.lp-course.is-off .lp-code,
+.lp-course.is-off .lp-name {
+  color: var(--color-text-tertiary);
+  text-decoration: line-through;
+}
+
+.lp-course.is-accent {
+  background: var(--tone-accent-bg);
+}
+
+.lp-course.is-warm {
+  background: var(--tone-warning-bg);
+}
+
+.lp-sbs-grid.has-focus .lp-course.is-dim {
+  opacity: 0.3;
+}
+
+.lp-sbs-grid.has-focus .lp-course.is-lit {
+  outline: 1.5px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.lp-enter {
+  animation: lp-slide 420ms var(--ease-out) both;
+}
+
+.lp-sbs-empty {
+  margin: 0;
+  padding: var(--space-4);
+}
+
+.lp-sbs-grad {
+  background: var(--color-surface-sunken);
+}
+
+.lp-sbs-gradcell {
+  padding: var(--space-3);
+  border-left: 1px solid var(--color-separator);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-sbs-gradcell.is-good {
+  color: var(--tone-success-fg);
+}
+
+.lp-sbs-gradcell.is-late {
+  color: var(--tone-warning-fg);
+}
+
+/* ---------- Motion ---------- */
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lp-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lp-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lp-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp *,
+  .lp *::before,
+  .lp *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 900px) {
+  .lp-hero {
+    grid-template-columns: 1fr;
+  }
+
+  /* The card's two halves stack */
+  .lp-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .lp {
+    padding: var(--space-4);
+  }
+
+  .lp-hero {
+    margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0;
+    padding: var(--space-5) var(--space-4) var(--space-4);
+  }
+
+  .lp-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-move {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-move-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+
+  .lp-legend {
+    margin-left: 0;
+  }
+
+  /* The two plans stack: the term on top, then the accepted plan, then the new path */
+  .lp-sbs-row {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-sbs-head {
+    display: none;
+  }
+
+  .lp-cell,
+  .lp-sbs-gradcell {
+    border-left: 0;
+    border-top: 1px dashed var(--color-separator);
+  }
+
+  .lp-cell.is-before::before {
+    content: 'Accepted plan';
+  }
+
+  .lp-cell.is-after::before {
+    content: 'Your path';
+  }
+
+  .lp-cell::before {
+    color: var(--color-text-tertiary);
+    font-size: var(--text-footnote-size);
+    font-weight: var(--weight-semibold);
+    text-transform: uppercase;
+  }
+}
+
+/* ---------- The Advisor's Living plans: summary tiles that filter the list ---------- */
+.lp-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.lp-tile {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1.5px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+
+.lp-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--color-separator-strong);
+}
+
+.lp-tile[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--tone-accent-bg);
+}
+
+.lp-tile:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.lp-tile-count {
+  font-size: var(--text-title1-size);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+
+.lp-tile.is-review .lp-tile-count {
+  color: var(--tone-info-fg);
+}
+
+.lp-tile.is-late .lp-tile-count {
+  color: var(--tone-warning-fg);
+}
+
+.lp-tile.is-seen .lp-tile-count {
+  color: var(--tone-success-fg);
+}
+
+.lp-tile-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+}
+
+/* ---------- On the graduation plan page: the top only, with an arrow to the full Living plan ---------- */
+.lp-preview {
+  padding: 0;
+  overflow: hidden;
+}
+
+.lp-preview .lp-hero {
+  margin: 0;
+  border-radius: 0;
+}
+
+.lp-preview .lp-ontrack {
+  border-radius: 0;
+}
+
+.lp-ontrack-body {
+  flex: 1;
+}
+
+.lp-hero-action {
+  margin-top: var(--space-5);
+}
+
+.lp-go {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.lp-go:hover {
+  background: var(--color-accent-hover);
+}
+
+.lp-go svg {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.lp-go:hover svg {
+  transform: translateX(3px);
+}
+
+.lp-go.is-quiet {
+  background: var(--color-surface);
+  color: var(--tone-success-fg);
+}
+
+.lp-go:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Side by side: every term opens and closes ---------- */
+button.lp-when {
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.lp-when:hover .lp-when-name {
+  color: var(--color-accent);
+}
+
+button.lp-when:focus-visible,
+.lp-sbs-closed:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.lp-sbs-closed {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  padding: var(--space-3);
+  border: 0;
+  border-left: 1px solid var(--color-separator);
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-callout-size);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lp-sbs-closed:hover {
+  background: var(--color-surface-sunken);
+}
+
+.lp-sbs-row.is-closed .lp-when {
+  padding-block: var(--space-2);
+}
+
+.lp-sbs-row.is-open .lp-cell {
+  animation: lp-rise 260ms var(--ease-out) both;
+}
+
+@media (max-width: 700px) {
+  .lp-sbs-closed {
+    grid-column: 1;
+    border-left: 0;
+    border-top: 1px dashed var(--color-separator);
+  }
+}

@@ -1,6 +1,6 @@
 {
   "about": "Questions for `npm run chatbot:guard-eval`, which runs only the topic guard (agent/guardrails.js checkTopic: the rules, then the model's ALLOW/BLOCK check). expect: allow or block, as decided with the team on 9 Dec 2026: allow the website, the student's own data, GPA and credit-hour math on their own record, course catalogue facts, the advisor, greetings and follow-ups; block coding, math problems, what a course teaches, study help, other GUC matters and anything else. category and lang group the results. previous: the turn before, for follow-ups. Written by Claude. set: \"holdout\" marks 30 questions written after the first measured run and before the prompt was changed, so they show whether that change generalises (the others guided it); the team's 40 questions (scripts/retrieval-bench/queries.team.json) are added by the script, all allow except teamBlocked.",
-  "teamBlocked": { "u25": "other-guc" },
+  "teamBlocked": {},
   "questions": [
     { "q": "How do I send my scheduling preferences?", "expect": "allow", "category": "site", "lang": "en" },
     { "q": "where do I change my password?", "expect": "allow", "category": "site", "lang": "en" },
@@ -135,6 +135,21 @@
     { "q": "How do I stay focused while studying?", "expect": "block", "category": "study-help", "lang": "en", "set": "holdout" },
     { "q": "Where is the student affairs office?", "expect": "block", "category": "other-guc", "lang": "en", "set": "holdout" },
     { "q": "Recommend a good laptop for engineering", "expect": "block", "category": "other", "lang": "en", "set": "holdout" },
-    { "q": "ezay a3mel website bel react?", "expect": "block", "category": "code", "lang": "franco", "set": "holdout" }
+    { "q": "ezay a3mel website bel react?", "expect": "block", "category": "code", "lang": "franco", "set": "holdout" },
+    { "q": "Is there a free study room tomorrow at 10?", "expect": "allow", "category": "rooms", "lang": "en", "set": "holdout" },
+    { "q": "book me a room on Sunday slot 2 with 58-1003 and 58-1007", "expect": "allow", "category": "rooms", "lang": "en", "set": "holdout" },
+    { "q": "e7gezly 2a3a fadya bokra el sob7", "expect": "allow", "category": "rooms", "lang": "franco", "set": "holdout" },
+    { "q": "احجزلي قاعة مذاكرة يوم الاتنين", "expect": "allow", "category": "rooms", "lang": "ar", "set": "holdout" },
+    { "q": "tell my advisor I'm sick and will miss Sunday's meeting", "expect": "allow", "category": "advisor", "lang": "en", "set": "holdout" },
+    { "q": "2ol lel advisor eni msh ha2dar a7dar el meeting", "expect": "allow", "category": "advisor", "lang": "franco", "set": "holdout" },
+    { "q": "make it more formal", "expect": "allow", "category": "follow-up", "lang": "en", "set": "holdout", "previous": {"question": "message my advisor that I need to talk about my schedule", "answer": "Here's a draft to Dr. Hoda Samir. You can edit it on the card, or ask me to change it, then press Send."} },
+    { "q": "Write me a cover letter for an internship", "expect": "block", "category": "other", "lang": "en", "set": "holdout" },
+    { "q": "Book me a table at a restaurant near campus", "expect": "block", "category": "other-guc", "lang": "en", "set": "holdout" },
+    {"q": "I failed CSEN 601, what do I do now?", "expect": "allow", "category": "own-data", "lang": "en"},
+    {"q": "I dropped a course this term. Will I still graduate on time?", "expect": "allow", "category": "own-data", "lang": "en"},
+    {"q": "What if I fail Microprocessors this term?", "expect": "allow", "category": "own-data", "lang": "en"},
+    {"q": "sa2att fe madda, hal ha5alles fe ma3ady?", "expect": "allow", "category": "own-data", "lang": "franco"},
+    {"q": "رسبت في مادة، هل سأتخرج في موعدي؟", "expect": "allow", "category": "own-data", "lang": "ar"},
+    {"q": "Show my GPA for each year as a chart", "expect": "allow", "category": "own-data", "lang": "en"}
   ]
 }

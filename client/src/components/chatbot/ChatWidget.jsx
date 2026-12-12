@@ -1,15 +1,18 @@
 // The students' help assistant: a round button in the bottom-right corner of every student page that
-// opens a chat panel. The assistant answers how-to questions and reads the student's own data; it
-// never changes anything (it links to the page instead). Server side: /api/chatbot, see
+// opens a side panel on the right, over the page. The assistant answers how-to questions and reads
+// the student's own data; it never changes anything itself (it links to the page instead; a Living
+// plan card lets the student save their own path). Its answers can be clicked: questions to ask next,
+// table rows, chart bars, diagram nodes (ChatActionsContext). Server side: /api/chatbot, see
 // docs/CHATBOT_IMPLEMENTATION.md. Mounted by AppShell for students only.
 // While an answer is on its way, a Thinking Orbs animation and a few words say what the assistant is
 // doing (chatSteps.js); with the panel closed, the launcher shows the animation in a small badge.
 // The launcher is the assistant's avatar; hovering it (or focusing it) while closed shows a small
 // greeting bubble with the student's first name.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ThinkingOrb } from 'thinking-orbs';
 import { Button, Icon, Spinner } from '../ui';
 import { ChatMessage } from './ChatMessage.jsx';
+import { ChatActionsContext } from './ChatActionsContext.js';
 import { useChat } from './useChat.js';
 import { useShownStep } from './useShownStep.js';
 import { firstName } from '../../pages/home/homeRules.js';
@@ -26,7 +29,7 @@ const SUGGESTIONS = {
     { question: "What's my next step?", icon: 'sparkle' },
     { question: 'What do I owe?', icon: 'wallet' },
     { question: 'How do I change a tutorial?', icon: 'swap' },
-    { question: 'When does teaching end?', icon: 'terms' },
+    { question: 'I failed a course. Will I still graduate on time?', icon: 'graduation' },
   ],
   normal: [
     { question: 'What do I have tomorrow?', icon: 'sparkle' },
@@ -48,7 +51,7 @@ const isNarrow = () => Boolean(window.matchMedia?.('(max-width: 600px)')?.matche
 export function ChatWidget({ studentType, userName }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const { messages, status, steps, error, load, send, newChat } = useChat();
+  const { messages, status, steps, error, load, send, newChat, applyAction } = useChat();
   const launcherRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
@@ -71,10 +74,14 @@ export function ChatWidget({ studentType, userName }) {
     if (open) endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [open, messages, sending]);
 
-  const close = () => {
-    setOpen(false);
-    launcherRef.current?.focus();
-  };
+  // The launcher is hidden while the panel is open: focus goes back to it once it shows again
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) launcherRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+
+  const close = useCallback(() => setOpen(false), []);
 
   async function submit(text = draft) {
     if (sending || !text.trim()) return;
@@ -83,6 +90,17 @@ export function ChatWidget({ studentType, userName }) {
     if (!sent) setDraft(text);
     inputRef.current?.focus();
   }
+
+  // What an answer's clickable parts use (ChatActionsContext): one ask for the widget's whole life,
+  // so a diagram is not drawn again on every render
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
+  const ask = useCallback((question) => submitRef.current(question), []);
+  const onNavigate = useCallback(() => isNarrow() && close(), [close]);
+  const actions = useMemo(
+    () => ({ ask, busy: sending, onNavigate, onActionDone: applyAction }),
+    [ask, sending, onNavigate, applyAction]
+  );
 
   // Enter sends, Shift+Enter starts a new line
   function onInputKeyDown(event) {
@@ -95,134 +113,136 @@ export function ChatWidget({ studentType, userName }) {
   return (
     <>
       {open && (
-        <section
-          className="chat-panel"
-          role="dialog"
-          aria-label="Advisely assistant"
-          onKeyDown={(event) => event.key === 'Escape' && close()}
-          data-testid="chat-panel"
-        >
-          <header className="chat-header">
-            <div className="chat-identity">
-              <span className="chat-identity-avatar">
-                <img src={avatar} alt="" />
-                <span className="chat-online" aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="chat-identity-name">Vota</h2>
-                <p className="chat-identity-role">Advisely assistant</p>
-              </div>
-            </div>
-            <div className="chat-header-actions">
-              <button
-                type="button"
-                className="chat-new"
-                onClick={newChat}
-                disabled={sending}
-                data-testid="chat-new"
-              >
-                Start a new chat
-                <Icon name="newChat" size={16} />
-              </button>
-              <Button size="sm" variant="plain" icon="close" iconOnly label="Close the assistant" onClick={close} />
-            </div>
-          </header>
-
-          <ol className="chat-messages" aria-live="polite" aria-busy={sending || status === 'loading'}>
-            {status === 'loading' && (
-              <li className="chat-status">
-                <Spinner size={16} label="Loading" /> Loading your conversation…
-              </li>
-            )}
-            {status !== 'loading' && messages.length === 0 && (
-              <li className="chat-empty">
-                <div className="chat-welcome" data-testid="chat-welcome">
-                  <p className="chat-welcome-title">Hi {name ?? 'there'} 👋</p>
-                  <p className="chat-welcome-text">
-                    I&rsquo;m Vota. Ask me about Advisely, your schedule or{' '}
-                    {studentType === 'advising' ? 'your payments' : 'group swaps'}.
-                  </p>
-                </div>
-                <h3 className="chat-suggestions-label" id="chat-try-asking">
-                  Try asking
-                </h3>
-                <div className="chat-suggestions" role="group" aria-labelledby="chat-try-asking">
-                  {(SUGGESTIONS[studentType] ?? SUGGESTIONS.normal).map(({ question, icon }) => (
-                    <button
-                      key={question}
-                      type="button"
-                      className="chat-suggestion"
-                      onClick={() => submit(question)}
-                      data-testid="chat-suggestion"
-                    >
-                      <span className="chat-suggestion-icon">
-                        <Icon name={icon} size={18} />
-                      </span>
-                      {question}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            )}
-            {messages.map((message, index) => (
-              <ChatMessage key={index} message={message} menu={menu} onNavigate={() => isNarrow() && close()} />
-            ))}
-            {shown && (
-              <li className="chat-message is-assistant" data-testid="chat-thinking">
-                <p className="chat-bubble chat-thinking">
-                  {/* The words beside it say the same, so screen readers skip the animation */}
-                  <ThinkingOrb className="chat-orb" state={shown.orb} size={20} aria-hidden="true" />
-                  <span className="chat-thinking-label">{shown.label}</span>
-                </p>
-              </li>
-            )}
-            <li ref={endRef} className="chat-end" aria-hidden="true" />
-          </ol>
-
-          {error && (
-            <p className="chat-error" role="alert" data-testid="chat-error">
-              <Icon name="alert" size={16} />
-              {error}
-            </p>
-          )}
-
-          <form
-            className="chat-input"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submit();
-            }}
+        <ChatActionsContext.Provider value={actions}>
+          <section
+            className="chat-panel"
+            role="dialog"
+            aria-label="Advisely assistant"
+            onKeyDown={(event) => event.key === 'Escape' && close()}
+            data-testid="chat-panel"
           >
-            <label htmlFor="chat-question" className="visually-hidden">
-              Your question
-            </label>
-            <div className="chat-composer">
-              <textarea
-                id="chat-question"
-                ref={inputRef}
-                className="chat-textarea"
-                rows={1}
-                value={draft}
-                maxLength={MAX_LENGTH}
-                placeholder="How can I help you today?"
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={onInputKeyDown}
-                data-testid="chat-input"
-              />
-              {/* Grey until there is something to send, then the accent colour */}
-              <button
-                type="submit"
-                className={`chat-send${draft.trim() ? ' is-ready' : ''}`}
-                aria-label="Send"
-                disabled={sending || !draft.trim()}
-                data-testid="chat-send"
-              >
-                {sending ? <Spinner size={16} label="Working" /> : <Icon name="arrowUp" size={18} />}
-              </button>
-            </div>
-            <p className="chat-note">Answers and links only — Vota can&rsquo;t make changes for you.</p>
-          </form>
-        </section>
+            <header className="chat-header">
+              <div className="chat-identity">
+                <span className="chat-identity-avatar">
+                  <img src={avatar} alt="" />
+                  <span className="chat-online" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="chat-identity-name">Vota</h2>
+                  <p className="chat-identity-role">Advisely assistant</p>
+                </div>
+              </div>
+              <div className="chat-header-actions">
+                <button
+                  type="button"
+                  className="chat-new"
+                  onClick={newChat}
+                  disabled={sending}
+                  data-testid="chat-new"
+                >
+                  Start a new chat
+                  <Icon name="newChat" size={16} />
+                </button>
+                <Button size="sm" variant="plain" icon="close" iconOnly label="Close the assistant" onClick={close} />
+              </div>
+            </header>
+
+            <ol className="chat-messages" aria-live="polite" aria-busy={sending || status === 'loading'}>
+              {status === 'loading' && (
+                <li className="chat-status">
+                  <Spinner size={16} label="Loading" /> Loading your conversation…
+                </li>
+              )}
+              {status !== 'loading' && messages.length === 0 && (
+                <li className="chat-empty">
+                  <div className="chat-welcome" data-testid="chat-welcome">
+                    <p className="chat-welcome-title">Hi {name ?? 'there'} 👋</p>
+                    <p className="chat-welcome-text">
+                      I&rsquo;m Vota. Ask me about Advisely, your schedule or{' '}
+                      {studentType === 'advising' ? 'your payments' : 'group swaps'}.
+                    </p>
+                  </div>
+                  <h3 className="chat-suggestions-label" id="chat-try-asking">
+                    Try asking
+                  </h3>
+                  <div className="chat-suggestions" role="group" aria-labelledby="chat-try-asking">
+                    {(SUGGESTIONS[studentType] ?? SUGGESTIONS.normal).map(({ question, icon }) => (
+                      <button
+                        key={question}
+                        type="button"
+                        className="chat-suggestion"
+                        onClick={() => submit(question)}
+                        data-testid="chat-suggestion"
+                      >
+                        <span className="chat-suggestion-icon">
+                          <Icon name={icon} size={18} />
+                        </span>
+                        {question}
+                      </button>
+                    ))}
+                  </div>
+                </li>
+              )}
+              {messages.map((message, index) => (
+                <ChatMessage key={index} message={message} menu={menu} onNavigate={onNavigate} />
+              ))}
+              {shown && (
+                <li className="chat-message is-assistant" data-testid="chat-thinking">
+                  <p className="chat-bubble chat-thinking">
+                    {/* The words beside it say the same, so screen readers skip the animation */}
+                    <ThinkingOrb className="chat-orb" state={shown.orb} size={20} aria-hidden="true" />
+                    <span className="chat-thinking-label">{shown.label}</span>
+                  </p>
+                </li>
+              )}
+              <li ref={endRef} className="chat-end" aria-hidden="true" />
+            </ol>
+
+            {error && (
+              <p className="chat-error" role="alert" data-testid="chat-error">
+                <Icon name="alert" size={16} />
+                {error}
+              </p>
+            )}
+
+            <form
+              className="chat-input"
+              onSubmit={(event) => {
+                event.preventDefault();
+                submit();
+              }}
+            >
+              <label htmlFor="chat-question" className="visually-hidden">
+                Your question
+              </label>
+              <div className="chat-composer">
+                <textarea
+                  id="chat-question"
+                  ref={inputRef}
+                  className="chat-textarea"
+                  rows={1}
+                  value={draft}
+                  maxLength={MAX_LENGTH}
+                  placeholder="How can I help you today?"
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={onInputKeyDown}
+                  data-testid="chat-input"
+                />
+                {/* Grey until there is something to send, then the accent colour */}
+                <button
+                  type="submit"
+                  className={`chat-send${draft.trim() ? ' is-ready' : ''}`}
+                  aria-label="Send"
+                  disabled={sending || !draft.trim()}
+                  data-testid="chat-send"
+                >
+                  {sending ? <Spinner size={16} label="Working" /> : <Icon name="arrowUp" size={18} />}
+                </button>
+              </div>
+              <p className="chat-note">Vota never changes anything by itself — you decide with the buttons in its answers.</p>
+            </form>
+          </section>
+        </ChatActionsContext.Provider>
       )}
 
       <button

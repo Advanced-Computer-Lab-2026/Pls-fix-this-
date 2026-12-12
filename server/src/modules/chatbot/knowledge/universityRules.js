@@ -20,6 +20,8 @@ import { MAX_NOTE_LENGTH as SLOT_CHANGE_NOTE_MAX } from '../../slot-changes/slot
 import { MAX_NOTE_LENGTH as PREFERENCE_NOTE_MAX } from '../../schedule-preferences/schedule-preferences.rules.js';
 import { OTP_CODE, PASSWORD_MIN_LENGTH, PASSWORD_REQUIREMENTS } from '../../auth/auth.rules.js';
 import { OTP_RESEND_COOLDOWN_SECONDS, otpConfig } from '../../../config/auth.js';
+import { MAX_BOOKINGS_PER_DAY, MAX_DAYS_AHEAD, MAX_GROUP_SIZE, REMINDER_BEFORE_MINUTES } from '../../room-bookings/room-bookings.rules.js';
+import { MAX_MESSAGE_LENGTH } from '../../conversations/conversations.rules.js';
 
 const money = (amount) => amount.toLocaleString('en-US');
 const twoDecimals = (value) => value.toFixed(2);
@@ -74,6 +76,11 @@ export function kbValues() {
     OTP_RESEND_SECONDS: OTP_RESEND_COOLDOWN_SECONDS,
     PASSWORD_MIN_LENGTH,
     PASSWORD_RULES: oxfordList(PASSWORD_REQUIREMENTS.map((rule) => rule.name)),
+    ROOM_DAYS_AHEAD: MAX_DAYS_AHEAD,
+    ROOM_BOOKINGS_PER_DAY: MAX_BOOKINGS_PER_DAY,
+    ROOM_GROUP_SIZE: MAX_GROUP_SIZE,
+    ROOM_REMINDER_MINUTES: REMINDER_BEFORE_MINUTES,
+    ADVISOR_MESSAGE_MAX: MAX_MESSAGE_LENGTH,
   };
 }
 
@@ -93,6 +100,7 @@ export function rulesSummary() {
     `- Group swaps are for normal students only: into a group with exactly the same courses, never their own group, one open request at a time, before the term's swap deadline (open requests expire then).`,
     `- Slot changes are for advising students only: while the schedule is "Ready for Student Review", before the advising deadline, one pending request per class. The advisor picks the replacement.`,
     `- Scheduling preferences (advising students): current term only, before the advising deadline; they help the advisor but are never guaranteed.`,
+    `- Study rooms (every student): an empty room of buildings C and D for one slot of one day, at most ${v.ROOM_DAYS_AHEAD} days ahead, never on Fridays; at most ${v.ROOM_BOOKINGS_PER_DAY} bookings a day and one room per slot; a group of up to ${v.ROOM_GROUP_SIZE} students (the classmates by student ID), who all get a confirmation email. A class later scheduled in the room comes first and cancels the booking.`,
     `- Students cannot build or edit their schedule themselves. Advising students contact their advisor for that and for extra hours, removals or exit exams. Normal students have no advisor: they get their group's standard schedule and can change it only by a group swap.`,
   ].join('\n');
 }

@@ -103,6 +103,18 @@ export function MySchedulePage() {
     window.location.assign(authUrl);
   }
 
+  // Asks Google again, for the read access the assistant needs (the page leaves for Google)
+  async function googleReconnect() {
+    setSyncing(true);
+    setActionError('');
+    try {
+      await connectGoogle();
+    } catch (err) {
+      setActionError(err.message);
+      setSyncing(false);
+    }
+  }
+
   async function googleSync() {
     setSyncMenuOpen(false);
     setSyncing(true);
@@ -335,6 +347,15 @@ export function MySchedulePage() {
             <Button size="sm" variant="plain" onClick={googleDisconnect} loading={disconnecting} data-testid="schedule-google-disconnect">
               Disconnect
             </Button>
+            {/* Connected before the assistant could read calendars: Google must be asked again */}
+            {calendar.canRead === false && (
+              <>
+                {' · '}
+                <Button size="sm" variant="plain" onClick={googleReconnect} loading={syncing} data-testid="schedule-google-reconnect">
+                  Reconnect so the assistant can read your calendar
+                </Button>
+              </>
+            )}
           </p>
         )}
         {reviewing && isAdvisingStudent && (

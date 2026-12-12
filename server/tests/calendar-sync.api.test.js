@@ -16,6 +16,7 @@ import { api, assertError, createUser, login, allKeys } from './helpers/authFixt
 
 const SLOW = { timeout: 120_000 };
 const REFRESH_TOKEN = 'google-refresh-token-123';
+const SCOPES = 'https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events.readonly';
 
 // ---------- a fake Google ----------
 const google = {
@@ -57,7 +58,7 @@ const mock = http.createServer(async (req, res) => {
     google.tokenRequests.push(form);
     if (form.grant_type === 'authorization_code') {
       return form.code === 'good-code'
-        ? send(200, { access_token: 'google-access-token', refresh_token: REFRESH_TOKEN, expires_in: 3599 })
+        ? send(200, { access_token: 'google-access-token', refresh_token: REFRESH_TOKEN, expires_in: 3599, scope: SCOPES })
         : send(400, { error: 'invalid_grant' });
     }
     if (google.failRefresh || form.refresh_token !== REFRESH_TOKEN) return send(400, { error: 'invalid_grant' });
@@ -81,7 +82,7 @@ const mock = http.createServer(async (req, res) => {
   if (req.method === 'POST' && parts[3] === 'events') {
     const id = `evt${google.nextId++}`;
     calendar.set(id, { id, ...JSON.parse(text) });
-    return send(200, { id });
+    return send(200, { id, htmlLink: `https://calendar.example/event?eid=${id}` });
   }
   if (req.method === 'DELETE' && parts[3] === 'events') {
     return calendar.delete(parts[4]) ? send(204) : send(410, { error: { code: 410 } });
@@ -206,7 +207,7 @@ describe('Google Calendar sync', SLOW, () => {
   it('starts as not connected, and sync asks to connect first', async () => {
     const res = await as(student, 'get', '/api/calendar/google/status');
     assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body.calendar, { provider: 'google', connected: false, calendarName: 'GUC Schedule', lastSyncedAt: null });
+    assert.deepEqual(res.body.calendar, { provider: 'google', connected: false, calendarName: 'GUC Schedule', lastSyncedAt: null, canRead: false });
     assertError(await as(student, 'post', '/api/calendar/google/sync').send(termBody()), 409, /Connect your Google account/);
   });
 
@@ -216,7 +217,8 @@ describe('Google Calendar sync', SLOW, () => {
     const url = new URL(res.body.authUrl);
     assert.equal(url.origin + url.pathname, 'https://accounts.example/auth');
     assert.equal(url.searchParams.get('client_id'), 'test-client-id');
-    assert.equal(url.searchParams.get('scope'), 'https://www.googleapis.com/auth/calendar.app.created');
+    // the app's own calendar, and reading (never changing) the student's events
+    assert.equal(url.searchParams.get('scope'), SCOPES);
     assert.equal(url.searchParams.get('access_type'), 'offline');
     assert.ok(url.searchParams.get('state').length >= 40);
     // only a hash of the state is stored
@@ -255,6 +257,15 @@ describe('Google Calendar sync', SLOW, () => {
     const status = await as(student, 'get', `/api/calendar/google/status?termId=${term._id}`);
     assert.equal(status.body.calendar.connected, true);
     assert.ok(status.body.calendar.lastSyncedAt);
+    assert.equal(status.body.calendar.canRead, true, 'the granted scopes are kept');
+  });
+
+  it('asks a student connected before the assistant could read calendars to reconnect', async () => {
+    await connectAndConsent(student);
+    await CalendarConnection.updateOne({ user: studentUser._id }, { $unset: { scope: 1 } });
+    const status = await as(student, 'get', '/api/calendar/google/status');
+    assert.equal(status.body.calendar.connected, true);
+    assert.equal(status.body.calendar.canRead, false);
   });
 
   it('re-sync replaces the earlier events instead of duplicating them', async () => {

@@ -1,6 +1,8 @@
-// The student's tools: read-only functions over the services students already use, built for one
-// signed-in student, filtered by student type (TOOL_AUDIENCE in chatbot.rules.js), and wrapped as
-// LangChain tools. The wrapping is the only LangChain part; the tools themselves are plain objects.
+// The student's tools: functions over the services students already use, built for one signed-in
+// student, filtered by student type (TOOL_AUDIENCE in chatbot.rules.js), and wrapped as LangChain
+// tools. The wrapping is the only LangChain part; the tools themselves are plain objects. They read,
+// except the three that prepare an action (propose_room_booking, draft_advisor_message,
+// propose_calendar_event): those save a proposal the student confirms on a card (actions/), and change nothing else.
 import { AppError } from '../../../core/errors/AppError.js';
 import { loadPackage } from '../../../config/chatbot.js';
 import { toolActivity, toolNamesFor, toolResultText } from '../chatbot.rules.js';
@@ -12,6 +14,11 @@ import { requestsTools } from './requests.tools.js';
 import { financesTools } from './finances.tools.js';
 import { academicTools } from './academic.tools.js';
 import { accountTools } from './account.tools.js';
+import { livingPlanTools } from './livingPlan.tools.js';
+import { roomsTools } from './rooms.tools.js';
+import { messagesTools } from './messages.tools.js';
+import { calendarTools } from './calendar.tools.js';
+import { CARD } from './common.js';
 
 export const ALL_TOOLS = [
   ...termsTools,
@@ -22,6 +29,10 @@ export const ALL_TOOLS = [
   ...financesTools,
   ...academicTools,
   ...accountTools,
+  ...livingPlanTools,
+  ...roomsTools,
+  ...messagesTools,
+  ...calendarTools,
 ];
 
 // The tool definitions this student type gets
@@ -50,6 +61,19 @@ export function withProgress(definitions, onStep) {
   }));
 }
 
+// The same definitions, putting the card a tool attached to its result (common.js withCard) into
+// cards, for the widget to draw under the answer. The model's copy of the result never has it.
+export function withCards(definitions, cards) {
+  return definitions.map((definition) => ({
+    ...definition,
+    run: async (ctx, input) => {
+      const result = await definition.run(ctx, input);
+      if (result?.[CARD]) cards.push(result[CARD]);
+      return result;
+    },
+  }));
+}
+
 // Runs one tool for this student and returns what the model reads: the result as JSON text, or
 // { error } when the service refused (the assistant then explains it, e.g. "your schedule isn't
 // ready yet"). An unexpected error is logged and hidden from the model.
@@ -65,7 +89,7 @@ export async function runTool(definition, ctx, input) {
 }
 
 // The definitions as LangChain tools bound to one student: ctx = { user (req.user), profile
-// (users.service getProfile) }. Called by agent/agent.js only, so nothing else needs LangChain.
+// (users.service getProfile), chatId (the chat the answer goes to, for proposals) }. Called by agent/agent.js only, so nothing else needs LangChain.
 export async function toLangChainTools(definitions, ctx) {
   const { tool } = await loadPackage('@langchain/core/tools');
   return definitions.map((definition) =>

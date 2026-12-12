@@ -486,6 +486,58 @@ export async function findStudentsWithSubmittedPlans(studentObjectIds) {
   return new Set(plans.map((plan) => String(plan.student)));
 }
 
+// The Living plan (plan_recovery module): a student's ACCEPTED plan, read-only, with everything
+// needed to compare it with what really happened. null when the student has no accepted plan or
+// the viewer may not see it (the same rule as viewing the plan, canViewPlan). Never changes the plan.
+export async function getAcceptedPlanForRecovery(viewer, studentId) {
+  const student = await findStudentByStudentId(studentId);
+  if (!student) return null;
+  const plan = await GraduationPlan.findOne({ student: student._id, status: 'Accepted' }).lean();
+  if (!plan || !canViewPlan(viewer, plan, assignedAdvisorIdOf(student))) return null;
+  return recoveryDataOf(student, plan);
+}
+
+// The Living plan's drift check (a scheduled job, no logged-in viewer): the university IDs of the
+// active students who have an accepted plan. Read-only.
+export async function listStudentsWithAcceptedPlans() {
+  const plans = await GraduationPlan.find({ status: 'Accepted' }).select('student').lean();
+  const students = await findStudents({ _id: { $in: plans.map((plan) => plan.student) }, isActive: true });
+  return students.map((student) => student.studentId);
+}
+
+// The same data as getAcceptedPlanForRecovery, for the drift check job (system, not a user).
+// null when the student has no accepted plan. Never changes the plan.
+export async function getAcceptedPlanForDriftCheck(studentId) {
+  const student = await findStudentByStudentId(studentId);
+  if (!student) return null;
+  const plan = await GraduationPlan.findOne({ student: student._id, status: 'Accepted' }).lean();
+  return plan ? recoveryDataOf(student, plan) : null;
+}
+
+async function recoveryDataOf(student, plan) {
+  const current = pickCurrentTerm(await listTerms());
+  const context = await loadPlanningContext(student, plan.extraSemesters ?? 0);
+  return {
+    plan: { id: plan._id, terms: plan.terms, acceptedAt: plan.decision?.decidedAt ?? null },
+    student: {
+      _id: student._id,
+      studentId: student.studentId,
+      fullName: student.fullName,
+      major: student.major,
+      currentSemester: student.currentSemester,
+      academicStanding: student.academicStanding,
+      advisorId: assignedAdvisorIdOf(student),
+    },
+    current: { academicYear: current.academicYear, season: current.season },
+    places: context.places,
+    hourLimits: context.hourLimits,
+    curriculum: context.curriculum,
+    passedCodes: context.passedCodes,
+    currentCodes: context.currentCodes,
+    failedAttempts: context.failedAttempts.map(({ courseCode, grade }) => ({ courseCode, grade })),
+  };
+}
+
 // --- Response ----------------------------------------------------------------
 
 // The Advisor who created the plan, as { id, name, email } (the shape of req.user), plus the one

@@ -80,7 +80,7 @@ export function buildRecurringEvent(slot, period, { timeZone, termId }) {
     reminders: { useDefault: true },
     // Lets anyone tell the app's events apart from the student's own
     extendedProperties: {
-      private: { source: 'guc-scheduling', termId: String(termId), slotId: String(slot.slotId) },
+      private: { source: SOURCE_SYNC, termId: String(termId), slotId: String(slot.slotId) },
     },
   };
 }
@@ -99,6 +99,89 @@ export function buildCalendarEvents(slots, term, { timeZone, termId }) {
   return slots
     .map((slot) => buildRecurringEvent(slot, period, { timeZone, termId }))
     .filter(Boolean);
+}
+
+// ---------- Reading the student's calendars, and one-time events (the assistant) ----------
+
+// Any of these granted scopes lets the app read the student's events
+const READ_SCOPES = [
+  'https://www.googleapis.com/auth/calendar.events.readonly',
+  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar',
+];
+
+// Whether the scopes Google granted (space-separated) let the app read the student's events
+export function hasReadScope(scope) {
+  const granted = String(scope ?? '').split(/\s+/);
+  return READ_SCOPES.some((needed) => granted.includes(needed));
+}
+
+// The longest range the student's events are read for at once
+export const MAX_RANGE_DAYS = 31;
+
+// Days from one "YYYY-MM-DD" to another, both included (1 for the same day)
+export const daysInRange = (fromYmd, toYmd) => Math.round((toUtc(toYmd) - toUtc(fromYmd)) / 86_400_000) + 1;
+export const isRangeTooLong = (fromYmd, toYmd) => daysInRange(fromYmd, toYmd) > MAX_RANGE_DAYS;
+
+// "HH:mm" -> minutes since midnight
+const minutes = (hhmm) => {
+  const [hours, mins] = String(hhmm).split(':').map(Number);
+  return hours * 60 + mins;
+};
+export const isEndAfterStart = (startTime, endTime) => minutes(endTime) > minutes(startTime);
+
+// Where an event the app created came from (extendedProperties.private.source)
+export const SOURCE_SYNC = 'guc-scheduling'; // the weekly classes (buildRecurringEvent)
+export const SOURCE_ASSISTANT = 'guc-assistant'; // added from the assistant (buildOneOffEvent)
+
+// A Google event as the assistant reads it: what, when, where and which calendar. No description,
+// attendees or links, so as little of the student's personal data as possible reaches the model.
+// start/end: "YYYY-MM-DDTHH:mm" in the university timezone for a timed event, "YYYY-MM-DD" for an
+// all-day one (Google's end date of an all-day event is the day after, so it is moved back a day).
+export function toEventSummary(event, calendar, timeZone) {
+  const allDay = Boolean(event.start?.date);
+  const at = (point) => (point?.dateTime ? localDateTime(point.dateTime, timeZone) : point?.date ?? null);
+  return {
+    title: event.summary || '(no title)',
+    start: at(event.start),
+    end: allDay && event.end?.date ? addDays(event.end.date, -1) : at(event.end),
+    allDay,
+    ...(event.location ? { location: event.location } : {}),
+    calendar,
+    ...(event.extendedProperties?.private?.source === SOURCE_SYNC ? { gucClass: true } : {}),
+  };
+}
+
+// "2026-12-15T13:00:00+02:00" -> "2026-12-15T13:00" in the timezone
+export function localDateTime(instant, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    })
+      .formatToParts(new Date(instant))
+      .map(({ type, value }) => [type, value])
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+// Several calendars' event summaries as one list in start order (an all-day event first on its day)
+export function mergeEvents(lists) {
+  return lists.flat().sort((a, b) => String(a.start).localeCompare(String(b.start)));
+}
+
+// One event that does not repeat (a quiz, a meeting), in the university timezone.
+// input: { title, date: 'YYYY-MM-DD', startTime: 'HH:mm', endTime: 'HH:mm', location?, notes? }
+export function buildOneOffEvent({ title, date, startTime, endTime, location, notes }, { timeZone }) {
+  return {
+    summary: title,
+    location: location || undefined,
+    description: [notes, 'Added from the GUC scheduling assistant.'].filter(Boolean).join('\n\n'),
+    start: { dateTime: `${date}T${startTime}:00`, timeZone },
+    end: { dateTime: `${date}T${endTime}:00`, timeZone },
+    reminders: { useDefault: true },
+    extendedProperties: { private: { source: SOURCE_ASSISTANT } },
+  };
 }
 
 // The OAuth state expires so an old consent link cannot be replayed

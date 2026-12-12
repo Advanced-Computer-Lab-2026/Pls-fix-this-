@@ -8,9 +8,19 @@ export const UNIVERSITY_TIMEZONE = 'Africa/Cairo';
 // The name of the calendar the app creates in the student's Google account
 export const CALENDAR_NAME = 'GUC Schedule';
 
-// Least privilege: the app can only create its own secondary calendars and manage the events on
-// them. It cannot read or change the student's other calendars, and never sees a password.
-export const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
+// Least privilege, two scopes:
+// - app.created: the app creates its own secondary calendar ("GUC Schedule") and manages the events
+//   on it (the weekly classes, and the events the assistant adds once the student confirms);
+// - events.readonly: the assistant can read the events of the student's own calendars, to answer
+//   "what's on my calendar?" or "am I free on Tuesday?". It can never change or delete them.
+// The app never sees a password.
+export const APP_CREATED_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
+export const EVENTS_READ_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';
+export const GOOGLE_SCOPES = [APP_CREATED_SCOPE, EVENTS_READ_SCOPE];
+export const GOOGLE_SCOPE = GOOGLE_SCOPES.join(' ');
+
+// The student's main Google calendar (Google's alias for it)
+export const PRIMARY_CALENDAR = 'primary';
 
 // How long the student has to finish the Google consent screen
 export const OAUTH_STATE_TTL_MINUTES = 10;

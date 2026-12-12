@@ -14,6 +14,7 @@ import {
   compactResult,
   describeTerm,
   extractLinks,
+  withToolPages,
   inEGP,
   nextTermAfter,
   pageAt,
@@ -66,24 +67,33 @@ const NORMAL_PROFILE = {
 };
 
 describe('tools per student type', () => {
-  it('gives a normal student the swap tool and none of the advising-only tools', () => {
+  it('gives a normal student the swap tool and the study rooms, and none of the advising-only tools', () => {
     assert.deepEqual(toolNamesFor('normal').sort(), [
+      'find_free_rooms',
       'get_course_catalogue',
       'get_course_details',
       'get_my_courses',
+      'get_my_google_calendar',
+      'get_my_room_bookings',
       'get_my_timetable',
       'get_notifications',
       'get_swap_options',
       'get_terms',
+      'propose_calendar_event',
+      'propose_room_booking',
     ]);
   });
 
   it('gives an advising student every tool except the swap tool', () => {
     const names = toolNamesFor('advising');
     assert.ok(!names.includes('get_swap_options'));
-    for (const name of ['get_payment_requests', 'get_wallet', 'get_academic_history', 'get_transcript', 'get_terms']) {
+    for (const name of ['get_payment_requests', 'get_wallet', 'get_academic_history', 'get_transcript', 'get_terms', 'propose_room_booking', 'draft_advisor_message', 'get_my_google_calendar', 'propose_calendar_event']) {
       assert.ok(names.includes(name), name);
     }
+  });
+
+  it('lets only advising students draft a message to an advisor (normal students have none)', () => {
+    assert.ok(!toolNamesFor('normal').includes('draft_advisor_message'));
   });
 
   it('has exactly one definition for every tool in TOOL_AUDIENCE', () => {
@@ -96,9 +106,19 @@ describe('tools per student type', () => {
       assert.equal(tool.schema.type, 'object', tool.name);
       assert.equal(tool.schema.additionalProperties, false, `${tool.name} must refuse extra input`);
       for (const property of Object.keys(tool.schema.properties)) {
-        assert.doesNotMatch(property, /student|user|id$/i, `${tool.name}.${property}`);
+        if (`${tool.name}.${property}` === 'propose_room_booking.classmateIds') continue; // the next test
+        assert.doesNotMatch(property, /student|user|ids?$/i, `${tool.name}.${property}`);
       }
     }
+  });
+
+  // The one input that names other people: the classmates of a room booking, by their student IDs,
+  // exactly as the Book a room page takes them. It never chooses whose data is read or who books
+  it('takes other students only as the classmates of a proposed room booking', () => {
+    const withPeople = ALL_TOOLS.flatMap((tool) =>
+      Object.keys(tool.schema.properties).filter((property) => /ids?$/i.test(property)).map((property) => `${tool.name}.${property}`)
+    );
+    assert.deepEqual(withPeople, ['propose_room_booking.classmateIds']);
   });
 });
 
@@ -193,6 +213,16 @@ describe('links in answers', () => {
     const { reply, links } = extractLinks(text, advisingLinks);
     assert.deepEqual(links, []);
     assert.equal(reply, 'Students Google Bill Swap');
+  });
+
+  it("ends a Living plan answer with a link to its page, once, and never for a student who can't open it", () => {
+    const living = { label: 'Living plan', to: '/my-graduation-plan/living-plan' };
+    const written = [{ label: 'Payment requests', to: '/payment-requests' }];
+    assert.deepEqual(withToolPages(written, ['get_living_plan', 'preview_living_plan_path'], advisingLinks), [...written, living]);
+    assert.deepEqual(withToolPages([living], ['get_living_plan'], advisingLinks), [living]);
+    assert.deepEqual(withToolPages([], ['get_schedule'], advisingLinks), []);
+    const normalLinks = linkablePages(pagesFor(SITE_PAGES, 'normal'));
+    assert.deepEqual(withToolPages([], ['get_living_plan'], normalLinks), []);
   });
 
   it('links a course details page and lists each page once', () => {

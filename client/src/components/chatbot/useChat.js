@@ -8,6 +8,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { sameStep } from './chatSteps.js';
+import { replacedOpenCards } from './ActionCard.jsx';
 
 export const CHAT_ID_KEY = 'advisely.chatbot.chatId';
 
@@ -89,9 +90,13 @@ export function useChat() {
       try {
         const body = { message, pagePath: location.pathname };
         if (chatId.current) body.chatId = chatId.current;
-        const { reply, links, chatId: answeredIn } = await api.stream('/chatbot/messages/stream', body, onEvent);
+        const { reply, links, cards, chatId: answeredIn } = await api.stream('/chatbot/messages/stream', body, onEvent);
         if (answeredIn) setChatId(answeredIn);
-        setMessages((list) => [...list, { role: 'assistant', content: reply, links }]);
+        // fresh: drawn from data loaded just now (a card from an earlier visit offers to reload it)
+        setMessages((list) => [
+          ...replacedOpenCards(list, cards),
+          { role: 'assistant', content: reply, links, cards: cards ?? [], fresh: true },
+        ]);
         return true;
       } catch (err) {
         setMessages((list) => list.slice(0, -1));
@@ -105,6 +110,22 @@ export function useChat() {
     [location.pathname]
   );
 
+  // A card's action was confirmed or discarded ({ card, message } from /chatbot/actions/…): the card
+  // keeps its new state in the chat (so a newer card of the same kind never marks a sent one as
+  // replaced), and the outcome line the server added to the chat ("Done: …") is shown at the end
+  const applyAction = useCallback(({ card, message } = {}) => {
+    setMessages((list) => {
+      const updated = card
+        ? list.map((item) =>
+            item.cards?.some((c) => c?.actionId === card.actionId)
+              ? { ...item, cards: item.cards.map((c) => (c?.actionId === card.actionId ? card : c)) }
+              : item
+          )
+        : list;
+      return message ? [...updated, { role: 'assistant', links: [], cards: [], ...message }] : updated;
+    });
+  }, []);
+
   // "New chat": empties the panel and forgets this tab's chat at once; the server copy is deleted in
   // the background (if that fails, it expires after 30 days, and no tab can reach it any more)
   const newChat = useCallback(() => {
@@ -115,5 +136,5 @@ export function useChat() {
     if (id) api.del(`/chatbot/chats/${id}`).catch(() => {});
   }, []);
 
-  return { messages, status, steps, error, load, send, newChat };
+  return { messages, status, steps, error, load, send, newChat, applyAction };
 }

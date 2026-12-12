@@ -70,7 +70,7 @@ export const SITE_PAGES = [
     where: 'the menu bar → My schedule',
     audience: 'both',
     about:
-      'The weekly timetable: each class with its course, type (lecture, tutorial, lab), time and room. Buttons: Print, Download PDF, and Sync with Google Calendar (once the schedule is Processed). Advising students: while the schedule is Ready for Student Review, the Slot Change Request button (click the class to change, optionally pick preferred times and write a note, then Send request), and the Change requests tab to follow or Withdraw requests.',
+      'The weekly timetable: each class with its course, type (lecture, tutorial, lab), time and room. Buttons: Print, Download PDF, and Sync with Google Calendar (once the schedule is Processed; it also lets the assistant read their Google Calendar and add events they confirm), and Disconnect under it once connected. Advising students: while the schedule is Ready for Student Review, the Slot Change Request button (click the class to change, optionally pick preferred times and write a note, then Send request), and the Change requests tab to follow or Withdraw requests.',
   },
   {
     id: 'my-courses',
@@ -182,6 +182,42 @@ export const SITE_PAGES = [
     where: 'the menu bar → Graduation plan',
     audience: 'advising',
     about: 'The graduation plan the coordinator accepted: the courses planned in each coming term. Empty until a plan is accepted.',
+  },
+  {
+    id: 'living-plan',
+    path: '/my-graduation-plan/living-plan',
+    label: 'Living plan',
+    where: 'Graduation plan → the Living plan card → See your path',
+    audience: 'advising',
+    about:
+      'When a planned course was failed, dropped or not taken: where each one can go instead, the recommended pick, the new graduation term, "what if a course doesn\'t go well?", and the Continue with this path button that saves the path and tells the advisor.',
+  },
+  {
+    id: 'study-rooms',
+    path: '/study-rooms',
+    label: 'Book a room',
+    where: 'the menu bar → Study rooms → Book a room',
+    audience: 'both',
+    about:
+      'Book an empty study room of buildings C and D for one slot (period) of a day, up to 7 days ahead (no Fridays): pick the day and the slot, filter by building, part and floor, click a free room, add classmates by student ID with Add a classmate (8 students at most), then Book for N students. Everyone in the group gets a confirmation email. At most 2 bookings a day, one room per slot. The assistant can also check free rooms and prepare a booking for the student to confirm.',
+  },
+  {
+    id: 'my-room-bookings',
+    path: '/study-rooms/mine',
+    label: 'My bookings',
+    where: 'the menu bar → Study rooms → My bookings',
+    audience: 'both',
+    about:
+      'The study rooms booked for the student, by them or by a classmate: Upcoming and Past tabs. Cancel booking (the student who booked it) or Leave (a classmate in the group). A class later scheduled in the room cancels the booking, with an email.',
+  },
+  {
+    id: 'messages',
+    path: '/messages',
+    label: 'Messages',
+    where: 'the speech-bubble icon beside the notifications bell (top right)',
+    audience: 'advising',
+    about:
+      'The private chat with the advisor (Message my advisor starts it). The advisor gets an email for each message. A message can be edited or deleted until the advisor has seen it. A chat with a former advisor stays read-only; during a sick-leave cover the chat is with the temporary advisor. The assistant can also draft a message for the student to check and send.',
   },
 ];
 

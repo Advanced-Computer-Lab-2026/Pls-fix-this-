@@ -52,6 +52,8 @@ const ITEMS = {
   // Team 5: graduation plans (reqs 110-114)
   graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'graduation' },
   myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'graduation' },
+  // Extra feature: accepted plans compared with what happened, most urgent first
+  livingPlans: { to: '/living-plans', label: 'Living plans', icon: 'history' },
   // Study rooms: any student books an empty room; the administrator manages rooms and bookings
   bookRoom: { to: '/study-rooms', label: 'Book a room', icon: 'room' },
   myRoomBookings: { to: '/study-rooms/mine', label: 'My bookings', icon: 'terms' },
@@ -85,7 +87,7 @@ const MENUS = {
     'examsGroup',
     'studyRooms',
   ],
-  advisor: ['home', 'advising', 'graduationPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
+  advisor: ['home', 'advising', 'graduationPlans', 'livingPlans', 'slotChanges', 'sickLeaveGroup', 'profile'],
   // Assigning students is the last step of building a template (opened from Schedule templates), not a menu page
   coordinator: ['home', 'dashboard', 'students', 'advisorsGroup', 'templates', 'slotChanges', 'removals', 'extraHoursGroup', 'exitExams', 'graduationPlans', 'backToBackRequests', 'activity', 'profile'],
   administrator: ['home', 'students', 'accounts', 'terms', 'courses', 'offerings', 'templates', 'activity', 'financialRecords', 'adminExams', 'roomsAdmin', 'profile'],

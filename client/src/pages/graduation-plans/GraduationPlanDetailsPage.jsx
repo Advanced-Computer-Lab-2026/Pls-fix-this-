@@ -7,6 +7,7 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Button, ConfirmDialog, Field, Notice, Panel, Skeleton, TextArea, useToast } from '../../components/ui';
 import { Bach, PlanView } from './GraduationPlanTab.jsx';
+import { PlanSwitch } from './PlanSwitch.jsx';
 import './graduationPlans.css';
 
 export function GraduationPlanDetailsPage() {
@@ -37,6 +38,11 @@ export function GraduationPlanDetailsPage() {
         title={plan ? `${plan.student.fullName} · ${plan.student.studentId}` : 'Graduation plan'}
         subtitle={plan && `Graduation plan · ${plan.student.major}`}
         back={back}
+        actions={
+          plan?.status === 'Accepted' && (
+            <PlanSwitch current="accepted" studentId={plan.student.studentId} testId="graduation-plan-switch" />
+          )
+        }
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {!error && !plan && <Skeleton width="100%" height="20rem" radius="var(--radius-lg)" />}

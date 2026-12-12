@@ -24,6 +24,9 @@ const calendarConnectionSchema = new Schema(
 
     // AES-256-GCM ciphertext; never sent to any client
     refreshTokenEnc: { type: String, select: false },
+    // The scopes Google granted, space-separated. Connections made before the assistant could read
+    // calendars have none and are asked to reconnect for that (rules hasReadScope).
+    scope: { type: String },
     // The secondary calendar the app created in the student's account
     calendarId: { type: String },
 

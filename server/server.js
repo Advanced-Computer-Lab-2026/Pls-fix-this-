@@ -8,6 +8,7 @@ import { startScheduledJobs, DAY, HOUR } from './src/shared/services/scheduler.s
 import { endDueLeaves } from './src/modules/advisor-leaves/advisor-leaves.service.js';
 import { probationWarningJob } from './src/modules/probation-warnings/probation-warnings.service.js';
 import { deadlineReminderJob } from './src/modules/deadline-reminders/deadline-reminders.service.js';
+import { driftCheckJob } from './src/modules/plan_recovery/plan_recovery.service.js';
 import { roomBookingJob } from './src/modules/room-bookings/room-bookings.service.js';
 import { clashReminderJob } from './src/modules/exams/exams.service.js';
 
@@ -29,6 +30,9 @@ async function bootstrap() {
     { name: 'deadline-reminders', everyMs: 6 * HOUR, run: deadlineReminderJob },
     // Sprint 3: sick leaves whose return date has come end, and their students go back to their advisor
     { name: 'advisor-leaves', everyMs: HOUR, run: () => endDueLeaves() },
+    // Extra feature (Living plan): students whose accepted graduation plan went off track, and their
+    // advisors, are told once per new off-plan course
+    { name: 'plan-drift-check', everyMs: 3 * HOUR, run: driftCheckJob },
     // Study-room bookings: reminders about an hour before, and bookings a new class now uses are cancelled
     { name: 'room-bookings', everyMs: HOUR / 4, run: roomBookingJob },
     // Exam clashes: open cases close to their deadline remind the student and the advisor (once)
