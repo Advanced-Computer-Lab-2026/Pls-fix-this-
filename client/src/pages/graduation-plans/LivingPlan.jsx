@@ -5,7 +5,6 @@
 // path next to the accepted plan. They can also try "what if I fail a course this term?" without
 // saving anything. Their Advisor sees the chosen path read-only and can mark it as seen.
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { Button, Dialog, Icon, Notice, Skeleton } from '../../components/ui';
@@ -48,44 +47,13 @@ export function LivingPlanLink({ studentId, testId = 'living-plan-link' }) {
   if (recovery === undefined) return <Skeleton width="100%" height="10rem" radius="var(--radius-lg)" />;
   if (!recovery) return null;
 
-  const to = livingPlanPath(isStudent, studentId);
-  if (recovery.status === 'onTrack') {
-    const term = graduationTermOf(recovery.original.terms);
-    return (
-      <section className="lp lp-preview" data-testid={testId} aria-label="Living plan">
-        <div className="lp-ontrack">
-          <span className="lp-ontrack-icon" aria-hidden="true">
-            <Icon name="check" size={20} />
-          </span>
-          <div className="lp-ontrack-body">
-            <p className="lp-ontrack-title">{isStudent ? "You're right on track" : 'On track'}</p>
-            <p className="lp-muted">Everything so far went as planned{term ? `: graduation stays in ${term}` : ''}.</p>
-          </div>
-          {isStudent && (
-            <Link to={to} className="lp-go is-quiet" data-testid={`${testId}-open`}>
-              What if a course doesn&apos;t go well?
-              <Icon name="chevron-right" size={18} />
-            </Link>
-          )}
-        </div>
-      </section>
-    );
-  }
+  // On track there is nothing to tell: the what-if button sits at the top of the page instead
+  if (recovery.status === 'onTrack') return null;
 
   return (
     <section className="lp lp-preview" data-testid={testId} aria-label="Living plan">
-      <Hero
-        recovery={recovery}
-        isStudent={isStudent}
-        saved={Boolean(recovery.savedAt)}
-        testId={testId}
-        action={
-          <Link to={to} className="lp-go" data-testid={`${testId}-open`}>
-            {isStudent ? (recovery.savedAt ? 'See your path' : 'See your path and choose') : "See the student's path"}
-            <Icon name="chevron-right" size={18} />
-          </Link>
-        }
-      />
+      {/* No button here: the plan switch at the top of the page opens the Living plan */}
+      <Hero recovery={recovery} isStudent={isStudent} saved={Boolean(recovery.savedAt)} testId={testId} />
     </section>
   );
 }
@@ -273,10 +241,14 @@ function Hero({ recovery, isStudent, saved, testId, action = null }) {
 // is saved, nobody is told). Only the newest answer is shown, so a slow reply never overwrites it.
 
 // The page opens "what if" in a side dialog; the assistant's card shows the same panel inline
-function WhatIf({ recovery, testId }) {
+// label: the button's words (the graduation plan page asks it the student's way)
+export function WhatIf({ recovery, testId, label = "What if a course doesn't go well?" }) {
   const whatIf = useWhatIf(recovery);
   const [open, setOpen] = useState(false);
-  if (!whatIf.candidates.length) return null;
+  // Nothing planned for the running term (the plan starts later): the sheet says when it opens up
+  const nextTerm = whatIf.candidates.length
+    ? null
+    : [...recovery.original.terms].sort((a, b) => a.order - b.order).find((t) => t.phase === 'ahead')?.name;
   return (
     <>
       <button
@@ -287,7 +259,7 @@ function WhatIf({ recovery, testId }) {
         data-testid={`${testId}-what-if`}
       >
         <Icon name="shield" size={16} />
-        What if a course doesn&apos;t go well?
+        {label}
       </button>
       <Dialog
         open={open}
@@ -297,7 +269,19 @@ function WhatIf({ recovery, testId }) {
         cancelLabel="Close"
         onClose={() => setOpen(false)}
       >
-        <WhatIfPanel recovery={recovery} whatIf={whatIf} testId={testId} />
+        {whatIf.candidates.length ? (
+          <WhatIfPanel recovery={recovery} whatIf={whatIf} testId={testId} />
+        ) : (
+          <div className="lp-wi">
+            <div className="lp-wi-empty" data-testid={`${testId}-what-if-none`}>
+              <Icon name="terms" size={22} />
+              <span>
+                Your plan has no courses in {recovery.currentTerm?.name ?? 'this term'}, so there is nothing to try yet.
+                {nextTerm ? ` Come back once ${nextTerm} starts to try its courses.` : ''}
+              </span>
+            </div>
+          </div>
+        )}
       </Dialog>
     </>
   );

@@ -4,6 +4,7 @@ import { api } from '../../lib/api.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { EmptyState, Notice, Skeleton } from '../../components/ui';
 import { PlanView } from './GraduationPlanTab.jsx';
+import { PlanSwitch } from './PlanSwitch.jsx';
 import './graduationPlans.css';
 
 export function MyGraduationPlanPage() {
@@ -26,6 +27,7 @@ export function MyGraduationPlanPage() {
       <PageHeader
         title="Graduation plan"
         subtitle="The courses you will take in each term until you graduate, as accepted by the Coordinator."
+        actions={plan && <PlanSwitch current="accepted" testId="my-graduation-plan-switch" />}
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {!error && plan === undefined && <Skeleton width="100%" height="20rem" radius="var(--radius-lg)" />}
