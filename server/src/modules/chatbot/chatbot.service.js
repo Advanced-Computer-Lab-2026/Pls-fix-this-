@@ -17,6 +17,7 @@ import {
   lastUserMessage,
   pagesFor,
   trimHistory,
+  withToolPages,
 } from './chatbot.rules.js';
 import { SITE_PAGES, linkablePages } from './knowledge/sitePages.js';
 import { retrieveKnowledge } from './knowledge/retriever.js';
@@ -54,7 +55,10 @@ export async function answerQuestion(user, { message, pagePath }, history = [], 
     tools: withCards(withProgress(toolsFor(profile.studentType), onStep), cards),
     ctx: { user, profile },
   });
-  const { reply, links } = extractLinks(text, linkablePages(pages));
+  const linkable = linkablePages(pages);
+  const { reply, links: written } = extractLinks(text, linkable);
+  // An answer from a tool about one page (the Living plan) always ends with a link to that page
+  const links = guardrail ? written : withToolPages(written, toolCalls, linkable);
   return { reply: reply || NO_ANSWER, links, cards: guardrail ? [] : dedupeCards(cards), toolCalls, guardrail };
 }
 

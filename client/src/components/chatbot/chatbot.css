@@ -1214,6 +1214,435 @@ rect.chat-mermaid-askable:hover {
   box-shadow: none;
 }
 
+/* The Living plan told one subject at a time: a row of steps, then the card of the step shown */
+.chat-lp-flow {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.chat-lp-flow > .chat-lp.lp {
+  animation: chat-lp-in 220ms ease-out;
+}
+
+@keyframes chat-lp-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* The steps: a numbered dot each, ticked once passed; each one opens its card */
+.chat-lp-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0 var(--space-1);
+  list-style: none;
+}
+
+.chat-lp-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-caption-size);
+  cursor: pointer;
+}
+
+.chat-lp-dot:disabled {
+  cursor: default;
+}
+
+.chat-lp-dot-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--color-separator);
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-lp-dot.is-done .chat-lp-dot-mark {
+  border-color: transparent;
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+}
+
+.chat-lp-dot.is-current {
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.chat-lp-dot.is-current .chat-lp-dot-mark {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.chat-lp-dot:not(:disabled):hover {
+  color: var(--tone-accent-fg);
+}
+
+.chat-lp-dot:focus-visible,
+.chat-lp-chip:focus-visible,
+.chat-lp-pill:focus-visible,
+.chat-lp-ai:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.chat-lp-intro {
+  margin: 0;
+}
+
+.chat-lp-head.is-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.chat-lp-head-text {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* ✨: ask Vota about this card */
+.chat-lp-ai {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--color-separator);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tone-accent-fg);
+  cursor: pointer;
+}
+
+.chat-lp-ai:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.chat-lp-ai:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Graduation in one line; it flashes when a tapped option changes it. Green is kept for two things
+   only: the On time tag and the Saved tick; a late graduation is tinted amber */
+.chat-lp-grad {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+}
+
+.chat-lp-grad.is-late {
+  background: color-mix(in srgb, var(--tone-warning-bg) 70%, var(--color-surface-sunken));
+}
+
+.chat-lp-grad.is-flash {
+  animation: chat-lp-flash 900ms ease-out;
+}
+
+@keyframes chat-lp-flash {
+  0% {
+    box-shadow: 0 0 0 0 var(--color-accent);
+    transform: scale(1);
+  }
+  30% {
+    box-shadow: 0 0 0 3px var(--color-accent);
+    transform: scale(1.015);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    transform: scale(1);
+  }
+}
+
+.chat-lp-grad-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.chat-lp-grad.is-late .chat-lp-grad-icon {
+  color: var(--tone-warning-fg);
+}
+
+.chat-lp-grad-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-lp-grad-term {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.chat-lp-grad .lp-muted {
+  font-size: var(--text-caption-size);
+}
+
+/* One course: code, name and tag; old term struck out -> new term; why; the options as chips */
+.chat-lp-course {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.chat-lp-course-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+}
+
+.chat-lp-code,
+.chat-lp-pill {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.chat-lp-code {
+  font-weight: 700;
+}
+
+.chat-lp-course-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.chat-lp .lp-tag.is-danger {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-fg);
+}
+
+.chat-lp-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin: 0;
+}
+
+.chat-lp-move strong {
+  animation: chat-lp-in 220ms ease-out;
+}
+
+.chat-lp-reason,
+.chat-lp-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-footnote-size);
+}
+
+.chat-lp-reason > svg,
+.chat-lp-hint > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.chat-lp-reason > svg {
+  color: var(--color-text-secondary);
+}
+
+.chat-lp-hint {
+  color: var(--color-text-secondary);
+}
+
+.chat-lp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chat-lp-chip {
+  display: grid;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out);
+}
+
+.chat-lp-chip:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.chat-lp-chip.is-on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.chat-lp-chip:disabled:not(.is-on) {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.chat-lp-chip-term {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-footnote-size);
+  font-weight: 650;
+}
+
+.chat-lp-chip-cost {
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+}
+
+.chat-lp-chip.is-late .chat-lp-chip-cost {
+  color: var(--tone-warning-fg);
+}
+
+/* The final path: the coming terms left to right, each with the courses moved into it */
+.chat-lp-timeline-wrap {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.chat-lp-timeline {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 0 var(--space-1);
+  overflow-x: auto;
+  list-style: none;
+}
+
+.chat-lp-term {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 104px;
+  padding: var(--space-2);
+  border-top: 3px solid var(--color-separator);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+
+.chat-lp-term.is-grad {
+  border-top-color: var(--color-text);
+}
+
+.chat-lp-term-name {
+  font-size: var(--text-caption-size);
+  font-weight: 650;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.chat-lp-term-grad {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text);
+  font-size: var(--text-caption-size);
+  font-weight: 650;
+}
+
+.chat-lp-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chat-lp-pill {
+  padding: 1px 8px;
+  border: 1px solid var(--color-separator);
+  border-radius: 999px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+}
+
+.chat-lp-pill.is-issue {
+  border-color: var(--color-accent);
+  color: var(--tone-accent-fg);
+  font-weight: 650;
+}
+
+button.chat-lp-pill {
+  cursor: pointer;
+}
+
+button.chat-lp-pill:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+}
+
+.chat-lp-warnings {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* Saved: a tick pops in front of the headline */
+.chat-lp-title.is-saved {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chat-lp-saved-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tone-success-bg);
+  color: var(--tone-success-fg);
+}
+
+.chat-lp-title.is-pop .chat-lp-saved-mark {
+  animation: chat-lp-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes chat-lp-pop {
+  from {
+    transform: scale(0);
+  }
+}
+
+.chat-lp-main {
+  width: 100%;
+  justify-content: center;
+}
+
+.chat-lp-undo {
+  justify-self: start;
+}
+
 .chat-lp-head {
   display: grid;
   gap: var(--space-1);
@@ -1254,35 +1683,6 @@ rect.chat-mermaid-askable:hover {
   color: var(--color-text-secondary);
 }
 
-.chat-lp-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.chat-lp-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--color-separator);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-footnote-size);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.chat-lp-tab:hover,
-.chat-lp-tab.is-on {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  color: var(--tone-accent-fg);
-}
-
-.chat-lp-tab:focus-visible,
 .lp-sbs-switch button:focus-visible,
 .lp-course.is-pickable:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -1314,10 +1714,6 @@ rect.chat-mermaid-askable:hover {
 .chat-lp-confirm p {
   margin: 0;
   font-size: var(--text-footnote-size);
-}
-
-.chat-lp-open {
-  justify-self: start;
 }
 
 .lp-ask {
@@ -1432,6 +1828,8 @@ rect.chat-mermaid-askable:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .chat-panel,
+  .chat-lp-flow > .chat-lp.lp,
+  .chat-lp-grad.is-flash,
   .chat-lp * {
     animation: none;
   }

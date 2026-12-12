@@ -242,6 +242,25 @@ export function extractLinks(text = '', pages = []) {
   return { reply: reply.trim(), links };
 }
 
+// The page a tool's answer is about: an answer that used the tool always ends with a link to it,
+// even when the model wrote none (e.g. the Living plan cards, then "Open the Living plan")
+export const TOOL_PAGES = {
+  get_living_plan: '/my-graduation-plan/living-plan',
+  what_if_living_plan: '/my-graduation-plan/living-plan',
+  preview_living_plan_path: '/my-graduation-plan/living-plan',
+};
+
+// links plus the pages of the tools used (toolCalls: their names), each once, only pages the student
+// may open (pages), after the ones the model wrote
+export function withToolPages(links = [], toolCalls = [], pages = []) {
+  const result = [...links];
+  toolCalls.forEach((name) => {
+    const page = pages.find((p) => p.path === TOOL_PAGES[name]);
+    if (page && !result.some((link) => link.to === page.path)) result.push({ label: page.label, to: page.path });
+  });
+  return result;
+}
+
 // ---------- The student ----------
 
 const STANDING_LABELS = { good_standing: 'Good academic standing', probation: 'Academic probation' };
