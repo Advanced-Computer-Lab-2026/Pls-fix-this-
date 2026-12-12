@@ -73,6 +73,7 @@ describe('tools per student type', () => {
       'get_course_catalogue',
       'get_course_details',
       'get_my_courses',
+      'get_my_exam_timetable',
       'get_my_google_calendar',
       'get_my_room_bookings',
       'get_my_timetable',
@@ -81,6 +82,7 @@ describe('tools per student type', () => {
       'get_swap_options',
       'get_terms',
       'propose_calendar_event',
+      'propose_exams_to_calendar',
       'propose_room_booking',
     ]);
   });
@@ -88,7 +90,7 @@ describe('tools per student type', () => {
   it('gives an advising student every tool except the swap tool', () => {
     const names = toolNamesFor('advising');
     assert.ok(!names.includes('get_swap_options'));
-    for (const name of ['get_payment_requests', 'get_wallet', 'get_academic_history', 'get_transcript', 'get_terms', 'propose_room_booking', 'draft_advisor_message', 'get_my_google_calendar', 'propose_calendar_event', 'get_semester_load']) {
+    for (const name of ['get_payment_requests', 'get_wallet', 'get_academic_history', 'get_transcript', 'get_terms', 'propose_room_booking', 'draft_advisor_message', 'get_my_google_calendar', 'propose_calendar_event', 'get_semester_load', 'get_my_exam_timetable', 'propose_exams_to_calendar', 'get_my_exam_clashes', 'get_exam_clash_options', 'propose_exam_clash_choice', 'propose_exam_clash_withdraw']) {
       assert.ok(names.includes(name), name);
     }
   });

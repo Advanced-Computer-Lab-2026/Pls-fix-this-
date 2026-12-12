@@ -92,8 +92,8 @@ export function SemesterLoadCard({ card }) {
           <button
             type="button"
             className="chat-lp-ai"
-            aria-label={`Ask Vota about week ${week.week}`}
-            title={`Ask Vota about week ${week.week}`}
+            aria-label={`Ask VOTA about week ${week.week}`}
+            title={`Ask VOTA about week ${week.week}`}
             onClick={() => ask(`What should I focus on in week ${week.week}?`)}
             disabled={busy}
             data-testid="chat-sl-ask"

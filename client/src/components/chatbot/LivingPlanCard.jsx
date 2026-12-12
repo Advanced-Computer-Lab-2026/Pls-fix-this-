@@ -100,7 +100,7 @@ function Eyebrow({ children }) {
   );
 }
 
-// A ✨ button that asks Vota about what's on the card
+// A ✨ button that asks VOTA about what's on the card
 function AskButton({ label, onClick, disabled, testId }) {
   return (
     <button type="button" className="chat-lp-ai" aria-label={label} title={label} onClick={onClick} disabled={disabled} data-testid={testId}>
@@ -427,7 +427,7 @@ function PathCard({ card, fresh }) {
             </Eyebrow>
             {ask && (
               <AskButton
-                label={`Ask Vota why ${issue.courseCode} goes there`}
+                label={`Ask VOTA why ${issue.courseCode} goes there`}
                 onClick={() => ask(askAboutIssue(issue))}
                 disabled={asking}
                 testId={`${testId}-ask`}

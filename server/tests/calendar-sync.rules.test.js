@@ -5,7 +5,7 @@ import {
   localDate, addDays, firstOccurrence, weeklyUntil, eventTitle, eventDescription,
   buildRecurringEvent, buildCalendarEvents, teachingPeriod, isStateExpired, callbackRedirect,
   hasReadScope, daysInRange, isRangeTooLong, isEndAfterStart, toEventSummary, localDateTime, mergeEvents,
-  buildOneOffEvent, MAX_RANGE_DAYS,
+  buildOneOffEvent, eventKeysOf, MAX_RANGE_DAYS,
 } from '../src/modules/calendar-sync/calendar-sync.rules.js';
 
 const TZ = 'Africa/Cairo';
@@ -173,5 +173,28 @@ describe('calendar-sync rules for the assistant', () => {
     assert.match(event.description, /^Chapters 1-3\n\nAdded from the GUC scheduling assistant\.$/);
     assert.equal(event.extendedProperties.private.source, 'guc-assistant');
     assert.equal(buildOneOffEvent({ title: 't', date: '2026-12-17', startTime: '10:00', endTime: '11:00' }, { timeZone: TZ }).location, undefined);
+  });
+});
+
+describe('calendar-sync rules for adding several events (the exams)', () => {
+  it('builds an all-day event (Google ends it the next day) and saves the key', () => {
+    const event = buildOneOffEvent({ title: 'CSEN 905 Alternate midterm', date: '2027-01-31', allDay: true, key: 'exam:x:2027-01-31:day' }, { timeZone: TZ });
+    assert.deepEqual(event.start, { date: '2027-01-31' });
+    assert.deepEqual(event.end, { date: '2027-02-01' });
+    assert.deepEqual(event.extendedProperties.private, { source: 'guc-assistant', eventKey: 'exam:x:2027-01-31:day' });
+  });
+
+  it('keeps a timed event without a key as before', () => {
+    const event = buildOneOffEvent({ title: 't', date: '2026-12-17', startTime: '10:00', endTime: '11:00' }, { timeZone: TZ });
+    assert.deepEqual(event.extendedProperties.private, { source: 'guc-assistant' });
+  });
+
+  it('collects the keys of the events already added', () => {
+    const keys = eventKeysOf([
+      { extendedProperties: { private: { source: 'guc-assistant', eventKey: 'a' } } },
+      { extendedProperties: { private: { source: 'guc-assistant' } } },
+      {},
+    ]);
+    assert.deepEqual([...keys], ['a']);
   });
 });

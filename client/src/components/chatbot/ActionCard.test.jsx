@@ -1,4 +1,5 @@
-// The cards of what the assistant prepared: a study-room booking and a message to the advisor.
+// The cards of what the assistant prepared: a study-room booking, a message to the advisor, a Google
+// Calendar event, the student's exams for Google Calendar, and a way to sit an exam clash.
 // Nothing is booked or sent until the student presses the card's button and then "Yes"; the edited
 // text is what is sent; the outcome line the server wrote appears in the chat; a reloaded card shows
 // what became of it (booked, sent, failed, discarded, expired) without a button to press again.
@@ -53,6 +54,45 @@ const calendarCard = (extra = {}) => ({
     title: 'CSEN 701 quiz 2', date: '2026-12-17', startTime: '10:00', endTime: '11:00', location: 'C7.203',
     calendarName: 'GUC Schedule', timeZone: 'Africa/Cairo',
   },
+  ...extra,
+});
+
+const examsCard = (extra = {}) => ({
+  type: 'action',
+  variant: 'examEvents',
+  actionId: ACTION,
+  status: 'proposed',
+  details: {
+    events: [
+      { title: 'CSEN 301 Midterm', date: '2026-12-20', startTime: '09:00', endTime: '11:00', notes: 'Databases' },
+      { title: 'CSEN 905 Alternate midterm', date: '2027-01-12', allDay: true },
+    ],
+    count: 2, calendarName: 'GUC Schedule', timeZone: 'Africa/Cairo',
+  },
+  ...extra,
+});
+
+const CLASH_EXAMS = [
+  { courseCode: 'MATH 103', courseName: 'Math I', date: '2026-12-20', startTime: '09:00', endTime: '11:00' },
+  { courseCode: 'CSEN 301', courseName: 'Databases', date: '2026-12-20', startTime: '09:00', endTime: '11:00' },
+];
+const clashCard = (extra = {}) => ({
+  type: 'action',
+  variant: 'examClashChoice',
+  actionId: ACTION,
+  status: 'proposed',
+  details: {
+    kind: 'midterm', exams: CLASH_EXAMS, summary: 'MATH 103 midterm on its final day (2027-01-10) at 10:00-12:00',
+    needsApproval: false, warnings: ['Your MATH 103 grade comes later'], deadline: '2026-12-17',
+  },
+  ...extra,
+});
+const withdrawCard = (extra = {}) => ({
+  type: 'action',
+  variant: 'examClashWithdraw',
+  actionId: ACTION,
+  status: 'proposed',
+  details: { kind: 'midterm', exams: CLASH_EXAMS, summary: 'MATH 103 and CSEN 301 back-to-back (4 hours)', deadline: '2026-12-17' },
   ...extra,
 });
 
@@ -277,5 +317,82 @@ describe('a Google Calendar event card', () => {
     expect(within(card).getByText('The event was not added')).toBeTruthy();
     expect(within(card).getByText(/no longer connected/)).toBeTruthy();
     expect(within(card).queryByTestId('chat-action-go')).toBeNull();
+  });
+});
+
+describe('the exams for Google Calendar', () => {
+  it('lists the exams (an all-day one too) and adds them only after "Yes, add them"', async () => {
+    await openWith(examsCard());
+    const card = screen.getByTestId('chat-action-exams');
+    expect(within(card).getByText('2 exams')).toBeTruthy();
+    expect(within(card).getByText('CSEN 301 Midterm')).toBeTruthy();
+    expect(within(card).getByText(/Sunday 20 Dec · 9:00 AM – 11:00 AM/)).toBeTruthy();
+    expect(within(card).getByText(/Tuesday 12 Jan · All day/)).toBeTruthy();
+
+    fireEvent.click(within(card).getByTestId('chat-action-go'));
+    expect(api.post).not.toHaveBeenCalled();
+    const confirm = within(card).getByTestId('chat-action-confirm');
+    expect(confirm.textContent).toMatch(/Add 2 exams to your GUC Schedule calendar in Google\?/);
+
+    api.post.mockResolvedValue({
+      card: examsCard({ status: 'done', result: { added: [{ title: 'CSEN 301 Midterm' }], skipped: [{ title: 'CSEN 905 Alternate midterm' }], htmlLink: 'https://calendar.example/e1' } }),
+      message: { role: 'assistant', content: 'Done: 1 exam added; 1 exam was already there.', createdAt: '2026-12-12T10:00:00Z' },
+    });
+    fireEvent.click(within(confirm).getByTestId('chat-action-yes'));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/chatbot/actions/${ACTION}/confirm`, undefined));
+    expect(await screen.findByText(/Added 1 exam to your GUC Schedule calendar\. 1 exam was already there\./)).toBeTruthy();
+    const added = screen.getByTestId('chat-action-exams');
+    expect(within(added).queryByTestId('chat-action-go')).toBeNull();
+    expect(within(added).getByText('Open in Google Calendar').closest('a').getAttribute('href')).toBe('https://calendar.example/e1');
+  });
+
+  it('says nothing new was added when every exam was already there', async () => {
+    await openWith(examsCard({ status: 'done', result: { added: [], skipped: [{}, {}], htmlLink: null } }));
+    const card = screen.getByTestId('chat-action-exams');
+    expect(within(card).getByText(/Nothing new to add\. 2 exams were already there\./)).toBeTruthy();
+    expect(within(card).queryByText('Open in Google Calendar')).toBeNull();
+  });
+});
+
+describe('an exam clash card', () => {
+  it('shows the choice with its warnings and confirms it only after "Yes, confirm"', async () => {
+    await openWith(clashCard());
+    const card = screen.getByTestId('chat-action-clash');
+    expect(within(card).getByText('Midterm clash: MATH 103 and CSEN 301')).toBeTruthy();
+    expect(within(card).getByText(/MATH 103 midterm on its final day/)).toBeTruthy();
+    expect(within(card).getByText('Arranged at once')).toBeTruthy();
+    expect(within(card).getByText('Your MATH 103 grade comes later')).toBeTruthy();
+
+    fireEvent.click(within(card).getByTestId('chat-action-go'));
+    expect(api.post).not.toHaveBeenCalled();
+    api.post.mockResolvedValue({
+      card: clashCard({ status: 'done', result: { status: 'Arranged' } }),
+      message: { role: 'assistant', content: 'Done: it is arranged.', createdAt: '2026-12-12T10:00:00Z' },
+    });
+    fireEvent.click(within(card).getByTestId('chat-action-yes'));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/chatbot/actions/${ACTION}/confirm`, undefined));
+    expect(await screen.findByText(/Arranged\. Your exam timetable shows it\./)).toBeTruthy();
+    expect(screen.getByText('Open Exam clashes').closest('a').getAttribute('href')).toBe('/exam-clashes');
+  });
+
+  it('says back-to-back waits for the coordinator', async () => {
+    await openWith(clashCard({ details: { ...clashCard().details, summary: 'MATH 103 and CSEN 301 back-to-back (4 hours)', needsApproval: true, warnings: [] } }));
+    const card = screen.getByTestId('chat-action-clash');
+    expect(within(card).getByText(/Waits for the coordinator/)).toBeTruthy();
+    fireEvent.click(within(card).getByTestId('chat-action-go'));
+    expect(within(card).getByTestId('chat-action-confirm').textContent).toMatch(/Ask the coordinator to approve/);
+  });
+
+  it('withdraws a back-to-back request only after "Yes, withdraw it", and "Keep it" discards the card', async () => {
+    await openWith(withdrawCard());
+    const card = screen.getByTestId('chat-action-withdraw');
+    expect(within(card).getByText('MATH 103 and CSEN 301 back-to-back (4 hours)')).toBeTruthy();
+    fireEvent.click(within(card).getByTestId('chat-action-go'));
+    expect(within(card).getByTestId('chat-action-confirm').textContent).toMatch(/Withdraw your back-to-back request\?/);
+    api.post.mockResolvedValue({ card: withdrawCard({ status: 'dismissed' }), message: null });
+    fireEvent.click(within(card).getByText('Cancel'));
+    fireEvent.click(within(card).getByTestId('chat-action-dismiss'));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/chatbot/actions/${ACTION}/dismiss`, undefined));
+    expect(await screen.findByText('You kept your back-to-back request.')).toBeTruthy();
   });
 });

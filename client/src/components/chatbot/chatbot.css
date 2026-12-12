@@ -181,7 +181,7 @@
   display: none;
 }
 
-/* The header: Vota's picture, name and role, with a warm accent glow behind them */
+/* The header: VOTA's picture, name and role, with a warm accent glow behind them */
 .chat-header {
   display: flex;
   justify-content: space-between;
@@ -509,7 +509,7 @@
   line-height: var(--text-callout-leading);
 }
 
-/* The welcome above the suggestions: a friendly line by name, then what Vota can do */
+/* The welcome above the suggestions: a friendly line by name, then what VOTA can do */
 .chat-welcome {
   margin-bottom: var(--space-3);
 }
@@ -1316,7 +1316,7 @@ rect.chat-mermaid-askable:hover {
   gap: var(--space-1);
 }
 
-/* ✨: ask Vota about this card */
+/* ✨: ask VOTA about this card */
 .chat-lp-ai {
   display: inline-grid;
   place-items: center;

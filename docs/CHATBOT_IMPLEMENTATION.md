@@ -137,7 +137,9 @@ server/
         │   ├── livingPlan.tools.js      get_living_plan, what_if_living_plan, preview_living_plan_path (+ their cards)
         │   ├── rooms.tools.js           find_free_rooms, get_my_room_bookings, propose_room_booking (+ its card)
         │   ├── messages.tools.js        draft_advisor_message (+ its card)
-        │   └── calendar.tools.js        get_my_google_calendar, propose_calendar_event (+ its card) (4.12)
+        │   ├── calendar.tools.js        get_my_google_calendar, propose_calendar_event (+ its card) (4.12)
+        │   └── exams.tools.js           get_my_exam_timetable, propose_exams_to_calendar, get_my_exam_clashes,
+        │                                get_exam_clash_options, propose_exam_clash_choice, propose_exam_clash_withdraw (4.13)
         └── knowledge/
             ├── sitePages.js             the student pages: path, label, where, audience, what's there
             ├── universityRules.js       rules summary for the prompt + values for {{NAME}} placeholders
@@ -204,7 +206,7 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 ```
 
 - **Why NDJSON over `fetch`, not Server-Sent Events:** `EventSource` can only `GET` and cannot send our `Authorization` header (the access token lives in memory).
-- **Activities, not tool names:** `TOOL_ACTIVITY` in `chatbot.rules.js` groups the 23 tools into `schedule`, `terms`, `catalogue`, `notifications`, `swaps`, `requests`, `payments`, `record`, `plan` (the Live plan), `rooms` (study rooms) and `message` (a message to the advisor); a tool missing from it reports `information`. The words belong to the client (`chatSteps.js`).
+- **Activities, not tool names:** `TOOL_ACTIVITY` in `chatbot.rules.js` groups the 32 tools into `schedule`, `terms`, `catalogue`, `notifications`, `swaps`, `requests`, `payments`, `record`, `plan` (the Live plan), `rooms` (study rooms), `message` (a message to the advisor), `calendar` (Google Calendar) and `exams` (the exam timetable and clashes); a tool missing from it reports `information`. The words belong to the client (`chatSteps.js`).
 - **How the steps are found:** the service sends `searching` and `thinking` itself. `withProgress` (`tools/index.js`) wraps the student's tool definitions, so each tool reports when it starts and, once none is running (the model can run several at once), `thinking`. LangChain and `agent.js` are unchanged; the fake agent of the tests goes through the same wrapper.
 - **Errors:** before the first line (rate limit, validation, an unknown student), the answer is the usual JSON error with its status, from `errorHandler`. After it the status is already 200, so the last line carries the status and message, built by the same `errorResponse`. Nothing is saved either way.
 - If the student closes the tab mid-answer, the server still finishes and saves the turn, so a reload shows it.
@@ -221,7 +223,7 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 
 ### 4.3 Tools (use cases B)
 
-23 tools, each a plain object `{ name, description, schema, run(ctx, input) }`, tested without LangChain. `toolsFor(studentType)` gives each type its own set (`TOOL_AUDIENCE` in `chatbot.rules.js`); `agent.js` wraps them for LangChain.
+32 tools, each a plain object `{ name, description, schema, run(ctx, input) }`, tested without LangChain. `toolsFor(studentType)` gives each type its own set (`TOOL_AUDIENCE` in `chatbot.rules.js`); `agent.js` wraps them for LangChain.
 
 | Tool | Who | Service it calls |
 | --- | --- | --- |
@@ -250,6 +252,12 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 | `draft_advisor_message` | advising | the model writes the message; checked with conversations' `messageSchema`, then `checkAdvisorChat` (the conversation is not opened); saves a proposal + a draft card (4.11) |
 | `get_my_google_calendar` | both | `calendar-sync.service.listMyEvents(userId, { from, to })`, input checked with that module's `eventsRangeSchema`: the student's main Google calendar and "GUC Schedule", at most 31 days, title/time/place/calendar only (4.12) |
 | `propose_calendar_event` | both | a one-time event, input checked with calendar-sync's `newEventSchema`, then `checkNewEvent` (connected, a day not over, end after start; Google is not called); saves a proposal + an event card (4.12) |
+| `get_my_exam_timetable` | both | `exams.service.getTimetable(user, { termId })` of the current term, as `examTimetableForModel` (course, kind, day, time, the clash note; no ids) (4.13) |
+| `propose_exams_to_calendar` | both | the timetable's published exams from today on (`pickExamRows`, filters `kinds`, `courseCodes` checked with `examsToCalendarSchema`), turned into events by `examRowsToEvents`, then calendar-sync `checkNewEvents`; saves a proposal + one card for all of them (4.13) |
+| `get_my_exam_clashes` | advising | `exams.service.listCases(user, { status })`, as `examClashesForModel` (4.13) |
+| `get_exam_clash_options` | advising | the clash found by `{ kind, courseCode }` (`findClashByCourse`), then `exams.service.getCase` → its options as `clashOptionsForModel` (`moveCourses`, valid, blockers, warnings) (4.13) |
+| `propose_exam_clash_choice` | advising | the option found by `moveCourses` (`planByMovedCourses`); saves a proposal + a choice card; confirming calls `exams.service.chooseOption` (4.13) |
+| `propose_exam_clash_withdraw` | advising | the clash found by `{ kind, courseCode }`; saves a proposal + a withdraw card; confirming calls `exams.service.withdrawChoice` (4.13) |
 
 **What every tool result goes through** (`runTool` and `chatbot.rules.js`):
 
@@ -294,7 +302,8 @@ The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a
 
 `ChatWidget` is mounted by `AppShell` for students only:
 
-- A round button in the bottom-right corner opens the panel. **Since 11 Dec 2026 the panel is a side panel:** the full height of the window on the right, over the page (the page keeps its width), `clamp(380px, 34vw, 520px)` wide, so tables, charts and Live plan cards fit. The launcher hides while it is open; the header's close button or Escape closes it, and focus goes back to the launcher. On a phone the panel is full screen.
+- A round button in the bottom-right corner opens the panel. **Since 11 Dec 2026 the panel is a side panel:** the full height of the window on the right, over the page (the page keeps its width), `clamp(380px, 34vw, 520px)` wide, so tables, charts and Live plan cards fit. The launcher hides while it is open; the header's close button or Escape closes it, and focus goes back to the launcher. **Since 12 Dec 2026 a press anywhere outside the panel also closes it**, and focus then stays where the student pressed. A press inside counts even in something the panel opened elsewhere in the page (the panel marks its own presses with `onPointerDownCapture`, which React bubbles through portals), and presses on toasts are ignored. On a phone the panel is full screen.
+- The header shows **VOTA** with **Voice of the Advisely** under it; the note under the question box says "VOTA never changes anything by itself — it needs your confirmation before any action."
 - The tab's chat id is kept in `sessionStorage` (`advisely.chatbot.chatId`). A reload brings the chat back; a new tab starts empty.
 - The chat loads once, when the panel first opens, and only if the tab already has one. A question sent while it loads is kept. If the chat is gone (404), the panel starts empty, with no error.
 - "New chat" (top right, once there are messages) empties the panel and forgets the id at once. The server copy is deleted in the background.
@@ -317,6 +326,8 @@ The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a
   | tool: plan (the Live plan) | `shaping` | Working out your graduation path… |
   | tool: rooms | `searching` | Checking the study rooms… |
   | tool: message | `weaving` | Writing your message… |
+  | tool: calendar | `connecting` | Checking your Google Calendar… |
+  | tool: exams | `searching` | Checking your exams… |
   | tool: anything else | `working` | Checking your information… |
 
   - A tool never shows "Thinking…" or the thinking animation (a test checks it).
@@ -403,7 +414,7 @@ When a student fails, drops or doesn't take a course of their accepted graduatio
   - ticking courses under "what if" calls `POST /api/plan-recovery/mine/what-if`;
   - **saving** asks first ("Save this path and tell your Advisor? Your accepted plan stays as it is."), then calls `PUT /api/plan-recovery/mine`, which saves the picks and notifies the advisor, exactly as on the page.
   - The state behind this is shared with the page: `useLivingPlan` and `useWhatIf` in `livingPlanParts.jsx`.
-- **Clicks that need words** send a normal question: the ✨ button on a course card ("Ask Vota why CSEN 601 goes there") and "Explain these picks". The model answers them with `explain: true`.
+- **Clicks that need words** send a normal question: the ✨ button on a course card ("Ask VOTA why CSEN 601 goes there") and "Explain these picks". The model answers them with `explain: true`.
 - A card from an earlier visit (reloaded with the chat) says "From earlier in this chat" and has "Load it again" (`GET /plan-recovery/mine`).
 
 ### 4.10 Answers to click: Markdown, tables, charts and diagrams (11 Dec 2026)
@@ -499,6 +510,33 @@ The student can ask about their own Google Calendar ("what's on my calendar this
 
 **Also changed for this:** the topic guard allows the student's own Google Calendar; the system prompt has a Google Calendar section (both student types); `sitePages.js` says the My schedule sync also lets the assistant read the calendar; the widget says "Checking your Google Calendar…" (activity `calendar`).
 
+### 4.13 Exams and exam clashes (12 Dec 2026)
+
+The student can ask about their exams ("when are my finals?", "when is my CSEN 701 midterm?"), ask the assistant to **add their exams to Google Calendar** ("add my finals to my calendar"), and, as an advising student, ask about an **exam clash** ("do I have a clash?", "what are my options?") and choose how to sit it from the chat. Everything goes through `exams.service` (the same functions as the My exams and Exam clashes pages) and, for the calendar, `calendar-sync.service` (4.12).
+
+**Decisions (with the user, 12 Dec 2026):**
+- **Read and choose:** the assistant reads the timetable, the clashes and their options, and can *propose* a choice or withdrawing a back-to-back request. As for every action (4.11), only the card's button and "Yes" do it.
+- **One card for all the exams** picked, with one button. Exams already in the calendar are **skipped**, so asking twice never adds anything twice.
+- A timetable row with no time (an alternate midterm arranged before alternate midterms got their own time) becomes an **all-day** event.
+
+**No ids reach the model.** A clash is named by its kind and any one of its course codes (`findClashByCourse`, codes compared without spaces or case); an option by the courses it moves (`moveCourses`, `[]` = back-to-back; `planByMovedCourses`). The tool finds the case and plan ids on the server and keeps them in the action's input only.
+
+**Adding the exams (`examEvents`):**
+1. `propose_exams_to_calendar({ kinds?, courseCodes? })` loads the current term's timetable itself: days and times always come from `exams.service`, never from the model. It keeps the published exams from today on, of the kinds and courses asked.
+2. `examRowsToEvents` (pure): one event per exam, titled "CSEN 701 Final" (or "Alternate midterm", "Make-up final"), the course name and the clash note as notes, and a **key** `exam:<examId>:<date>:<startTime|day>`. An exam that moves gets a new key, so it is added again at its new time (the old event stays in Google).
+3. `calendar-sync.service.checkNewEvents` (connected, at most 30, no day over; Google is not called) → a proposal and an `ExamEventsCard` listing the exams.
+4. On confirm, `addEvents` lists the assistant's events of "GUC Schedule" over those days once (`privateExtendedProperty=source=guc-assistant`, so the weekly classes don't count), skips every event whose `eventKey` is already there, and inserts the rest (`buildOneOffEvent` with `key`, and `allDay`). If Google fails halfway, the card fails; pressing again adds only what is missing. The outcome line: "Done: 3 exams added to the "GUC Schedule" calendar in your Google Calendar; 1 exam was already there."
+
+**A clash (`examClashChoice`, `examClashWithdraw`, advising students only):**
+- `get_exam_clash_options` gives each option with what it does, whether it is valid, why not and its warnings. The prompt says to recommend only valid options and to say their warnings.
+- `propose_exam_clash_choice` refuses an option that isn't offered or isn't valid (the service's blockers reach the model, nothing is saved). The action's `prepare` runs `getCase` and checks `canChoose`; `execute` calls `chooseOption`, which checks everything again and sends the usual notifications and email. Back-to-back then waits for the coordinator; the other options are arranged at once.
+- `propose_exam_clash_withdraw` needs `canWithdraw` (a back-to-back request waiting for approval); `execute` calls `withdrawChoice`.
+- The cards (`ExamClashChoiceCard`, `ExamClashWithdrawCard`) show the clashing exams, the choice, what happens next, the deadline and the warnings, with **Confirm this way** / **Withdraw request** and a link to Exam clashes when done.
+
+**Also changed for this:** the topic guard allows the student's own exams (exam tips stay blocked); the system prompt has an Exams section (both student types) and an Exam clashes section (advising); `TOOL_PAGES` links My exams and Exam clashes; the widget says "Checking your exams…" (activity `exams`). The tool inputs are checked with schemas in `chatbot.validation.js`.
+
+**Known limits:** the tools use the current term (`currentTerm()`), so once the next term starts, the last term's make-up finals are no longer shown. The student's own all-day events are still never made by `propose_calendar_event`.
+
 ## 5. Knowledge base
 
 Each entry is a markdown section; the metadata and questions come first so they are always inside the embedding model's 512-token input:
@@ -587,7 +625,7 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | `server/tests/chatbot.guardrails.test.js` (16) | nothing (LangChain's `fakeModel`, no network) | the rules refuse clear code and math in English, Franco and Arabic and never an Advisely question (OTP code, GPA math, course codes, dates, times); verdict parsing; refusal language and wording per type; spotting code in answers; email keys dropped; the topic check (rules skip the model, ALLOW/BLOCK followed, failures let through); and in a real `createAgent`: a refused question never reaches either model, a follow-up is judged with the previous turn, an allowed one is answered, a code answer is replaced, email addresses are hidden from tool results and answers except the advisor's, and 5 tool rounds fit the step limit with the middleware while a 6th is stopped |
 | `server/tests/chatbot.tools.test.js` (16) | `Timeplex_test` | each tool with the real services on Team 5's fixture; the catalogue without deleted courses, by semester, type and a code in any form; no id or email in any result; wallet in pounds; the term's teaching week; failures hidden and logged; parts kept |
 | `server/tests/chatbot.api.test.js` (17) | `Timeplex_test` | 401/403/400; reply, filtered links and the chat id; what the agent is given per student type; **history only from the same chat** (a question without a chat id gets none); another student's chat never read or deleted; New chat and a deleted chat; a malformed chat id; empty answer; **the streamed route: its lines in order (searching, thinking, the tool's activity, thinking, the answer) and the turn saved; a failure after the first line ends with an error line and saves nothing; its 429 is plain JSON and shares the limit**; 429 per student; 503 when not set up, saving nothing |
-| `client/src/components/chatbot/ChatWidget.test.jsx` (10) | nothing (`thinking-orbs` replaced: jsdom has no canvas) | open without a chat loads nothing; send with `pagePath`, link buttons; the next question carries the chat id; a reload restores the tab's chat; New chat deletes it and the next question starts a new one; a gone chat starts empty; error keeps the text; Markdown removed; Escape; **the steps' words and animations while waiting, a tool shown even when it is quick, the answer replacing them at once; the launcher's animation and label when the panel is closed mid-answer** |
+| `client/src/components/chatbot/ChatWidget.test.jsx` (13) | nothing (`thinking-orbs` replaced: jsdom has no canvas) | a press outside closes the panel (focus stays there), a press inside, on a toast or on the launcher doesn't reopen it; the header and note texts; open without a chat loads nothing; send with `pagePath`, link buttons; the next question carries the chat id; a reload restores the tab's chat; New chat deletes it and the next question starts a new one; a gone chat starts empty; error keeps the text; Markdown removed; Escape; **the steps' words and animations while waiting, a tool shown even when it is quick, the answer replacing them at once; the launcher's animation and label when the panel is closed mid-answer** |
 | `server/tests/chatbot.livingPlan.rules.test.js` (10) | nothing | the Live plan's short view for the model (options, recommended pick, both graduation terms, no term grid); cards reach the widget but never the model; `dedupeCards`; ask links kept and cut; charts and Mermaid let through, code fences and Mermaid `click` lines refused; the Live plan prompt for advising students only |
 | `server/tests/chatbot.livingPlan.api.test.js` (7) | `Timeplex_test` | the three tools with the real `plan_recovery` service: advising only; the card equals `GET /plan-recovery/mine`; no card without an accepted plan; a preview keeps the pick unsaved; bad input refused; the stream's `plan` step, the card in `done` and in the saved chat; no cards when a guard answered |
 | `client/src/components/chatbot/ChatAnswers.test.jsx` (10) | nothing (`mermaid` and `thinking-orbs` replaced) | ask pills send their question; tables sort and a row sends its question; a bar chart's tooltip and click; the table view and a refused chart; `parseChartSpec`; a Mermaid node's ask; the Live plan card: picking previews without the assistant, saving only after confirming, "Ask why", what-if, a clicked course |
@@ -596,7 +634,9 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | `server/tests/chatbot.actions.api.test.js` (17) | `Timeplex_test` | with the real room-bookings and conversations services: free rooms of a slot; a proposal books nothing and knows its chat; the module's reasons (a class, a staff room, unknown or own ID, a bad slot) reach the model with nothing saved; another student's action 404, 401/403/400; confirming books once (409 after), emails the group, the chat card shows done and gets the outcome line; the next question's history has the note and the outcome; a double click books once; a room taken meanwhile fails with the module's message; discard; expiry; the draft opens no conversation; no advisor, empty text; the edited text is what the advisor receives, once, with the usual email, and the next question's history says it was sent with that text; a new draft replaces the chat's open one (409 on the old one), but not another tab's |
 | `server/tests/calendar-sync.rules.test.js` (+7 for 4.12) | nothing | the read scope; days in a range and the 31-day cap; end after start; Google times in Cairo time (winter, summer, next day); an event read as title/time/place/calendar only (no description or attendees), all-day end moved back a day, GUC classes marked; merged in start order; a one-time event in Cairo time with no recurrence |
 | `server/tests/chatbot.calendar.api.test.js` (9) | `Timeplex_test` (fake Google over HTTP) | both student types get the tools; both calendars read for whole Cairo days, merged, without private details; not connected, reconnect needed, and bad ranges explained without calling Google; a proposal adds nothing; bad times, a past day, a missing title, a student not connected: the reason reaches the model, nothing saved; confirming adds the one-time event to "GUC Schedule" only (the main calendar untouched), once (409 after); the next question's history has the note and the outcome; a deleted "GUC Schedule" is recreated; a revoked grant fails the card |
-| `client/src/components/chatbot/ActionCard.test.jsx` (12) | nothing | nothing sent before "Yes"; Cancel and Not now; the outcome line added; a failure with "Find me another room"; a 409 from another tab closes the card; expired; the edited message sent; empty or too long can't be sent; a newer draft marks the open one replaced at once, but never a sent one; a sent message read-only after a reload |
+| `server/tests/chatbot.exams.rules.test.js` (12) | nothing | the timetable, clashes and options for the model without ids; a clash found by any of its courses, an option by the courses it moves; the rows kept by kind, course and day; the events with their keys and an all-day row; the three exam cards' model views, outcome lines, notes and why a done card can't be confirmed again; tools per student type, activity words and pages; the prompt and the guard (4.13) |
+| `server/tests/chatbot.exams.api.test.js` (13) | `Timeplex_test` (fake Google over HTTP, fake Resend) | with the real exams and calendar-sync services: nothing published yet; the published timetable without ids and the My exams pill; one card for the upcoming exams that adds nothing; confirming adds them once, asking again skips them all; kinds and courses; bad input and a student not connected save nothing; another student's card 404; the clash and its options by any course; an invalid or unknown option refused; back-to-back only on confirm, then withdrawn the same way; the alternate midterm arranged on confirm (with the email) and shown with its time; a second choice refused; the arranged alternate midterm added at its own time (4.13) |
+| `client/src/components/chatbot/ActionCard.test.jsx` (17) | nothing | nothing sent before "Yes"; Cancel and Not now; the outcome line added; a failure with "Find me another room"; a 409 from another tab closes the card; expired; the edited message sent; empty or too long can't be sent; a newer draft marks the open one replaced at once, but never a sent one; a sent message read-only after a reload |
 | `client/src/lib/api.test.js` (4) | nothing (`fetch` replaced) | `api.stream`: lines split anywhere across chunks, the steps handed over and the answer returned; an error line thrown with its status; a stream cut before its end; a refusal before the stream as the usual JSON error |
 
 The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`; the guardrail tests run the real `createAgent` with fake models through `setChatModelForTests` and `setGuardModelForTests`. So **`npm test` never calls OpenRouter or Chroma.**
@@ -859,3 +899,15 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
     - The quiz card added nothing until **Yes, add it**; then it was in "GUC Schedule" only, one-time, in Cairo time, with the Done line and the Google link. "Did it get added?" was answered yes. After a reload the cards kept their state (Added, not added).
     - **Fixed after the run:** for "every Sunday" the model said one-time only but prepared the first Sunday's card unasked. The prompt now says to ask first and to propose only after a yes; re-checked: it asked, and made one card after "Yes please".
   - **Not run** (paid, waiting for the team's OK): `chatbot:guard-eval` and end-to-end eval questions for the calendar. A real run with Google also waits for the read scope to be added in Google Cloud.
+- **12 Dec 2026, exams and exam clashes in the chat (4.13):**
+  - Six new tools: `get_my_exam_timetable` and `propose_exams_to_calendar` for both student types; `get_my_exam_clashes`, `get_exam_clash_options`, `propose_exam_clash_choice` and `propose_exam_clash_withdraw` for advising students. Three new action kinds: `examEvents`, `examClashChoice`, `examClashWithdraw`, with their cards in `ActionCard.jsx`.
+  - `calendar-sync`: `checkNewEvents` and `addEvents` (several events at once, skipping those already added by their key); `buildOneOffEvent` takes `key` and `allDay`; `eventKeysOf` and `MAX_EVENTS_AT_ONCE` in the rules; `googleCalendar.service.listEvents` takes `privateExtendedProperty`.
+  - `exams` (a fix to the pulled alternate-midterm change, 3ab4a14a): `describePlan` no longer fails on an alternate midterm arranged before it had a time, and `refreshArrangements` keeps the arranged duration.
+  - Topic guard, system prompt, `TOOL_PAGES` and the widget's step words updated.
+  - Tests: a new `chatbot.exams.rules.test.js` (12) and `chatbot.exams.api.test.js` (13), calendar-sync rules +3, exams rules +1, `chatbot.rules.test.js` updated for the new tools, ActionCard +5. Chatbot, exams, calendar-sync and planner server tests: 288/288; chatbot client tests: 48/48.
+  - **Not run** (paid, waiting for the team's OK): `chatbot:guard-eval` and an end-to-end run with the real model.
+- **12 Dec 2026, the panel closes on an outside press, and the name is VOTA (4.7):**
+  - A press anywhere outside the side panel closes it (not on toasts, and the launcher still toggles it). Focus stays where the student pressed instead of jumping to the launcher.
+  - The header reads **VOTA** / **Voice of the Advisely** (was "Vota" / "Advisely assistant"). The note under the question box reads "VOTA never changes anything by itself — it needs your confirmation before any action." The welcome line and the cards' "Ask VOTA…" labels use the same spelling.
+  - The panel's screen-reader name is "VOTA, Voice of the Advisely" (was "Advisely assistant"), and the system prompt starts "You are VOTA (Voice of the Advisely)", so the model calls itself VOTA too.
+  - Tests: ChatWidget +3. Chatbot client tests: 51/51.
