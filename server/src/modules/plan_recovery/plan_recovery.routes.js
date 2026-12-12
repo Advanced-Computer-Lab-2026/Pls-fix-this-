@@ -1,4 +1,4 @@
-// Routes: the Living plan (plan recovery) of an accepted graduation plan
+// Routes: the Live plan (plan recovery) of an accepted graduation plan
 import { Router } from 'express';
 import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';

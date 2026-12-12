@@ -1,8 +1,8 @@
-// Tools: the advising student's Living plan (plan_recovery module), for "I failed a course, what
+// Tools: the advising student's Live plan (plan_recovery module), for "I failed a course, what
 // now?" and "will I still graduate on time?". The plan_recovery engine works out every path; these
 // tools only read it, through that module's service. Each result has two parts:
 //   - for the model, a short view (livingPlanForModel) to explain and recommend from;
-//   - for the widget, the whole response as a card, drawn with the Living plan page's own parts,
+//   - for the widget, the whole response as a card, drawn with the Live plan page's own parts,
 //     where the student picks options, tries "what if" and saves the path themselves (the card calls
 //     /api/plan-recovery/mine*, never the assistant).
 // With explain: true (the student already has the card and asks why, e.g. "Explain these picks" or
@@ -20,7 +20,7 @@ const card = (variant, recovery, extra = {}) => ({ type: 'livingPlan', variant, 
 const EXPLAIN = {
   type: 'boolean',
   description:
-    'true when the student only asks you to explain or compare picks they already see on their Living plan card ("Explain these picks", "Why is X placed in Y?"): no new card is shown, your words are the answer.',
+    'true when the student only asks you to explain or compare picks they already see on their Live plan card ("Explain these picks", "Why is X placed in Y?"): no new card is shown, your words are the answer.',
 };
 
 // The model's view, with the card for the widget unless the student only asked for an explanation
@@ -33,7 +33,7 @@ export const livingPlanTools = [
   {
     name: 'get_living_plan',
     description:
-      "The advising student's Living plan: their accepted graduation plan compared with what really happened. If a planned course was failed, not taken (dropped) or is blocked by one of those, it lists each affected course with every place it can go instead (next semester, a Summer round, with the bachelor, an extra semester), which one is recommended and why, and when the student would graduate. Use it whenever the student failed, dropped or didn't take a course, or asks if they will still graduate on time or what to do now. The student sees the full path as a card under your answer.",
+      "The advising student's Live plan: their accepted graduation plan compared with what really happened. If a planned course was failed, not taken (dropped) or is blocked by one of those, it lists each affected course with every place it can go instead (next semester, a Summer round, with the bachelor, an extra semester), which one is recommended and why, and when the student would graduate. Use it whenever the student failed, dropped or didn't take a course, or asks if they will still graduate on time or what to do now. The student sees the full path as a card under your answer.",
     schema: { type: 'object', properties: { explain: EXPLAIN }, additionalProperties: false },
     async run({ user }, input = {}) {
       const recovery = await getMyRecovery(user);
@@ -61,7 +61,7 @@ export const livingPlanTools = [
   {
     name: 'preview_living_plan_path',
     description:
-      "The student's Living plan with other picks: for one or more affected courses, the option to use instead of the current one (copy academicYear and season from that course's options in get_living_plan). Courses left out keep their current pick. Nothing is saved: the card under your answer lets the student save this path themselves. Use it when the student asks about another option, e.g. \"what if I take it in the summer instead?\".",
+      "The student's Live plan with other picks: for one or more affected courses, the option to use instead of the current one (copy academicYear and season from that course's options in get_living_plan). Courses left out keep their current pick. Nothing is saved: the card under your answer lets the student save this path themselves. Use it when the student asks about another option, e.g. \"what if I take it in the summer instead?\".",
     schema: {
       type: 'object',
       properties: {

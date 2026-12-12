@@ -1,8 +1,8 @@
 // The plan switch (extra feature): when a student has drifted off their accepted graduation plan,
-// the top of both pages holds a two-way switch, "Accepted plan" | "Living plan", each side with the
+// the top of both pages holds a two-way switch, "Accepted plan" | "Live plan", each side with the
 // term it graduates in, so the two can be flipped between like two versions of the same plan.
 // The thumb slides from one side to the other as the page changes (a view transition), and a dot
-// marks the Living plan when it waits for someone: the student to choose, or the Advisor to look.
+// marks the Live plan when it waits for someone: the student to choose, or the Advisor to look.
 // On track, both plans are the same, so the student gets a "What if I fail a course?" button instead.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -83,7 +83,7 @@ export function PlanSwitch({ current, studentId, testId = "plan-switch" }) {
       key: "living",
       to: livingPlanPath(isStudent, sid),
       icon: "replay",
-      label: "Living plan",
+      label: "Live plan",
       caption: livingTerm
         ? later
           ? `Graduates ${livingTerm}`

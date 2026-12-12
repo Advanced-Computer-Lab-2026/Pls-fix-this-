@@ -1,4 +1,4 @@
-// Demo for the Living plan (plan recovery): advising students with an ACCEPTED graduation plan that
+// Demo for the Live plan (plan recovery): advising students with an ACCEPTED graduation plan that
 // started before the running term, so each plan can be compared with what really happened.
 // One student per scenario. Run after npm run seed:evaluation (needs the curriculum, the terms and
 // the Test Advisor).

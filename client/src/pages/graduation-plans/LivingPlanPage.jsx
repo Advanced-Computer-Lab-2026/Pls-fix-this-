@@ -1,4 +1,4 @@
-// The full Living plan on a page of its own (extra feature), opened from the graduation plan page:
+// The full Live plan on a page of its own (extra feature), opened from the graduation plan page:
 // the student's own (/my-graduation-plan/living-plan), or a student's for their Advisor or a
 // Coordinator (/living-plans/:studentId). The accepted plan itself is never changed.
 import { useParams } from 'react-router-dom';
@@ -15,13 +15,13 @@ export function LivingPlanPage() {
   return (
     <>
       <PageHeader
-        title="Living plan"
+        title="Live plan"
         subtitle={
           isStudent
             ? 'Your accepted graduation plan compared with what really happened, and your way back on track.'
             : `Student ${studentId}: the accepted graduation plan compared with what really happened.`
         }
-        back={isStudent ? { to: '/my-graduation-plan', label: 'Graduation plan' } : { to: '/living-plans', label: 'Living plans' }}
+        back={isStudent ? { to: '/my-graduation-plan', label: 'Graduation plan' } : { to: '/living-plans', label: 'Live plans' }}
         actions={<PlanSwitch current="living" studentId={studentId} testId="living-plan-switch" />}
       />
       <LivingPlan
@@ -31,7 +31,7 @@ export function LivingPlanPage() {
         empty={
           <EmptyState icon="graduation" title="No accepted graduation plan">
             {isStudent
-              ? 'Your Living plan appears once the Coordinator accepts your graduation plan.'
+              ? 'Your Live plan appears once the Coordinator accepts your graduation plan.'
               : 'This student has no accepted graduation plan you can see.'}
           </EmptyState>
         }

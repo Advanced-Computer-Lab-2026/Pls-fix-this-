@@ -1,5 +1,5 @@
-// The Living plan's parts, shared by the Living plan page (LivingPlan.jsx) and the assistant's
-// Living plan card (components/chatbot/LivingPlanCard.jsx): the graduation card, the steps, one
+// The Live plan's parts, shared by the Live plan page (LivingPlan.jsx) and the assistant's
+// Live plan card (components/chatbot/LivingPlanCard.jsx): the graduation card, the steps, one
 // affected course with its options, "what if a course doesn't go well?", the plans side by side, and
 // the state behind them (useLivingPlan, useWhatIf). They take the plan-recovery response as it comes
 // from /api/plan-recovery, so both places show exactly what the engine worked out.
@@ -164,7 +164,7 @@ export function SaveState({ recovery, isStudent, dirty, testId }) {
 const savedOf = (recovery, unsaved) =>
   recovery?.savedAt && !unsaved ? { key: selectionKey(recovery), choices: choicesOf(recovery) } : { key: null, choices: null };
 
-// The Living plan for one viewer. initial: a plan-recovery response, or undefined while the page
+// The Live plan for one viewer. initial: a plan-recovery response, or undefined while the page
 // loads (then remember() it). unsaved: the picks shown are a preview, not the saved path (the
 // assistant's preview card). studentId: for staff (acknowledge)
 export function useLivingPlan(initial, { unsaved = false, studentId } = {}) {

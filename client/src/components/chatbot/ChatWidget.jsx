@@ -1,6 +1,6 @@
 // The students' help assistant: a round button in the bottom-right corner of every student page that
 // opens a side panel on the right, over the page. The assistant answers how-to questions and reads
-// the student's own data; it never changes anything itself (it links to the page instead; a Living
+// the student's own data; it never changes anything itself (it links to the page instead; a Live
 // plan card lets the student save their own path). Its answers can be clicked: questions to ask next,
 // table rows, chart bars, diagram nodes (ChatActionsContext). Server side: /api/chatbot, see
 // docs/CHATBOT_IMPLEMENTATION.md. Mounted by AppShell for students only.

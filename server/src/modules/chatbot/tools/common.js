@@ -8,7 +8,7 @@ import { AppError } from '../../../core/errors/AppError.js';
 export const NO_INPUT = { type: 'object', properties: {}, additionalProperties: false };
 
 // A card: data the widget draws under the answer exactly as the service returned it (for example
-// the Living plan, with its options to click). A tool attaches one to its result with withCard; the
+// the Live plan, with its options to click). A tool attaches one to its result with withCard; the
 // model never sees it (a symbol key is left out of JSON), and tools/index.js withCards collects it.
 export const CARD = Symbol('chatbot card');
 export const withCard = (result, card) => Object.assign({ ...result }, { [CARD]: card });

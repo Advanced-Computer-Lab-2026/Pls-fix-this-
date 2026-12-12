@@ -1,16 +1,16 @@
-// The Living plan under an assistant's answer, from the plan-recovery response the tool returned,
+// The Live plan under an assistant's answer, from the plan-recovery response the tool returned,
 // sized for the chat panel. The path is told one subject at a time: a row of steps on top, then one
 // card for where graduation lands, one card per affected course (keep our pick or tap another
 // option), and the final path, the courses placed on a small timeline, with the save button. The
-// link to the Living plan page is the message's page pill, after the last card (ChatMessage).
+// link to the Live plan page is the message's page pill, after the last card (ChatMessage).
 // Everything here is clicked, not typed:
 //   - tapping an option previews the path at once (POST /plan-recovery/mine/preview);
 //   - "Continue with this path" asks for a confirmation, then saves it and tells the advisor (PUT);
 //   - the what-if tiles (the on-track card, "what if I fail X?") try courses of this term
 //     (POST /plan-recovery/mine/what-if);
 //   - the ✨ buttons send a question to the assistant.
-// The numbers always come from the Living plan engine; the assistant only writes the words around.
-// The state and the what-if panel are the Living plan page's own
+// The numbers always come from the Live plan engine; the assistant only writes the words around.
+// The state and the what-if panel are the Live plan page's own
 // (pages/graduation-plans/livingPlanParts.jsx).
 // card: { type: 'livingPlan', variant: 'current' | 'preview' | 'whatIf', recovery, baseline?, picked? }
 import { useEffect, useRef, useState } from 'react';
@@ -352,7 +352,7 @@ function PathCard({ card, fresh }) {
   if (recovery.status === 'onTrack') {
     const term = graduationTermOf(recovery.original.terms);
     return (
-      <section className="chat-card chat-lp lp" aria-label="Living plan" data-testid={testId}>
+      <section className="chat-card chat-lp lp" aria-label="Live plan" data-testid={testId}>
         <div className="lp-ontrack">
           <span className="lp-ontrack-icon" aria-hidden="true">
             <Icon name="check" size={20} />
@@ -392,9 +392,9 @@ function PathCard({ card, fresh }) {
       {issues.length > 0 && <Stepper labels={labels} at={at} onGo={go} busy={busy} testId={testId} />}
 
       {at === 0 && (
-        <section ref={currentRef} className="chat-card chat-lp lp" aria-label="Living plan: your graduation" data-testid={`${testId}-overview`}>
+        <section ref={currentRef} className="chat-card chat-lp lp" aria-label="Live plan: your graduation" data-testid={`${testId}-overview`}>
           <header className="chat-lp-head">
-            <Eyebrow>Living plan</Eyebrow>
+            <Eyebrow>Live plan</Eyebrow>
             <h3 className="chat-lp-title">{titleOf(recovery)}</h3>
             {stale && <Stale onReload={refresh} busy={busy} />}
           </header>
@@ -449,10 +449,10 @@ function PathCard({ card, fresh }) {
       )}
 
       {at === finalStep && (
-        <section ref={currentRef} className="chat-card chat-lp lp" aria-label="Living plan: your path" data-testid={`${testId}-final`}>
+        <section ref={currentRef} className="chat-card chat-lp lp" aria-label="Live plan: your path" data-testid={`${testId}-final`}>
           <header className="chat-lp-head is-row">
             <div className="chat-lp-head-text">
-              <Eyebrow>Living plan</Eyebrow>
+              <Eyebrow>Live plan</Eyebrow>
               <h3 className={`chat-lp-title${saved ? ' is-saved' : ''}${justSaved ? ' is-pop' : ''}`} data-testid={`${testId}-headline`}>
                 {saved && (
                   <span className="chat-lp-saved-mark" aria-hidden="true">
@@ -553,7 +553,7 @@ function WhatIfCard({ card }) {
   return (
     <section className="chat-card chat-lp lp" aria-label="What if a course doesn't go well" data-testid={`${testId}-what-if-card`}>
       <header className="chat-lp-head">
-        <Eyebrow>Living plan · just a preview</Eyebrow>
+        <Eyebrow>Live plan · just a preview</Eyebrow>
         <h3 className="chat-lp-title">What if it doesn&apos;t go well?</h3>
         <p className="lp-muted">Nothing is saved, and nobody is told. Tick other courses to try them.</p>
       </header>

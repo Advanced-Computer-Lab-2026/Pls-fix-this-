@@ -53,7 +53,7 @@ const ITEMS = {
   graduationPlans: { to: '/graduation-plans', label: 'Graduation plans', icon: 'graduation' },
   myGraduationPlan: { to: '/my-graduation-plan', label: 'Graduation plan', icon: 'graduation' },
   // Extra feature: accepted plans compared with what happened, most urgent first
-  livingPlans: { to: '/living-plans', label: 'Living plans', icon: 'history' },
+  livingPlans: { to: '/living-plans', label: 'Live plans', icon: 'history' },
   // Study rooms: any student books an empty room; the administrator manages rooms and bookings
   bookRoom: { to: '/study-rooms', label: 'Book a room', icon: 'room' },
   myRoomBookings: { to: '/study-rooms/mine', label: 'My bookings', icon: 'terms' },

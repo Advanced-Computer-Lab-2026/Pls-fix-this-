@@ -1,4 +1,4 @@
-// Rules: the Living plan (plan recovery), pure functions, no database access.
+// Rules: the Live plan (plan recovery), pure functions, no database access.
 //
 // An accepted graduation plan is never changed. These rules compare it with what really happened
 // (failed courses, courses not taken, later courses they block) and work out the recovery paths:

@@ -1,4 +1,4 @@
-// Validation: Joi schemas for the Living plan (shape only, no database)
+// Validation: Joi schemas for the Live plan (shape only, no database)
 import Joi from 'joi';
 import { PLAN_SEASONS } from '../graduation_plans/graduation_plans.rules.js';
 

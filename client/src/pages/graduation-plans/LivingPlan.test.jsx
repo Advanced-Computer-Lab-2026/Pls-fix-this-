@@ -1,4 +1,4 @@
-// The Living plan page after its parts moved to livingPlanParts.jsx (shared with the assistant's
+// The Live plan page after its parts moved to livingPlanParts.jsx (shared with the assistant's
 // card): it still loads the student's plan, previews a pick, saves it with an undo, and opens
 // "what if" in its side dialog.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

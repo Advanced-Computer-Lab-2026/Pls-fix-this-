@@ -1,4 +1,4 @@
-// The Living plan: an accepted graduation plan compared with what really happened. The accepted
+// The Live plan: an accepted graduation plan compared with what really happened. The accepted
 // plan never changes. When a planned course was failed, not taken, or blocked by one of those, the
 // student sees, in calm and plain words, where each one can go instead (next semester, a Summer
 // round, with the bachelor, or an extra semester), with the best one already picked, and their new
@@ -22,11 +22,11 @@ import {
 } from './livingPlanParts.jsx';
 import './livingPlan.css';
 
-// Where the full Living plan opens: the student's own page, or the staff page for a student
+// Where the full Live plan opens: the student's own page, or the staff page for a student
 export const livingPlanPath = (isStudent, studentId) => (isStudent ? '/my-graduation-plan/living-plan' : `/living-plans/${studentId}`);
 
-// On the graduation plan page: the Living plan's top (how it is going, the steps and graduation),
-// with an arrow to the full Living plan on its own page
+// On the graduation plan page: the Live plan's top (how it is going, the steps and graduation),
+// with an arrow to the full Live plan on its own page
 export function LivingPlanLink({ studentId, testId = 'living-plan-link' }) {
   const { user } = useSession();
   const isStudent = user?.role === 'student';
@@ -51,8 +51,8 @@ export function LivingPlanLink({ studentId, testId = 'living-plan-link' }) {
   if (recovery.status === 'onTrack') return null;
 
   return (
-    <section className="lp lp-preview" data-testid={testId} aria-label="Living plan">
-      {/* No button here: the plan switch at the top of the page opens the Living plan */}
+    <section className="lp lp-preview" data-testid={testId} aria-label="Live plan">
+      {/* No button here: the plan switch at the top of the page opens the Live plan */}
       <Hero recovery={recovery} isStudent={isStudent} saved={Boolean(recovery.savedAt)} testId={testId} />
     </section>
   );
@@ -60,7 +60,7 @@ export function LivingPlanLink({ studentId, testId = 'living-plan-link' }) {
 
 // mode follows the viewer: a student works on their own path, staff only look at it
 // empty: what to show when there is no accepted plan this viewer may see
-// showHero: false on the Living plan page, whose top is on the graduation plan page
+// showHero: false on the Live plan page, whose top is on the graduation plan page
 export function LivingPlan({ studentId, testId = 'living-plan', empty = null, showHero = true }) {
   const { user } = useSession();
   const isStudent = user?.role === 'student';
@@ -87,7 +87,7 @@ export function LivingPlan({ studentId, testId = 'living-plan', empty = null, sh
   if (recovery.status === 'onTrack') {
     const term = graduationTermOf(recovery.original.terms);
     return (
-      <section className="lp" data-testid={`${testId}-on-track`} aria-label="Living plan">
+      <section className="lp" data-testid={`${testId}-on-track`} aria-label="Live plan">
         <div className="lp-ontrack">
           <span className="lp-ontrack-icon" aria-hidden="true">
             <Icon name="check" size={20} />
@@ -105,7 +105,7 @@ export function LivingPlan({ studentId, testId = 'living-plan', empty = null, sh
   const editable = isStudent && recovery.canChoose;
 
   return (
-    <section className="lp" data-testid={testId} aria-label="Living plan">
+    <section className="lp" data-testid={testId} aria-label="Live plan">
       {showHero && <Hero recovery={recovery} isStudent={isStudent} saved={saved} testId={testId} />}
 
       {error && <Notice tone="danger">{error}</Notice>}
@@ -220,7 +220,7 @@ function Hero({ recovery, isStudent, saved, testId, action = null }) {
     <header className="lp-hero" data-testid={`${testId}-summary`}>
       <div className="lp-hero-text">
         <p className="lp-eyebrow">
-          <Icon name="graduation" size={14} /> Living plan
+          <Icon name="graduation" size={14} /> Live plan
         </p>
         <h2>{title}</h2>
         <p className="lp-sub">

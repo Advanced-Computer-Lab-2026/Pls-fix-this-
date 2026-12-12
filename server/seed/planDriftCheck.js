@@ -1,4 +1,4 @@
-// Runs the Living plan's drift check now, instead of waiting for the scheduled job (every 3 hours):
+// Runs the Live plan's drift check now, instead of waiting for the scheduled job (every 3 hours):
 // every student whose accepted graduation plan went off track, and their Advisor, gets one
 // notification per new off-plan course. Running it again sends nothing new.
 //

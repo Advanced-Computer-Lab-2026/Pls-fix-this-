@@ -1,5 +1,5 @@
 // The assistant's answers the student can click: questions to ask next (chips, table rows, chart
-// bars, diagram nodes), tables that sort, and the Living plan card, whose picks, what-if and save
+// bars, diagram nodes), tables that sort, and the Live plan card, whose picks, what-if and save
 // call /api/plan-recovery directly (never the assistant).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -154,9 +154,9 @@ describe('diagrams', () => {
   });
 });
 
-// ---------- The Living plan card ----------
+// ---------- The Live plan card ----------
 
-describe('the Living plan card', () => {
+describe('the Live plan card', () => {
   it('walks a new answer through the path one card at a time, ending on the final path and its link', async () => {
     api.stream.mockResolvedValue({
       reply: 'You still graduate on time.',
@@ -206,7 +206,7 @@ describe('the Living plan card', () => {
     expect(timeline.textContent).toContain('Graduation');
     expect(within(final).getByTestId('chat-lp-save').textContent).toContain('Continue with this path');
 
-    // The message ends with one link to the Living plan page, after the cards, even when the answer had none
+    // The message ends with one link to the Live plan page, after the cards, even when the answer had none
     const [pill] = screen.getAllByTestId('chat-link');
     expect(pill.getAttribute('href')).toBe('/my-graduation-plan/living-plan');
     expect(screen.getAllByTestId('chat-link')).toHaveLength(1);

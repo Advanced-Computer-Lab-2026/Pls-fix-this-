@@ -266,7 +266,7 @@ export function extractLinks(text = '', pages = []) {
 }
 
 // The page a tool's answer is about: an answer that used the tool always ends with a link to it,
-// even when the model wrote none (e.g. the Living plan cards, then "Open the Living plan")
+// even when the model wrote none (e.g. the Live plan cards, then "Open the Live plan")
 export const TOOL_PAGES = {
   get_living_plan: '/my-graduation-plan/living-plan',
   what_if_living_plan: '/my-graduation-plan/living-plan',
@@ -374,9 +374,9 @@ export function catalogueAnswer(courses = []) {
   };
 }
 
-// ---------- The Living plan (tools/livingPlan.tools.js) ----------
+// ---------- The Live plan (tools/livingPlan.tools.js) ----------
 // The model reads a short view of the plan-recovery response; the widget gets the whole response as
-// a card and draws it with the Living plan page's own parts. So the path, the terms and "on time"
+// a card and draws it with the Live plan page's own parts. So the path, the terms and "on time"
 // the student sees are always the engine's, whatever the model writes around them.
 
 // The last term of a timeline that has courses: where graduation happens
@@ -403,7 +403,7 @@ const optionForModel = (option) => ({
 // recovery: plan_recovery.service's response (getMyRecovery, previewMyRecovery, whatIfMyRecovery),
 // or null when the student has no accepted plan
 export function livingPlanForModel(recovery) {
-  if (!recovery) return { livingPlan: null, note: 'No accepted graduation plan yet, so there is no Living plan.' };
+  if (!recovery) return { livingPlan: null, note: 'No accepted graduation plan yet, so there is no Live plan.' };
   const { original, projected } = recovery;
   return {
     status: recovery.status,

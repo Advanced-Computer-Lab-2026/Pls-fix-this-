@@ -45,7 +45,7 @@ const noProgress = () => {};
 // chatId: the chat the answer will be saved in, so an action the tools prepare knows where to add
 // its outcome (none for the eval script)
 // Returns { reply, links, cards, toolCalls, guardrail }. cards: what the tools attached for the widget
-// to draw under the answer (e.g. the Living plan, a proposed booking); none when a guard answered
+// to draw under the answer (e.g. the Live plan, a proposed booking); none when a guard answered
 // instead of the model. The last two are for the eval scripts, never sent to the student: guardrail
 // says which guard refused instead of the model, or null
 export async function answerQuestion(user, { message, pagePath }, history = [], { onStep = noProgress, chatId = null } = {}) {
@@ -67,7 +67,7 @@ export async function answerQuestion(user, { message, pagePath }, history = [], 
   });
   const linkable = linkablePages(pages);
   const { reply, links: written } = extractLinks(text, linkable);
-  // An answer from a tool about one page (the Living plan) always ends with a link to that page
+  // An answer from a tool about one page (the Live plan) always ends with a link to that page
   const links = guardrail ? written : withToolPages(written, toolCalls, linkable);
   const shown = guardrail ? [] : dedupeCards(cards);
   return { reply: withoutDuplicateCharts(reply, shown) || NO_ANSWER, links, cards: shown, toolCalls, guardrail };

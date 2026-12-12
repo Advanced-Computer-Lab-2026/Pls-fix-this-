@@ -1,4 +1,4 @@
-// The chatbot's Living plan tools against Timeplex_test, with the real plan_recovery service and a
+// The chatbot's Live plan tools against Timeplex_test, with the real plan_recovery service and a
 // fake model: what the model reads, the card the widget gets (the whole plan-recovery response), the
 // streamed answer carrying it, and the chat keeping it. Same world as plan_recovery.api.test.js:
 //   Omar 58-1001 (advising) failed NETW 501 (FF, planned Winter 2024/2025) and CSEN 102 (outside the
@@ -77,7 +77,7 @@ after(async () => {
   if (result) console.log(`${TEST_DB_NAME} dropped (${result.method}), connected via ${result.source}`);
 }, VERY_SLOW);
 
-describe('the Living plan tools', () => {
+describe('the Live plan tools', () => {
   it('are for advising students only', () => {
     const names = (type) => toolsFor(type).map((tool) => tool.name);
     for (const name of LIVING_PLAN_TOOLS) {
@@ -98,7 +98,7 @@ describe('the Living plan tools', () => {
     const [card] = cards;
     assert.equal(card.type, 'livingPlan');
     assert.equal(card.variant, 'current');
-    // The same response the Living plan page gets from GET /plan-recovery/mine
+    // The same response the Live plan page gets from GET /plan-recovery/mine
     const page = await api().get('/api/plan-recovery/mine').set('Authorization', `Bearer ${world.tokens.omar}`);
     assert.equal(page.status, 200);
     assert.deepEqual(JSON.parse(JSON.stringify(card.recovery)), page.body.recovery);
@@ -120,7 +120,7 @@ describe('the Living plan tools', () => {
     assert.deepEqual(preview.cards, []);
   });
 
-  it('says there is no Living plan for a student without an accepted plan, with no card', SLOW, async () => {
+  it('says there is no Live plan for a student without an accepted plan, with no card', SLOW, async () => {
     const { forModel, cards } = await runLivingPlanTool('nour', 'get_living_plan');
     assert.equal(forModel.livingPlan, null);
     assert.deepEqual(cards, []);
@@ -158,7 +158,7 @@ describe('the Living plan tools', () => {
   });
 });
 
-describe('the Living plan card in the chat', () => {
+describe('the Live plan card in the chat', () => {
   const stream = (body) =>
     api()
       .post('/api/chatbot/messages/stream')

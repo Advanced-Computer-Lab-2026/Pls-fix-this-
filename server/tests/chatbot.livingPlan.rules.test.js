@@ -1,4 +1,4 @@
-// Unit tests for the chatbot's Living plan and rich-answer rules (no database, no model): the short
+// Unit tests for the chatbot's Live plan and rich-answer rules (no database, no model): the short
 // view of the plan the model reads, the cards an answer keeps, the clickable "ask" links, and the
 // answer guard letting charts and Mermaid diagrams through while still refusing code.
 import { describe, it } from 'node:test';
@@ -21,7 +21,7 @@ import { withCards } from '../src/modules/chatbot/tools/index.js';
 import { planRecovery } from '../src/modules/plan_recovery/plan_recovery.rules.js';
 import { planHourTerms, planPlaces } from '../src/modules/graduation_plans/graduation_plans.rules.js';
 
-// The Living plan rules' own fixture (tests/plan_recovery.rules.test.js), shortened: CSEN 601 was
+// The Live plan rules' own fixture (tests/plan_recovery.rules.test.js), shortened: CSEN 601 was
 // failed in Spring 2025/2026, and CSEN 702 (planned for Winter 2026/2027) needs it
 const course = (code, extra = {}) => ({
   code,
@@ -80,7 +80,7 @@ function recoveryWith(overrides = {}) {
   };
 }
 
-describe('the Living plan the model reads', () => {
+describe('the Live plan the model reads', () => {
   it('gives each affected course with its options and the recommended one, and both graduation terms', () => {
     const recovery = recoveryWith();
     const view = livingPlanForModel(recovery);
@@ -114,7 +114,7 @@ describe('the Living plan the model reads', () => {
     assert.doesNotMatch(text, /"terms"/);
   });
 
-  it('says there is no Living plan without an accepted plan, and on track when nothing went off plan', () => {
+  it('says there is no Live plan without an accepted plan, and on track when nothing went off plan', () => {
     assert.deepEqual(Object.keys(livingPlanForModel(null)), ['livingPlan', 'note']);
     const onTrack = livingPlanForModel(recoveryWith({ passedCodes: ['CSEN 601', 'CSEN 602'], failedAttempts: [] }));
     assert.equal(onTrack.status, 'onTrack');
@@ -194,7 +194,7 @@ describe('charts and diagrams in answers', () => {
 describe('the prompt', () => {
   const profile = (studentType) => ({ studentType, academicStanding: 'good_standing', currentSemester: 7 });
 
-  it('tells an advising student how to use the Living plan, and a normal student nothing of it', () => {
+  it('tells an advising student how to use the Live plan, and a normal student nothing of it', () => {
     const advising = buildSystemPrompt({ profile: profile('advising'), pages: pagesFor(SITE_PAGES, 'advising') });
     const normal = buildSystemPrompt({ profile: profile('normal'), pages: pagesFor(SITE_PAGES, 'normal') });
     assert.match(advising, /get_living_plan/);

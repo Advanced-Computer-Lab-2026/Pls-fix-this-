@@ -1,6 +1,6 @@
 // One message of the conversation: the student's question, or the assistant's answer as Markdown
 // (ChatMarkdown: tables, charts, diagrams and questions to click), the cards its tools attached
-// (e.g. the Living plan, drawn from the server's data, not from the model's words, or a booking or
+// (e.g. the Live plan, drawn from the server's data, not from the model's words, or a booking or
 // message the assistant prepared, with the button that carries it out), and a pill for
 // each page it pointed to (the server already checked the student may open them). The pill carries
 // the page's menu icon and says where the page is in the menu; on hover it fills with the accent
@@ -19,7 +19,7 @@ const CARD_VIEWS = { livingPlan: LivingPlanCard, action: ActionCard, semesterLoa
 
 // The page each kind of card is about: a message with that card always ends with a pill to the page
 // (the server adds it too, chatbot.rules withToolPages; this covers answers saved before it did)
-const CARD_PAGES = { livingPlan: { label: 'Living plan', to: '/my-graduation-plan/living-plan' } };
+const CARD_PAGES = { livingPlan: { label: 'Live plan', to: '/my-graduation-plan/living-plan' } };
 
 function linksOf(message, cards) {
   const links = [...(message.links ?? [])];
@@ -47,7 +47,7 @@ export function ChatMessage({ message, menu, onNavigate }) {
       {cards.map((card, index) => {
         const View = CARD_VIEWS[card.type];
         // An action card's status is in its key: when a newer card replaces it, it is drawn again.
-        // onNavigate is for the action cards' links (a Living plan card's page is the pill below)
+        // onNavigate is for the action cards' links (a Live plan card's page is the pill below)
         const key = `${card.type}-${card.variant ?? ''}-${card.actionId ?? index}-${card.status ?? ''}`;
         return <View key={key} card={card} fresh={Boolean(message.fresh)} onNavigate={onNavigate} />;
       })}

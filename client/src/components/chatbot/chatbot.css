@@ -150,7 +150,7 @@
 }
 
 /* The panel: a side panel the full height of the window, over the right of the page (the page keeps
-   its width). Wide enough for the answers' tables, charts and Living plan cards. */
+   its width). Wide enough for the answers' tables, charts and Live plan cards. */
 .chat-panel {
   --chat-panel-width: clamp(380px, 34vw, 520px);
   position: fixed;
@@ -1198,8 +1198,8 @@ rect.chat-mermaid-askable:hover {
   fill: var(--color-accent-soft) !important;
 }
 
-/* ---------- The Living plan card (LivingPlanCard.jsx) ----------
-   The Living plan page's own parts (livingPlan.css), laid out for the panel's width with container
+/* ---------- The Live plan card (LivingPlanCard.jsx) ----------
+   The Live plan page's own parts (livingPlan.css), laid out for the panel's width with container
    queries: the card's halves stack, the options take one column, the plans show one at a time. */
 .chat-card {
   width: 100%;
@@ -1214,7 +1214,7 @@ rect.chat-mermaid-askable:hover {
   box-shadow: none;
 }
 
-/* The Living plan told one subject at a time: a row of steps, then the card of the step shown */
+/* The Live plan told one subject at a time: a row of steps, then the card of the step shown */
 .chat-lp-flow {
   display: grid;
   gap: var(--space-2);

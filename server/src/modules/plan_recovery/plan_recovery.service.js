@@ -1,4 +1,4 @@
-// Service: the Living plan. Reads the accepted graduation plan through graduation_plans.service
+// Service: the Live plan. Reads the accepted graduation plan through graduation_plans.service
 // (never its model, and never changes it), works out the recovery paths with the rules, and keeps
 // the student's chosen path in its own model.
 import PlanRecovery from './plan_recovery.model.js';
@@ -100,7 +100,7 @@ const run = (data, choices, overrides = {}) =>
     choices
   );
 
-// The logged-in student's Living plan, using their saved choices; null without an accepted plan
+// The logged-in student's Live plan, using their saved choices; null without an accepted plan
 export async function getMyRecovery(user) {
   const { data, record } = await loadForStudent(user);
   if (!data) return null;
@@ -163,7 +163,7 @@ export async function saveMyRecovery(user, { choices }) {
   return toRecoveryResponse(data, run(data, record.choices), record, { editable: true });
 }
 
-// An Advisor or Coordinator looks at a student's Living plan (read-only)
+// An Advisor or Coordinator looks at a student's Live plan (read-only)
 export async function getRecoveryForStudent(viewer, studentId) {
   const data = await getAcceptedPlanForRecovery(viewer, studentId);
   if (!data) throw new NotFoundError('No accepted graduation plan found for this student');
@@ -244,7 +244,7 @@ function toListRow(data, result, record) {
 const urgency = (row) => (row.needsReview ? 0 : 2) + (row.graduatesOnTime ? 1 : 0);
 
 // The students who went off their accepted plan, among those this viewer may see (an Advisor: the
-// plans they may view, a Coordinator: all), each with their Living plan in one line. Students still
+// plans they may view, a Coordinator: all), each with their Live plan in one line. Students still
 // on track are left out: there is nothing for the Advisor to do for them.
 export async function listRecoveries(viewer) {
   const rows = [];

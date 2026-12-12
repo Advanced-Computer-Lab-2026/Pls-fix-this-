@@ -1,6 +1,6 @@
-// The Living plans of an Advisor's students (extra feature): the students who went off their
+// The Live plans of an Advisor's students (extra feature): the students who went off their
 // accepted graduation plan, most urgent first (a saved path to look at, then graduating later).
-// Students still on track are not listed. A row opens the student's Living plan.
+// Students still on track are not listed. A row opens the student's Live plan.
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
@@ -94,7 +94,7 @@ export function LivingPlansPage() {
   return (
     <>
       <PageHeader
-        title="Living plans"
+        title="Live plans"
         subtitle="Your students who went off their accepted graduation plan, and the path they chose back. The plans themselves never change."
       />
       {error && <Notice tone="danger">{error.message}</Notice>}
@@ -139,7 +139,7 @@ export function LivingPlansPage() {
           />
         </Toolbar>
         <DataTable
-          label="Living plans"
+          label="Live plans"
           columns={COLUMNS}
           rows={shown}
           rowKey={(r) => r.studentId}

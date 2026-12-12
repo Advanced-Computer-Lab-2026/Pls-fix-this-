@@ -1,4 +1,4 @@
-// Model: the recovery path a student chose for their accepted graduation plan (the Living plan).
+// Model: the recovery path a student chose for their accepted graduation plan (the Live plan).
 // The accepted plan itself is never changed. Only the student's choices are stored here: what is
 // off-plan, the options and the projected plan are worked out again on every read.
 import mongoose from 'mongoose';

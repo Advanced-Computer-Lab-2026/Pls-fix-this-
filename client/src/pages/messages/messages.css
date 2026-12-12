@@ -329,6 +329,19 @@
   align-items: flex-end;
 }
 
+/* The chatbot's stylesheet (components/chatbot/chatbot.css) also styles .chat-message: as wide as its
+   words, at most 85%. Here every message is a full-width row whose bubble is at most 80% of it; without
+   this the bubble got 80% of its own text's width and split short words ("Hel / lo") */
+.chat .chat-message {
+  width: auto;
+  max-width: none;
+}
+
+/* (the chatbot also lets your own bubbles span its whole panel) */
+.chat .chat-message .chat-bubble {
+  max-width: min(80%, 36rem);
+}
+
 .chat-bubble {
   max-width: min(80%, 36rem);
   padding: var(--space-2) var(--space-3);

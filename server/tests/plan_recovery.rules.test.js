@@ -1,4 +1,4 @@
-// Unit tests for the Living plan rules (plan recovery): what went off-plan, the options for each
+// Unit tests for the Live plan rules (plan recovery): what went off-plan, the options for each
 // affected course, the recommended one and the projected path. No database.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

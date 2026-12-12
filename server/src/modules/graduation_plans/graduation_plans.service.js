@@ -486,7 +486,7 @@ export async function findStudentsWithSubmittedPlans(studentObjectIds) {
   return new Set(plans.map((plan) => String(plan.student)));
 }
 
-// The Living plan (plan_recovery module): a student's ACCEPTED plan, read-only, with everything
+// The Live plan (plan_recovery module): a student's ACCEPTED plan, read-only, with everything
 // needed to compare it with what really happened. null when the student has no accepted plan or
 // the viewer may not see it (the same rule as viewing the plan, canViewPlan). Never changes the plan.
 export async function getAcceptedPlanForRecovery(viewer, studentId) {
@@ -497,7 +497,7 @@ export async function getAcceptedPlanForRecovery(viewer, studentId) {
   return recoveryDataOf(student, plan);
 }
 
-// The Living plan's drift check (a scheduled job, no logged-in viewer): the university IDs of the
+// The Live plan's drift check (a scheduled job, no logged-in viewer): the university IDs of the
 // active students who have an accepted plan. Read-only.
 export async function listStudentsWithAcceptedPlans() {
   const plans = await GraduationPlan.find({ status: 'Accepted' }).select('student').lean();

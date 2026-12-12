@@ -186,8 +186,8 @@ export const SITE_PAGES = [
   {
     id: 'living-plan',
     path: '/my-graduation-plan/living-plan',
-    label: 'Living plan',
-    where: 'Graduation plan → the Living plan card → See your path',
+    label: 'Live plan',
+    where: 'Graduation plan → the Live plan card → See your path',
     audience: 'advising',
     about:
       'When a planned course was failed, dropped or not taken: where each one can go instead, the recommended pick, the new graduation term, "what if a course doesn\'t go well?", and the Continue with this path button that saves the path and tells the advisor.',

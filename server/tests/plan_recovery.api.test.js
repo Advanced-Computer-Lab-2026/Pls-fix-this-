@@ -1,4 +1,4 @@
-// API tests for the Living plan (plan recovery), run against Timeplex_test with the shared Team 5
+// API tests for the Live plan (plan recovery), run against Timeplex_test with the shared Team 5
 // world. The accepted graduation plan is only read, never changed.
 //   Omar 58-1001: CSEN semester 5 during Winter 2026/2027, probation, assigned to Hoda (advisor).
 //     Failed CSEN 102 (FA) and NETW 501 (FF, in Winter 2024/2025).
@@ -71,7 +71,7 @@ after(async () => {
   if (result) console.log(`${TEST_DB_NAME} dropped (${result.method}), connected via ${result.source}`);
 }, VERY_SLOW);
 
-describe('Living plan: access', () => {
+describe('Live plan: access', () => {
   it('needs a login', SLOW, async () => {
     assertError(await mine(), 401);
   });
@@ -88,7 +88,7 @@ describe('Living plan: access', () => {
   });
 });
 
-describe('Living plan: what went off-plan and the options', () => {
+describe('Live plan: what went off-plan and the options', () => {
   it('flags the failed planned course and the failed course outside the plan', SLOW, async () => {
     const res = await mine('omar');
     assert.equal(res.status, 200);
@@ -143,7 +143,7 @@ describe('Living plan: what went off-plan and the options', () => {
   });
 });
 
-describe('Living plan: drift check (scheduled job)', () => {
+describe('Live plan: drift check (scheduled job)', () => {
   const OFF_TRACK = 'Your graduation plan is off track';
   const ADVISOR_ALERT = 'A student is off their graduation plan';
   const count = (user, title) => Notification.countDocuments({ user, title });
@@ -190,7 +190,7 @@ describe('Living plan: drift check (scheduled job)', () => {
   });
 });
 
-describe('Living plan: the student continues with a path', () => {
+describe('Live plan: the student continues with a path', () => {
   it('saves the path, tells the Advisor, and leaves the accepted plan unchanged', SLOW, async () => {
     const before = await GraduationPlan.findById(acceptedPlan._id).lean();
     const { recovery } = (await mine('omar')).body;
@@ -228,7 +228,7 @@ describe('Living plan: the student continues with a path', () => {
   });
 });
 
-describe('Living plan: the Advisor hears about a change', () => {
+describe('Live plan: the Advisor hears about a change', () => {
   const CHOSE = 'A student chose a recovery path';
   const CHANGED = 'A student changed their recovery path';
   const advisorNotes = (title) => Notification.countDocuments({ user: world.users.advisor._id, title });
@@ -249,7 +249,7 @@ describe('Living plan: the Advisor hears about a change', () => {
   });
 });
 
-describe('Living plan: what if I fail a course this term', () => {
+describe('Live plan: what if I fail a course this term', () => {
   it('only running-term courses of the plan can be tried', SLOW, async () => {
     assertError(await whatIf(['NETW 501'], 'omar'), 400);
     assertError(await whatIf([], 'omar'), 400);
@@ -278,7 +278,7 @@ describe('Living plan: what if I fail a course this term', () => {
   });
 });
 
-describe("Living plan: the Advisor's list and acknowledging a path", () => {
+describe("Live plan: the Advisor's list and acknowledging a path", () => {
   it('the assigned Advisor sees the student with a path to review; others see nothing', SLOW, async () => {
     const res = await list('advisor');
     assert.equal(res.status, 200);

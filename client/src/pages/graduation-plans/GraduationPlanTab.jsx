@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, ConfirmDialog, EmptyState, Icon, Notice, Skeleton, useToast } from '../../components/ui';
 import './graduationPlans.css';
-// The Living plan: an accepted plan compared with what really happened, and the way back on track
+// The Live plan: an accepted plan compared with what really happened, and the way back on track
 import { LivingPlanLink } from './LivingPlan.jsx';
 
 // "Summer Round 1" -> "Summer": the catalogue's offering seasons are Winter, Spring and Summer

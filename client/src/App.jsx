@@ -75,7 +75,7 @@ import { PaymentHistoryPage } from './pages/financial/PaymentHistoryPage.jsx';
 import { GraduationPlansPage } from './pages/graduation-plans/GraduationPlansPage.jsx';
 import { GraduationPlanDetailsPage } from './pages/graduation-plans/GraduationPlanDetailsPage.jsx';
 import { MyGraduationPlanPage } from './pages/graduation-plans/MyGraduationPlanPage.jsx';
-// Extra feature: the Living plans of an Advisor's students
+// Extra feature: the Live plans of an Advisor's students
 import { LivingPlansPage } from './pages/graduation-plans/LivingPlansPage.jsx';
 import { LivingPlanPage } from './pages/graduation-plans/LivingPlanPage.jsx';
 import { PaymentRequestsPage } from './pages/payments/PaymentRequestsPage.jsx';

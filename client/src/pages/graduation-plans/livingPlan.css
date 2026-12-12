@@ -1,4 +1,4 @@
-/* The Living plan: an accepted plan compared with what happened, and the student's new path.
+/* The Live plan: an accepted plan compared with what happened, and the student's new path.
    Calm on purpose: soft tints, no alarm red, plenty of room. Theme tokens only, so it follows light
    and dark mode; every animation is off when the user prefers reduced motion. */
 .lp {
@@ -1240,7 +1240,7 @@
   }
 }
 
-/* ---------- The Advisor's Living plans: summary tiles that filter the list ---------- */
+/* ---------- The Advisor's Live plans: summary tiles that filter the list ---------- */
 .lp-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -1300,7 +1300,7 @@
   font-size: var(--text-callout-size);
 }
 
-/* ---------- On the graduation plan page: the top only, with an arrow to the full Living plan ---------- */
+/* ---------- On the graduation plan page: the top only, with an arrow to the full Live plan ---------- */
 .lp-preview {
   padding: 0;
   overflow: hidden;
