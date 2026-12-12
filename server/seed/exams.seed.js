@@ -15,6 +15,8 @@
 //
 // Days: midterms from Sat 19 Dec 2026, finals from Sat 9 Jan 2027 (no Fridays), make-ups in the first
 // week of Spring (6-11 Feb 2027). Slots: 09:00 and 13:00. Durations: midterm 2 h, final and make-up 3 h.
+// CSEN 905 is a planted midterm clash and its seeded final starts at 13:00, so the clash plan
+// demonstrates the alternate slot: 10:00-12:00 on the final day, leaving a one-hour break.
 //
 // Nothing is published: an administrator or coordinator checks the clash report, may swap exams, and
 // publishes from the Exam schedule page. Publishing opens the clash cases and tells the students.
@@ -34,7 +36,7 @@ import Course from '../src/modules/courses/courses.model.js';
 import User from '../src/modules/users/user.model.js';
 import { findOfferings } from '../src/modules/courseOfferings/courseOfferings.service.js';
 import { listTermRegistrations } from '../src/modules/schedules/schedules.service.js';
-import { DEFAULT_DURATION, cohortClashes, studentClashes, endTime } from '../src/modules/exams/exams.rules.js';
+import { DEFAULT_DURATION, cohortClashes, studentClashes, endTime, alternateMidtermSlot } from '../src/modules/exams/exams.rules.js';
 
 const TERM = { season: 'Winter', academicYear: '2026/2027' };
 const SKIP = new Set(['BACH 800']); // the bachelor project has no exams
@@ -98,8 +100,11 @@ function buildSchedule(kind, courses, studentsOf, planted = []) {
         return ![...studentsOf(p.course)].some((s) => students.has(s));
       });
     let best = null;
+    // Keep the alternate-midterm example deterministic in the seeded data. CSEN 905 is the moved
+    // course in a planted midterm clash, so its final starts at 13:00 when there is a free day.
+    const forcedStart = kind === 'final' && unit.some((c) => c.code === 'CSEN 905') ? '13:00' : null;
     for (const date of DAYS[kind]) {
-      for (const startTime of SLOTS) {
+      for (const startTime of forcedStart ? [forcedStart] : SLOTS) {
         if (!fits(date, startTime)) continue;
         const busy = load.get(`${date} ${startTime}`) ?? 0;
         if (!best || busy < best.busy) best = { date, startTime, busy };
@@ -149,6 +154,12 @@ async function seedExams() {
       cohorts: (p.course.recommendedFor ?? []).filter((r) => r.semester != null).map((r) => ({ major: r.major, semester: r.semester })),
     }));
     console.log(`${kind}: ${schedule.length} exams, ${DAYS[kind][0]} to ${DAYS[kind].at(-1)}`);
+    if (kind === 'final') {
+      const demoFinal = schedule.find((p) => p.course.code === 'CSEN 905');
+      const slot = demoFinal && alternateMidtermSlot({ date: demoFinal.date, startTime: demoFinal.startTime });
+      if (slot) console.log(`  alternate-midterm example: CSEN 905 final ${demoFinal.date} ${demoFinal.startTime}-${endTime(demoFinal.startTime, DEFAULT_DURATION.final)}; alternate midterm ${slot.date} ${slot.startTime}-${slot.endTime} (ends 1 hour before final)`);
+      else if (demoFinal) console.log(`  alternate-midterm example unavailable: CSEN 905 final at ${demoFinal.startTime} leaves no room for the midterm and 1-hour break`);
+    }
     if (kind === 'makeup') continue;
     const cohort = cohortClashes(exams);
     const student = studentClashes(registrations, exams);

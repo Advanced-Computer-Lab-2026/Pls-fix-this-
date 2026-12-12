@@ -38,6 +38,16 @@ export function endTime(startTime, durationMinutes) {
   return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
 }
 
+// An alternate midterm uses the same duration as a scheduled midterm and must finish
+// one hour before its course's final starts.
+export function alternateMidtermSlot(final, durationMinutes = DEFAULT_DURATION.midterm) {
+  const endMinutes = toMinutes(final.startTime) - 60;
+  const startMinutes = endMinutes - durationMinutes;
+  if (startMinutes < 0) return null;
+  const format = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  return { date: final.date, startTime: format(startMinutes), endTime: format(endMinutes), durationMinutes };
+}
+
 // "13:45" -> "1:45 PM"
 export function to12Hour(time) {
   const [hours, minutes] = time.split(':').map(Number);
@@ -162,15 +172,20 @@ export function clashDiff(before, after) {
 // day, which must still exist and hold no other exam of the student. Pure: the arranged midterm
 // cases, the registrations ({ student, courseIds }) and the term's midterms and finals as they would be.
 export function alternateMidtermConflicts({ cases, registrations, midterms, finals }) {
-  const finalDay = new Map(finals.map((e) => [String(e.courseId), e.date]));
+  const finalByCourse = new Map(finals.map((e) => [String(e.courseId), e]));
   const conflicts = [];
   for (const c of cases) {
     if (caseStatus(c) !== 'Arranged') continue;
     const courses = new Set(registrations.find((r) => String(r.student) === String(c.student))?.courseIds ?? []);
     for (const m of (c.choice.moved ?? []).filter((x) => x.kind === 'alternate_midterm')) {
-      const day = finalDay.get(String(m.course));
-      if (!day) {
+      const final = finalByCourse.get(String(m.course));
+      if (!final) {
         conflicts.push({ student: c.student, courseCode: m.courseCode, day: null, with: [] });
+        continue;
+      }
+      const day = final.date;
+      if (!alternateMidtermSlot(final, m.durationMinutes ?? DEFAULT_DURATION.midterm)) {
+        conflicts.push({ student: c.student, courseCode: m.courseCode, day, with: ['a final that starts too early for the alternate midterm and one-hour break'] });
         continue;
       }
       const busy = [...finals, ...midterms].filter((e) => courses.has(String(e.courseId)) && e.date === day && String(e.courseId) !== String(m.course));
@@ -265,7 +280,12 @@ function buildPlan({ kind, moved, staying, studentExams, finalOf, makeupOf, othe
         blockers.push(`${exam.courseCode} has no final in the schedule yet, so its alternate midterm day is not known`);
         continue;
       }
-      movedTo.push({ courseId: exam.courseId, courseCode: exam.courseCode, kind: 'alternate_midterm', date: final.date, startTime: null });
+      const slot = alternateMidtermSlot(final);
+      if (!slot) {
+        blockers.push(`${exam.courseCode}'s final starts too early to fit its alternate midterm and the one-hour break before it`);
+        continue;
+      }
+      movedTo.push({ courseId: exam.courseId, courseCode: exam.courseCode, kind: 'alternate_midterm', ...slot });
       // Any other exam that day (besides this course's own final) would make the day too heavy
       const busy = studentExams.filter((e) => e.date === final.date && !(String(e.courseId) === key && e.kind === 'final'));
       for (const other of busy) blockers.push(`On ${final.date} you already sit the ${other.courseCode} ${KIND_LABEL[other.kind].toLowerCase()}`);
@@ -315,7 +335,7 @@ export function describePlan(plan, kind) {
   const parts = [];
   if (plan.backToBack) parts.push(`${plan.backToBack.join(' and ')} back-to-back (${hours(plan.totalMinutes)})`);
   for (const m of plan.moved) {
-    parts.push(m.kind === 'makeup' ? `${m.courseCode} final in the make-up week (${m.date})` : `${m.courseCode} midterm on its final day (${m.date})`);
+    parts.push(m.kind === 'makeup' ? `${m.courseCode} final in the make-up week (${m.date})` : `${m.courseCode} midterm on its final day (${m.date}) at ${m.startTime}-${endTime(m.startTime, m.durationMinutes)}`);
   }
   return parts.join('; ') || `${KIND_LABEL[kind]}s as scheduled`;
 }

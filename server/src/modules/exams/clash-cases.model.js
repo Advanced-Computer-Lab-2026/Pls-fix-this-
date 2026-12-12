@@ -16,6 +16,7 @@ const movedSchema = new mongoose.Schema(
     kind: { type: String, enum: ['alternate_midterm', 'makeup'], required: true },
     date: { type: String, required: true },
     startTime: { type: String, default: null },
+    durationMinutes: { type: Number, min: 30, max: 360 },
   },
   { _id: false }
 );

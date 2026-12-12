@@ -24,7 +24,7 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../co
 import { cairoCalendarDate } from '../../core/utils/cairoDate.js';
 import {
   CLASH_KINDS, KIND_LABEL, DEFAULT_DURATION, LAST_YEAR_SEMESTER,
-  endTime, to12Hour, cohortClashes, cohortConflicts, cohortConflictText, studentClashes, swapTimes, clashDiff, groupKey,
+  endTime, to12Hour, alternateMidtermSlot, cohortClashes, cohortConflicts, cohortConflictText, studentClashes, swapTimes, clashDiff, groupKey,
   caseStatus, choiceDeadline, choiceOpen, reminderDue, resolutionPlans, describePlan,
   alternateMidtermConflicts, newConflicts, arrangementConflictText,
   notificationText, arrangedEmail,
@@ -195,8 +195,8 @@ async function syncClashCases(termId, kind, now) {
   return { casesOpened, casesResolved, casesReopened };
 }
 
-// Arranged alternatives follow their exams: an alternate midterm is on its course's final day, a
-// make-up final at the make-up's time
+// Arranged alternatives follow their exams: an alternate midterm is recalculated to finish one
+// hour before its course's final; a make-up final follows the make-up's time.
 async function refreshArrangements(termId, now) {
   const cases = await ClashCase.find({ term: termId, resolvedAt: null, 'choice.moved.0': { $exists: true } }).lean();
   if (!cases.length) return 0;
@@ -208,7 +208,10 @@ async function refreshArrangements(termId, now) {
     const moved = c.choice.moved.map((m) => {
       const exam = source(m);
       if (!exam) return m;
-      return { ...m, date: exam.date, startTime: m.kind === 'makeup' ? exam.startTime : m.startTime ?? null };
+      const alternate = m.kind === 'alternate_midterm' ? alternateMidtermSlot(exam) : null;
+      return m.kind === 'alternate_midterm'
+        ? { ...m, ...alternate }
+        : { ...m, date: exam.date, startTime: exam.startTime };
     });
     if (moved.every((m, i) => m.date === c.choice.moved[i].date && m.startTime === c.choice.moved[i].startTime)) continue;
     const summary = describePlan({ moved, backToBack: c.choice.backToBack, totalMinutes: c.choice.totalMinutes }, c.kind);
@@ -564,7 +567,7 @@ export async function chooseOption(user, id, { planId, note }, now = new Date())
   const byName = await actor(user);
   const choice = {
     planId: plan.id, summary: plan.summary,
-    moved: plan.moved.map((m) => ({ course: m.courseId, courseCode: m.courseCode, kind: m.kind, date: m.date, startTime: m.startTime })),
+    moved: plan.moved.map((m) => ({ course: m.courseId, courseCode: m.courseCode, kind: m.kind, date: m.date, startTime: m.startTime, durationMinutes: m.durationMinutes })),
     backToBack: plan.backToBack ?? undefined, totalMinutes: plan.totalMinutes ?? undefined,
     needsApproval: plan.needsApproval, note: note?.trim() || undefined, by: user.id, byRole: user.role, at: now,
   };
@@ -669,7 +672,7 @@ export async function getTimetable(user, { termId, studentId }, now = new Date()
         row.arrangement = 'clash';
         row.note = `Clashes with ${clashCourses(clash, all, exam)}; choose how to sit it by ${choiceDeadline(all.filter((e) => clash.exams.some((id) => String(id) === String(e.id))))}`;
       } else if (moved?.kind === 'alternate_midterm') {
-        Object.assign(row, { date: moved.date, startTime: null, endTime: null, arrangement: 'alternate_midterm', label: 'Alternate midterm', note: 'On the day of its final' });
+        Object.assign(row, { date: moved.date, startTime: moved.startTime, endTime: endTime(moved.startTime, moved.durationMinutes ?? DEFAULT_DURATION.midterm), durationMinutes: moved.durationMinutes ?? DEFAULT_DURATION.midterm, arrangement: 'alternate_midterm', label: 'Alternate midterm', note: `Ends one hour before the ${exam.courseCode} final` });
       } else if (moved?.kind === 'makeup') {
         const makeup = all.find((e) => e.kind === 'makeup' && String(e.courseId) === String(exam.courseId));
         Object.assign(row, { ...(makeup && { date: makeup.date, startTime: makeup.startTime, endTime: makeup.endTime, durationMinutes: makeup.durationMinutes }), arrangement: 'makeup', label: 'Make-up final', note: 'Moved from the finals (first week of next semester)' });
