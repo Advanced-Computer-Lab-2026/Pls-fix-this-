@@ -18,6 +18,7 @@ import { livingPlanTools } from './livingPlan.tools.js';
 import { roomsTools } from './rooms.tools.js';
 import { messagesTools } from './messages.tools.js';
 import { calendarTools } from './calendar.tools.js';
+import { plannerTools } from './planner.tools.js';
 import { CARD } from './common.js';
 
 export const ALL_TOOLS = [
@@ -33,6 +34,7 @@ export const ALL_TOOLS = [
   ...roomsTools,
   ...messagesTools,
   ...calendarTools,
+  ...plannerTools,
 ];
 
 // The tool definitions this student type gets

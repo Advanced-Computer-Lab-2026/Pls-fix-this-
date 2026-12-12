@@ -72,6 +72,8 @@ export const TOOL_AUDIENCE = {
   // The student's own Google Calendar, once connected on My schedule
   get_my_google_calendar: 'both',
   propose_calendar_event: 'both',
+  // The semester at a glance: classes, exams and their own calendar events, week by week
+  get_semester_load: 'both',
 };
 
 export const toolNamesFor = (studentType) =>
@@ -105,6 +107,7 @@ export const TOOL_ACTIVITY = {
   draft_advisor_message: 'message',
   get_my_google_calendar: 'calendar',
   propose_calendar_event: 'calendar',
+  get_semester_load: 'calendar',
 };
 
 // A tool added without an activity still shows something sensible ("Checking your information…")
@@ -696,6 +699,15 @@ export function cardNote(card) {
     return `[A card under this answer proposed adding "${details.title}" on ${describeEventTime(details)} to the student's Google Calendar; ${status}${why}.]`;
   }
   return null;
+}
+
+// Cards that already are a chart (the semester planner's weekly bars): an answer shown with one keeps
+// no chart of its own, so the same weeks are never drawn twice (the card has more: official and
+// personal parts, the level lines, each week's items)
+const CHART_CARDS = new Set(['semesterLoad']);
+export function withoutDuplicateCharts(reply = '', cards = []) {
+  if (!cards.some((card) => CHART_CARDS.has(card?.type))) return reply;
+  return reply.replace(/```chart[\s\S]*?```/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 // The cards one answer shows (tools/index.js withCards): the last of each kind, at most MAX_CARDS,

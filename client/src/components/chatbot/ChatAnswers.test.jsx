@@ -270,3 +270,55 @@ describe('the Living plan card', () => {
     await waitFor(() => expect(sentQuestion()).toMatch(/^Why is CSEN 601 placed in Summer Round 1 2026\/2027\?/));
   });
 });
+
+describe('the semester planner card', () => {
+  const week = (n, from, official, personal, items = [], classes = 12) => ({
+    week: n, from, to: from, classes, official, personal, total: official + personal,
+    level: official + personal >= 38 ? 'peak' : official + personal >= 28 ? 'high' : official + personal >= 18 ? 'moderate' : 'light',
+    items,
+  });
+  const load = {
+    term: { name: 'Winter 2026/2027' },
+    today: '2026-12-12',
+    levels: { moderate: 18, high: 28, peak: 38 },
+    currentWeek: 2,
+    peakWeek: 3,
+    weeks: [
+      week(1, '2026-09-19', 12, 0),
+      week(2, '2026-09-26', 12, 3, [
+        { title: 'CSEN 701 quiz', kind: 'quiz', source: 'personal', date: '2026-09-29', startTime: '10:00', endTime: '10:45', points: 3 },
+      ]),
+      week(3, '2026-10-03', 18, 4, [
+        { title: 'CSEN 702 Midterm', kind: 'midterm', source: 'official', date: '2026-10-04', startTime: '09:00', endTime: '11:00', points: 6 },
+        { title: 'DB project due', kind: 'project', source: 'personal', date: '2026-10-08', startTime: null, endTime: null, points: 4 },
+      ]),
+    ],
+  };
+
+  it("draws a bar per week, opens on this week, and shows a quiz with its start and end time", async () => {
+    await openWith({ content: 'Week 3 is your busiest.', cards: [{ type: 'semesterLoad', load }] });
+    const bars = screen.getAllByTestId('chat-sl-bar');
+    expect(bars).toHaveLength(3);
+    expect(bars[1].getAttribute('aria-pressed')).toBe('true');
+    expect(bars[2].getAttribute('aria-label')).toBe('Week 3: Moderate · 18 official + 4 personal points');
+    // the busiest week says so above its bar
+    expect(bars[2].previousElementSibling?.textContent).toBe('Peak');
+
+    const items = () => screen.getAllByTestId('chat-sl-item').map((item) => item.textContent);
+    expect(items()).toEqual(['CSEN 701 quiz · Tue 10:00–10:45Personal', '12 classes · Sat–ThuOfficial']);
+  });
+
+  it('opens another week when its bar is clicked, and asks about it', async () => {
+    await openWith({ content: 'Here it is.', cards: [{ type: 'semesterLoad', load }] });
+    fireEvent.click(screen.getAllByTestId('chat-sl-bar')[2]);
+    const panel = screen.getByTestId('chat-sl-week');
+    expect(within(panel).getByText('Week 3')).toBeTruthy();
+    expect(screen.getAllByTestId('chat-sl-item').map((item) => item.textContent)).toEqual([
+      'CSEN 702 Midterm · Sun 09:00–11:00Official',
+      'DB project due · ThuPersonal',
+      '12 classes · Sat–ThuOfficial',
+    ]);
+    fireEvent.click(screen.getByTestId('chat-sl-ask'));
+    await waitFor(() => expect(sentQuestion()).toBe('What should I focus on in week 3?'));
+  });
+});
