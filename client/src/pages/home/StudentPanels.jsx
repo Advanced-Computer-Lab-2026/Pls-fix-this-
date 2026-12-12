@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { formatDateTime, formatMoney, timeAgo } from '../../lib/format.js';
+import { formatDate, formatDateTime, formatMoney, timeAgo } from '../../lib/format.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { useNotifications } from '../../session/NotificationsContext.jsx';
 import { Badge, Icon, Panel, Skeleton } from '../../components/ui';
@@ -166,22 +166,38 @@ export function DetailsPanel() {
   );
 }
 
+// When the student's own advisor is expected back: "today", "tomorrow", "in 8 days"
+function backIn(until) {
+  const days = Math.round((new Date(until).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / (24 * 60 * 60 * 1000));
+  if (days <= 0) return 'today';
+  return days === 1 ? 'tomorrow' : `in ${days} days`;
+}
+
 // ---------- Advisor chat: the advising student's advisor, with Message ----------
+// While their advisor is on sick leave (Sprint 3), it says who looks after them, for whom and until when
 export function AdvisorPanel() {
   const { profile, isAdvisingStudent } = useSession();
   const advisor = profile?.assignedAdvisor;
+  const cover = profile?.advisorCover;
   if (!isAdvisingStudent || !advisor) return null;
+  const firstName = advisor.fullName.split(' ')[0];
   return (
     <section className="panel home-advisor" aria-label="Your advisor">
       <PersonAvatar name={advisor.fullName} />
       <span className="home-advisor-text">
-        <span className="text-footnote text-secondary">Your advisor{profile.advisorCover ? ' (temporary)' : ''}</span>
+        <span className="text-footnote text-secondary">{cover ? `Your advisor${cover.until ? ` until ${formatDate(cover.until)}` : ' for now'}` : 'Your advisor'}</span>
         <strong>{advisor.fullName}</strong>
         <a href={`mailto:${advisor.gucEmail}`} className="text-footnote">
           {advisor.gucEmail}
         </a>
       </span>
-      <MessageButton size="md">Message</MessageButton>
+      {cover && (
+        <span className="home-advisor-cover text-callout">
+          {firstName} is looking after you while <strong>{cover.coverFor?.fullName ?? 'your advisor'}</strong> is away. Your schedule and requests are all still here.
+          {cover.until && <span className="text-secondary"> Expected back {backIn(cover.until)}.</span>}
+        </span>
+      )}
+      {!cover && <MessageButton size="md">Message</MessageButton>}
     </section>
   );
 }

@@ -1,11 +1,13 @@
 // Sprint 3: an advisor files a sick leave (no approval: it starts at once and the Coordinator arranges
 // cover), then sees it read-only: the return date, who covers which students, and each student's status.
+// Once back, a summary of what changed comes first, until they press Done.
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { formatDate } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, Button, DescriptionList, Field, Input, Notice, Panel, Skeleton, TextArea, useToast } from '../../components/ui';
+import { WelcomeBack } from './LeaveParts.jsx';
 import { HandoverReport } from './HandoverReport.jsx';
 import './leaves.css';
 
@@ -74,6 +76,8 @@ export function SickLeavePage() {
             <HandoverReport report={data.report} empty="You have no advising students." />
           </Panel>
         </div>
+      ) : data.returned ? (
+        <WelcomeBack leave={data.leave} returned={data.returned} onDone={reload} />
       ) : (
         <Panel title="File a sick leave" description="No approval is needed: your students are offered to other advisors straight away.">
           <form className="stack-sm" onSubmit={file} noValidate>

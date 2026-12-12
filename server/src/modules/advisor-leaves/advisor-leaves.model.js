@@ -17,6 +17,17 @@ const offerSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Where one student stood at a moment that cannot be worked out again later: the day the cover started,
+// and the day the leave ended. Comparing the two tells the returning advisor what changed.
+const standingSchema = new mongoose.Schema(
+  {
+    studentId: { type: String, required: true },
+    workflowStatus: { type: String, required: true },
+    waitingRequests: { type: [String], default: [] },
+  },
+  { _id: false }
+);
+
 // Some of the advisor's students, offered to one or more advisors; the first to accept covers them
 const groupSchema = new mongoose.Schema({
   students: [{ type: ObjectId, ref: USER_MODEL }],
@@ -24,6 +35,8 @@ const groupSchema = new mongoose.Schema({
   offers: { type: [offerSchema], default: [] },
   coverAdvisor: { type: ObjectId, ref: USER_MODEL, default: null },
   coveredAt: { type: Date, default: null },
+  before: { type: [standingSchema], default: [] },
+  after: { type: [standingSchema], default: [] },
 });
 
 const advisorLeaveSchema = new mongoose.Schema(
@@ -37,6 +50,8 @@ const advisorLeaveSchema = new mongoose.Schema(
     endedAt: { type: Date, default: null },
     endedBy: { type: ObjectId, ref: USER_MODEL, default: null },
     endReason: { type: String, enum: [...END_REASONS, null], default: null },
+    // When the advisor closed the "Welcome back" summary of this leave
+    returnSeenAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

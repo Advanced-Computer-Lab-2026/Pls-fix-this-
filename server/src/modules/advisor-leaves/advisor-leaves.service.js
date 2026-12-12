@@ -8,6 +8,7 @@ import mongoose from 'mongoose';
 import AdvisorLeave from './advisor-leaves.model.js';
 import {
   checkReturnDate, checkGroups, respondToOffer, leaveStatusOf, isDueToEnd, buildHandoverSummary, leaveMessages,
+  suggestGroups, standingOf, buildReturnSummary,
 } from './advisor-leaves.rules.js';
 import {
   listAdvisors, setTemporaryAdvisor, restoreAdvisor, extendCover, findAdviseeIds,
@@ -114,6 +115,21 @@ export async function getAvailableAdvisors(leaveId) {
     .map((a) => ({ id: a.id, fullName: a.fullName, gucEmail: a.gucEmail, assignedStudentCount: a.assignedStudentCount }));
 }
 
+// A fair split of the students still waiting, for the Coordinator to start from (nothing is saved)
+export async function getSuggestedGroups(id) {
+  const leave = await AdvisorLeave.findById(id).lean();
+  if (!leave) throw new NotFoundError('Sick leave not found');
+  if (leave.endedAt) return [];
+  const [studentIds, available] = await Promise.all([findAdviseeIds(leave.advisor), getAvailableAdvisors(id)]);
+  const [students, work] = await Promise.all([findStudents({ _id: { $in: studentIds } }), getStudentsWork(studentIds)]);
+  // An advisor already covering one of the groups cannot be asked for another
+  const covering = leave.groups.filter((g) => g.coverAdvisor).map((g) => g.coverAdvisor);
+  return suggestGroups(
+    students.map((s) => ({ id: s._id, academicStanding: s.academicStanding, waitingRequests: work.get(String(s._id))?.pendingRequestTypes ?? [] })),
+    available.filter((a) => !covering.some((c) => sameId(c, a.id)))
+  );
+}
+
 // --- Filing ------------------------------------------------------------------------------------------------
 
 // An advisor files their own leave; the Coordinator files one for an advisor (advisorId). No approval:
@@ -156,18 +172,47 @@ export async function getLeave(id) {
   };
 }
 
-// The advisor's own current leave (or null): read-only, with their students' status report
+// The advisor's own current leave (or null): read-only, with their students' status report. Once it has
+// ended, `returned` sums up what changed while they were away, until they close it.
 export async function getMyLeave(user) {
   const leave = await AdvisorLeave.findOne({ advisor: user.id, endedAt: null }).select('_id').lean();
   const last = leave ?? (await AdvisorLeave.findOne({ advisor: user.id }).sort({ endedAt: -1 }).select('_id').lean());
-  if (!last) return { leave: null, report: [] };
+  if (!last) return { leave: null, report: [], returned: null };
   const full = await getLeave(last._id);
-  return { leave: full, report: leave ? await reportFor(leaveStudentIds(full)) : [] };
+  if (leave) return { leave: full, report: await reportFor(leaveStudentIds(full)), returned: null };
+  return { leave: full, report: [], returned: await safely('return summary', () => returnSummaryOf(user, last._id)) };
+}
+
+// null when the advisor has closed it, or when nobody covered their students
+async function returnSummaryOf(user, leaveId) {
+  const leave = await populated(AdvisorLeave.findById(leaveId)).lean();
+  const groups = leave.groups
+    .filter((g) => g.coverAdvisor && g.after?.length)
+    .map((g) => ({ coverName: g.coverAdvisor.fullName, before: g.before, after: g.after }));
+  if (leave.returnSeenAt || !groups.length) return null;
+  // Only the students who came back and are still theirs
+  const back = new Set(groups.flatMap((g) => g.after.map((s) => s.studentId)));
+  const report = (await reportFor(await findAdviseeIds(user.id))).filter((r) => back.has(r.studentId));
+  return buildReturnSummary({ startDate: leave.startDate, endedAt: leave.endedAt, groups }, report);
+}
+
+// The advisor has read the summary of their return: it is not shown again
+export async function markReturnSeen(user, id) {
+  const seen = await AdvisorLeave.findOneAndUpdate(
+    { _id: id, advisor: user.id, endedAt: { $ne: null } },
+    { $set: { returnSeenAt: new Date() } }
+  ).lean();
+  if (!seen) throw new NotFoundError('Ended sick leave not found');
+  return getMyLeave(user);
 }
 
 // The offers made to an advisor: pending first, then the ones they cover now, then the rest
 export async function listMyOffers(user) {
-  const leaves = (await populated(AdvisorLeave.find({ 'groups.offers.advisor': user.id }).sort({ createdAt: -1 })).lean()).map(toLeave);
+  const [found, myStudents] = await Promise.all([
+    populated(AdvisorLeave.find({ 'groups.offers.advisor': user.id }).sort({ createdAt: -1 })).lean(),
+    findAdviseeIds(user.id),
+  ]);
+  const leaves = found.map(toLeave);
   const offers = [];
   for (const leave of leaves) {
     for (const group of leave.groups) {
@@ -178,6 +223,9 @@ export async function listMyOffers(user) {
         leaveStatus: leave.status, students: group.students, myStatus: mine.status,
         coveredByMe: Boolean(group.coverAdvisor && sameId(group.coverAdvisor.id, user.id)),
         coverAdvisor: group.coverAdvisor,
+        // So the advisor can see what they agree to: how many students they have now, and who else was asked
+        myStudentCount: myStudents.length,
+        alsoAsked: group.offers.filter((o) => !sameId(o.advisor.id, user.id) && o.status === 'pending').map((o) => o.advisor.fullName),
       });
     }
   }
@@ -256,6 +304,7 @@ async function startCover(leave, group, coverId) {
   });
   const studentIds = moved.map((s) => s._id);
   const report = await reportFor(studentIds);
+  await safely('standing at the start', () => keepStanding(leave._id, group._id, 'before', report));
 
   await safely('cover', () => notifyUser(coverId, leaveMessages.coverStarted(advisor, studentIds.length, leave.expectedReturn)));
   await safely('cover email', () => sendNotificationEmail(coverEmail(cover, advisor, report, leave.expectedReturn)));
@@ -267,6 +316,10 @@ async function startCover(leave, group, coverId) {
   }
   await notifyCoordinators(leaveMessages.accepted(cover, advisor, studentIds.length));
 }
+
+// Keeps where a group's students stand at this moment ('before': the cover starts, 'after': it ends)
+const keepStanding = (leaveId, groupId, moment, report) =>
+  AdvisorLeave.updateOne({ _id: leaveId, 'groups._id': groupId }, { $set: { [`groups.$.${moment}`]: report.map(standingOf) } });
 
 // --- Ending and extending ----------------------------------------------------------------------------------
 
@@ -294,6 +347,7 @@ export async function endLeave(id, by = null, endReason = 'ended_early') {
   for (const group of ended.groups.filter((g) => g.coverAdvisor)) {
     const moved = await restoreAdvisor(group.students, { coverId: group.coverAdvisor, originalId: ended.advisor, assignedBy: by ? idOf(by) : ended.advisor });
     back += moved.length;
+    await safely('standing at the end', async () => keepStanding(ended._id, group._id, 'after', await reportFor(moved.map((s) => s._id))));
     await notifyStudents(moved.map((s) => s._id), 'advisor_cover_ended', leaveMessages.studentEnded(advisor));
     // Advisor chat: the temporary advisor's chat closes, the own advisor's opens again
     await safely('cover chats ended', () => endCoverChats(moved.map((s) => s._id), { coverId: group.coverAdvisor, advisorId: ended.advisor }));

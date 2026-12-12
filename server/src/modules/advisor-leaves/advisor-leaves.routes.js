@@ -23,6 +23,8 @@ router.get('/offers', requireRole('advisor'), controller.offers);
 // One leave, and the advisors who may cover it
 router.get('/:id', requireRole('coordinator'), validate(idParamsSchema, 'params'), controller.getOne);
 router.get('/:id/available-advisors', requireRole('coordinator'), validate(idParamsSchema, 'params'), controller.availableAdvisors);
+// A fair split of the students to start from (nothing is saved)
+router.get('/:id/suggested-groups', requireRole('coordinator'), validate(idParamsSchema, 'params'), controller.suggestedGroups);
 // The status report of the leave's students (the service checks who may see which students)
 router.get('/:id/report', requireRole('advisor', 'coordinator'), validate(idParamsSchema, 'params'), controller.report);
 // The Coordinator splits the students into groups and offers each to one or more advisors
@@ -33,5 +35,7 @@ router.post('/:id/groups/:groupId/decline', requireRole('advisor'), validate(gro
 // The Coordinator ends the leave early (no body) or moves its return date
 router.patch('/:id/end', requireRole('coordinator'), validate(idParamsSchema, 'params'), controller.end);
 router.patch('/:id/extend', requireRole('coordinator'), validate(idParamsSchema, 'params'), validate(extendSchema), controller.extend);
+// The advisor who is back closes the summary of their return; no body (the service checks it is their leave)
+router.patch('/:id/return-seen', requireRole('advisor'), validate(idParamsSchema, 'params'), controller.returnSeen);
 
 export default router;

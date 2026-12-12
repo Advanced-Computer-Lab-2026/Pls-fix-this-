@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   checkReturnDate, checkGroups, respondToOffer, leaveStatusOf, isDueToEnd, buildHandoverSummary, isOnLeaveAdvisorOf,
+  suggestGroups, buildReturnSummary,
 } from '../src/modules/advisor-leaves/advisor-leaves.rules.js';
 
 const NOW = new Date('2026-12-06T10:00:00+02:00');
@@ -20,6 +21,51 @@ test('a leave is awaiting cover until every group has a cover, and ended once en
   assert.equal(leaveStatusOf({ groups: [{ coverAdvisor: 'a' }, { coverAdvisor: null }] }), 'awaiting_cover');
   assert.equal(leaveStatusOf({ groups: [{ coverAdvisor: 'a' }, { coverAdvisor: 'b' }] }), 'covered');
   assert.equal(leaveStatusOf({ endedAt: NOW, groups: [] }), 'ended');
+});
+
+test('the suggested split shares the students out and asks the least busy advisors first', () => {
+  const student = (id, academicStanding = 'good_standing', waitingRequests = []) => ({ id, academicStanding, waitingRequests });
+  const advisors = [{ id: 'busy', assignedStudentCount: 9 }, { id: 'free', assignedStudentCount: 1 }, { id: 'mid', assignedStudentCount: 4 }, { id: 'mid2', assignedStudentCount: 5 }];
+  const students = [student('a'), student('p1', 'probation'), student('b'), student('p2', 'probation')];
+  const groups = suggestGroups(students, advisors);
+  assert.deepEqual(groups.map((g) => g.candidates), [['free', 'mid2'], ['mid', 'busy']]);
+  assert.deepEqual(groups.map((g) => g.students), [['p1', 'a'], ['p2', 'b']]); // one on probation each
+  // It passes the checks made when the groups are saved
+  const open = students.map((s) => s.id);
+  assert.deepEqual(checkGroups({ groups, openStudents: open, available: advisors.map((a) => a.id), advisorId: 'sick' }), []);
+  // One advisor free: one group; nobody free, or no students: no suggestion
+  assert.equal(suggestGroups(students, advisors.slice(0, 1)).length, 1);
+  assert.deepEqual(suggestGroups(students, []), []);
+  assert.deepEqual(suggestGroups([], advisors), []);
+});
+
+test('the return summary says what changed, what did not, and who needs the advisor', () => {
+  const at = (studentId, workflowStatus, waitingRequests = []) => ({ studentId, workflowStatus, waitingRequests });
+  const today = (studentId, blockingStep, more = {}) => ({ studentId, fullName: `Student ${studentId}`, academicStanding: 'good_standing', waitingRequests: [], blockingStep, ...more });
+  const leave = {
+    startDate: '2026-12-01T10:00:00Z',
+    endedAt: '2026-12-08T09:00:00Z',
+    groups: [
+      { coverName: 'Omar', before: [at('1', 'Draft', ['slot_change']), at('2', 'Draft')], after: [at('1', 'Processed', ['exit_exam']), at('2', 'Draft')] },
+      { coverName: 'Mona', before: [], after: [at('3', 'Draft')] },
+    ],
+  };
+  const out = buildReturnSummary(leave, [
+    today('1', 'None'),
+    today('2', 'Advisor must complete the schedule'),
+    today('3', 'Advisor or Coordinator must respond to the slot-change request', { waitingRequests: ['slot_change'] }),
+  ]);
+  assert.equal(out.days, 7);
+  assert.deepEqual(out.covers, ['Omar', 'Mona']);
+  assert.equal(out.total, 3);
+  assert.deepEqual(out.changed, [{
+    studentId: '1', fullName: 'Student 1', coverName: 'Omar',
+    changes: ['The slot-change request is no longer waiting', 'Schedule: Draft → Processed', 'A new exit-exam request came in'],
+  }]);
+  assert.deepEqual(out.same.map((s) => s.studentId), ['2']); // 3 has no "before": not known, so not claimed
+  assert.deepEqual(out.needs.map((s) => [s.studentId, s.step]), [['3', 'Respond to the slot-change request'], ['2', 'Complete the schedule']]);
+  // A coordinator's or student's step is not the advisor's
+  assert.deepEqual(buildReturnSummary(leave, [today('1', 'Coordinator must approve or reject the extra-hours request')]).needs, []);
 });
 
 test('a leave is due to end once its return date has come', () => {

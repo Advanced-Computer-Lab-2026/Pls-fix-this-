@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { formatDate } from '../../lib/format.js';
+import { formatDate, timeAgo } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
@@ -13,6 +13,7 @@ import {
   Skeleton, TextArea, useToast,
 } from '../../components/ui';
 import { HandoverReport } from './HandoverReport.jsx';
+import { AdvisorLoad, everyoneAsked, LeaveTimeline, SuggestedSplit } from './LeaveParts.jsx';
 import { LEAVE_STATUS } from './SickLeavePage.jsx';
 import './leaves.css';
 
@@ -43,6 +44,7 @@ export function AdvisorLeavesPage() {
         actions={<Button icon="plus" onClick={() => setFiling(true)}>File for an advisor</Button>}
       />
       {error && <Notice tone="danger">{error.message}</Notice>}
+      {!query.status && <LeaveTimeline leaves={data} />}
       <Panel padded={false}>
         <DataTable
           label="Advisor leaves"
@@ -134,6 +136,7 @@ export function AdvisorLeavePage() {
   const { data: leave, error, reload } = useLoad(() => api.get(`/advisor-leaves/${id}`).then((d) => d.leave), [id]);
   const { data: report } = useLoad(() => api.get(`/advisor-leaves/${id}/report`).then((d) => d.report), [id, leave?.groups?.length]);
   const [action, setAction] = useState(null); // 'end' | 'extend'
+  const [regroup, setRegroup] = useState(false); // everyone was asked: the groups open again on request
   const back = { to: '/advisor-leaves', label: 'Advisor leaves' };
 
   if (error) {
@@ -153,6 +156,7 @@ export function AdvisorLeavePage() {
     );
   }
   const open = leave.status !== 'ended';
+  const waitingForAnswers = open && everyoneAsked(leave);
 
   return (
     <>
@@ -183,7 +187,11 @@ export function AdvisorLeavePage() {
         </Panel>
 
         {leave.groups.length > 0 && (
-          <Panel title="Cover" description="Each group goes to the first advisor who accepts it.">
+          <Panel
+            title="Cover"
+            description="Each group goes to the first advisor who accepts it."
+            actions={waitingForAnswers && !regroup && <Button size="sm" onClick={() => setRegroup(true)}>Change the groups</Button>}
+          >
             <div className="leave-groups">
               {leave.groups.map((g, i) => (
                 <div key={g.id} className={`leave-group${g.coverAdvisor ? ' is-covered' : ''}`}>
@@ -191,14 +199,14 @@ export function AdvisorLeavePage() {
                     <strong>
                       Group {i + 1} · {g.students.length} student{g.students.length === 1 ? '' : 's'}
                     </strong>
-                    {g.coverAdvisor ? <Badge tone="success">Covered by {g.coverAdvisor.fullName}</Badge> : <Badge tone="warning">Waiting for an answer</Badge>}
+                    <GroupBadge group={g} ended={!open} />
                   </div>
                   <span className="text-callout">{g.students.map((s) => `${s.fullName} (${s.studentId})`).join(', ')}</span>
                   <ul className="leave-offers" aria-label="Offers">
                     {g.offers.map((o) => (
                       <li key={o.advisor.id}>
                         <Badge tone={OFFER[o.status]}>
-                          {o.advisor.fullName}: {o.status}
+                          {o.advisor.fullName}: {o.status === 'pending' && open ? `asked ${timeAgo(o.offeredAt)}, no answer yet` : o.status}
                         </Badge>
                       </li>
                     ))}
@@ -209,8 +217,8 @@ export function AdvisorLeavePage() {
           </Panel>
         )}
 
-        {open && leave.studentsWaiting.length > 0 && (
-          <GroupsEditor leave={leave} onSaved={() => { toast.success('Cover offered. The advisors were notified.'); reload(); }} />
+        {open && leave.studentsWaiting.length > 0 && (regroup || !waitingForAnswers) && (
+          <GroupsEditor leave={leave} onSaved={() => { toast.success('Cover offered. The advisors were notified.'); setRegroup(false); reload(); }} />
         )}
 
         <Panel title="Where each student stands" description="The same report the covering advisor receives.">
@@ -236,6 +244,14 @@ export function AdvisorLeavePage() {
       {action === 'extend' && <ExtendDialog leave={leave} onClose={() => setAction(null)} onSaved={() => { setAction(null); toast.success('Return date changed. The covers and students were told.'); reload(); }} />}
     </>
   );
+}
+
+// One group's state: covered, waiting for an answer, or declined by every advisor asked
+function GroupBadge({ group, ended }) {
+  if (group.coverAdvisor) return <Badge tone="success">Covered by {group.coverAdvisor.fullName}</Badge>;
+  if (ended) return <Badge>Not covered</Badge>;
+  if (group.offers.some((o) => o.status === 'pending')) return <Badge tone="warning">Waiting for an answer</Badge>;
+  return <Badge tone="danger">Declined, ask someone else</Badge>;
 }
 
 function ExtendDialog({ leave, onClose, onSaved }) {
@@ -277,6 +293,7 @@ function ExtendDialog({ leave, onClose, onSaved }) {
 // group (its students go back to no group). Every student must be in a group before sending.
 function GroupsEditor({ leave, onSaved }) {
   const { data: advisors } = useLoad(() => api.get(`/advisor-leaves/${leave.id}/available-advisors`).then((d) => d.advisors), [leave.id]);
+  const { data: suggested } = useLoad(() => api.get(`/advisor-leaves/${leave.id}/suggested-groups`).then((d) => d.groups), [leave.id]);
   const [count, setCount] = useState(1);
   const [active, setActive] = useState(0); // the selected group: clicking a student moves them into it
   const [groupOf, setGroupOf] = useState({}); // studentId -> group index (missing: in no group yet)
@@ -299,6 +316,13 @@ function GroupsEditor({ leave, onSaved }) {
   const toggleCandidate = (i, advisorId) =>
     setCandidates((c) => c.map((list, k) => (k !== i ? list : list.includes(advisorId) ? list.filter((x) => x !== advisorId) : [...list, advisorId])));
 
+  // Fills the groups with the suggested split; everything can still be changed before sending
+  function fillSuggested() {
+    setCount(suggested.length);
+    setGroupOf(Object.fromEntries(suggested.flatMap((g, i) => g.students.map((id) => [id, i]))));
+    setCandidates(suggested.map((g) => g.candidates));
+    setActive(0);
+  }
   function addGroup() {
     setCandidates((c) => [...c, []]);
     setActive(count);
@@ -346,8 +370,10 @@ function GroupsEditor({ leave, onSaved }) {
     >
       <div className="stack">
         {error && <Notice tone="danger">{error}</Notice>}
+        {/* Only to start from: gone once the coordinator has placed a student */}
+        {unplaced.length === students.length && <SuggestedSplit groups={suggested} advisors={advisors} onUse={fillSuggested} />}
         <p className="text-footnote text-secondary">
-          {count > 1 ? 'Select a group, then ' : ''}Click students to put them in {count > 1 ? 'it' : 'the group'}, or use Select all; click a student again to take them out.{' '}
+          {count > 1 ? 'Select a group, then click' : 'Click'} students to put them in {count > 1 ? 'it' : 'the group'}, or use Select all; click a student again to take them out.{' '}
           {unplaced.length > 0 ? (
             <strong>{unplaced.length} student{unplaced.length === 1 ? ' is' : 's are'} not in a group yet.</strong>
           ) : (
@@ -422,7 +448,7 @@ function GroupsEditor({ leave, onSaved }) {
                           <label key={a.id} className={on ? 'is-on' : undefined}>
                             <input type="checkbox" checked={on} onChange={() => toggleCandidate(i, a.id)} />
                             {a.fullName}
-                            <span className="text-footnote text-secondary">{a.assignedStudentCount} students</span>
+                            <AdvisorLoad now={a.assignedStudentCount} adding={on ? g.students.length : 0} />
                           </label>
                         );
                       })}

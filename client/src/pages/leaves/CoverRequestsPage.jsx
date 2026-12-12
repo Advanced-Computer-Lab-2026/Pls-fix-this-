@@ -7,6 +7,7 @@ import { formatDate } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Badge, Button, EmptyState, Notice, Panel, Skeleton, useToast } from '../../components/ui';
+import { CoverFacts } from './LeaveParts.jsx';
 import { HandoverReport, HandoverReportSkeleton } from './HandoverReport.jsx';
 import './leaves.css';
 
@@ -19,10 +20,15 @@ const STATE = {
 
 function OfferCard({ offer, onAnswer, busy }) {
   const [open, setOpen] = useState(offer.myStatus === 'pending' || offer.coveredByMe);
-  const { data: report, loading } = useLoad(() => (open ? api.get(`/advisor-leaves/${offer.leaveId}/report`).then((d) => d.report) : null), [open]);
   const ended = offer.leaveStatus === 'ended';
   const state = ended ? { label: 'Leave ended', tone: 'neutral' } : offer.myStatus === 'pending' && offer.coverAdvisor ? STATE.closed : STATE[offer.myStatus];
   const canAnswer = !ended && offer.myStatus === 'pending' && !offer.coverAdvisor;
+  // The facts above the buttons need the report too, so hiding the students keeps it while they can answer
+  const needsReport = open || canAnswer;
+  const { data: report, loading } = useLoad(
+    () => (needsReport ? api.get(`/advisor-leaves/${offer.leaveId}/report`).then((d) => d.report) : null),
+    [needsReport]
+  );
   return (
     <Panel
       title={`${offer.advisor.fullName}'s students`}
@@ -30,6 +36,8 @@ function OfferCard({ offer, onAnswer, busy }) {
       actions={<Badge tone={state.tone}>{state.label}</Badge>}
     >
       <div className="stack-sm">
+        {/* What they would be agreeing to, above the buttons */}
+        {canAnswer && <CoverFacts offer={offer} report={report} />}
         {canAnswer && (
           <span className="inline">
             <Button variant="primary" loading={busy === 'accept'} disabled={Boolean(busy)} onClick={() => onAnswer('accept')}>
@@ -40,9 +48,11 @@ function OfferCard({ offer, onAnswer, busy }) {
             </Button>
           </span>
         )}
-        <Button variant="plain" size="sm" onClick={() => setOpen((o) => !o)}>
-          {open ? 'Hide the students' : 'Show the students'}
-        </Button>
+        <div>
+          <Button variant="plain" size="sm" onClick={() => setOpen((o) => !o)}>
+            {open ? 'Hide the students' : 'Show the students'}
+          </Button>
+        </div>
         {open && (loading || !report ? <HandoverReportSkeleton count={offer.students.length} /> : <HandoverReport report={report} />)}
       </div>
     </Panel>

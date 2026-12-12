@@ -68,6 +68,11 @@ describe('Sprint 3: sick leave and temporary cover', () => {
     const available = await as('coordinator', 'get', `/${leaveId}/available-advisors`);
     const names = available.body.advisors.map((a) => a.fullName).sort();
     assert.deepEqual(names, ['Hany Cover', 'Mona Cover', 'Omar Cover']); // not the sick advisor, not one outside the system
+    // The split it suggests places every student and can be saved as it is
+    const suggested = await as('coordinator', 'get', `/${leaveId}/suggested-groups`);
+    assert.equal(suggested.status, 200, suggested.text);
+    assert.deepEqual(suggested.body.groups.flatMap((g) => g.students).sort(), [users.s1, users.s2, users.s3].map((s) => String(s._id)).sort());
+    assertError(await as('cover1', 'get', `/${leaveId}/suggested-groups`), 403);
   });
 
   it('refuses groups that leave a student out or offer an unavailable advisor', SLOW, async () => {
@@ -89,6 +94,8 @@ describe('Sprint 3: sick leave and temporary cover', () => {
     const offers = await as('cover1', 'get', '/offers');
     assert.equal(offers.body.offers.length, 1);
     assert.equal(offers.body.offers[0].myStatus, 'pending');
+    assert.equal(offers.body.offers[0].myStudentCount, 0);
+    assert.deepEqual(offers.body.offers[0].alsoAsked, ['Mona Cover']);
   });
 
   it('gives the cover to the first to accept, closes the other offer and moves the students', SLOW, async () => {
@@ -189,6 +196,18 @@ describe('Sprint 3: sick leave and temporary cover', () => {
     assert.ok((await notes(users.s3)).some((n) => n.type === 'advisor_cover_ended'));
     assert.ok((await notes(users.sick)).some((n) => n.title === 'Welcome back'));
     assertError(await as('coordinator', 'patch', `/${leaveId}/end`), 409, /already ended/);
+  });
+
+  it('sums up the leave for the advisor who is back, until they close it', SLOW, async () => {
+    const { returned } = (await as('sick', 'get', '/mine')).body;
+    assert.equal(returned.total, returned.changed.length + returned.same.length);
+    assert.ok(returned.total > 0);
+    assert.ok(returned.covers.length > 0);
+    assertError(await as('cover1', 'patch', `/${leaveId}/return-seen`), 404); // not their leave
+    const seen = await as('sick', 'patch', `/${leaveId}/return-seen`);
+    assert.equal(seen.status, 200, seen.text);
+    assert.equal(seen.body.returned, null);
+    assert.equal((await as('sick', 'get', '/mine')).body.returned, null);
   });
 
   it('ends a leave on its return date through the daily job', SLOW, async () => {

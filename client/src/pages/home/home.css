@@ -616,6 +616,20 @@
   padding: var(--space-4) var(--space-5);
 }
 
+/* A temporary advisor: why, and until when, beside the name (under it on a narrow screen) */
+.home-advisor:has(.home-advisor-cover) {
+  flex-wrap: wrap;
+}
+
+.home-advisor:has(.home-advisor-cover) .home-advisor-text {
+  min-width: 12rem;
+}
+
+.home-advisor-cover {
+  flex: 1.6;
+  min-width: min(100%, 16rem);
+}
+
 .home-advisor-text {
   flex: 1;
   display: grid;

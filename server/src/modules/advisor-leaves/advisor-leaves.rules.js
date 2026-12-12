@@ -75,6 +75,25 @@ export function checkGroups({ groups, openStudents, available, advisorId, coveri
   return [...new Set(problems)];
 }
 
+// A fair split the Coordinator can start from: groups of about three students, with two advisors asked
+// for each group when there are enough. The students who need the most care (on probation, requests
+// waiting) are shared out over the groups, and the advisors with the fewest students are asked first.
+//   students: [{ id, academicStanding, waitingRequests }]; advisors: [{ id, assignedStudentCount }]
+// → [{ students: [id], candidates: [id] }], the shape setGroups takes; [] when it cannot be split
+export const SUGGESTED_GROUP_SIZE = 3;
+export function suggestGroups(students, advisors) {
+  if (!students.length || !advisors.length) return [];
+  const bySize = Math.ceil(students.length / SUGGESTED_GROUP_SIZE);
+  const count = Math.min(bySize, Math.max(1, Math.floor(advisors.length / 2)));
+  const groups = Array.from({ length: count }, () => ({ students: [], candidates: [] }));
+  const care = (s) => (s.academicStanding === 'probation' ? 2 : 0) + (s.waitingRequests ?? []).length;
+  [...students].sort((a, b) => care(b) - care(a)).forEach((s, i) => groups[i % count].students.push(s.id));
+  [...advisors]
+    .sort((a, b) => a.assignedStudentCount - b.assignedStudentCount)
+    .forEach((a, i) => groups[i % count].candidates.push(a.id));
+  return groups;
+}
+
 // An advisor answers an offer of one group. → { error } or the group's new state:
 //   { offers, coverAdvisor, allDeclined }. Accepting wins only while nobody has accepted yet; the
 //   other pending offers then close. When every offer is declined the Coordinator must pick again.
@@ -147,6 +166,64 @@ export function buildHandoverSummary(student, summary, pendingRequestTypes = [])
       `${student.academicStanding === 'probation' ? ', on probation' : ''}. Advising reasons: ${reasons}; ${allowance}. ` +
       `Schedule: ${summary.workflowStatus}${summary.blockingStep && summary.blockingStep !== 'None' ? ` (next: ${summary.blockingStep})` : ''}. ` +
       (waiting.length ? `Waiting on a decision: ${waiting.join(', ')}.` : 'Nothing waiting on a decision.'),
+  };
+}
+
+// What is kept of a report when the cover starts and when the leave ends
+export const standingOf = ({ studentId, workflowStatus, waitingRequests }) => ({ studentId, workflowStatus, waitingRequests });
+
+// What happened to one student between the two moments, in short sentences
+function changesBetween(before, after) {
+  const label = (type) => REQUEST_LABELS[type] ?? type;
+  return [
+    ...before.waitingRequests.filter((t) => !after.waitingRequests.includes(t)).map((t) => `The ${label(t)} is no longer waiting`),
+    ...(before.workflowStatus === after.workflowStatus ? [] : [`Schedule: ${before.workflowStatus} → ${after.workflowStatus}`]),
+    ...after.waitingRequests.filter((t) => !before.waitingRequests.includes(t)).map((t) => `A new ${label(t)} came in`),
+  ];
+}
+
+// The step is the advisor's when the workflow says so ("Advisor must …", "Advisor or Coordinator must …")
+const ADVISOR_STEP = /^Advisor (?:or Coordinator )?must /;
+
+// The advisor is back: what changed while they were away, and who needs them now.
+//   leave: an ended leave whose groups have coverName, before and after
+//   report: today's handover report of the students who came back
+// → { days, covers, total, changed, same, needs }. A student with no "before" (a cover that started
+//   before it was recorded) is in neither changed nor same: it is not known.
+export function buildReturnSummary(leave, report) {
+  const now = new Map(report.map((r) => [r.studentId, r]));
+  const changed = [];
+  const same = [];
+  for (const group of leave.groups) {
+    for (const after of (group.after ?? []).filter((s) => now.has(s.studentId))) {
+      const before = (group.before ?? []).find((s) => s.studentId === after.studentId);
+      if (!before) continue;
+      const row = { studentId: after.studentId, fullName: now.get(after.studentId).fullName, coverName: group.coverName };
+      const changes = changesBetween(before, after);
+      if (changes.length) changed.push({ ...row, changes });
+      else same.push(row);
+    }
+  }
+  const urgency = (r) => (r.waitingRequests.includes('slot_change') ? 2 : 0) + (r.academicStanding === 'probation' ? 1 : 0);
+  const needs = report
+    .filter((r) => ADVISOR_STEP.test(r.blockingStep ?? ''))
+    .sort((a, b) => urgency(b) - urgency(a))
+    .map((r) => {
+      const step = r.blockingStep.replace(ADVISOR_STEP, '');
+      return {
+        studentId: r.studentId,
+        fullName: r.fullName,
+        onProbation: r.academicStanding === 'probation',
+        step: step.charAt(0).toUpperCase() + step.slice(1),
+      };
+    });
+  return {
+    days: Math.max(1, Math.round((new Date(leave.endedAt) - new Date(leave.startDate)) / DAY)),
+    covers: [...new Set(leave.groups.filter((g) => g.after?.length).map((g) => g.coverName))],
+    total: report.length,
+    changed,
+    same,
+    needs,
   };
 }
 

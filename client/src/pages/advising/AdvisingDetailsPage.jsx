@@ -2,6 +2,7 @@
 // (overview, draft schedule, records, preferences, mandatory courses, extra hours)
 import { useLocation, useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { formatDate } from '../../lib/format.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
@@ -25,9 +26,7 @@ export function AdvisingDetailsPage() {
   // Sprint 3: the viewer's own student, covered by another advisor while the viewer is on sick leave
   // (read-only for the viewer until they are back)
   const coveredForMe = student?.coveringFor?.coverFor?.gucEmail === user.email;
-  const until = student?.coveringFor?.until
-    ? ` until ${new Date(student.coveringFor.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-    : '';
+  const until = student?.coveringFor?.until ? ` until ${formatDate(student.coveringFor.until)}` : '';
 
   if (error) {
     return (
@@ -49,7 +48,7 @@ export function AdvisingDetailsPage() {
         actions={
           student &&
           (coveredForMe ? (
-            <Badge tone="warning">{`Your student · covered by ${student.assignedAdvisor?.fullName ?? 'another advisor'}${until} (view only)`}</Badge>
+            <Badge tone="warning">Your student · view only</Badge>
           ) : (
             <>
               <Badge tone={mine ? 'accent' : 'neutral'}>{mine ? 'Your student' : `Advisor: ${student.assignedAdvisor?.fullName ?? 'none'}`}</Badge>
@@ -59,7 +58,14 @@ export function AdvisingDetailsPage() {
           ))
         }
       />
-      {!student ? <Skeleton width="100%" height="20rem" radius="var(--radius-lg)" /> : <StudentWorkspace student={student} />}
+      <div className="stack">
+        {coveredForMe && (
+          <Notice tone="info" title={`${student.assignedAdvisor?.fullName ?? 'Another advisor'} is covering ${student.fullName}${until}`}>
+            You are on sick leave, so you can read everything here but not change it. They are your student again when your leave ends.
+          </Notice>
+        )}
+        {!student ? <Skeleton width="100%" height="20rem" radius="var(--radius-lg)" /> : <StudentWorkspace student={student} />}
+      </div>
     </>
   );
 }
