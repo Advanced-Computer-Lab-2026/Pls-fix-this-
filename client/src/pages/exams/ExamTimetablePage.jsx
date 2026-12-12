@@ -1,5 +1,6 @@
 // A student's exam timetable for a term: the published midterms and finals, with every clash
-// arrangement applied (back-to-back, alternate midterm, make-up final). Students open their own
+// arrangement applied (back-to-back, alternate midterm, make-up final), on the same calendar as the
+// Exam clashes page. Students open their own
 // (/my-exams); the administrator opens a student's (/exam-timetable/:studentId). Also as a PDF.
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -9,7 +10,8 @@ import { useSession } from '../../session/SessionContext.jsx';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
-import { Badge, Button, EmptyState, Notice, Panel, Toolbar, useToast } from '../../components/ui';
+import { Badge, Button, EmptyState, Notice, Panel, Skeleton, Toolbar, useToast } from '../../components/ui';
+import { ClashCalendar } from './ClashCalendar.jsx';
 import { ARRANGEMENT, examTime, formatDay } from './examFormat.js';
 import './exams.css';
 
@@ -20,10 +22,11 @@ export function ExamTimetablePage() {
   const isAdmin = user?.role === 'administrator';
   const toast = useToast();
   const { data: terms } = useTerms();
-  const [query] = useQueryState();
+  const [query, setQuery] = useQueryState();
   const termId = query.termId;
   const params = { termId, ...(studentId && { studentId }) };
   const { data, error, loading } = useLoad(() => (termId ? api.get('/exams/timetable', params).then((r) => r.data) : null), [termId, studentId]);
+  const clashes = useLoad(() => (termId ? api.get('/exams/clashes', { termId }).then((r) => r.data) : null), [termId]);
   const [downloading, setDownloading] = useState(false);
 
   async function download() {
@@ -37,22 +40,15 @@ export function ExamTimetablePage() {
     }
   }
 
-  // A clash is only flagged in red here (the choice is made on its Exam clashes page). Other
-  // arrangements keep their short note for the student; the administrator sees just the badges.
-  const isClash = (r) => r.arrangement === 'clash';
-  const firstOpenClashId = data?.rows.find(isClash)?.caseId;
-  const showNote = (r) => r.note && !isClash(r) && !isAdmin;
-  const flag = (r, content) => (isClash(r) ? <span className="exam-clash-flag">{content}</span> : content);
-  const days = Object.entries((data?.rows ?? []).reduce((groups, row) => {
-    (groups[row.date] ??= []).push(row);
-    return groups;
-  }, {}))
-    .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-    .map(([, rows]) => rows.sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? '')));
+  const firstOpenClashId = data?.rows.find((r) => r.arrangement === 'clash')?.caseId;
+  // The administrator's list holds every student's clashes
+  const cases = (clashes.data ?? []).filter((c) => c.exams.length > 0 && c.student.id === data?.student.id);
+  const arranged = (data?.rows ?? []).filter((r) => r.arrangement && r.arrangement !== 'clash');
+  const ready = data && data.term.id === termId && (clashes.data || clashes.error) && !clashes.loading;
 
   const title = studentId ? (data ? `Exam timetable: ${data.student.fullName}` : 'Exam timetable') : 'My exams';
   return (
-    <>
+    <div className="clash-page">
       <PageHeader
         title={title}
         subtitle={studentId && data ? data.student.studentId : 'Your midterms and finals, with any clash arrangement.'}
@@ -62,43 +58,44 @@ export function ExamTimetablePage() {
       <Toolbar>
         <TermSelect terms={terms} loading={loading && !data} />
       </Toolbar>
-      {error && <Notice tone="danger">{error.message}</Notice>}
+      {(error || clashes.error) && <Notice tone="danger">{(error ?? clashes.error).message}</Notice>}
+      {termId && !error && !ready && <Skeleton width="100%" height="24rem" />}
       {data?.openClashes > 0 && (
-        <Notice tone="danger" title={`${data.openClashes} exam clash${data.openClashes === 1 ? '' : 'es'} to solve`} action={<Button size="sm" to={firstOpenClashId ? `/exam-clashes/${firstOpenClashId}` : '/exam-clashes'}>Choose now</Button>}>
+        <Notice tone="danger" title={`${data.openClashes} exam clash${data.openClashes === 1 ? '' : 'es'} to solve`} action={<Button size="sm" to={firstOpenClashId ? `/exam-clashes?clash=${firstOpenClashId}` : '/exam-clashes'}>Choose now</Button>}>
           Two exams are at the same time. Choose to sit them back-to-back or take the alternative before the deadline.
         </Notice>
       )}
-      {data && !data.rows.length ? (
+      {ready && !data.rows.length && (
         <Panel>
           <EmptyState icon="terms" title="No exams published yet">
             The midterms and finals show here once the exam schedule of this term is published.
           </EmptyState>
         </Panel>
-      ) : (
-        <div className="student-exam-schedule" aria-label="Exam timetable">
-          {days.map((rows) => (
-            <section className="student-exam-day" key={rows[0].date}>
-              <h2 className="student-exam-day-title">{formatDay(rows[0].date, true)}</h2>
-              <div className="student-exam-day-entries">
-                {rows.map((r) => (
-                  <article className={`student-exam-entry${isClash(r) ? ' is-clashing' : ''}`} key={`${r.id}-${r.kind}`}>
-                    <div className="student-exam-entry-time">{flag(r, examTime(r) || <span className="text-secondary">With final</span>)}</div>
-                    <div className="student-exam-entry-course">
-                      {flag(r, <strong>{r.courseCode}</strong>)}
-                      <span className="text-secondary">{r.courseName}</span>
-                    </div>
-                    <div className="student-exam-entry-details">
-                      <span>{r.label}</span>
-                      {r.arrangement && <Badge tone={ARRANGEMENT[r.arrangement].tone}>{ARRANGEMENT[r.arrangement].label}</Badge>}
-                      {showNote(r) && <span className="text-footnote">{r.note}</span>}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
       )}
-    </>
+      {ready && data.rows.length > 0 && (
+        <ClashCalendar
+          key={`${data.student.id}-${termId}`}
+          rows={data.rows}
+          cases={cases}
+          today={data.today}
+          view={query.view === 'week' ? 'week' : 'month'}
+          onView={(view) => setQuery({ view: view === 'week' ? 'week' : '' })}
+        />
+      )}
+      {ready && arranged.length > 0 && (
+        <Panel title="Arranged exams">
+          <ul className="exam-arranged">
+            {arranged.map((r) => (
+              <li key={`${r.id}-${r.kind}`}>
+                <strong>{r.courseCode}</strong>
+                <Badge tone={ARRANGEMENT[r.arrangement].tone}>{ARRANGEMENT[r.arrangement].label}</Badge>
+                <span>{formatDay(r.date, true)}{r.startTime && !['pending', 'back_to_back'].includes(r.arrangement) ? `, ${examTime(r)}` : ''}</span>
+                {r.note && !isAdmin && <span className="text-callout text-secondary">{r.note}</span>}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </div>
   );
 }

@@ -48,3 +48,6 @@ export const hours = (minutes) => `${minutes / 60} hour${minutes === 60 ? '' : '
 export const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 export const examList = (exams) => exams.map((e) => e.courseCode).join(' and ');
+
+// Days written as "2027-02-07" inside a sentence from the server -> "Sunday 7 Feb"
+export const withDays = (text) => text.replace(/\d{4}-\d{2}-\d{2}/g, (date) => formatDay(date, true));

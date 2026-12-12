@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { FilterChips, FilterMenu } from './Toolbar.jsx';
+import { FilterMenu } from './Toolbar.jsx';
 
 afterEach(cleanup);
 
@@ -10,22 +10,21 @@ const OPTIONS = [
   { value: 'deferred-charge', label: 'Deferred charges (1)' },
 ];
 
+// On its own: inside FilterChips the filter row reads a filter's props and draws its own buttons
 function Harness({ onChange = () => {}, initial = '' }) {
   const [value, setValue] = useState(initial);
   return (
-    <FilterChips>
-      <FilterMenu
-        label="Type"
-        value={value}
-        onChange={(next) => {
-          setValue(next);
-          onChange(next);
-        }}
-        options={OPTIONS}
-        anyLabel="All records (3)"
-        testId="type"
-      />
-    </FilterChips>
+    <FilterMenu
+      label="Type"
+      value={value}
+      onChange={(next) => {
+        setValue(next);
+        onChange(next);
+      }}
+      options={OPTIONS}
+      anyLabel="All records (3)"
+      testId="type"
+    />
   );
 }
 

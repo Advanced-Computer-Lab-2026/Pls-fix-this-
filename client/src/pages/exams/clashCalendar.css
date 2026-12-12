@@ -1,0 +1,600 @@
+/* The exam clash page: the clash and its ways on top, then the calendar. Positions inside the
+   calendar come from examCalendar.js as inline styles; this file gives the colours and the motion. */
+
+.clash-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---------- The clash and the ways to sit it ---------- */
+.clash-solve {
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.clash-solve-row,
+.clash-solve-actions,
+.clash-cases {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.clash-solve-row {
+  align-items: stretch;
+}
+
+.clash-solve-row > .btn,
+.clash-solve-actions {
+  align-self: center;
+}
+
+.clash-solve-text {
+  flex: 1 1 15rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.clash-way,
+.clash-case,
+.clash-week-tab {
+  border: 1px solid var(--color-separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) ease,
+    border-color var(--duration-fast) ease;
+}
+
+.clash-way {
+  flex: 1 1 13rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 3.75rem;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-callout-size);
+}
+
+.clash-way span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-footnote-size);
+}
+
+.clash-way:disabled {
+  background: var(--color-surface-sunken);
+  cursor: not-allowed;
+}
+
+.clash-case {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit-min);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-callout-size);
+}
+
+@media (hover: hover) {
+  .clash-way:hover:not(:disabled),
+  .clash-case:hover,
+  .clash-week-tab:hover {
+    border-color: var(--color-accent);
+  }
+}
+
+.clash-way[aria-pressed='true'],
+.clash-case[aria-pressed='true'],
+.clash-week-tab[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.clash-know {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-separator);
+  font-size: var(--text-callout-size);
+}
+
+/* ---------- The calendar ---------- */
+.clash-calendar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.clash-calendar-title {
+  font-size: var(--text-title1-size);
+  line-height: var(--text-title1-leading);
+  letter-spacing: var(--text-title1-tracking);
+}
+
+/* The week buttons of the Weekly view slide open under the title */
+.clash-weeks {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.5s var(--ease-out),
+    opacity var(--duration-base) ease;
+}
+
+.clash-weeks.is-shown {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.clash-weeks-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.clash-weeks-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 2px var(--space-4) var(--space-3);
+}
+
+.clash-week-tab {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-callout-size);
+  line-height: 1.35;
+}
+
+.clash-week-tab span {
+  font-size: var(--text-caption-size);
+}
+
+.clash-text-plain {
+  color: var(--color-text-secondary);
+}
+
+.clash-text-clash {
+  color: var(--tone-danger-fg);
+}
+
+.clash-text-moved {
+  color: var(--tone-success-fg);
+}
+
+.clash-text-waiting,
+.clash-text-deadline {
+  color: var(--tone-warning-fg);
+}
+
+.clash-scroll {
+  overflow-x: auto;
+}
+
+.clash-grid-width {
+  min-width: 50rem;
+}
+
+.clash-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: var(--space-2) 0 var(--space-2) 3.5rem;
+  color: var(--color-text-secondary);
+  font-size: var(--text-callout-size);
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.clash-grid {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Everything that changes place: weeks opening, the view changing, an exam moving to its new day */
+.clash-motion {
+  transition:
+    top 0.5s var(--ease-out),
+    left 0.5s var(--ease-out),
+    width 0.5s var(--ease-out),
+    height 0.5s var(--ease-out),
+    padding 0.5s var(--ease-out),
+    opacity 0.3s ease,
+    visibility 0.3s,
+    background-color 0.3s ease;
+}
+
+.clash-motion.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.clash-grid-heading {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--color-separator-strong);
+  background: var(--color-page);
+  font-size: var(--text-callout-size);
+}
+
+.clash-grid-heading span {
+  display: block;
+  padding: 0.625rem var(--space-4);
+  line-height: 1.25rem;
+}
+
+.clash-row {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.clash-gutter {
+  position: relative;
+  border-top: 1px solid var(--color-separator);
+  transition: background-color 0.3s ease;
+}
+
+.clash-row.is-open .clash-gutter {
+  background: var(--color-page);
+}
+
+.clash-toggle {
+  display: grid;
+  place-items: center;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.clash-toggle:focus-visible {
+  outline-offset: -4px;
+}
+
+.clash-toggle svg {
+  transition: transform 0.3s var(--ease-out);
+}
+
+.clash-row.is-open .clash-toggle svg {
+  transform: rotate(90deg);
+}
+
+.clash-hour {
+  position: absolute;
+  right: var(--space-2);
+  opacity: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+  pointer-events: none;
+}
+
+.clash-row.is-open .clash-hour {
+  opacity: 1;
+}
+
+.clash-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.clash-days.can-open {
+  cursor: pointer;
+}
+
+.clash-day {
+  position: relative;
+  border-top: 1px solid var(--color-separator);
+  border-left: 1px solid var(--color-separator);
+  text-align: center;
+  transition:
+    background-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.clash-day.is-quiet {
+  background: var(--color-page);
+}
+
+@media (hover: hover) {
+  .clash-row:not(.is-open) .can-open:hover .clash-day {
+    background: var(--color-page);
+  }
+}
+
+.clash-day.is-clash,
+.clash-row:not(.is-open) .can-open:hover .clash-day.is-clash {
+  background: var(--tone-danger-bg);
+  box-shadow: inset 0 0 0 2px var(--color-danger);
+}
+
+.clash-day.is-moved,
+.clash-row:not(.is-open) .can-open:hover .clash-day.is-moved {
+  background: var(--tone-success-bg);
+  box-shadow: inset 0 0 0 2px var(--green-600);
+}
+
+.clash-day.is-waiting,
+.clash-row:not(.is-open) .can-open:hover .clash-day.is-waiting {
+  background: var(--tone-warning-bg);
+}
+
+.clash-day-number {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-body-size);
+  font-weight: var(--weight-semibold);
+  line-height: 22px;
+}
+
+.clash-day-number.is-today {
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.clash-day-tag {
+  position: absolute;
+  inset-inline: 0;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-bold);
+  line-height: 1rem;
+}
+
+/* The exams lie over the weeks, so one can travel from a week to another */
+.clash-bars {
+  position: absolute;
+  inset: 0 0 0 3.5rem;
+  pointer-events: none;
+}
+
+.clash-line {
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--color-text);
+  opacity: 0;
+}
+
+.clash-line.is-shown {
+  opacity: 0.09;
+}
+
+.clash-bar {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 7px;
+  color: var(--static-white);
+  font-size: var(--text-caption-size);
+  line-height: 1rem;
+  text-align: center;
+}
+
+.clash-bar strong {
+  display: block;
+  font-size: var(--text-footnote-size);
+  font-weight: var(--weight-semibold);
+  line-height: 1.0625rem;
+}
+
+.clash-bar-name {
+  display: block;
+  margin-top: 2px;
+  padding: 0 var(--space-1);
+}
+
+/* ---------- The staff calendar: a block for each time, a chip for each exam or clash in it ---------- */
+.clash-grid-width.is-wide {
+  min-width: 64rem;
+}
+
+.exam-slot {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--color-page);
+  box-shadow: inset 0 0 0 1px var(--color-separator);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption-size);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.exam-chip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--exam-plain);
+  color: var(--static-white);
+  font: inherit;
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.exam-chip.is-clash {
+  background: var(--exam-clash);
+}
+
+.exam-chip.is-waiting {
+  background: var(--exam-waiting);
+}
+
+.exam-chip.is-moved {
+  background: var(--exam-moved);
+}
+
+.exam-chip > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exam-chip-count {
+  flex-shrink: 0;
+  min-width: 1.125rem;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--static-white);
+  color: #1d1d1f;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .exam-chip:hover {
+    filter: brightness(1.15);
+  }
+}
+
+.exam-chip[aria-pressed='true'] {
+  z-index: 3;
+  background: var(--exam-first);
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--exam-first);
+}
+
+.exam-chip:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+/* The chosen exam and what can be done with it: stays in sight while the calendar scrolls */
+.exam-picked {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 5;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--space-5);
+  border-color: var(--color-accent);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 18%);
+}
+
+.exam-picked-text {
+  flex: 1 1 18rem;
+}
+
+.exam-picked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.exam-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+/* My exams: what was arranged, under the calendar */
+.exam-arranged {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-arranged li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+/* Exams of the clash pass over the others while they move */
+.clash-bar:not(.is-plain) {
+  z-index: 2;
+}
+
+.clash-bar.is-plain {
+  background: var(--exam-plain);
+}
+
+.clash-bar.is-first {
+  background: var(--exam-first);
+}
+
+.clash-bar.is-second {
+  background: var(--exam-second);
+}
+
+.clash-bar.is-third {
+  background: var(--exam-third);
+}
+
+.clash-bar.is-waiting {
+  background: var(--exam-waiting);
+}
+
+.clash-bar.is-moved {
+  background: var(--exam-moved);
+}
+
+.clash-band {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: repeating-linear-gradient(135deg, var(--exam-clash) 0 6px, var(--exam-clash-deep) 6px 12px);
+  color: var(--static-white);
+  font-size: var(--text-caption-size);
+  font-weight: var(--weight-bold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clash-motion,
+  .clash-weeks,
+  .clash-toggle svg {
+    transition: none;
+  }
+}

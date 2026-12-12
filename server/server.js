@@ -30,7 +30,7 @@ async function bootstrap() {
     { name: 'deadline-reminders', everyMs: 6 * HOUR, run: deadlineReminderJob },
     // Sprint 3: sick leaves whose return date has come end, and their students go back to their advisor
     { name: 'advisor-leaves', everyMs: HOUR, run: () => endDueLeaves() },
-    // Extra feature (Living plan): students whose accepted graduation plan went off track, and their
+    // Extra feature (Live plan): students whose accepted graduation plan went off track, and their
     // advisors, are told once per new off-plan course
     { name: 'plan-drift-check', everyMs: 3 * HOUR, run: driftCheckJob },
     // Study-room bookings: reminders about an hour before, and bookings a new class now uses are cancelled

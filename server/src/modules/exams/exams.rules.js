@@ -241,7 +241,7 @@ const hours = (minutes) => `${minutes / 60} hour${minutes === 60 ? '' : 's'}`;
 //   otherMakeups: the make-up exams the student already sits (from other arranged cases);
 //   requiredBy: Map courseId -> codes of the courses that need it as a prerequisite;
 //   lastYear: the student is in the last year of the bachelor
-// -> [{ id, moved: [{ courseId, courseCode, kind, date, startTime }], backToBack: [codes] | null,
+// -> [{ id, moved: [{ courseId, courseCode, kind, date, startTime, durationMinutes? }], backToBack: [codes] | null,
 //      totalMinutes, needsApproval, valid, blockers, warnings }]
 // A plan moves some courses to their alternative and sits the rest at their time: at most two stay
 // (two together means back-to-back), and at least one stays.
@@ -297,7 +297,7 @@ function buildPlan({ kind, moved, staying, studentExams, finalOf, makeupOf, othe
         blockers.push(`${exam.courseCode} has no make-up final in the schedule yet`);
         continue;
       }
-      movedTo.push({ courseId: exam.courseId, courseCode: exam.courseCode, kind: 'makeup', date: makeup.date, startTime: makeup.startTime });
+      movedTo.push({ courseId: exam.courseId, courseCode: exam.courseCode, kind: 'makeup', date: makeup.date, startTime: makeup.startTime, durationMinutes: makeup.durationMinutes });
       warnings.push(`Your ${exam.courseCode} grade comes after the make-up week; your GPA and standing are updated then`);
       const needs = requiredBy.get(key) ?? [];
       if (needs.length) warnings.push(`${exam.courseCode} is a prerequisite of ${needs.join(', ')}: registering them next term may wait for this grade`);

@@ -1,6 +1,7 @@
 // One exam clash: the clashing exams and the ways to sit them, each checked against the student's
 // other exams. The student chooses one; back-to-back waits for the coordinator,
-// who assigns the hall and the order, or turns it down. The alternatives are arranged at once.
+// who assigns the hall and the order, or turns it down. The alternatives are arranged at once. The
+// calendar shows where the exams are, and where the way being looked at would put them.
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
@@ -10,6 +11,7 @@ import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import {
   Badge, Button, ConfirmDialog, DescriptionList, Field, Notice, Panel, Skeleton, TextArea, useToast,
 } from '../../components/ui';
+import { ClashCalendar } from './ClashCalendar.jsx';
 import { DecisionDialog, RequestCard } from './BackToBackRequest.jsx';
 import { CASE_STATUS, KIND_LABEL, ROLE_LABEL, examList, examTime, formatDay, hours, time12, when } from './examFormat.js';
 import './exams.css';
@@ -26,6 +28,10 @@ export function ExamClashDetailsPage() {
   const [deciding, setDeciding] = useState(null); // 'approve' | 'reject'
 
   const isCoordinator = user?.role === 'coordinator';
+  // The student's other exams are on their own calendar; the coordinator sees only the clash
+  const [view, setView] = useState('month');
+  const termId = clash?.term.id;
+  const timetable = useLoad(() => (user?.role === 'student' && termId ? api.get('/exams/timetable', { termId }).then((r) => r.data) : null), [termId, clash?.status]);
   const back = { to: '/exam-clashes', label: 'Exam clashes' };
   if (error) {
     return (
@@ -140,7 +146,7 @@ export function ExamClashDetailsPage() {
           {clash.choice.moved?.map((m) => (
             <Notice key={m.course} tone="info" title={`${m.courseCode}: ${m.kind === 'alternate_midterm' ? 'alternate midterm' : 'make-up final'}`}>
               {m.kind === 'alternate_midterm'
-                ? `On ${formatDay(m.date, true)}, the day of its final.`
+                ? `On ${formatDay(m.date, true)}${m.startTime ? ` at ${time12(m.startTime)}` : ''}, the day of its final.`
                 : `On ${formatDay(m.date, true)}${m.startTime ? ` at ${time12(m.startTime)}` : ''}, in the first week of next semester.`}
             </Notice>
           ))}
@@ -190,6 +196,19 @@ export function ExamClashDetailsPage() {
         </Panel>
       )}
 
+      {clash.exams.length > 0 && (
+        <ClashCalendar
+          kind={clash.kind}
+          rows={timetable.data?.rows ?? clash.exams}
+          cases={[clash]}
+          selected={clash}
+          plans={clash.plans}
+          tried={clash.plans.find((p) => p.id === planId) ?? null}
+          today={timetable.data?.today ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date())}
+          view={view}
+          onView={setView}
+        />
+      )}
       </div>
 
       <ConfirmDialog

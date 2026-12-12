@@ -672,7 +672,7 @@ export async function getTimetable(user, { termId, studentId }, now = new Date()
         row.arrangement = 'clash';
         row.note = `Clashes with ${clashCourses(clash, all, exam)}; choose how to sit it by ${choiceDeadline(all.filter((e) => clash.exams.some((id) => String(id) === String(e.id))))}`;
       } else if (moved?.kind === 'alternate_midterm') {
-        Object.assign(row, { date: moved.date, startTime: moved.startTime, endTime: endTime(moved.startTime, moved.durationMinutes ?? DEFAULT_DURATION.midterm), durationMinutes: moved.durationMinutes ?? DEFAULT_DURATION.midterm, arrangement: 'alternate_midterm', label: 'Alternate midterm', note: `Ends one hour before the ${exam.courseCode} final` });
+        Object.assign(row, { date: moved.date, startTime: moved.startTime ?? null, endTime: moved.startTime ? endTime(moved.startTime, moved.durationMinutes ?? DEFAULT_DURATION.midterm) : null, durationMinutes: moved.durationMinutes ?? DEFAULT_DURATION.midterm, arrangement: 'alternate_midterm', label: 'Alternate midterm', note: `Ends one hour before the ${exam.courseCode} final` });
       } else if (moved?.kind === 'makeup') {
         const makeup = all.find((e) => e.kind === 'makeup' && String(e.courseId) === String(exam.courseId));
         Object.assign(row, { ...(makeup && { date: makeup.date, startTime: makeup.startTime, endTime: makeup.endTime, durationMinutes: makeup.durationMinutes }), arrangement: 'makeup', label: 'Make-up final', note: 'Moved from the finals (first week of next semester)' });

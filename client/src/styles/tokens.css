@@ -211,6 +211,15 @@
 :root {
   --static-white: #ffffff;
   --static-ink: #1c1c1e;
+  /* Exams on the clash calendar: white text on each stays above 4.5:1 in both appearances */
+  --exam-plain: #5f5f66;
+  --exam-first: #b84d0c;
+  --exam-second: #6a4cb5;
+  --exam-third: #0f766e;
+  --exam-waiting: #8a5300;
+  --exam-moved: #3f7a4f;
+  --exam-clash: #b0412e;
+  --exam-clash-deep: #8e2f20;
 }
 
 :root {

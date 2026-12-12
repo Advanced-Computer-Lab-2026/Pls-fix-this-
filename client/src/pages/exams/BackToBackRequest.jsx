@@ -3,24 +3,8 @@
 // for the hall and which exam comes first, and shows the times that order gives.
 import { useState } from 'react';
 import { Badge, Button, Dialog, Field, Input, Notice, TextArea } from '../../components/ui';
+import { backToBackOrder } from './examCalendar.js';
 import { ROLE_LABEL, formatDay, hours, time12, when } from './examFormat.js';
-
-const toMinutes = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-const toTime = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-
-// The clashing exams one after the other from the earliest start, the first one first
-export function backToBackOrder(clash, firstCode) {
-  const codes = clash.choice?.backToBack ?? clash.exams.map((e) => e.courseCode);
-  const exams = codes.map((code) => clash.exams.find((e) => e.courseCode === code)).filter(Boolean);
-  const first = exams.find((e) => e.courseCode === firstCode) ?? exams[0];
-  const ordered = [first, ...exams.filter((e) => e !== first)];
-  let at = Math.min(...exams.map((e) => toMinutes(e.startTime)));
-  return ordered.map((e) => {
-    const row = { ...e, start: toTime(at), end: toTime(at + e.durationMinutes) };
-    at += e.durationMinutes;
-    return row;
-  });
-}
 
 function Sequence({ rows }) {
   return (
@@ -40,9 +24,9 @@ function Sequence({ rows }) {
 }
 
 export function RequestCard({ clash, onApprove, onReject, showStudent = true }) {
-  const rows = backToBackOrder(clash);
+  const rows = backToBackOrder(clash, clash.decision?.firstCourseCode);
   return (
-    <article className="b2b-card">
+    <article className={`b2b-card${clash.decision ? ' is-approved' : ''}`}>
       <header className="b2b-head">
         <div>
           {showStudent && (
@@ -55,7 +39,9 @@ export function RequestCard({ clash, onApprove, onReject, showStudent = true }) 
             Back-to-back {clash.kind}s on <strong>{formatDay(clash.exams[0].date, true)}</strong>
           </p>
         </div>
-        <Badge tone="warning">{hours(clash.choice.totalMinutes)} in the hall</Badge>
+        {clash.decision
+          ? <Badge tone="success">Approved, {clash.decision.hall}</Badge>
+          : <Badge tone="warning">{hours(clash.choice.totalMinutes)} in the hall</Badge>}
       </header>
       <Sequence rows={rows} />
       {clash.choice.note && <blockquote className="b2b-note">“{clash.choice.note}”</blockquote>}

@@ -1,46 +1,57 @@
-// Exam clashes: the cases opened when a midterm or final schedule was published, midterms and finals
-// apart. An advising student sees their own (advisors have no part). The coordinator sees only
-// the back-to-back requests waiting for a decision, as cards to approve or turn down right there.
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+// Exam clashes. An advising student sees their own on a calendar (StudentExamClashes). The
+// coordinator sees the back-to-back requests: on the calendar the halls asked for (amber: waiting,
+// green: approved), then a card for each request to approve or turn down right there. Normal students
+// and advisors have no part; the administrator has the Student clashes page.
+import { useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useLoad } from '../../hooks/useLoad.js';
 import { useQueryState } from '../../hooks/useQueryState.js';
 import { useSession } from '../../session/SessionContext.jsx';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
-import { Badge, DataTable, EmptyState, Notice, Panel, Tabs, useToast } from '../../components/ui';
-import { CASE_STATUS, examList, formatDay } from './examFormat.js';
+import { Button, EmptyState, Notice, Panel, Skeleton, Tabs, useToast } from '../../components/ui';
 import { DecisionDialog, RequestCard } from './BackToBackRequest.jsx';
+import { StaffExamCalendar } from './StaffExamCalendar.jsx';
+import { StudentExamClashes } from './StudentExamClashes.jsx';
+import { groupClashes } from './examCalendar.js';
+import { examList } from './examFormat.js';
 import './exams.css';
 
 const KIND_TABS = [
-  { id: 'midterm', label: 'Midterm clashes' },
-  { id: 'final', label: 'Final clashes' },
+  { id: 'midterm', label: 'Midterms' },
+  { id: 'final', label: 'Finals' },
 ];
 
-const STATUSES = ['Open', 'Awaiting approval', 'Arranged', 'Resolved'];
-
 export function ExamClashesPage() {
-  const navigate = useNavigate();
-  const toast = useToast();
   const { user } = useSession();
-  const isStudent = user?.role === 'student';
-  const isCoordinator = user?.role === 'coordinator';
-  const [query, setQuery] = useQueryState({ status: 'all', kind: 'midterm' });
+  return user?.role === 'student' ? <StudentExamClashes /> : <BackToBackRequests />;
+}
+
+function BackToBackRequests() {
+  const toast = useToast();
+  const [query, setQuery] = useQueryState({ kind: 'midterm' });
   const kind = query.kind === 'final' ? 'final' : 'midterm';
-  const status = STATUSES.includes(query.status) ? query.status : 'all';
-  const { data, error, loading, reload } = useLoad(() => api.get('/exams/clashes', { kind }).then((r) => r.data), [kind]);
+  const { data, error, reload } = useLoad(() => api.get('/exams/clashes').then((r) => r.data), []);
+  const [pickedId, setPickedId] = useState(null);
   const [deciding, setDeciding] = useState(null); // { mode, clash }
   const [working, setWorking] = useState(false);
 
-  const cases = data ?? [];
-  const count = (s) => cases.filter((c) => c.status === s).length;
-  const requests = cases.filter((c) => c.status === 'Awaiting approval');
-  const shown = status === 'all' ? cases : cases.filter((c) => c.status === status);
-  const statusTabs = [
-    { id: 'all', label: `All (${cases.length})` },
-    ...STATUSES.map((s) => ({ id: s, label: `${CASE_STATUS[s].label} (${count(s)})` })),
-  ];
+  // A solved clash (the schedule changed) needs no hall
+  const all = useMemo(() => (data ?? []).filter((c) => ['Awaiting approval', 'Arranged'].includes(c.status) && c.exams.length > 0), [data]);
+  const waiting = all.filter((c) => c.kind === kind && c.status === 'Awaiting approval');
+  const items = useMemo(() => groupClashes(all.filter((c) => c.kind === kind), (c) => (c.status === 'Arranged' ? 'approved' : 'waiting')).map((g) => ({
+    ...g,
+    tone: g.state === 'approved' ? 'moved' : 'waiting',
+    count: g.people.length,
+    about: `${examList(g.exams)} back-to-back, ${g.people.length} student${g.people.length === 1 ? '' : 's'}, ${g.state === 'approved' ? 'approved' : 'waiting for you'}`,
+  })), [all, kind]);
+  const tags = useMemo(() => {
+    const days = new Map();
+    for (const i of items) if (i.state === 'waiting' || !days.has(i.date)) days.set(i.date, i.state === 'waiting' ? { text: 'Waiting for you', tone: 'waiting' } : { text: 'Approved', tone: 'moved' });
+    return days;
+  }, [items]);
+  const picked = items.find((i) => i.id === pickedId) ?? null;
+  const shown = picked ? picked.people : waiting;
+  const tabs = KIND_TABS.map((t) => ({ ...t, count: all.filter((c) => c.kind === t.id && c.status === 'Awaiting approval').length || undefined }));
 
   async function decide(body) {
     setWorking(true);
@@ -58,79 +69,57 @@ export function ExamClashesPage() {
     }
   }
 
-  const columns = [
-    !isStudent && { key: 'student', header: 'Student', render: (c) => <span className="cell-two"><strong>{c.student.fullName}</strong><span className="text-secondary">{c.student.studentId}</span></span> },
-    { key: 'exams', header: 'Exams', render: (c) => <span className="cell-two"><strong>{examList(c.exams)}</strong><span className="text-secondary">{c.term.name}</span></span> },
-    { key: 'date', header: 'Day', render: (c) => formatDay(c.exams[0].date, true) },
-    { key: 'deadline', header: 'Choose by', render: (c) => (c.status === 'Open' ? (c.choiceOpen ? formatDay(c.deadline) : <Badge tone="danger">Passed</Badge>) : '—') },
-    { key: 'choice', header: 'Arrangement', wrap: true, render: (c) => (c.status === 'Resolved' ? 'No longer clash after a schedule change' : c.choice?.summary ?? '—') },
-    { key: 'status', header: 'Status', render: (c) => <Badge tone={CASE_STATUS[c.status].tone}>{CASE_STATUS[c.status].label}</Badge> },
-  ].filter(Boolean);
-
-  if (isCoordinator) {
-    return (
-      <>
-        <PageHeader
-          title="Back-to-back requests"
-          subtitle="Students who asked to sit their clashing exams one after the other in a supervised hall. Approve with a hall, or turn the request down."
-        />
-        <Tabs tabs={KIND_TABS.map((t) => ({ ...t, label: t.id === 'final' ? 'Finals' : 'Midterms' }))} value={kind} onChange={(id) => setQuery({ kind: id })} label="Midterms or finals" />
-        {error && <Notice tone="danger">{error.message}</Notice>}
-        {loading && !data ? (
-          <Panel><p className="text-secondary">Loading requests…</p></Panel>
-        ) : requests.length ? (
-          <div className="b2b-list">
-            {requests.map((c) => (
-              <RequestCard
-                key={c.id}
-                clash={c}
-                onApprove={(clash) => setDeciding({ mode: 'approve', clash })}
-                onReject={(clash) => setDeciding({ mode: 'reject', clash })}
-              />
-            ))}
-          </div>
-        ) : (
-          <Panel>
-            <EmptyState icon="exam" title={`No ${kind} requests to decide`}>
-              When a student asks for back-to-back {kind === 'final' ? 'finals' : 'midterms'}, the request shows here.
-            </EmptyState>
-          </Panel>
-        )}
-        <DecisionDialog mode={deciding?.mode} clash={deciding?.clash} working={working} onClose={() => setDeciding(null)} onSubmit={decide} />
-      </>
-    );
-  }
-
   return (
-    <>
+    <div className="clash-page">
       <PageHeader
-        title="Exam clashes"
-        subtitle={isStudent
-          ? 'Exams of yours at the same time. Choose how to sit them before the deadline.'
-          : 'Advising students with two exams at the same time, and how each clash is solved.'}
+        title="Back-to-back requests"
+        subtitle="Students who asked to sit their clashing exams one after the other in a supervised hall. Approve with a hall, or turn the request down."
       />
-      <Tabs tabs={KIND_TABS} value={kind} onChange={(id) => setQuery({ kind: id })} label="Midterms or finals" />
+      <Tabs tabs={tabs} value={kind} onChange={(id) => { setPickedId(null); setQuery({ kind: id }); }} label="Midterms or finals" />
       {error && <Notice tone="danger">{error.message}</Notice>}
-
-      <Tabs tabs={statusTabs} value={status} onChange={(id) => setQuery({ status: id === 'all' ? '' : id })} variant="segmented" label="Status" />
-      {!loading && data && !shown.length ? (
+      {!data && !error && <Skeleton width="100%" height="24rem" />}
+      {data && !items.length && (
         <Panel>
-          <EmptyState icon="exam" title={status === 'all' ? `No ${kind} clashes` : `No ${kind} clashes: ${CASE_STATUS[status].label.toLowerCase()}`}>
-            {isStudent ? 'When a published exam schedule gives you two exams at the same time, it shows here.' : 'Clashes show here once a midterm or final schedule is published.'}
+          <EmptyState icon="exam" title={`No ${kind} requests to decide`}>
+            When a student asks for back-to-back {kind === 'final' ? 'finals' : 'midterms'}, the request shows here.
           </EmptyState>
         </Panel>
-      ) : (
-        <DataTable
-          label="Exam clashes"
-          columns={columns}
-          rows={shown}
-          loading={loading && !data}
-          rowKey={(c) => c.id}
-          onRowClick={(c) => navigate(`/exam-clashes/${c.id}`)}
-        />
       )}
-
+      {items.length > 0 && (
+        <>
+          <StaffExamCalendar
+            key={kind}
+            items={items}
+            tags={tags}
+            noun="hall"
+            perRow={1}
+            hint="Amber waits for you, green is approved. The number is how many students. Press one to see only them."
+            picked={picked?.id ?? null}
+            onPick={setPickedId}
+            view={query.view === 'week' ? 'week' : 'month'}
+            onView={(view) => setQuery({ view: view === 'week' ? 'week' : '' })}
+          />
+          <div className="exam-filter">
+            <h2 className="text-title3">
+              {picked ? `${examList(picked.exams)}${picked.state === 'approved' ? ', approved' : ''}` : waiting.length ? 'Waiting for you' : 'Nothing is waiting for you'}
+            </h2>
+            {picked && <Button size="sm" onClick={() => setPickedId(null)}>Show all waiting</Button>}
+          </div>
+          {shown.length > 0 && (
+            <div className="b2b-list">
+              {shown.map((c) => (
+                <RequestCard
+                  key={c.id}
+                  clash={c}
+                  onApprove={(clash) => setDeciding({ mode: 'approve', clash })}
+                  onReject={(clash) => setDeciding({ mode: 'reject', clash })}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
       <DecisionDialog mode={deciding?.mode} clash={deciding?.clash} working={working} onClose={() => setDeciding(null)} onSubmit={decide} />
-    </>
+    </div>
   );
 }

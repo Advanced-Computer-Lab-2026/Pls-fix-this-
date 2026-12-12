@@ -193,6 +193,33 @@ export const SITE_PAGES = [
       'When a planned course was failed, dropped or not taken: where each one can go instead, the recommended pick, the new graduation term, "what if a course doesn\'t go well?", and the Continue with this path button that saves the path and tells the advisor.',
   },
   {
+    id: 'my-exams',
+    path: '/my-exams',
+    label: 'My exams',
+    where: 'the menu bar → My exams (advising students: Exams → My exams)',
+    audience: 'both',
+    about:
+      "The student's midterms and finals of a term on a calendar (Monthly or Weekly), once that term's exam schedule is published; Download PDF saves them. Advising students also see their arranged clashes here, and Choose now when a clash still needs a choice.",
+  },
+  {
+    id: 'exam-clashes',
+    path: '/exam-clashes',
+    label: 'Exam clashes',
+    where: 'the menu bar → Exams → Exam clashes',
+    audience: 'advising',
+    about:
+      'Exams of the student at the same time (Midterms and Finals tabs) and the ways to sit them: back-to-back in one hall, which the coordinator approves (Ask for back-to-back, with an optional note), or moving an exam to its alternative (an alternate midterm, or a make-up final), arranged at once. Pick a way to try it on the calendar, then confirm it, by the deadline shown: 3 days before the exams. Withdraw the request takes back a back-to-back request.',
+  },
+  {
+    id: 'exam-clash-details',
+    path: '/exam-clashes/:id',
+    label: 'Exam clash',
+    where: 'Exam clashes → Details',
+    audience: 'advising',
+    linkable: false,
+    about: 'One exam clash in full: the exams, the way chosen to sit them and its status.',
+  },
+  {
     id: 'study-rooms',
     path: '/study-rooms',
     label: 'Book a room',

@@ -1,5 +1,5 @@
-// Exam schedule: a term's midterms, finals and make-up finals, grouped by day in collapsible
-// sections. The administrator adds, moves and removes exams, swaps two exams and publishes; changes
+// Exam schedule: a term's midterms, finals and make-up finals on a calendar. Pressing an exam shows
+// its course, its majors and what can be done with it. The administrator adds, moves and removes exams, swaps two exams and publishes; changes
 // stay possible after publishing (the students are told and the clash cases follow). Coordinators
 // see the schedule read-only. An exam can never be put at the time of another exam of its major and semester.
 // The students' clashes have their own page (Student clashes); publishing midterms or finals opens a
@@ -12,8 +12,10 @@ import { useQueryState } from '../../hooks/useQueryState.js';
 import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { TermSelect, useTerms } from '../../components/schedule/TermSelect.jsx';
 import {
-  Button, ConfirmDialog, DataTable, Dialog, EmptyState, Field, Icon, Input, Notice, Panel, Select, Skeleton, Tabs, Toolbar, useToast,
+  Button, ConfirmDialog, Dialog, EmptyState, Field, Input, Notice, Panel, Select, Skeleton, Tabs, Toolbar, useToast,
 } from '../../components/ui';
+import { StaffExamCalendar } from './StaffExamCalendar.jsx';
+import { toMinutes } from './examCalendar.js';
 import { KINDS, KIND_LABEL, examList, examTime, formatDay, time12, when } from './examFormat.js';
 import './exams.css';
 
@@ -39,21 +41,26 @@ export function ExamSchedulePage() {
   const [swapping, setSwapping] = useState(null); // the first exam of a swap
   const [publishing, setPublishing] = useState(false);
   const [working, setWorking] = useState(false);
-  const [open, setOpen] = useState(() => new Set()); // the days shown open
+  const [pickedId, setPickedId] = useState(null); // the exam chosen on the calendar
 
   const published = data?.published;
   const exams = useMemo(() => data?.exams ?? [], [data]);
-  const days = useMemo(() => {
-    const byDay = new Map();
-    for (const e of exams) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
-    return [...byDay].map(([date, list]) => ({ date, exams: list }));
-  }, [exams]);
-  const toggle = (date) => setOpen((s) => {
-    const next = new Set(s);
-    if (next.has(date)) next.delete(date);
-    else next.add(date);
-    return next;
-  });
+  const picked = exams.find((e) => e.id === pickedId) ?? null;
+  // The exams some student can't sit, and how many students that is on each day
+  const { clashing, tags } = useMemo(() => {
+    const students = new Map();
+    const codes = new Map(); // exam id -> the codes it clashes with
+    for (const c of clashKind ? report.data?.studentClashes ?? [] : []) {
+      const day = c.exams[0].date;
+      students.set(day, (students.get(day) ?? new Set()).add(c.student?.id));
+      for (const e of c.exams) codes.set(e.id, new Set([...(codes.get(e.id) ?? []), ...c.exams.filter((x) => x.id !== e.id).map((x) => x.courseCode)]));
+    }
+    return { clashing: codes, tags: new Map([...students].map(([day, who]) => [day, { text: `${who.size} student${who.size === 1 ? '' : 's'} clash`, tone: 'clash' }])) };
+  }, [report.data, clashKind]);
+  const items = useMemo(() => exams.map((e) => ({
+    id: e.id, date: e.date, start: toMinutes(e.startTime), end: toMinutes(e.startTime) + e.durationMinutes, label: e.courseCode,
+    tone: clashing.has(e.id) ? 'clash' : 'plain', about: `${e.courseCode}, ${e.courseName}`,
+  })), [exams, clashing]);
   const clashCount = report.data?.summary.studentClashes ?? 0;
 
   async function remove() {
@@ -88,26 +95,8 @@ export function ExamSchedulePage() {
     }
   }
 
-  const columns = [
-    { key: 'time', header: 'Time', render: (e) => <span className="cell-two"><span>{examTime(e)}</span><span className="text-secondary">{e.durationMinutes} min</span></span> },
-    { key: 'course', header: 'Course', render: (e) => <span className="cell-two"><strong>{e.courseCode}</strong><span className="text-secondary">{e.courseName}</span></span> },
-    { key: 'cohorts', header: 'Majors', wrap: true, render: (e) => (e.cohorts.length ? e.cohorts.map((c) => `${c.major} ${c.semester}`).join(', ') : '—') },
-    { key: 'registered', header: 'Students', align: 'end', render: (e) => e.registeredStudents },
-    {
-      key: 'actions', header: '', action: true,
-      render: (e) =>
-        isAdmin && (
-          <span className="exam-row-actions">
-            <Button size="sm" onClick={() => setEditing({ exam: e })}>Move</Button>
-            <Button size="sm" icon="swap" onClick={() => setSwapping(e)} disabled={exams.length < 2}>Swap</Button>
-            <Button size="sm" variant="destructive" icon="trash" iconOnly label={`Remove ${e.courseCode}`} onClick={() => setRemoving(e)} />
-          </span>
-        ),
-    },
-  ];
-
   return (
-    <>
+    <div className="clash-page">
       <PageHeader
         title="Exam schedule"
         subtitle="Enter the midterms, finals and make-up finals, check the clashes, then publish."
@@ -121,7 +110,7 @@ export function ExamSchedulePage() {
       <Toolbar>
         <TermSelect terms={terms} loading={loading && !data} />
       </Toolbar>
-      <Tabs tabs={KINDS} value={kind} onChange={(id) => setQuery({ kind: id })} />
+      <Tabs tabs={KINDS} value={kind} onChange={(id) => { setPickedId(null); setQuery({ kind: id }); }} />
       {error && <Notice tone="danger">{error.message}</Notice>}
       {published && (
         <Notice tone="success" title={`Published ${when(data.publishedAt)}`}>
@@ -142,7 +131,7 @@ export function ExamSchedulePage() {
           </EmptyState>
         </Panel>
       ) : (
-        <div className="exam-days">
+        <>
           {clashKind && report.data && (
             <Notice
               tone={clashCount ? 'warning' : 'success'}
@@ -150,27 +139,42 @@ export function ExamSchedulePage() {
               action={clashCount > 0 && <Button size="sm" to={`/exam-student-clashes?termId=${termId}&kind=${kind}`}>See student clashes</Button>}
             />
           )}
-          <div className="exam-days-toolbar">
-            <Button variant="plain" size="sm" onClick={() => setOpen(new Set(days.map((d) => d.date)))}>Expand all</Button>
-            <Button variant="plain" size="sm" onClick={() => setOpen(new Set())}>Collapse all</Button>
-          </div>
-          {days.map((day) => (
-            <section key={day.date} className={`exam-day${open.has(day.date) ? ' is-open' : ''}`}>
-              <button type="button" className="exam-day-title" aria-expanded={open.has(day.date)} onClick={() => toggle(day.date)}>
-                <Icon name="chevron-right" size={16} className="exam-day-chevron" />
-                <span>{formatDay(day.date, true)}</span>
-                <span className="exam-day-count">
-                  {day.exams.length} exam{day.exams.length === 1 ? '' : 's'}: {day.exams.map((e) => e.courseCode).join(', ')}
-                </span>
-              </button>
-              {open.has(day.date) && (
-                <div className="exam-day-body">
-                  <DataTable label={`${KIND_LABEL[kind]} exams on ${formatDay(day.date, true)}`} columns={columns} rows={day.exams} rowKey={(e) => e.id} />
-                </div>
-              )}
+          <StaffExamCalendar
+            key={`${termId}-${kind}`}
+            items={items}
+            tags={tags}
+            hint="Press an exam to move, swap or remove it. Press a week to see its hours."
+            picked={picked?.id ?? null}
+            onPick={setPickedId}
+            view={query.view === 'week' ? 'week' : 'month'}
+            onView={(view) => setQuery({ view: view === 'week' ? 'week' : '' })}
+          />
+          {picked && (
+            <section className="panel exam-picked" aria-label={picked.courseCode} aria-live="polite">
+              <div className="exam-picked-text">
+                <p><strong>{picked.courseCode}</strong> {picked.courseName}</p>
+                <p className="text-callout">{formatDay(picked.date, true)}, {examTime(picked)}</p>
+                <p className="text-footnote text-secondary">
+                  {[
+                    picked.cohorts.map((c) => `${c.major} ${c.semester}`).join(', '),
+                    `${picked.registeredStudents} student${picked.registeredStudents === 1 ? '' : 's'}`,
+                    clashing.has(picked.id) && `clashes with ${[...clashing.get(picked.id)].join(', ')}`,
+                  ].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+              <div className="exam-picked-actions">
+                {isAdmin && (
+                  <>
+                    <Button onClick={() => setEditing({ exam: picked })}>Move</Button>
+                    <Button icon="swap" onClick={() => setSwapping(picked)} disabled={exams.length < 2}>Swap</Button>
+                    <Button variant="destructive" icon="trash" onClick={() => setRemoving(picked)}>Remove</Button>
+                  </>
+                )}
+                <Button variant="plain" icon="close" iconOnly label="Close" onClick={() => setPickedId(null)} />
+              </div>
             </section>
-          ))}
-        </div>
+          )}
+        </>
       )}
 
       <ExamDialog
@@ -218,7 +222,7 @@ export function ExamSchedulePage() {
         onConfirm={publish}
         onCancel={() => setPublishing(false)}
       />
-    </>
+    </div>
   );
 }
 
