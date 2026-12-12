@@ -6,6 +6,7 @@ import { cairoCalendarDate } from '../../core/utils/cairoDate.js';
 import { DEADLINE_FIELDS, getTermPhase, isBeforeDeadline } from '../academicTerms/academicTerms.rules.js';
 import { calcAllowance } from '../advising/advising.rules.js';
 import { BLOCKING_STEP } from '../student_list/constants/workflowStatus.js';
+import { describeSlot } from '../room-bookings/room-bookings.rules.js';
 
 export const STUDENT_TYPES = ['normal', 'advising'];
 // Who a page, a tool or a knowledge-base entry is for
@@ -63,6 +64,11 @@ export const TOOL_AUDIENCE = {
   get_living_plan: 'advising',
   what_if_living_plan: 'advising',
   preview_living_plan_path: 'advising',
+  // Study rooms are for every student; only advising students have an advisor to message
+  find_free_rooms: 'both',
+  get_my_room_bookings: 'both',
+  propose_room_booking: 'both',
+  draft_advisor_message: 'advising',
 };
 
 export const toolNamesFor = (studentType) =>
@@ -90,6 +96,10 @@ export const TOOL_ACTIVITY = {
   get_living_plan: 'plan',
   what_if_living_plan: 'plan',
   preview_living_plan_path: 'plan',
+  find_free_rooms: 'rooms',
+  get_my_room_bookings: 'rooms',
+  propose_room_booking: 'rooms',
+  draft_advisor_message: 'message',
 };
 
 // A tool added without an activity still shows something sensible ("Checking your information…")
@@ -186,9 +196,14 @@ export function cairoToday(now = new Date()) {
 
 // ---------- The conversation ----------
 
-// The chat's last messages, only what the model needs
+// The chat's last messages, only what the model needs. The model reads text only, so an answer
+// that showed a proposal card (a room booking, a draft message) gets a note with its details, for
+// follow-ups such as "make it shorter" or "another room then" (cardNote)
 export const trimHistory = (messages = [], limit = HISTORY_FOR_MODEL) =>
-  messages.slice(-limit).map(({ role, content }) => ({ role, content }));
+  messages.slice(-limit).map(({ role, content, cards }) => {
+    const notes = (cards ?? []).map(cardNote).filter(Boolean);
+    return { role, content: notes.length ? `${content}\n\n${notes.join('\n')}` : content };
+  });
 
 // The student's previous question (their last message in the history), or undefined
 export const lastUserMessage = (history = []) => [...history].reverse().find((message) => message.role === 'user')?.content;
@@ -406,6 +421,222 @@ export function livingPlanForModel(recovery) {
   };
 }
 
+// ---------- Study rooms (tools/rooms.tools.js) ----------
+// The room-bookings module answers with every room of the slot (180 rows); the model only needs the
+// free ones, so they are grouped by part and floor as one line each.
+
+const slotTime = ({ startTime, endTime }) => `${startTime}–${endTime}`;
+
+// What can be booked at all: the days (up to a week ahead, no Fridays), the GUC slots and their
+// times, the buildings and the limits. options: room-bookings.service getOptions
+export function roomOptionsForModel(options) {
+  return {
+    today: options.today,
+    bookableDays: options.days.map(({ date, day }) => `${day} ${date}`),
+    slots: options.periods.map((period) => ({ slot: period.number, time: slotTime(period) })),
+    buildings: options.buildings.map(({ building, parts }) => `Building ${building}: parts ${parts.map(({ part }) => part).join(', ')}`),
+    limits: {
+      maxDaysAhead: options.limits.maxDaysAhead,
+      maxBookingsPerDay: options.limits.maxBookingsPerDay,
+      maxGroupSize: `${options.limits.maxGroupSize} students, the student included`,
+    },
+  };
+}
+
+// One slot's rooms: the free ones by part and floor ({ "C7 floor 2": "C7.201, C7.205" }), how many
+// rooms are taken and why, and why the slot can't be booked (if it can't).
+// availability: room-bookings.service getAvailability
+export function freeRoomsForModel(availability) {
+  const { date, day, period, canBook, blockers = [], myBooking, summary, rooms = [] } = availability;
+  const free = new Map();
+  for (const room of rooms) {
+    if (room.status !== 'free') continue;
+    const group = `${room.part} floor ${room.floor}`;
+    if (!free.has(group)) free.set(group, []);
+    free.get(group).push(room.code);
+  }
+  return {
+    date,
+    day,
+    slot: period,
+    time: slotTime(availability),
+    canBook,
+    ...(blockers.length ? { cannotBookBecause: blockers } : {}),
+    ...(myBooking ? { youAlreadyBookedInThisSlot: myBooking } : {}),
+    ...(summary
+      ? { roomCounts: { free: summary.free, withAClass: summary.class, bookedByOthers: summary.booked, staffRooms: summary.staff } }
+      : {}),
+    freeRooms: Object.fromEntries([...free].map(([group, codes]) => [group, codes.join(', ')])),
+  };
+}
+
+// The student's upcoming bookings (room-bookings.service listMyBookings): the room, when, who booked
+// it and who else is in the group (by name, as the My bookings page shows them)
+export function myBookingsForModel(bookings = [], viewerId) {
+  if (!bookings.length) return { upcoming: [], note: 'No upcoming study-room bookings.' };
+  return {
+    upcoming: bookings.map((booking) => ({
+      room: booking.room,
+      when: describeSlot(booking),
+      bookedBy: booking.isOrganizer ? 'you' : booking.organizer?.fullName ?? 'a classmate',
+      groupSize: booking.members.length,
+      withClassmates: booking.members.filter((member) => String(member.id) !== String(viewerId)).map((member) => member.fullName),
+    })),
+  };
+}
+
+// ---------- Actions (actions/): what the assistant prepares and the student confirms ----------
+// The model never books or sends anything. A tool checks a proposal with the module that owns it and
+// saves it (chatbotAction.model.js); the widget shows it as a card; only the student's click on the
+// card's button carries it out, once (POST /chatbot/actions/:actionId/confirm).
+
+export const ACTION_KINDS = ['roomBooking', 'advisorMessage'];
+// replaced: a newer proposal of the same kind in the same chat took its place ("make it shorter",
+// "another room then"), so two versions can never both be confirmed
+export const ACTION_STATUSES = ['proposed', 'running', 'done', 'failed', 'dismissed', 'replaced'];
+// A proposal can be confirmed this long after it was made; after that the student asks again
+export const PROPOSAL_HOURS = 24;
+const HOUR_MS = 60 * 60 * 1000;
+
+// What the card shows: proposed | running | done | failed | dismissed | replaced | expired. A proposal older
+// than PROPOSAL_HOURS, or an action that no longer exists (null), is expired
+export function actionStatus(action, now = new Date()) {
+  if (!action) return 'expired';
+  if (action.status !== 'proposed') return action.status;
+  const age = new Date(now).getTime() - new Date(action.createdAt).getTime();
+  return age > PROPOSAL_HOURS * HOUR_MS ? 'expired' : 'proposed';
+}
+
+export const isConfirmable = (action, now = new Date()) => actionStatus(action, now) === 'proposed';
+
+const DONE_ALREADY = {
+  roomBooking: 'This room is already booked: see My bookings',
+  advisorMessage: 'This message was already sent',
+};
+
+// Why an action can't be confirmed (or discarded) any more: the 409's message
+export function notConfirmableReason(action, now = new Date()) {
+  const status = actionStatus(action, now);
+  if (status === 'running') return 'This is already on its way';
+  if (status === 'done') return DONE_ALREADY[action.kind] ?? 'This was already done';
+  if (status === 'failed') return 'This could not be done. Ask the assistant again';
+  if (status === 'dismissed') return 'This was discarded. Ask the assistant again';
+  if (status === 'replaced') return 'A newer version replaced this one: use the latest card';
+  if (status === 'expired') return 'This proposal expired. Ask the assistant again';
+  return null;
+}
+
+// The card the widget draws for an action: in the answer that proposed it, after a confirmation,
+// and in a reloaded chat with its live status. action: a ChatbotAction (plain object)
+export function actionCard(action, now = new Date()) {
+  return {
+    type: 'action',
+    variant: action.kind,
+    actionId: String(action._id),
+    status: actionStatus(action, now),
+    details: action.details ?? {},
+    ...(action.result ? { result: action.result } : {}),
+    ...(action.error ? { error: action.error, errorDetails: action.errorDetails ?? [] } : {}),
+  };
+}
+
+// A card saved in a chat, with its action's live state (actions: Map id -> ChatbotAction). Other
+// cards are kept as they are; an action that is gone shows as expired
+export function withLiveAction(card, actions, now = new Date()) {
+  if (card?.type !== 'action') return card;
+  const action = actions.get(String(card.actionId));
+  return action ? actionCard(action, now) : { ...card, status: 'expired' };
+}
+
+// The action ids of a chat's cards
+export const actionIdsOf = (messages = []) =>
+  messages.flatMap((message) => (message.cards ?? []).filter((card) => card?.type === 'action').map((card) => String(card.actionId)));
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const groupText = (classmates = []) => (classmates.length ? `you and ${plural(classmates.length, 'classmate')} (${classmates.join(', ')})` : 'you');
+
+// The line added to the chat once the student confirmed: what happened, in fixed words (never the
+// model's), so the chat history the model reads next says it too
+export function actionOutcomeText(action) {
+  const { kind, status, details = {}, error } = action;
+  if (kind === 'roomBooking') {
+    const what = `room **${details.room}** on ${describeSlot(details)}`;
+    if (status === 'done') {
+      const email = details.classmates?.length ? 'Everyone in the group gets a confirmation email.' : 'You get a confirmation email.';
+      return `Done: ${what} is booked for ${groupText(details.classmates)}. ${email}`;
+    }
+    return `The booking of ${what} did not go through: ${error}`;
+  }
+  if (kind === 'advisorMessage') {
+    if (status === 'done') return `Done: your message was sent to ${details.to}. They get an email saying you wrote; the chat is on the Messages page.`;
+    return `Your message to ${details.to} was not sent: ${error}`;
+  }
+  return status === 'done' ? 'Done.' : `This did not go through: ${error}`;
+}
+
+// What the model reads once a tool prepared an action: what the card under its answer holds, and that
+// nothing happened yet. The card itself (actionCard) goes to the widget, never to the model
+export function proposalForModel(action) {
+  const details = action.details ?? {};
+  if (action.kind === 'roomBooking') {
+    return {
+      prepared: 'room booking',
+      room: details.room,
+      where: `building ${details.building}, part ${details.part}, floor ${details.floor}`,
+      when: describeSlot(details),
+      for: groupText(details.classmates),
+      notBookedYet:
+        'A card under your answer shows this booking with a "Book this room" button. Nothing is booked until the student presses it and confirms. Tell them so in one sentence, and never say the room is booked.',
+    };
+  }
+  return {
+    prepared: 'message to the advisor',
+    to: details.to,
+    characters: String(details.body ?? '').length,
+    notSentYet:
+      'A card under your answer shows the draft. The student can edit it there and press "Send", or ask you to change it. Nothing is sent until they press Send and confirm. Don\'t repeat the whole draft in your answer, and never say it was sent.',
+  };
+}
+
+// What became of a proposal, for the model's history (cardNote)
+const NOTE_STATUS = {
+  roomBooking: {
+    proposed: 'not booked yet: only the student can confirm it with the card\'s button',
+    running: 'being booked',
+    done: 'the student confirmed it on the card, and it is booked',
+    failed: 'the student confirmed it, but it could not be booked',
+    dismissed: 'the student discarded it: not booked',
+    replaced: 'replaced by a newer proposal: not booked',
+    expired: 'expired: not booked',
+  },
+  advisorMessage: {
+    proposed: 'not sent yet: the student can edit it on the card and send it',
+    running: 'being sent',
+    done: 'the student sent it from the card (this is the text sent)',
+    failed: 'the student pressed Send, but it could not be sent',
+    dismissed: 'the student discarded it: not sent',
+    replaced: 'replaced by a newer draft: not sent',
+    expired: 'expired: not sent',
+  },
+};
+
+// A note about a card for the model's history (trimHistory): a proposal, what it held and what
+// became of it (the service gives the history the cards' live state), so "make it shorter", "another
+// room then" and "did it go through?" are answered right
+export function cardNote(card) {
+  if (card?.type !== 'action') return null;
+  const details = card.details ?? {};
+  const status = NOTE_STATUS[card.variant]?.[card.status ?? 'proposed'] ?? card.status;
+  const why = card.status === 'failed' && card.error ? ` (${card.error})` : '';
+  if (card.variant === 'roomBooking') {
+    return `[A card under this answer proposed booking room ${details.room} on ${describeSlot(details)} for ${groupText(details.classmates)}; ${status}${why}.]`;
+  }
+  if (card.variant === 'advisorMessage') {
+    return `[A card under this answer showed a draft message to ${details.to}; ${status}${why}:\n${details.body}]`;
+  }
+  return null;
+}
+
 // The cards one answer shows (tools/index.js withCards): the last of each kind, at most MAX_CARDS,
 // in the order they were made. A card is { type, variant, ... }.
 export const MAX_CARDS = 3;
@@ -445,7 +676,9 @@ const STUDY_WORDS = new RegExp(
     String.raw`\b(?:c?gpa|grades?|credits?|hours?|courses?|semesters?|terms?|probation|standing|graduat\w*|transcript|advis\w*|schedul\w*|timetable|allowance)\b`,
     String.raw`\b(?:otp|password|log ?in|sign ?in|account|profile|page|button|tab|menu|payments?|pay|wallet|bills?|receipts?|requests?|swaps?|preferences?|slots?|notifications?|deadlines?|registration|register|prerequisites?|electives?|bachelor|exit exams?|advisely|website|site|app)\b`,
     String.raw`\b(?:egp|sa3at|gadwal|madda|mawad|esbo3)\b`,
-    'معدل|ساعات|ساعة|مادة|مواد|ترم|جدول|تخرج|مرشد|دفع|محفظة|طلب|باسورد|كلمة المرور|الموقع|درجات',
+    // Study rooms and the advisor chat (the assistant books rooms and drafts messages)
+    String.raw`\b(?:rooms?|bookings?|messages?|2a3a|o2da|ooda|resala|risala)\b`,
+    'معدل|ساعات|ساعة|مادة|مواد|ترم|جدول|تخرج|مرشد|دفع|محفظة|طلب|باسورد|كلمة المرور|الموقع|درجات|قاعة|قاعه|اوضة|أوضة|غرفة|حجز|احجز|رسالة|رساله',
   ].join('|'),
   'i'
 );
@@ -523,12 +756,12 @@ export function parseGuardVerdict(text = '') {
 // It lists only what the student's type can use, and never sends a normal student to an advisor
 export const TOPIC_REFUSALS = {
   advising: {
-    en: "Sorry, I can only help with Advisely and your studies: your schedule, courses, grades, requests, payments, deadlines and graduation. I can't help with coding, math problems or other topics.",
-    ar: 'عذرًا، أستطيع المساعدة هنا فقط في Advisely ودراستك: جدولك وموادك ودرجاتك وطلباتك ومدفوعاتك والمواعيد والتخرج. لا أستطيع المساعدة في البرمجة أو مسائل الرياضيات أو مواضيع أخرى.',
+    en: "Sorry, I can only help with Advisely and your studies: your schedule, courses, grades, requests, payments, deadlines, graduation, study rooms and messages to your advisor. I can't help with coding, math problems or other topics.",
+    ar: 'عذرًا، أستطيع المساعدة هنا فقط في Advisely ودراستك: جدولك وموادك ودرجاتك وطلباتك ومدفوعاتك والمواعيد والتخرج وحجز قاعات المذاكرة ورسائل مرشدك. لا أستطيع المساعدة في البرمجة أو مسائل الرياضيات أو مواضيع أخرى.',
   },
   normal: {
-    en: "Sorry, I can only help with Advisely and your studies: your schedule, courses, group swaps, deadlines and notifications. I can't help with coding, math problems or other topics.",
-    ar: 'عذرًا، أستطيع المساعدة هنا فقط في Advisely ودراستك: جدولك وموادك وتبديل المجموعات والمواعيد والإشعارات. لا أستطيع المساعدة في البرمجة أو مسائل الرياضيات أو مواضيع أخرى.',
+    en: "Sorry, I can only help with Advisely and your studies: your schedule, courses, group swaps, deadlines, notifications and study rooms. I can't help with coding, math problems or other topics.",
+    ar: 'عذرًا، أستطيع المساعدة هنا فقط في Advisely ودراستك: جدولك وموادك وتبديل المجموعات والمواعيد والإشعارات وحجز قاعات المذاكرة. لا أستطيع المساعدة في البرمجة أو مسائل الرياضيات أو مواضيع أخرى.',
   },
 };
 

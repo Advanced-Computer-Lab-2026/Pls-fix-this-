@@ -57,7 +57,7 @@ Every GUC student is entitled to a first makeup exam. A second makeup is availab
 audience: advising
 pages: profile
 questions: who is my advisor; how do I contact my advisor; what is my advisor's email; my advisor changed; my advisor is on sick leave; temporary advisor; meen el advisor bta3y; من هو مرشدي; مين المرشد الأكاديمي بتاعي; مين الأدفايزر بتاعي; get in touch with my academic advisor; advisor contact details; ab3at lel advisor ezay; مين المرشد بتاعي; اتواصل مع المرشد
-The coordinator assigns every advising student an advisor. Their name and GUC email are on {{page:profile}} (account menu, top right, then Profile). Advisely has no chat with your advisor, so contact them by email. While your advisor is on sick leave, a temporary advisor covers for them; the profile then shows who covers you and until when. If the coordinator assigns you a new advisor, your schedule history, requests and plans are kept.
+The coordinator assigns every advising student an advisor. Their name and GUC email are on {{page:profile}} (account menu, top right, then Profile). You can message them on {{page:messages}} or email them. While your advisor is on sick leave, a temporary advisor covers for them; the profile then shows who covers you and until when. If the coordinator assigns you a new advisor, your schedule history, requests and plans are kept.
 
 ## Your academic history
 
@@ -260,4 +260,11 @@ After processing, your advisor can reopen your schedule if a change is needed, g
 audience: advising
 pages: profile
 questions: can I build my own schedule; why can I not edit my schedule; what can I do myself; eh elly ma2darsh a3melo lewa7di; الحاجات اللي مقدرش اعملها; limits of what I can do on Advisely; a2dar a3mel eh lewa7di; mesh mesmo7li a3mel eh; ايه اللي مش مسموح لي; اقدر اعدل جدولي
-You can't build or edit your schedule, change a class directly (send a slot change request instead), see an unfinished draft, request extra hours, mandatory-course removals or exit exams (your advisor does), see a graduation plan before it is accepted, use group swaps, or see other students' information. For anything you can't do yourself, email your advisor (on {{page:profile}}).
+You can't build or edit your schedule, change a class directly (send a slot change request instead), see an unfinished draft, request extra hours, mandatory-course removals or exit exams (your advisor does), see a graduation plan before it is accepted, use group swaps, or see other students' information. For anything you can't do yourself, message your advisor on {{page:messages}} or email them (on {{page:profile}}).
+
+## Messaging your advisor
+
+audience: advising
+pages: messages, profile
+questions: how do I message my advisor; can I chat with my advisor; send my advisor a message; tell my advisor something for me; write a message to my advisor; where are my messages; can I edit or delete a message I sent; why is my chat read-only; ab3at resala lel advisor ezay; a3mel chat ma3 el advisor; ektebly resala lel advisor; 2ol lel advisor en; ابعت رسالة للمرشد; ازاي اكلم المرشد على الموقع; اكتبلي رسالة للمرشد; قول للمرشد اني; الشات مع المرشد
+Open {{page:messages}} with the speech-bubble icon beside the notifications bell (top right); the first time, press "Message my advisor". Only you and your advisor see the chat, and your advisor gets an email for each new message, without its text. A message can be at most {{ADVISOR_MESSAGE_MAX}} characters, and you can edit or delete it until your advisor has seen it. During a sick-leave cover you chat with your temporary advisor, and the chat with your own advisor is read-only until they are back; a chat with a former advisor stays read-only. This assistant can also write the message for you: tell it what to say, and it shows a draft on a card. Edit it there or ask it to change the draft; nothing is sent until you press Send and confirm.

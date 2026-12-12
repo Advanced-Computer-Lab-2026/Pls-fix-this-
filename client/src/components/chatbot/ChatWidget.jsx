@@ -51,7 +51,7 @@ const isNarrow = () => Boolean(window.matchMedia?.('(max-width: 600px)')?.matche
 export function ChatWidget({ studentType, userName }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const { messages, status, steps, error, load, send, newChat } = useChat();
+  const { messages, status, steps, error, load, send, newChat, applyAction } = useChat();
   const launcherRef = useRef(null);
   const inputRef = useRef(null);
   const endRef = useRef(null);
@@ -97,7 +97,10 @@ export function ChatWidget({ studentType, userName }) {
   submitRef.current = submit;
   const ask = useCallback((question) => submitRef.current(question), []);
   const onNavigate = useCallback(() => isNarrow() && close(), [close]);
-  const actions = useMemo(() => ({ ask, busy: sending, onNavigate }), [ask, sending, onNavigate]);
+  const actions = useMemo(
+    () => ({ ask, busy: sending, onNavigate, onActionDone: applyAction }),
+    [ask, sending, onNavigate, applyAction]
+  );
 
   // Enter sends, Shift+Enter starts a new line
   function onInputKeyDown(event) {

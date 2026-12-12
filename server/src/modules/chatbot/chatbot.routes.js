@@ -3,8 +3,8 @@ import { Router } from 'express';
 import { auth, requireRole } from '../../core/middleware/auth.js';
 import { validate } from '../../core/middleware/validate.js';
 import { rateLimit } from '../../core/middleware/rateLimit.js';
-import { sendMessage, streamMessage, getChat, deleteChat } from './chatbot.controller.js';
-import { chatParamsSchema, sendMessageSchema } from './chatbot.validation.js';
+import { sendMessage, streamMessage, getChat, deleteChat, confirmAction, dismissAction } from './chatbot.controller.js';
+import { actionParamsSchema, chatParamsSchema, confirmActionSchema, sendMessageSchema } from './chatbot.validation.js';
 import { MESSAGES_PER_MINUTE } from './chatbot.rules.js';
 
 const router = Router();
@@ -29,5 +29,10 @@ router.post('/messages/stream', questionsPerStudent, validate(sendMessageSchema)
 router.get('/chats/:chatId', validate(chatParamsSchema, 'params'), getChat);
 // "New chat": forget the tab's current chat
 router.delete('/chats/:chatId', validate(chatParamsSchema, 'params'), deleteChat);
+// A card's button, after the student confirmed: book the proposed room or send the drafted message
+// (once). The assistant itself never calls these: only the student's click does
+router.post('/actions/:actionId/confirm', validate(actionParamsSchema, 'params'), validate(confirmActionSchema), confirmAction);
+// "Not now" / "Discard": the proposal can't be confirmed any more
+router.post('/actions/:actionId/dismiss', validate(actionParamsSchema, 'params'), dismissAction);
 
 export default router;

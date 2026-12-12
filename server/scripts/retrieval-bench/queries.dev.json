@@ -199,6 +199,14 @@
     { "id": "d189", "q": "solve x^2 + 5x + 6 = 0", "as": "normal", "lang": "en", "kind": "negative", "relevant": {} },
     { "id": "d190", "q": "recommend a laptop for engineering", "as": "advising", "lang": "en", "kind": "negative", "relevant": {} },
     { "id": "d191", "q": "what's the price of bitcoin", "as": "normal", "lang": "en", "kind": "negative", "relevant": {} },
-    { "id": "d192", "q": "fi match el naharda?", "as": "normal", "lang": "franco", "kind": "negative", "relevant": {} }
+    { "id": "d192", "q": "fi match el naharda?", "as": "normal", "lang": "franco", "kind": "negative", "relevant": {} },
+    { "id": "d193", "q": "how can I reserve an empty classroom to study with friends?", "as": "normal", "lang": "en", "kind": "paraphrase", "relevant": {"common:booking-a-study-room": 2} },
+    { "id": "d194", "q": "3ayez o2da fadya azaker feha ana w s7aby bokra", "as": "advising", "lang": "franco", "kind": "paraphrase", "relevant": {"common:booking-a-study-room": 2} },
+    { "id": "d195", "q": "ازاي احجز اوضة للمذاكرة في مبنى C", "as": "normal", "lang": "ar", "kind": "paraphrase", "relevant": {"common:booking-a-study-room": 2} },
+    { "id": "d196", "q": "I don't need the study room I reserved anymore, how do I free it", "as": "advising", "lang": "en", "kind": "paraphrase", "relevant": {"common:booking-a-study-room": 2} },
+    { "id": "d197", "q": "can I send a message to my advisor through the website?", "as": "advising", "lang": "en", "kind": "paraphrase", "relevant": {"advising:messaging-your-advisor": 2, "advising:your-assigned-advisor": 1} },
+    { "id": "d198", "q": "ezay ab3at msg lel doctor el advisor men 3al site", "as": "advising", "lang": "franco", "kind": "paraphrase", "relevant": {"advising:messaging-your-advisor": 2, "advising:your-assigned-advisor": 1} },
+    { "id": "d199", "q": "عايز ابعت للمرشد بتاعي رسالة من الموقع", "as": "advising", "lang": "ar", "kind": "paraphrase", "relevant": {"advising:messaging-your-advisor": 2, "advising:your-assigned-advisor": 1} },
+    { "id": "d200", "q": "my advisor hasn't read my message yet, can I still change it?", "as": "advising", "lang": "en", "kind": "paraphrase", "relevant": {"advising:messaging-your-advisor": 2} }
   ]
 }

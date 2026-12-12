@@ -24,3 +24,11 @@ export const deleteChat = asyncHandler(async (req, res) => {
   await service.deleteChat(req.user, req.params.chatId);
   res.status(204).end();
 });
+
+export const confirmAction = asyncHandler(async (req, res) => {
+  res.json(await service.confirmAction(req.user, req.params.actionId, req.body));
+});
+
+export const dismissAction = asyncHandler(async (req, res) => {
+  res.json(await service.dismissAction(req.user, req.params.actionId));
+});

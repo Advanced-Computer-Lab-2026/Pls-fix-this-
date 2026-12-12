@@ -1,6 +1,7 @@
 // Validation: checks the shape of request input (Joi). No database here.
 import Joi from 'joi';
 import { MAX_MESSAGE_LENGTH, MAX_PAGE_PATH_LENGTH } from './chatbot.rules.js';
+import { MAX_MESSAGE_LENGTH as MAX_ADVISOR_MESSAGE_LENGTH } from '../conversations/conversations.rules.js';
 
 const objectId = Joi.string().hex().length(24).messages({
   'string.hex': '{#label} must be a valid id',
@@ -22,3 +23,15 @@ export const sendMessageSchema = Joi.object({
 
 // GET and DELETE /chatbot/chats/:chatId
 export const chatParamsSchema = Joi.object({ chatId: objectId.required() });
+
+// POST /chatbot/actions/:actionId/confirm and /dismiss
+export const actionParamsSchema = Joi.object({ actionId: objectId.required() });
+
+// POST /chatbot/actions/:actionId/confirm: a draft message to the advisor may have been edited on the
+// card before Send (the text sent is this one); a booking has no input
+export const confirmActionSchema = Joi.object({
+  body: Joi.string().trim().min(1).max(MAX_ADVISOR_MESSAGE_LENGTH).messages({
+    'string.empty': 'A message cannot be empty',
+    'string.max': `A message can be at most ${MAX_ADVISOR_MESSAGE_LENGTH} characters`,
+  }),
+});

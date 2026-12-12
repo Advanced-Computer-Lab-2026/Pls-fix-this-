@@ -1460,3 +1460,144 @@ rect.chat-mermaid-askable:hover {
     display: none;
   }
 }
+
+/* --- Action cards (ActionCard.jsx): a study-room booking or a message to the advisor that the
+   assistant prepared, carried out only by the card's button after an inline confirmation --- */
+
+.chat-action {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.chat-action-head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.chat-action-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-leading);
+  color: var(--color-text-secondary);
+}
+
+.chat-action-title {
+  margin: 0;
+  font-size: var(--text-title3-size);
+  line-height: var(--text-title3-leading);
+}
+
+.chat-action-to {
+  margin: 0;
+  font-size: var(--text-callout-size);
+}
+
+.chat-action-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.chat-action-facts > div {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: var(--space-2);
+}
+
+.chat-action-facts dt {
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.chat-action-facts dd {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+}
+
+.chat-action-draft {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.chat-action-draft .input-area {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+}
+
+.chat-action-count {
+  margin: 0;
+  justify-self: end;
+  font-size: var(--text-caption-size);
+  color: var(--color-text-tertiary);
+}
+
+.chat-action-count.is-over {
+  color: var(--color-danger);
+}
+
+.chat-action-message-text {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-footnote-size);
+  line-height: var(--text-footnote-leading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chat-action-confirm {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+}
+
+.chat-action-confirm p {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+}
+
+.chat-action-done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-callout-size);
+  font-weight: 600;
+  color: var(--tone-success-fg);
+}
+
+.chat-action-muted {
+  margin: 0;
+  font-size: var(--text-footnote-size);
+  color: var(--color-text-secondary);
+}
+
+.chat-action-link {
+  justify-self: start;
+}
+
+.chat-action-list {
+  margin: 0;
+  padding-left: var(--space-4);
+}

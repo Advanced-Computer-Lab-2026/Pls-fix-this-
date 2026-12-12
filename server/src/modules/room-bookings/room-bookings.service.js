@@ -153,8 +153,12 @@ export async function getAvailability(user, { date, period: periodNumber, buildi
   return { ...slot, canBook: !mine, blockers: mine ? [`You already booked ${mine.room} in this slot`] : [], myBooking: mine?.room ?? null, summary, rooms: rows };
 }
 
-// Books a free room for the organizer and the classmates whose student IDs are given
-export async function createBooking(user, { date, period: periodNumber, room: roomCode, memberIds = [] }, now = new Date()) {
+// Everything a booking needs, checked without saving anything: the day and period can be booked,
+// the room is a free study room then, and every classmate is a real, active student who is free in
+// that period and under the daily limit. Throws the same errors a booking would.
+// -> { room, period, term, day, startsAt, organizer, members } (members: the organizer first)
+// The students' help assistant calls it before asking the student to confirm a booking.
+export async function checkBooking(user, { date, period: periodNumber, room: roomCode, memberIds = [] }, now = new Date()) {
   const organizer = await findUserById(user.id);
   if (!organizer) throw new NotFoundError('User not found');
 
@@ -184,6 +188,14 @@ export async function createBooking(user, { date, period: periodNumber, room: ro
   });
   const problems = memberBlockers(counted);
   if (problems.length) throw new ConflictError(problems.join('. '), problems);
+
+  return { room, period, term, day, startsAt, organizer, members };
+}
+
+// Books a free room for the organizer and the classmates whose student IDs are given
+export async function createBooking(user, input, now = new Date()) {
+  const { room, period, term, startsAt, organizer, members } = await checkBooking(user, input, now);
+  const { date } = input;
 
   // 5. Save. The unique indexes make the room (and each member) bookable once per period, even when
   // two requests arrive together; the loser gets a 409.

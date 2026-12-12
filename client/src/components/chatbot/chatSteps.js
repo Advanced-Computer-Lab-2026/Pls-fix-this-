@@ -20,6 +20,8 @@ export const ACTIVITY_VIEWS = {
   payments: { orb: 'weaving', label: 'Checking your payments…' },
   record: { orb: 'weaving', label: 'Reading your academic record…' },
   plan: { orb: 'shaping', label: 'Working out your graduation path…' },
+  rooms: { orb: 'searching', label: 'Checking the study rooms…' },
+  message: { orb: 'weaving', label: 'Writing your message…' },
   information: { orb: 'working', label: 'Checking your information…' },
 };
 

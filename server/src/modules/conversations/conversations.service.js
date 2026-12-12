@@ -158,6 +158,21 @@ export async function openConversation(user, { userId, studentId } = {}) {
   return summary(conversation, { side, other, active: true, unread: unread.get(String(conversation._id)) ?? 0, last: last.get(String(conversation._id)) }, user.id);
 }
 
+// Whether this student can message their current advisor, checked without opening (creating) the
+// conversation: the students' help assistant calls it before showing a draft to send.
+// -> { advisor: { fullName } }, or throws why not (as openConversation would)
+export async function checkAdvisorChat(user) {
+  const me = await findUserById(user.id);
+  if (!me) throw new NotFoundError('User not found');
+  if (me.role !== 'student') throw new ForbiddenError('Only students and their advisor can chat');
+  if (!me.advisorId) throw new ForbiddenError('You have no advisor assigned yet');
+  const advisor = await findUserById(me.advisorId);
+  if (!advisor) throw new NotFoundError('User not found');
+  const blocker = chatBlocker(me, advisor);
+  if (blocker) throw new ForbiddenError(blocker);
+  return { advisor: { fullName: advisor.fullName } };
+}
+
 // ---------- one conversation ----------
 
 // GET /conversations/:id/messages?before&limit: a page of messages, oldest first, ending just

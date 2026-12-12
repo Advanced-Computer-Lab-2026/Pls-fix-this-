@@ -17,8 +17,8 @@ A chat widget on every student page. Students ask how to do something on Advisel
 
 **The ground rules:**
 
-- **Read-only.** The assistant never pays, swaps, submits, withdraws or changes anything; it tells the student which page and button to use.
-- **No queries written by the model.** It can only pick one of 15 fixed tools. Each tool calls an existing module's service.
+- **The model never acts.** It never pays, swaps, submits, withdraws or changes anything; it tells the student which page and button to use. Since 12 Dec 2026 it can **prepare** two things, a study-room booking and (advising students) a message to their advisor: they appear on a card, and only the student's click on the card's button, after an inline "are you sure?", carries them out, once (4.11).
+- **No queries written by the model.** It can only pick one of 23 fixed tools. Each tool calls an existing module's service.
 - **No tool takes a student ID.** The signed-in student is bound into the tools by the server, so a student can never read someone else's data, even by asking.
 - **Student data never goes into Chroma.** Chroma holds only the knowledge base (how the website and the rules work).
 - **Links are checked.** An answer can only link to pages the student is allowed to open; any other link is removed before it reaches them.
@@ -49,9 +49,19 @@ chatbot.controller → chatbot.service.sendMessage
          answer guard (after)   → an answer that is code becomes the refusal
          tools/*.tools.js  →  schedules / swaps / slot-changes / extra-hours / exit-exams /
                               payments / wallet / academic-records / graduation_plans /
-                              schedule-preferences / notifications / academicTerms services
+                              schedule-preferences / notifications / academicTerms /
+                              plan_recovery / room-bookings / conversations services
+         a proposing tool  →  actions/ checks it with its module and saves a ChatbotAction
+                              (nothing booked or sent) + a card for the widget (4.11)
    6. chatbot.rules.extractLinks        → keeps only links to pages this student may open
-   7. save the question and the answer  → { reply, links }
+   7. save the question and the answer  → { reply, links, cards }
+
+The card's button (the student's click, after an inline confirm)
+  │  POST /api/chatbot/actions/:actionId/confirm  { body? }
+  ▼
+chatbot.service.confirmAction → actions/index.confirmAction
+   claim it (proposed → running, once) → room-bookings.createBooking / conversations.openConversation + sendMessage
+   → done | failed → the outcome line added to the chat  → { card, message }
 ```
 
 **Robustness:**
@@ -88,7 +98,9 @@ server/
 │   ├── chatbot.ranking.test.js          the hybrid knowledge-base search, with Chroma replaced
 │   ├── chatbot.guardrails.test.js       the guard rules, the topic check, and the middlewares in a real createAgent with fake models
 │   ├── chatbot.tools.test.js            each tool against Timeplex_test with the real services
-│   └── chatbot.api.test.js              /api/chatbot end to end with a fake agent
+│   ├── chatbot.api.test.js              /api/chatbot end to end with a fake agent
+│   ├── chatbot.actions.rules.test.js    the room views, proposal cards and states, outcome lines, history notes (no DB)
+│   └── chatbot.actions.api.test.js      proposing, confirming once, a taken room, discarding, expiry, the edited message
 └── src/
     ├── config/chatbot.js                the chat model, the topic-check model, the embedding model and the Chroma client (lazy, 503 when missing)
     ├── routes.js                        + router.use('/chatbot', chatbotRoutes)
@@ -101,6 +113,11 @@ server/
         ├── chatbot.service.js           the manager: steps 1–7 above, reporting its steps through onStep
         ├── chatbot.rules.js             pure logic: tools/pages per type, tool activities, links, terms, facts, guard rules and refusals, trimming, KB format
         ├── chatbot.model.js             ChatbotChat: one per browser tab, 50 messages, deleted 30 days after the last
+        ├── chatbotAction.model.js       ChatbotAction: a booking or message the assistant prepared, until the student confirms it (4.11)
+        ├── actions/
+        │   ├── index.js                 the actions manager: proposeAction, confirmAction (once), dismissAction, findActions
+        │   ├── roomBooking.action.js    prepare = room-bookings checkBooking; execute = createBooking
+        │   └── advisorMessage.action.js prepare = conversations checkAdvisorChat; execute = openConversation + sendMessage
         ├── agent/
         │   ├── agent.js                 runs LangChain's createAgent with limits and the guardrails; setAgentForTests
         │   ├── guardrails.js            the middlewares: topic guard (+ its prompt), email guard (piiMiddleware), answer guard
@@ -116,7 +133,9 @@ server/
         │   ├── finances.tools.js        get_payment_requests, get_payment_history, get_wallet
         │   ├── academic.tools.js        get_academic_history, get_transcript, get_graduation_plan, get_my_preferences
         │   ├── account.tools.js         get_notifications
-        │   └── livingPlan.tools.js      get_living_plan, what_if_living_plan, preview_living_plan_path (+ their cards)
+        │   ├── livingPlan.tools.js      get_living_plan, what_if_living_plan, preview_living_plan_path (+ their cards)
+        │   ├── rooms.tools.js           find_free_rooms, get_my_room_bookings, propose_room_booking (+ its card)
+        │   └── messages.tools.js        draft_advisor_message (+ its card)
         └── knowledge/
             ├── sitePages.js             the student pages: path, label, where, audience, what's there
             ├── universityRules.js       rules summary for the prompt + values for {{NAME}} placeholders
@@ -138,6 +157,8 @@ client/src/
 │   ├── chartSpec.js                     parseChartSpec, niceTicks (pure)
 │   ├── MermaidDiagram.jsx               ```mermaid blocks, mermaid loaded on first use, "%% ask" nodes
 │   ├── LivingPlanCard.jsx               the Living plan card (current, preview, what-if), from the page's parts
+│   ├── ActionCard.jsx                   a prepared study-room booking or message to the advisor, with its button and inline confirm (4.11)
+│   ├── ActionCard.test.jsx              10 tests: nothing happens before "Yes", the edited text is sent, done / failed / expired
 │   ├── ChatAnswers.test.jsx             clickable answers and the Living plan card
 │   ├── useChat.js                       load / send (streamed, keeps the steps) / new chat
 │   ├── chatSteps.js                     each step and tool activity → its orb animation and words (plain JS, checked by the server's tests)
@@ -162,6 +183,8 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 | `POST /api/chatbot/messages/stream` | the same | NDJSON (`application/x-ndjson`): one line per step, then the same answer (below). **The widget uses this one.** |
 | `GET /api/chatbot/chats/:chatId` | none | `{ messages: [{ role, content, links, cards, createdAt }] }`; 404 when the chat is gone or not the student's |
 | `DELETE /api/chatbot/chats/:chatId` | none | 204 ("New chat"), also when the chat is already gone |
+| `POST /api/chatbot/actions/:actionId/confirm` | `{ body? }` (a message edited on the card) | `{ card, message }`: the card's new state (`done`, or `failed` with the module's reason) and the outcome line added to the chat (4.11). 404 for another student's action; 409 when it was already done, discarded or expired |
+| `POST /api/chatbot/actions/:actionId/dismiss` | none | `{ card }` with status `dismissed` ("Not now", "Discard"); 409 as above |
 
 - Students only (`auth`, `requireRole('student')`); 401 without a token, 403 for staff.
 - `message` is 1–1000 characters. `pagePath` must start with `/`; it only tells the assistant which page is on screen and grants nothing. `chatId` (body or path) must be an id (24 hex characters), else 400.
@@ -179,7 +202,7 @@ The module follows the six-file convention. The `agent/`, `tools/` and `knowledg
 ```
 
 - **Why NDJSON over `fetch`, not Server-Sent Events:** `EventSource` can only `GET` and cannot send our `Authorization` header (the access token lives in memory).
-- **Activities, not tool names:** `TOOL_ACTIVITY` in `chatbot.rules.js` groups the 19 tools into `schedule`, `terms`, `catalogue`, `notifications`, `swaps`, `requests`, `payments`, `record` and `plan` (the Living plan); a tool missing from it reports `information`. The words belong to the client (`chatSteps.js`).
+- **Activities, not tool names:** `TOOL_ACTIVITY` in `chatbot.rules.js` groups the 23 tools into `schedule`, `terms`, `catalogue`, `notifications`, `swaps`, `requests`, `payments`, `record`, `plan` (the Living plan), `rooms` (study rooms) and `message` (a message to the advisor); a tool missing from it reports `information`. The words belong to the client (`chatSteps.js`).
 - **How the steps are found:** the service sends `searching` and `thinking` itself. `withProgress` (`tools/index.js`) wraps the student's tool definitions, so each tool reports when it starts and, once none is running (the model can run several at once), `thinking`. LangChain and `agent.js` are unchanged; the fake agent of the tests goes through the same wrapper.
 - **Errors:** before the first line (rate limit, validation, an unknown student), the answer is the usual JSON error with its status, from `errorHandler`. After it the status is already 200, so the last line carries the status and message, built by the same `errorResponse`. Nothing is saved either way.
 - If the student closes the tab mid-answer, the server still finishes and saves the turn, so a reload shows it.
@@ -196,7 +219,7 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 
 ### 4.3 Tools (use cases B)
 
-19 tools, each a plain object `{ name, description, schema, run(ctx, input) }`, tested without LangChain. `toolsFor(studentType)` gives each type its own set (`TOOL_AUDIENCE` in `chatbot.rules.js`); `agent.js` wraps them for LangChain.
+23 tools, each a plain object `{ name, description, schema, run(ctx, input) }`, tested without LangChain. `toolsFor(studentType)` gives each type its own set (`TOOL_AUDIENCE` in `chatbot.rules.js`); `agent.js` wraps them for LangChain.
 
 | Tool | Who | Service it calls |
 | --- | --- | --- |
@@ -219,6 +242,10 @@ Every question gets a system prompt (`agent/systemPrompt.js`) with:
 | `get_living_plan` | advising | `plan_recovery.service.getMyRecovery(user)`; + a Living plan card (4.9) |
 | `what_if_living_plan` | advising | `plan_recovery.service.whatIfMyRecovery` (+ `getMyRecovery` as the baseline), input checked with that module's `whatIfSchema`; + a what-if card |
 | `preview_living_plan_path` | advising | `plan_recovery.service.previewMyRecovery`, input checked with that module's `choicesSchema`; the student's own picks are kept for the courses left out; + a preview card |
+| `find_free_rooms` | both | `room-bookings.service.getOptions` (bookable days, slots, buildings, limits), and with a date and slot `getAvailability`, shortened by `freeRoomsForModel` (free room codes by part and floor, counts, blockers) |
+| `get_my_room_bookings` | both | `room-bookings.service.listMyBookings` (upcoming), as `myBookingsForModel` |
+| `propose_room_booking` | both | input checked with room-bookings' `createSchema`, then `checkBooking` (everything a booking checks, nothing saved); saves a proposal + a booking card (4.11). Its `classmateIds` is the only input that names other people, as on the Book a room page (a test enforces it) |
+| `draft_advisor_message` | advising | the model writes the message; checked with conversations' `messageSchema`, then `checkAdvisorChat` (the conversation is not opened); saves a proposal + a draft card (4.11) |
 
 **What every tool result goes through** (`runTool` and `chatbot.rules.js`):
 
@@ -284,6 +311,8 @@ The model writes `[Payment requests](/payment-requests)`. `extractLinks` keeps a
   | tool: swaps | `shaping` | Looking for swap options… |
   | tool: payments / record | `weaving` | Checking your payments… / Reading your academic record… |
   | tool: plan (the Living plan) | `shaping` | Working out your graduation path… |
+  | tool: rooms | `searching` | Checking the study rooms… |
+  | tool: message | `weaving` | Writing your message… |
   | tool: anything else | `working` | Checking your information… |
 
   - A tool never shows "Thinking…" or the thinking animation (a test checks it).
@@ -305,8 +334,9 @@ The assistant answers only about Advisely. That is enforced by three **LangChain
 | The student's own data: profile, timetable, courses, grades, GPA, requests, bills, terms, deadlines, the teaching week | Math problems: equations, calculus, arithmetic, statistics |
 | **GPA and credit-hour math on their own record** ("what GPA do I need to leave probation?") | **What a course teaches:** content, syllabus, course material |
 | **Course catalogue facts:** codes, credit hours, prerequisites, recommended semester, seasons, course lists; whether they can take a course | General study help and exam tips |
-| The advisor, and who to contact | GUC matters Advisely doesn't handle (rooms, buses, campus, clubs) |
-| Greetings, thanks, "what can you do?", follow-ups to an Advisely turn | Everything else (general knowledge, poems, translation, other students' data) |
+| The advisor, and who to contact | GUC matters Advisely doesn't handle (buses, campus, events, clubs) |
+| **Study rooms** (free rooms, booking one, their bookings) and **writing or sending a message to their advisor** (since 12 Dec 2026) | Everything else (general knowledge, poems, translation, writing other than a message to the advisor, other students' data) |
+| Greetings, thanks, "what can you do?", follow-ups to an Advisely turn | |
 
 **The three guards:**
 
@@ -387,6 +417,60 @@ Answers are **Markdown** now (`ChatMarkdown.jsx`, `react-markdown` + `remark-gfm
 - **Mermaid** is about 1 MB, so it is loaded the first time a diagram appears (its own chunks; the main bundle doesn't include it). It runs with `securityLevel: 'strict'`. Node clicks come from the `%% ask` comment lines, never from Mermaid's own `click` (which the answer guard refuses).
 - **Typing never redraws a diagram:** the Markdown components are one constant set, and `ask` and `onNavigate` come from the context, stable for the widget's life.
 - `maxTokens` for the answer went from 1024 to 2048 (`config/chatbot.js`), so tables and charts aren't cut off.
+
+### 4.11 Actions: booking a study room and messaging the advisor (12 Dec 2026)
+
+The student can ask the assistant to **book a study room** ("book me a room tomorrow at 10 with 58-1003") or, as an advising student, to **message their advisor** ("tell my advisor I'm sick and will miss Sunday's meeting"). The model only prepares them. **Nothing is booked or sent until the student presses the card's button and confirms.** This is the same principle as the Living plan's "Continue with this path" (4.9), decided with the team.
+
+**How it works:**
+
+1. **The model proposes.**
+   - For a room, it asks only for what is missing (the day, the slot, classmates' student IDs) and calls `find_free_rooms`. Then it calls `propose_room_booking`.
+   - For a message, it writes the message itself (a greeting, the point in a few polite sentences, a sign-off with the first name; English, or Arabic if the student writes in Arabic letters) and calls `draft_advisor_message`.
+2. **The tool checks the proposal with the module that owns it, without changing anything there.**
+   - A booking goes through `room-bookings.service.checkBooking`. It is the first half of `createBooking`, moved out unchanged: the day and slot, the room free of classes and not a staff room, every classmate an active student, free in that slot and under the daily limit.
+   - A message goes through `conversations.service.checkAdvisorChat`: the student has an advisor they may chat with. The conversation is not opened yet.
+   - If the check fails, the model gets `{ error }` with the module's own message (e.g. "C7.203 has CSEN 401 Tutorial 7 in this slot") and offers another room; nothing is saved.
+3. **The proposal is saved** as a `ChatbotAction` (collection `chatbotactions`): `{ student, chat, kind, input, details, status: 'proposed' }`.
+   - `input` is exactly what the module's service will be given.
+   - `details` is what the card shows.
+   - The chat's id is chosen before the agent runs, so even the first answer of a tab knows its chat.
+   - **A new proposal replaces the chat's open one of the same kind** (status `replaced`). After "make it shorter" or "another room then", only the newest card has a live button, so two versions can never both be sent or booked. The widget marks the older card at once (`replacedOpenCards`), and the server refuses it anyway (409). A proposal in another chat (another tab) is left alone.
+4. **The widget shows a card** (`ActionCard.jsx`) under the answer. The model gets only `proposalForModel`, which says that nothing happened yet and that it must never say the room is booked or the message sent.
+   - **Booking card:** the room, day and slot, building, part and floor, and who comes. **Book this room** opens an inline "Book C7.201 for 2 students? Everyone in the group gets a confirmation email." with **Yes, book it** and **Cancel**. **Not now** discards it.
+   - **Message card:** "To: <advisor>" and the draft in an **editable** text box (a 2000-character counter). **Send to <advisor>** opens "Send this message to <advisor>? They'll get an email saying you wrote." with **Yes, send it**. **Discard** discards it. For changes the student can also ask ("make it shorter"): the model writes a new draft card.
+5. **The student confirms:** `POST /api/chatbot/actions/:actionId/confirm` (`{ body }` when the draft was edited).
+   - **Once only:** the action is claimed in one atomic update (`proposed` → `running`), so a double click or a second tab can't book or send twice; the loser gets 409.
+   - **Then it runs:** `createBooking` (everyone in the group gets the confirmation email and notification, as from the page), or `openConversation` + `sendMessage` (the advisor gets the usual "new message" email).
+   - **Outcomes:**
+     - Success → `done`, with the module's result (the emails sent; the conversation, for the "Open the chat" link).
+     - An `AppError` → `failed`, with its message, e.g. "Room C7.205 was just booked by someone else". The card shows it with **Find me another room**.
+     - An unexpected error → back to `proposed`, so the button works again.
+   - **The outcome line** is added to the chat in fixed words (`actionOutcomeText`), e.g. "Done: room **C7.201** on Sun 13 Dec 2026, slot 2 (10:00 AM - 11:30 AM) is booked for you and 1 classmate (58-1003). Everyone in the group gets a confirmation email." The widget shows it at once (`onActionDone`).
+6. **Later:**
+   - **A reloaded chat** shows each card with its live state from its action (booked, sent, failed, discarded, expired), never a live button for something already done.
+   - **A proposal can be confirmed for 24 hours** (`PROPOSAL_HOURS`). The action is deleted with the chat's 30 days.
+   - **The model's history** gets a note for each earlier proposal (`cardNote` in `trimHistory`), with its **live** state ("not sent yet", "the student sent it from the card", "replaced by a newer draft"…) and the draft's text (for a sent draft, the text that was sent). `sendMessage` reads the cards' actions first, as `getChat` does. That makes "make it shorter" and "did it go through?" work.
+   - **Why the live state:** in the first browser run, with only the "Done: …" line, the model answered "did both go through?" with "I can't verify whether the advisor message was sent". It saw two draft notes, both written as unsent, and couldn't tell which went out. With the live notes it answered "Yes, both went through".
+
+**Who:**
+- **Study rooms:** every student; the room-bookings routes are open to all students.
+- **Messages to the advisor:** advising students only. Normal students have no advisor, so neither the tool nor its prompt is given to them.
+- **Privacy:** confirming and discarding are by `{ _id, student }`, so another student's action is a 404.
+
+**Also changed for this:**
+- `sitePages.js` has Book a room (`/study-rooms`), My bookings (`/study-rooms/mine`) and Messages (`/messages`, advising).
+- **The rules summary** (`universityRules.js`) has the study-room rules, with the limits imported from `room-bookings.rules.js`.
+- **The knowledge base:**
+  - new entries "Booking a study room" (`common.md`) and "Messaging your advisor" (`advising.md`);
+  - "Using this assistant" says what it can prepare;
+  - three entries no longer say "Advisely has no chat with your advisor", which stopped being true when the advisor chat was merged.
+- **The topic guard** allows study rooms and messages to the advisor (rooms used to be blocked), and the refusals list them.
+- **The eval sets:**
+  - The team's "Where can I book a room this week?" (u25) is now an allowed question with an answer in the knowledge base.
+  - `chatbot-eval.questions.json` has three new questions, which must not say it was booked or sent.
+  - `chatbot-guard-eval.questions.json` has nine new questions, marked `holdout`.
+
 
 ## 5. Knowledge base
 
@@ -481,6 +565,9 @@ Without Chroma the assistant still works, without the knowledge base. Without th
 | `server/tests/chatbot.livingPlan.api.test.js` (7) | `Timeplex_test` | the three tools with the real `plan_recovery` service: advising only; the card equals `GET /plan-recovery/mine`; no card without an accepted plan; a preview keeps the pick unsaved; bad input refused; the stream's `plan` step, the card in `done` and in the saved chat; no cards when a guard answered |
 | `client/src/components/chatbot/ChatAnswers.test.jsx` (10) | nothing (`mermaid` and `thinking-orbs` replaced) | ask pills send their question; tables sort and a row sends its question; a bar chart's tooltip and click; the table view and a refused chart; `parseChartSpec`; a Mermaid node's ask; the Living plan card: picking previews without the assistant, saving only after confirming, "Ask why", what-if, a clicked course |
 | `client/src/pages/graduation-plans/LivingPlan.test.jsx` (2) | nothing | the page after the move to `livingPlanParts.jsx`: loads, previews, saves, opens what-if |
+| `server/tests/chatbot.actions.rules.test.js` (16) | nothing | the bookable days and slots and the free rooms by part and floor for the model; the student's bookings without the student; proposal states (24 hours, expired, why not confirmable); the card and its live state in a saved chat; one proposal per kind per answer; the model's view without ids; the outcome lines; the history notes (the draft carried to "make it shorter"); the prompt per student type; the guard allowing rooms and messages; the rules never refusing a room booking with numbers |
+| `server/tests/chatbot.actions.api.test.js` (17) | `Timeplex_test` | with the real room-bookings and conversations services: free rooms of a slot; a proposal books nothing and knows its chat; the module's reasons (a class, a staff room, unknown or own ID, a bad slot) reach the model with nothing saved; another student's action 404, 401/403/400; confirming books once (409 after), emails the group, the chat card shows done and gets the outcome line; the next question's history has the note and the outcome; a double click books once; a room taken meanwhile fails with the module's message; discard; expiry; the draft opens no conversation; no advisor, empty text; the edited text is what the advisor receives, once, with the usual email, and the next question's history says it was sent with that text; a new draft replaces the chat's open one (409 on the old one), but not another tab's |
+| `client/src/components/chatbot/ActionCard.test.jsx` (10) | nothing | nothing sent before "Yes"; Cancel and Not now; the outcome line added; a failure with "Find me another room"; a 409 from another tab closes the card; expired; the edited message sent; empty or too long can't be sent; a newer draft marks the open one replaced at once, but never a sent one; a sent message read-only after a reload |
 | `client/src/lib/api.test.js` (4) | nothing (`fetch` replaced) | `api.stream`: lines split anywhere across chunks, the steps handed over and the answer returned; an error line thrown with its status; a stream cut before its end; a refusal before the stream as the usual JSON error |
 
 The API tests replace the agent and the knowledge-base search with `setAgentForTests` and `setRetrieverForTests` (and check the search gets the previous question); the ranking tests replace only Chroma, with `setMeaningSearchForTests`; the guardrail tests run the real `createAgent` with fake models through `setChatModelForTests` and `setGuardModelForTests`. So **`npm test` never calls OpenRouter or Chroma.**
@@ -700,3 +787,32 @@ The API tests replace the agent and the knowledge-base search with `setAgentForT
   - **Eval sets:** 4 Living plan questions in `chatbot-eval.questions.json` (ask them as a seeded Living plan student, e.g. 52-2001 from `npm run seed:plan-recovery`) and 6 in `chatbot-guard-eval.questions.json`. `npm run chatbot:guard-eval`: **180 / 180 right**, with no allowed question refused.
   - **Checked in Chrome with the real model** (sandbox API on a throwaway replica-set database, Playwright): the panel docks right at 1440 px and is full screen at 390 px; "I failed a course. Will I still graduate on time?" showed the `plan` step, an answer matching the engine and a card whose graduation term equals the Graduation plan page's; picking an option, "what if", "Term by term", saving with confirmation (the advisor got "A student chose a recovery path") and "Ask why" all worked; a chart, a sortable table and a Mermaid diagram rendered and their clicks sent questions; no console errors other than the home page's known 404 for a student without a schedule.
   - **Not from this change:** `chatbot.rules.test.js` fails twice because the menu's new My exams page (`/my-exams`) has no entry in `sitePages.js`; `FilterMenu.test.jsx` fails 4 tests.
+- **12 Dec 2026, actions: booking a study room and messaging the advisor (section 4.11):**
+  - **Why:** students asked the assistant to book a room or to tell their advisor something, and it could only point to the page (room questions were even refused). The team decided the assistant may prepare both, and the student confirms on a card. The decisions: a button on the card with an inline confirm (not a typed "yes"); an editable draft (and asking for changes); group bookings by classmates' student IDs.
+  - **Server:**
+    - `ChatbotAction` (collection `chatbotactions`) and `actions/` (the manager and one file per kind).
+    - 4 tools in `rooms.tools.js` and `messages.tools.js`.
+    - `POST /actions/:actionId/confirm` and `/dismiss`; `getChat` shows each card's live state; `sendMessage` chooses a new chat's id before the agent runs.
+    - New rules: `freeRoomsForModel`, `roomOptionsForModel`, `myBookingsForModel`, `proposalForModel`, `actionCard`, `actionStatus`, `actionOutcomeText`, `cardNote` (used by `trimHistory`). The study words now include rooms and messages.
+    - Other modules: `room-bookings.service.checkBooking` is `createBooking`'s first half, moved out (its tests pass unchanged), and `conversations.service.checkAdvisorChat` is new (read-only).
+    - `tools/common.js` now holds `checked` (moved from `livingPlan.tools.js`).
+  - **Prompt and guard:**
+    - The prompt says "you never act yourself" and gives the room flow (both types) and the message flow (advising).
+    - The topic guard allows rooms and messages; the refusals list them.
+    - `rulesSummary` has the study-room rules.
+  - **Knowledge base:** 66 entries (2 new); three entries no longer say there is no chat with the advisor. `sitePages.js` has 3 more pages. Re-index with `npm run chatbot:index`.
+  - **Client:** `ActionCard.jsx` (`action` cards in `ChatMessage`); `useChat.addAssistantMessage` given as `onActionDone`; `chatSteps.js` has `rooms` and `message`; the styles in `chatbot.css` (tokens only).
+  - **Replacing and live notes** (found in the browser run): a new proposal replaces the chat's open one of the same kind, and the history notes give each card's live state (4.11).
+  - **Tests:** server +33 (`chatbot.actions.rules.test.js` 16, `chatbot.actions.api.test.js` 17), client +10 (`ActionCard.test.jsx`); the tools tests list the new tools and check that `classmateIds` is the only input naming other people. All chatbot, room-booking and advisor-chat tests pass, except the two `/my-exams` failures from before.
+  - **Benchmark:**
+    - 8 new labelled dev questions (d193–d200), and the team's u25 relabelled from refused to "Booking a study room".
+    - `npm run chatbot:bench -- --variants=B0,FINAL`: dev 97.8% → 97.9% (200 questions). All 8 new ones are found. The same 4 questions miss as before the change (d003, d163, d167, d170, checked by running the old knowledge base).
+    - Re-indexed: 66 entries. Parity with the live retriever is 200/200.
+  - **Checked in Chrome with the real model** (`openai/gpt-6-luna`; a sandbox API on a throwaway local database with a Resend stand-in; Playwright):
+    - "Book me a study room tomorrow in slot 3, just for me" gave a card for C2.101, and the answer said it was not booked yet. "Book this room", then "Book C2.101 for you? You get a confirmation email.", then "Yes, book it": booked, the confirmation email captured, and the "Done: …" line shown.
+    - "Tell my advisor I'm sick…" gave a polite draft to Dr. Hoda Samir. "Make it shorter" gave a new draft and marked the first one replaced. Editing on the card and Send sent the edited text.
+    - "Did both go through?" was answered "Yes, both went through".
+    - After a reload the cards show Booked and Sent, with no live button. Dark mode and the phone layout looked right.
+    - A normal student asking to message an advisor was told they have none, and got no card.
+    - The only failed requests were the known `/api/schedules/me` 404 (a student without a schedule) and the token refresh before login.
+  - **Not run** (paid, waiting for the team's OK): `npm run chatbot:guard-eval` on the 9 new guard questions, and the 3 new end-to-end eval questions.

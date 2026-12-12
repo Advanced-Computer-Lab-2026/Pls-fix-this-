@@ -9,15 +9,9 @@ import { getMyRecovery, previewMyRecovery, whatIfMyRecovery } from '../../plan_r
 import { choicesSchema, whatIfSchema } from '../../plan_recovery/plan_recovery.validation.js';
 import { PLAN_SEASONS } from '../../graduation_plans/graduation_plans.rules.js';
 import { livingPlanForModel } from '../chatbot.rules.js';
-import { NO_INPUT, withCard } from './common.js';
+import { NO_INPUT, checked, withCard } from './common.js';
 
 const COURSE_CODE = { type: 'string', description: "A course code like 'CSEN 702'" };
-
-// The input checked again with the Living plan's own schemas (the model may send anything)
-function checked(schema, input) {
-  const { value, error } = schema.validate(input, { abortEarly: false, stripUnknown: true });
-  return error ? { error: error.details.map((detail) => detail.message).join(', ') } : { value };
-}
 
 const card = (variant, recovery, extra = {}) => ({ type: 'livingPlan', variant, recovery, ...extra });
 
