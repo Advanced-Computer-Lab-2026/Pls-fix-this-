@@ -128,8 +128,10 @@ export function MessagesPage() {
             </Toolbar>
           )}
           <div className="inbox-chips">
-            <button type="button" className={`filter-chip${query.unread ? ' is-set' : ''}`} aria-pressed={Boolean(query.unread)} onClick={() => setQuery({ unread: query.unread ? '' : '1' })}>
-              Unread ({unreadChats})
+            <button type="button" className={`filter-chip inbox-unread${query.unread ? ' is-set' : ''}`} aria-pressed={Boolean(query.unread)} onClick={() => setQuery({ unread: query.unread ? '' : '1' })}>
+              <span className="inbox-unread-dot" aria-hidden="true" />
+              Unread
+              <span className="inbox-unread-count">{unreadChats}</span>
             </button>
             {advisor && (
               <>
